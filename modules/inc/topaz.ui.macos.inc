@@ -1016,6 +1016,7 @@ begin
   Resizeable := true;
   Focusable := True;
   PassivePopup := False;
+  PassiveClickable := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
@@ -1273,7 +1274,7 @@ begin
   EnsureCocoaWindow(@Self);
   CocoaUpdatePopupCorners(@Self);
 
-  NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup);
+  NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup and not PassiveClickable);
   if PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode and
     not NSWindow(Base.Handle).isVisible then begin
     LayoutElements;
@@ -1373,6 +1374,7 @@ begin
   if Assigned(Base.Metadata) then
     PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := False;
   PassivePopup := False;
+  PassiveClickable := False;
 end;
 
 procedure TTopazUIWindow.RequestAnimationFrame;
@@ -1624,7 +1626,7 @@ begin
     exit;
   end;
 
-  Animations.Free;
+  FreeAndNil(Animations);
   ClearWindows;
   Handlers.Clear;
   CocoaDockMenu.release;

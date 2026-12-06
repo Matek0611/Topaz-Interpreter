@@ -2682,6 +2682,7 @@ const
      '{ %s }';
 
    D3D12_COMPILE_TARGET = 'cs_5_0';
+   D3D12_SKIP_SHADER_OPTIMIZATION = 4;
 
 var
   D3DLib: TLibHandle = NilHandle;
@@ -2791,24 +2792,114 @@ begin
     Desc, AState, nil, IID_ComputeResource, Result), 'CreateCommittedResource');
 end;
 
+type
+  TComputeContext = record
+    Queue: ID3D12CommandQueue;
+    Allocator: ID3D12CommandAllocator;
+    CommandList: ID3D12GraphicsCommandList;
+    Fence: ID3D12Fence;
+    FenceValue: UInt64;
+    EventHandle: THandle;
+    Input, Output, OutputInit, Readback: ID3D12Resource;
+    InputCapacity, OutputCapacity: SizeUInt;
+  end;
+
+var
+  ComputeContext: TComputeContext;
+  ComputeLock: TRTLCriticalSection;
+
+procedure ReleaseComputeContext;
+begin
+  ComputeContext.CommandList := nil;
+  ComputeContext.Allocator := nil;
+  ComputeContext.Queue := nil;
+  ComputeContext.Fence := nil;
+  ComputeContext.Input := nil;
+  ComputeContext.Output := nil;
+  ComputeContext.OutputInit := nil;
+  ComputeContext.Readback := nil;
+  ComputeContext.InputCapacity := 0;
+  ComputeContext.OutputCapacity := 0;
+  ComputeContext.FenceValue := 0;
+  if ComputeContext.EventHandle <> 0 then
+    CloseHandle(ComputeContext.EventHandle);
+  ComputeContext.EventHandle := 0;
+end;
+
+function ComputeCapacity(ASize: SizeUInt): SizeUInt;
+begin
+  Result := 65536;
+  while (Result < ASize) and (Result <= High(SizeUInt) div 2) do
+    Result := Result * 2;
+  if Result < ASize then
+    Result := ASize;
+end;
+
+procedure PrepareComputeContext(ADevice: ID3D12Device;
+  APipeline: ID3D12PipelineState; AInputSize, AOutputSize: SizeUInt);
+var
+  QueueDesc: TD3D12_COMMAND_QUEUE_DESC;
+  Capacity: SizeUInt;
+begin
+  if not Assigned(ComputeContext.Queue) then begin
+    FillChar(QueueDesc, SizeOf(QueueDesc), 0);
+    QueueDesc._Type := D3D12_COMMAND_LIST_TYPE_COMPUTE;
+    CheckD3DResult(ADevice.CreateCommandQueue(QueueDesc,
+      IID_ID3D12CommandQueue_G, ComputeContext.Queue), 'CreateCommandQueue');
+    CheckD3DResult(ADevice.CreateCommandAllocator(
+      D3D12_COMMAND_LIST_TYPE_COMPUTE, IID_ComputeAllocator,
+      ComputeContext.Allocator), 'CreateCommandAllocator');
+    CheckD3DResult(ADevice.CreateCommandList(0,
+      D3D12_COMMAND_LIST_TYPE_COMPUTE, ComputeContext.Allocator, APipeline,
+      IID_ComputeList, ComputeContext.CommandList), 'CreateCommandList');
+    CheckD3DResult(ComputeContext.CommandList.Close, 'Close command list');
+    CheckD3DResult(ADevice.CreateFence(0, D3D12_FENCE_FLAG_NONE,
+      IID_ComputeFence, ComputeContext.Fence), 'CreateFence');
+    ComputeContext.EventHandle := CreateEvent(nil, False, False, nil);
+    if ComputeContext.EventHandle = 0 then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['Direct3D fence event creation failed.']);
+  end;
+  if ComputeContext.InputCapacity < AInputSize then begin
+    Capacity := ComputeCapacity(AInputSize);
+    ComputeContext.InputCapacity := 0;
+    ComputeContext.Input := CreateComputeBuffer(ADevice, Capacity,
+      D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ,
+      D3D12_RESOURCE_FLAG_NONE);
+    ComputeContext.InputCapacity := Capacity;
+  end;
+  if ComputeContext.OutputCapacity < AOutputSize then begin
+    Capacity := ComputeCapacity(AOutputSize);
+    ComputeContext.OutputCapacity := 0;
+    ComputeContext.OutputInit := CreateComputeBuffer(ADevice, Capacity,
+      D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_GENERIC_READ,
+      D3D12_RESOURCE_FLAG_NONE);
+    ComputeContext.Output := CreateComputeBuffer(ADevice, Capacity,
+      D3D12_HEAP_TYPE_DEFAULT, D3D12_RESOURCE_STATE_COPY_DEST,
+      D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    ComputeContext.Readback := CreateComputeBuffer(ADevice, Capacity,
+      D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST,
+      D3D12_RESOURCE_FLAG_NONE);
+    ComputeContext.OutputCapacity := Capacity;
+  end;
+  CheckD3DResult(ComputeContext.Allocator.Reset(), 'Reset command allocator');
+  CheckD3DResult(ComputeContext.CommandList.Reset(ComputeContext.Allocator,
+    APipeline), 'Reset command list');
+end;
+
 procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
   AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
   Device: ID3D12Device;
-  Queue: ID3D12CommandQueue;
-  Allocator: ID3D12CommandAllocator;
-  CommandList: ID3D12GraphicsCommandList;
   BaseList: ID3D12CommandList;
   RootSignature: ID3D12RootSignature;
   Pipeline: ID3D12PipelineState;
   Input, Output, OutputInit, Readback: ID3D12Resource;
-  Fence: ID3D12Fence;
-  QueueDesc: TD3D12_COMMAND_QUEUE_DESC;
+  CommandList: ID3D12GraphicsCommandList;
   Barrier: TComputeResourceBarrier;
   InputSize, OutputSize: SizeUInt;
   GroupCountX: UInt32;
   Mapped: Pointer;
-  EventHandle: THandle;
   WaitResult: DWORD;
 begin
   if not Assigned(AKernel) then
@@ -2823,26 +2914,19 @@ begin
   Device := PKernelCompiledData(AKernel.CompiledData)^.Device;
   RootSignature := PKernelCompiledData(AKernel.CompiledData)^.RootSignature;
   Pipeline := PKernelCompiledData(AKernel.CompiledData)^.Pipeline;
-  FillChar(QueueDesc, SizeOf(QueueDesc), 0);
-  QueueDesc._Type := D3D12_COMMAND_LIST_TYPE_COMPUTE;
-  CheckD3DResult(Device.CreateCommandQueue(QueueDesc, IID_ID3D12CommandQueue_G, Queue), 'CreateCommandQueue');
-  CheckD3DResult(Device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_COMPUTE,
-    IID_ComputeAllocator, Allocator), 'CreateCommandAllocator');
-  CheckD3DResult(Device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_COMPUTE,
-    Allocator, Pipeline, IID_ComputeList, CommandList), 'CreateCommandList');
-
   InputSize := AInputSize;
   OutputSize := AOutputSize;
   if InputSize < 4 then InputSize := 4;
   if OutputSize < 4 then OutputSize := 4;
-  Input := CreateComputeBuffer(Device, InputSize, D3D12_HEAP_TYPE_UPLOAD,
-    D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
-  OutputInit := CreateComputeBuffer(Device, OutputSize, D3D12_HEAP_TYPE_UPLOAD,
-    D3D12_RESOURCE_STATE_GENERIC_READ, D3D12_RESOURCE_FLAG_NONE);
-  Output := CreateComputeBuffer(Device, OutputSize, D3D12_HEAP_TYPE_DEFAULT,
-    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-  Readback := CreateComputeBuffer(Device, OutputSize, D3D12_HEAP_TYPE_READBACK,
-    D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_FLAG_NONE);
+  EnterCriticalSection(ComputeLock);
+  try
+  try
+  PrepareComputeContext(Device, Pipeline, InputSize, OutputSize);
+  CommandList := ComputeContext.CommandList;
+  Input := ComputeContext.Input;
+  Output := ComputeContext.Output;
+  OutputInit := ComputeContext.OutputInit;
+  Readback := ComputeContext.Readback;
   CheckD3DResult(Input.Map(0, nil, Mapped), 'Map input buffer');
   FillChar(Mapped^, InputSize, 0);
   if AInputSize > 0 then Move(AInputBuffer^, Mapped^, AInputSize);
@@ -2866,31 +2950,34 @@ begin
   CommandList.ResourceBarrier(1, Barrier);
   CommandList.CopyBufferRegion(Readback, 0, Output, 0, OutputSize);
   CheckD3DResult(CommandList.Close, 'Close command list');
-  CheckD3DResult(Device.CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_ComputeFence, Fence), 'CreateFence');
-  EventHandle := CreateEvent(nil, False, False, nil);
-  if EventHandle = 0 then
-    raise ETopazRuntimeError.Create(recKernel, ['Direct3D fence event creation failed.']);
-  try
-    CheckD3DResult(Fence.SetEventOnCompletion(1, EventHandle), 'SetEventOnCompletion');
-    BaseList := CommandList;
-    Queue.ExecuteCommandLists(1, @BaseList);
-    CheckD3DResult(Queue.Signal(Fence, 1), 'Signal command queue');
-    WaitResult := WaitForSingleObject(EventHandle, INFINITE);
-    if WaitResult <> WAIT_OBJECT_0 then
-      raise ETopazRuntimeError.Create(recKernel,
-        [Format('Waiting for Direct3D execution failed (wait status 0x%.8x, error %d).',
-          [WaitResult, GetLastError])]);
-    if Fence.GetCompletedValue = High(UINT64) then begin
-      CheckD3DResult(Device.GetDeviceRemovedReason, 'Direct3D device removed');
-      raise ETopazRuntimeError.Create(recKernel, ['Direct3D device was removed during execution.']);
-    end;
+  Inc(ComputeContext.FenceValue);
+  CheckD3DResult(ComputeContext.Fence.SetEventOnCompletion(
+    ComputeContext.FenceValue, ComputeContext.EventHandle),
+    'SetEventOnCompletion');
+  BaseList := CommandList;
+  ComputeContext.Queue.ExecuteCommandLists(1, @BaseList);
+  CheckD3DResult(ComputeContext.Queue.Signal(ComputeContext.Fence,
+    ComputeContext.FenceValue), 'Signal command queue');
+  WaitResult := WaitForSingleObject(ComputeContext.EventHandle, INFINITE);
+  if WaitResult <> WAIT_OBJECT_0 then
+    raise ETopazRuntimeError.Create(recKernel,
+      [Format('Waiting for Direct3D execution failed (wait status 0x%.8x, error %d).',
+        [WaitResult, GetLastError])]);
+  if ComputeContext.Fence.GetCompletedValue = High(UINT64) then begin
+    CheckD3DResult(Device.GetDeviceRemovedReason, 'Direct3D device removed');
+    raise ETopazRuntimeError.Create(recKernel, ['Direct3D device was removed during execution.']);
+  end;
     if AOutputSize > 0 then begin
       CheckD3DResult(Readback.Map(0, nil, Mapped), 'Map readback buffer');
       Move(Mapped^, AOutputBuffer^, AOutputSize);
       Readback.Unmap(0, nil);
     end;
+  except
+    ReleaseComputeContext;
+    raise;
+  end;
   finally
-    CloseHandle(EventHandle);
+    LeaveCriticalSection(ComputeLock);
   end;
 end;
 
@@ -2904,7 +2991,7 @@ var
   Parameters: array[0..1] of TComputeRootParameter;
   RootDesc: TComputeRootSignatureDesc;
   PipelineDesc: TD3D12_COMPUTE_PIPELINE_STATE_DESC;
-  ThreadX, ThreadY, ThreadZ: UINT;
+  ThreadX, ThreadY, ThreadZ, CompileFlags: UINT;
 begin
   if not Assigned(AKernel) then
     raise ETopazRuntimeError.Create(recKernel, ['Missing Direct3D 12 kernel.']);
@@ -2926,6 +3013,10 @@ begin
   if (D3DLib = NilHandle) or not Assigned(D3DCompile) or not Assigned(D3DReflect) then
     raise ETopazRuntimeError.Create(recKernel, ['Direct3D 12 environment cannot be loaded.']);
 
+  if Pos('double ', AKernel.SourceCode) > 0 then
+    CompileFlags := D3D12_SKIP_SHADER_OPTIMIZATION
+  else
+    CompileFlags := D3DCOMPILE_OPTIMIZATION_LEVEL3;
   Device := GetHardwareComputeDevice;
   New(Data);
   try
@@ -2934,7 +3025,7 @@ begin
              nil, nil, nil,
              PAnsiChar(TOPAZ_GPU_KERNEL_ENTRYPOINT),
              PAnsiChar(D3D12_COMPILE_TARGET),
-             D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
+             CompileFlags, 0,
              Data^.ShaderBlob, ErrorBlob
            );
 
@@ -3024,6 +3115,7 @@ end;
 
 procedure InitializeGPU;
 begin
+  InitCriticalSection(ComputeLock);
   D3DLib := SafeLoadLibrary(D3DCOMPILER_DLL);
 
   if D3DLib <> NilHandle then begin
@@ -3034,6 +3126,8 @@ end;
 
 procedure FinalizeGPU;
 begin
+  ReleaseComputeContext;
+  DoneCriticalSection(ComputeLock);
   D3DDevice := nil;
   if D3DLib <> NilHandle then
     FreeLibrary(D3DLib);

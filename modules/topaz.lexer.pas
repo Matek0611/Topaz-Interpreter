@@ -261,9 +261,12 @@ type
   TTopazSourceLexerPositionRanges = array of TTopazSourceLexerPositionRange;
   TTopazSourceLexerAnalyzeUnusedCodeEvent = procedure (constref AToken: TTopazSourceToken) of object;
 
+  { TTopazPreprocessorCondition }
+
   TTopazPreprocessorCondition = record
     ParentActive, BranchActive, BranchTaken, ElseSeen: Boolean;
   end;
+
   TTopazPreprocessorConditions = array of TTopazPreprocessorCondition;
 
   { TTopazSourceLexer }

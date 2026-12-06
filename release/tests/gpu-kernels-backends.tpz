@@ -1,0 +1,78 @@
+use Core.Diagnostics(*);
+use Core.GPU(*);
+
+@Kernel
+function KInt(A: Integer, B: Integer): Integer;
+  Result := (A * 7 + B) mod 5 - A div 3 + (A shl 2) xor B;
+end;
+
+function PInt(A: Integer, B: Integer): Integer;
+  Result := (A * 7 + B) mod 5 - A div 3 + (A shl 2) xor B;
+end;
+
+@Kernel
+function KMix(A: Integer, B: Double): Double;
+  Result := A * B - B / 3.0 + A;
+end;
+
+function PMix(A: Integer, B: Double): Double;
+  Result := A * B - B / 3.0 + A;
+end;
+
+@Kernel
+function KSingle(A: Single, B: Single): Single;
+  Result := A * B + A / 7.0 - B;
+end;
+
+function PSingle(A: Single, B: Single): Single;
+  Result := A * B + A / 7.0 - B;
+end;
+
+@Kernel
+function KBranch(A: Integer): Integer;
+  var I: Integer := 0;
+  Result := 0;
+  while I < A do begin
+    if (I mod 3 = 0) or (I > 7) then
+      Result += I * 2
+    else
+      Result -= 1;
+    I += 1;
+  end;
+end;
+
+function PBranch(A: Integer): Integer;
+  var I: Integer := 0;
+  Result := 0;
+  while I < A do begin
+    if (I mod 3 = 0) or (I > 7) then
+      Result += I * 2
+    else
+      Result -= 1;
+    I += 1;
+  end;
+end;
+
+@Kernel
+function KArr(V: array of Integer): array of Integer;
+  var I: Integer;
+  for I := 0..V.Size() - 1 do
+    Result[I] := V[I] * V[I] - I;
+end;
+
+@Kernel([4, 1, 1])
+function KPar(V: array of Double): array of Double;
+  var I: Integer := GlobalThreadIndex();
+  Result[I] := V[I] * 0.5 + I;
+end;
+
+AssertTrue(KInt(13, 5) = PInt(13, 5), 'int mix 1');
+AssertTrue(KInt(-9, 4) = PInt(-9, 4), 'int mix 2');
+AssertTrue(KMix(3, 2.5) = PMix(3, 2.5), 'mixed arithmetic');
+AssertTrue(KSingle(1.5, 2.25) = PSingle(1.5, 2.25), 'single arithmetic');
+AssertTrue(KBranch(20) = PBranch(20), 'branches');
+var R := KArr([1, 2, 3, 4, 5]);
+AssertTrue((R.Size() = 5) and (R[0] = 1) and (R[1] = 3) and (R[4] = 21), 'array result');
+var P := KPar([2.0, 4.0, 6.0, 8.0, 10.0, 12.0]);
+AssertTrue((P.Size() = 6) and (P[0] = 1.0) and (P[1] = 3.0) and (P[5] = 11.0), 'parallel double');
+PrintLine('GPU kernel backend tests passed.');

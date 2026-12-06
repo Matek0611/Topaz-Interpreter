@@ -125,6 +125,7 @@ type
     property Identifier: TTopazSourceToken read FIdentifier;
     property Operation: TTopazSourceToken read FOperation;
     property Value: TTopazExpression read FValue;
+    function ReleaseValue: TTopazExpression;
   end;
 
   { TTopazRetrieveExpression }
@@ -636,6 +637,12 @@ begin
     SetPos(FIdentifier.StartPos, AValue.EndPos)
   else
     SetPos(FIdentifier.StartPos, FIdentifier.EndPos);
+end;
+
+function TTopazAssignmentExpression.ReleaseValue: TTopazExpression;
+begin
+  Result := FValue;
+  FValue := nil;
 end;
 
 destructor TTopazAssignmentExpression.Destroy;

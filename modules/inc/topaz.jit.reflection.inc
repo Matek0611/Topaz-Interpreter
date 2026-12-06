@@ -31,13 +31,13 @@ begin
       Result := 'uint';
     dtInt64:
       case ATarget of
-        gkstMetal: Result := 'long';
+        gkstMetal, gkstOpenCL: Result := 'long';
         gkstHLSL: Result := 'int';
         else Result := 'int64_t';
       end;
     dtUInt64:
       case ATarget of
-        gkstMetal: Result := 'ulong';
+        gkstMetal, gkstOpenCL: Result := 'ulong';
         gkstHLSL: Result := 'uint';
         else Result := 'uint64_t';
       end;
@@ -94,7 +94,6 @@ end;
 function IRImmediateText(const AData: TTopazIRData): UnicodeString;
 var
   SingleValue: Single;
-  DoubleValue: Double;
   Settings: TFormatSettings;
 begin
   case AData.Typ of
@@ -126,14 +125,8 @@ begin
       Result += 'f';
     end;
     dtDouble: begin
-      Move(AData.Imm, DoubleValue, SizeOf(DoubleValue));
-      Settings := DefaultFormatSettings;
-      Settings.DecimalSeparator := '.';
-      Settings.ThousandSeparator := #0;
-      Result := FloatToStr(DoubleValue, Settings);
-      if (Pos('.', Result) = 0) and
-         (Pos('E', TopazUpperCase(Result)) = 0) then
-        Result += '.0';
+      Result := 'topazDouble(' + UIntToStr(Cardinal(AData.Imm and $FFFFFFFF)) +
+        'u, ' + UIntToStr(Cardinal(AData.Imm shr 32)) + 'u)';
     end;
     dtBoolean:
       if AData.Imm = 0 then Result := 'false'
@@ -262,6 +255,8 @@ var
   ZeroText: UnicodeString;
   NeedsInt64, HasExplicitInt64, HasGlobalThreadIndex: Boolean;
   ThreadGroupSize: UInt32;
+  BodyStart: SizeInt;
+  UsesOpenCLDouble: Boolean;
 
   function ReadWord(const AIndex: UnicodeString; AOutput: Boolean): UnicodeString;
   begin
@@ -281,6 +276,7 @@ var
         case ATarget of
           gkstHLSL: Result := 'asint(' + W0 + ')';
           gkstMetal: Result := 'as_type<int>(' + W0 + ')';
+          gkstOpenCL: Result := 'as_int(' + W0 + ')';
           else Result := 'int(' + W0 + ')';
         end;
       dtUInt8, dtUInt16, dtUInt32: Result := W0;
@@ -289,15 +285,21 @@ var
         case ATarget of
           gkstHLSL: Result := 'asfloat(' + W0 + ')';
           gkstMetal: Result := 'as_type<float>(' + W0 + ')';
+          gkstOpenCL: Result := 'as_float(' + W0 + ')';
           else Result := 'uintBitsToFloat(' + W0 + ')';
         end;
       dtDouble:
         if ATarget = gkstHLSL then Result := 'asdouble(' + W0 + ', ' + W1 + ')'
+        else if ATarget = gkstOpenCL then
+          Result := 'as_double(ulong(' + W0 + ') | (ulong(' + W1 + ') << 32))'
         else Result := 'packDouble2x32(uvec2(' + W0 + ', ' + W1 + '))';
       dtInt64, dtUInt64:
         if ATarget = gkstMetal then begin
           Result := '(ulong(' + W0 + ') | (ulong(' + W1 + ') << 32))';
           if AType = dtInt64 then Result := 'as_type<long>(' + Result + ')';
+        end else if ATarget = gkstOpenCL then begin
+          Result := '(ulong(' + W0 + ') | (ulong(' + W1 + ') << 32))';
+          if AType = dtInt64 then Result := 'as_long(' + Result + ')';
         end else begin
           Result := '(uint64_t(' + W0 + ') | (uint64_t(' + W1 + ') << 32))';
           if AType = dtInt64 then Result := 'int64_t(' + Result + ')';
@@ -322,6 +324,7 @@ var
         case ATarget of
           gkstHLSL: Bits := 'asuint(' + AValue + ')';
           gkstMetal: Bits := 'as_type<uint>(' + AValue + ')';
+          gkstOpenCL: Bits := 'as_uint(' + AValue + ')';
           else Bits := 'floatBitsToUint(' + AValue + ')';
         end;
 
@@ -332,12 +335,16 @@ var
           Result := AIndent + 'uint topazLo, topazHi; asuint(' + AValue +
             ', topazLo, topazHi);' + LineEnding + AIndent + W0 +
             ' = topazLo; ' + W1 + ' = topazHi;'
+        else if ATarget = gkstOpenCL then
+          Result := AIndent + 'ulong topazBits = as_ulong(' + AValue + ');' +
+            LineEnding + AIndent + W0 + ' = uint(topazBits); ' + W1 +
+            ' = uint(topazBits >> 32);'
         else
           Result := AIndent + 'uvec2 topazBits = unpackDouble2x32(' + AValue +
             ');' + LineEnding + AIndent + W0 + ' = topazBits.x; ' + W1 +
             ' = topazBits.y;';
       dtInt64, dtUInt64: begin
-        if ATarget = gkstMetal then Bits := 'ulong(' + AValue + ')'
+        if ATarget in [gkstMetal, gkstOpenCL] then Bits := 'ulong(' + AValue + ')'
         else Bits := 'uint64_t(' + AValue + ')';
         Result := AIndent + W0 + ' = uint(' + Bits + '); ' + W1 +
           ' = uint(' + Bits + ' >> 32);';
@@ -372,7 +379,7 @@ var
     Result := '        bool topazValid = true; uint topazPos = 0u;' +
       LineEnding;
     if (AIndex.Typ = dtInt64) and (ATarget <> gkstHLSL) then begin
-      if ATarget = gkstMetal then LimitType := 'long'
+      if ATarget in [gkstMetal, gkstOpenCL] then LimitType := 'long'
       else LimitType := 'int64_t';
       Result += '        if (' + IndexText + ' > ' + LimitType +
         '(4294967295u) || ' + IndexText + ' < -' + LimitType +
@@ -440,8 +447,8 @@ var
       opDiv: Result := '/';
       opMod:
         if AType in IR_DATATYPE_FLOATS then begin
-          if ATarget = gkstVulkanGLSL then Result := 'topaz_fmod'
-          else Result := 'fmod';
+          if ATarget in [gkstMetal, gkstOpenCL] then Result := 'fmod'
+          else Result := 'topaz_fmod';
         end else Result := '%';
       opPow:
         if AType in IR_DATATYPE_FLOATS then Result := 'pow'
@@ -461,6 +468,39 @@ var
     end;
   end;
 
+  function OperandText(constref AData: TTopazIRData;
+    ADoubleOperation: Boolean): UnicodeString;
+  var
+    Value: Double;
+    SingleValue: Single;
+    Bits: UInt64;
+  begin
+    if not ADoubleOperation or (AData.Loc <> dlImmediate) then
+      exit(IRDataText(AData));
+    case AData.Typ of
+      dtInt8: Value := ShortInt(AData.Imm);
+      dtInt16: Value := SmallInt(AData.Imm);
+      dtInt32: Value := LongInt(AData.Imm);
+      dtInt64: Value := Int64(AData.Imm);
+      dtUInt8: Value := Byte(AData.Imm);
+      dtUInt16: Value := Word(AData.Imm);
+      dtUInt32: Value := Cardinal(AData.Imm);
+      dtSingle: begin
+        Move(AData.Imm, SingleValue, SizeOf(SingleValue));
+        Value := SingleValue;
+      end;
+      else exit(IRDataText(AData));
+    end;
+    Move(Value, Bits, SizeOf(Bits));
+    Result := IRDataText(TTopazIRData.Create(dtDouble, dlImmediate, Bits));
+  end;
+
+  function IsDoubleOperation(constref AInstruction: TTopazIRInstruction): Boolean;
+  begin
+    Result := (AInstruction.Dest.Typ = dtDouble) or
+      (AInstruction.Src1.Typ = dtDouble) or (AInstruction.Src2.Typ = dtDouble);
+  end;
+
   function ShaderExpression(constref AInstruction: TTopazIRInstruction):
     UnicodeString;
   var
@@ -468,12 +508,14 @@ var
   begin
     if AInstruction.Code = opGlobalThreadIndex then
       exit('int(topazGlobalThreadIndex)');
-    LeftText := IRDataText(AInstruction.Src1);
+    LeftText := OperandText(AInstruction.Src1,
+      IsDoubleOperation(AInstruction));
     RightText := '';
     if AInstruction.Code in [opAdd, opSub, opMul, opDiv, opMod, opPow, opShl,
       opShr, opOr, opXor, opAnd, opCmpEqual, opCmpNotEqual, opCmpLess,
       opCmpLessEqual, opCmpGreater, opCmpGreaterEqual] then
-      RightText := IRDataText(AInstruction.Src2);
+      RightText := OperandText(AInstruction.Src2,
+        IsDoubleOperation(AInstruction));
     case AInstruction.Code of
       opLoad, opStore:
         Result := LeftText;
@@ -504,8 +546,7 @@ var
         if AInstruction.Code = opPow then
           Result := 'pow(' + LeftText + ', ' + RightText + ')'
         else if (AInstruction.Code = opMod) and
-          (AInstruction.Dest.Typ in IR_DATATYPE_FLOATS) and
-          (ATarget = gkstVulkanGLSL) then
+          (AInstruction.Dest.Typ in IR_DATATYPE_FLOATS) then
           Result := OperatorName + '(' + LeftText + ', ' + RightText + ')'
         else
           Result := '(' + LeftText + ' ' + OperatorName + ' ' +
@@ -547,9 +588,13 @@ var
       opJumpEqual, opJumpNotEqual, opJumpGreater, opJumpGreaterEqual,
       opJumpLess, opJumpLessEqual: begin
         Target := Int64(AInstruction.Dest.Imm);
-        TargetText := '(' + IRDataText(AInstruction.Src1) + ' ' +
+        TargetText := '(' + OperandText(AInstruction.Src1,
+            (AInstruction.Src1.Typ = dtDouble) or
+            (AInstruction.Src2.Typ = dtDouble)) + ' ' +
           ComparisonOperator(AInstruction.Code) + ' ' +
-          IRDataText(AInstruction.Src2) + ')';
+          OperandText(AInstruction.Src2,
+            (AInstruction.Src1.Typ = dtDouble) or
+            (AInstruction.Src2.Typ = dtDouble)) + ')';
         Result := '        topazPc = ' + TargetText + ' ? ' +
           IntToStr(Target) + ' : ' + IntToStr(AIndex + 1) + ';';
       end;
@@ -631,6 +676,61 @@ var
     if (BranchTarget < 0) or (BranchTarget > Count) then
       raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
         secCustom, ['Invalid GPU kernel branch target.']);
+  end;
+
+  function CPUOperand(const AData: TTopazIRData): UnicodeString;
+  begin
+    if AData.Typ in [dtUnused, dtInvalid] then
+      exit('-');
+    if AData.Loc = dlImmediate then
+      exit('#' + IRDataTypeSuffix(AData.Typ) + ':' + UIntToStr(AData.Imm));
+    Result := IRDataName(AData);
+  end;
+
+  function SerializeCPUProgram: UnicodeString;
+  var
+    K: SizeInt;
+    Instruction: TTopazIRInstruction;
+  begin
+    Result := 'TOPAZCPU 1' + #10 +
+      'RETURN ' + IRDataTypeSuffix(Context.ReturnType) + #10 +
+      'FIRSTARRAY ' + IntToStr(FirstArray) + #10 +
+      'GLOBAL ' + IntToStr(Ord(HasGlobalThreadIndex)) + #10 +
+      'RESULT ' + IRDataName(ResultVariable.Data) + #10 +
+      'PARAMS ' + IntToStr(Length(Context.Params)) + #10;
+    for K := 0 to High(Context.Params) do
+      Result += 'P ' + IRDataName(Context.Params[K].Data) + #10;
+    Result += 'VARS ' + IntToStr(VariableNames.Count) + #10;
+    for K := 0 to VariableNames.Count - 1 do
+      Result += 'V ' + VariableNames[K] + #10;
+    Result += 'CODE ' + IntToStr(Count) + #10;
+    for K := 0 to Count - 1 do begin
+      Instruction := Context.Instructions[K];
+      case Instruction.Code of
+        opLoad, opStore, opCnv, opNeg, opNot, opAdd, opSub, opMul, opDiv,
+        opMod, opPow, opShl, opShr, opOr, opXor, opAnd, opCmpEqual,
+        opCmpNotEqual, opCmpLess, opCmpLessEqual, opCmpGreater,
+        opCmpGreaterEqual, opArrayRead, opArrayWrite, opArraySize,
+        opArrayCopy, opGlobalThreadIndex:
+          Result += IRCodeName(Instruction.Code) + ' ' +
+            CPUOperand(Instruction.Dest) + ' ' +
+            CPUOperand(Instruction.Src1) + ' ' +
+            CPUOperand(Instruction.Src2) + #10;
+        opJump, opJumpEqual, opJumpNotEqual, opJumpGreater, opJumpGreaterEqual,
+        opJumpLess, opJumpLessEqual:
+          Result += IRCodeName(Instruction.Code) + ' ' +
+            IntToStr(Int64(Instruction.Dest.Imm)) + ' ' +
+            CPUOperand(Instruction.Src1) + ' ' +
+            CPUOperand(Instruction.Src2) + #10;
+        opRet:
+          Result += IRCodeName(Instruction.Code) + ' - - -' + #10;
+        else
+          raise ETopazSyntaxError.Create(AStatement.StartPos,
+            AStatement.EndPos, secCustom,
+            ['GPU kernel operation is not supported: ' +
+             IRCodeName(Instruction.Code)]);
+      end;
+    end;
   end;
 
 begin
@@ -771,7 +871,24 @@ begin
         secCustom, ['GPU kernel result variable is missing.']);
     AddVariableDeclaration(ResultVariable.Data);
 
+    if ATarget = gkstCPU then begin
+      Result := SerializeCPUProgram;
+      exit;
+    end;
+
     case ATarget of
+      gkstOpenCL: begin
+        Result := '#define int(x) ((int)(x))' + LineEnding +
+          '#define uint(x) ((uint)(x))' + LineEnding +
+          '#define long(x) ((long)(x))' + LineEnding +
+          '#define ulong(x) ((ulong)(x))' + LineEnding +
+          '#define float(x) ((float)(x))' + LineEnding +
+          '#define double(x) ((double)(x))' + LineEnding +
+          '__kernel void TopazKernelMain(__global const uint* topazInput, ' +
+          '__global uint* topazOutput) {' + LineEnding +
+          '  uint topazGlobalThreadIndex = (uint)get_global_id(0);' +
+          LineEnding;
+      end;
       gkstHLSL: begin
         Result := 'StructuredBuffer<uint> topazInput : register(t0);' +
           LineEnding +
@@ -812,6 +929,7 @@ begin
       end;
     end;
 
+    BodyStart := Length(Result);
     if HasGlobalThreadIndex then
       Result += '  if (topazGlobalThreadIndex >= topazInput[' +
         IntToStr(Length(Context.Params) * 2) + ']) return;' + LineEnding
@@ -864,6 +982,47 @@ begin
       Result += StoreValue(Context.ReturnType, '0u', Expr, '  ') + LineEnding;
     end;
     Result += '}' + LineEnding;
+
+    UsesOpenCLDouble := (ATarget = gkstOpenCL) and
+      (Pos('double', Copy(Result, BodyStart + 1, Length(Result))) > 0);
+
+    if (ATarget = gkstHLSL) and (Pos('topaz_fmod(', Result) > 0) then begin
+      Expr := 'float topaz_fmod(float a, float b) { return fmod(a, b); }' +
+        LineEnding;
+      if (Pos('double topaz_', Result) > 0) then
+        Expr +=
+          'double topaz_trunc(double x) { uint lo, hi; asuint(x, lo, hi); ' +
+          'int e = int((hi >> 20) & 2047u) - 1023; ' +
+          'if (e < 0) { hi &= 2147483648u; lo = 0u; } ' +
+          'else if (e < 20) { hi &= ~(1048575u >> e); lo = 0u; } ' +
+          'else if (e < 52) { lo &= ~(4294967295u >> (e - 20)); } ' +
+          'return asdouble(lo, hi); }' + LineEnding +
+          'double topaz_fmod(double a, double b) { ' +
+          'return a - topaz_trunc(a / b) * b; }' + LineEnding;
+      Insert(Expr, Result, Pos('[numthreads', Result));
+    end;
+
+    if Pos('topazDouble(', Result) > 0 then begin
+      if FirstArray >= 0 then
+        Expr := '(topazInput[' + IntToStr(FirstArray * 2) + '] & 3u)'
+      else
+        Expr := '(topazInput[' + IntToStr(Length(Context.Params) * 2) +
+          '] >> 1)';
+      if ATarget = gkstVulkanGLSL then
+        Insert('#define topazDouble(l, h) packDouble2x32(uvec2((l) | ' + Expr +
+          ', (h) | ' + Expr + '))' + LineEnding, Result,
+          Pos('layout(local_size_x', Result))
+      else if ATarget = gkstOpenCL then
+        Result := '#define topazDouble(l, h) as_double(ulong((l) | ' + Expr +
+          ') | (ulong((h) | ' + Expr + ') << 32))' + LineEnding + Result
+      else
+        Result := '#define topazDouble(l, h) asdouble((l) | ' + Expr +
+          ', (h) | ' + Expr + ')' + LineEnding + Result;
+    end;
+
+    if UsesOpenCLDouble then
+      Result := '#pragma OPENCL EXTENSION cl_khr_fp64 : enable' +
+        LineEnding + Result;
 
     if (ATarget = gkstVulkanGLSL) and
       (pos('topaz_fmod(', Result) > 0) then

@@ -1,5 +1,5 @@
 use Core.GUI(Window, ContextMenu, Action, ActionList, Application as App, Panel, TextLabel, Button, CheckBox, TextBox,
-  ComboBox, Slider, ProgressBar, ToggleSwitch, Separator, TabControl, CustomControl, GUICanvas);
+  ComboBox, Slider, ProgressBar, ToggleSwitch, Separator, TabControl, CustomControl);
 
 App.SetTranslations('pl', #[
   'demo.title': 'Elementy interfejsu Topaza',
@@ -43,13 +43,13 @@ type of
       self.Initialize();
     end;
 
-    public method Paint(c: GUICanvas);
+    public method Paint(c: auto);
       var i := 0;
       while i < 5 do begin
-        var color := $C0C0C0FF;
+        var starColor := $C0C0C0FF;
         if i < self.Stars then
-          color := $F5B400FF;
-        c.FillEllipse(i * 26 + 2, 2, 22, 22, color);
+          starColor := $F5B400FF;
+        c.FillEllipse(i * 26 + 2, 2, 22, 22, starColor);
         i := i + 1;
       end;
     end;
@@ -66,6 +66,7 @@ end;
 
 var w := Window();
 w.title := App.Translate('demo.title', 'Topaz UI elements');
+w.Resize(480, 720);
 w.center();
 
 var root := Panel();
@@ -112,10 +113,10 @@ root.AddChild(check);
 root.AddChild(sw);
 root.AddChild(Separator());
 
-var canvas := Panel();
-canvas.Update(#['Height': 80, 'CustomPaint': false, 'Radius': 8]);
-canvas.Events['paint'] := ^@VarArgs function(): Boolean;
-  var c := canvas.Canvas;
+var paintPanel := Panel();
+paintPanel.Update(#['Height': 80, 'CustomPaint': false, 'Radius': 8]);
+paintPanel.Events['paint'] := ^@VarArgs function(): Boolean;
+  var c := paintPanel.Canvas;
   var cw := c.Width;
   var ch := c.Height;
   c.FillGradient(0, 0, cw, ch, 0, $3060F0FF, $60C0FFFF, 8);
@@ -123,7 +124,7 @@ canvas.Events['paint'] := ^@VarArgs function(): Boolean;
   c.DrawText(App.Translate('demo.paint', 'Custom paint'), 12, 8, 200, 20, $FFFFFFFF, 14);
   Result := true;
 end;
-root.AddChild(canvas);
+root.AddChild(paintPanel);
 var rate := Rating.Create(3);
 root.AddChild(rate);
 
@@ -217,15 +218,15 @@ w.Menu.Add(App.Translate('demo.close', 'Close'), ^@VarArgs function(): Boolean;
   w.Close();
   Result := true;
 end, fileMenu, 'Ctrl+W');
-var menu := ContextMenu();
-var nameItem := menu.Add(App.Translate('demo.nameMenu', 'Name'), ^@VarArgs function(): Boolean;
+var popup := ContextMenu();
+var nameItem := popup.Add(App.Translate('demo.nameMenu', 'Name'), ^@VarArgs function(): Boolean;
   Result := true;
 end);
-menu.Add(App.Translate('demo.clearName', 'Clear name'), ^@VarArgs function(): Boolean;
+popup.Add(App.Translate('demo.clearName', 'Clear name'), ^@VarArgs function(): Boolean;
   nameBox.Text := '';
   Result := true;
 end, nameItem);
-menu.Attach(w);
+popup.Attach(w);
 // Keep the text box's native editing menu available for localization checks.
 
 w.show();

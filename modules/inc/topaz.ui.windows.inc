@@ -7169,7 +7169,7 @@ type
     FontVariants: TTopazUIElementFontVariants;
     HorizontalPosition, VerticalPosition: TTopazUIElementTextPosition;
     Wrap: TTopazUIElementTextWrap;
-    Overflow: UnicodeString;
+    Overflow, Runs: UnicodeString;
     Layout: IDWriteTextLayout;
   end;
 
@@ -7187,7 +7187,7 @@ begin
 end;
 
 function Win32FindTextLayout(const APart: TTopazUIElementText;
-  const AFontName: UnicodeString; AFontSize: Double): IDWriteTextLayout;
+  const AFontName, ARuns: UnicodeString; AFontSize: Double): IDWriteTextLayout;
 var
   I, First: SizeInt;
 begin
@@ -7202,12 +7202,12 @@ begin
         (LetterSpacing = APart.LetterSpacing) and (LineHeight = APart.LineHeight) and
         (HorizontalPosition = APart.HorizontalPosition) and
         (VerticalPosition = APart.VerticalPosition) and (Wrap = APart.Wrap) and
-        (Overflow = APart.Overflow) then
+        (Overflow = APart.Overflow) and (Runs = ARuns) then
           exit(Layout);
 end;
 
 procedure Win32StoreTextLayout(const APart: TTopazUIElementText;
-  const AFontName: UnicodeString; AFontSize: Double; ALayout: IDWriteTextLayout);
+  const AFontName, ARuns: UnicodeString; AFontSize: Double; ALayout: IDWriteTextLayout);
 var
   Bucket, Slot, I: SizeInt;
 begin
@@ -7233,9 +7233,38 @@ begin
     VerticalPosition := APart.VerticalPosition;
     Wrap := APart.Wrap;
     Overflow := APart.Overflow;
+    Runs := ARuns;
     Layout := ALayout;
   end;
   Win32NextTextLayout[Bucket] := (Slot + 1) mod WIN32_TEXT_CACHE_WAYS;
+end;
+
+function Win32TextRunKey(constref ATextBlock: TTopazUIElementTextBlock;
+  const ARanges: array of TDWRITE_TEXT_RANGE; out AKey: UnicodeString): Boolean;
+var
+  I: SizeInt;
+  Variant: TTopazUIElementFontVariant;
+  Variants: LongWord;
+begin
+  AKey := '';
+  Result := False;
+  for I := 0 to High(ARanges) do begin
+    if ARanges[I].length = 0 then
+      continue;
+    if ATextBlock.Parts[I].Ruby.Content <> '' then
+      exit;
+    Variants := 0;
+    for Variant in ATextBlock.Parts[I].Font.Variants do
+      Variants := Variants or (LongWord(1) shl Ord(Variant));
+    AKey := AKey + System.WideChar(ARanges[I].length) +
+      System.WideChar(Round(Win32FontSize(ATextBlock.Parts[I].Font) * 64) and $FFFF) +
+      System.WideChar(ATextBlock.Parts[I].Font.Weight) +
+      System.WideChar(Ord(ATextBlock.Parts[I].Font.Style) or (Variants shl 4)) +
+      System.WideChar(Round(ATextBlock.Parts[I].Font.Width * 1000) and $FFFF) +
+      System.WideChar(Round(ATextBlock.Parts[I].LetterSpacing * 256) and $FFFF) +
+      Win32FontName(ATextBlock.Parts[I].Font) + #1;
+  end;
+  Result := True;
 end;
 
 procedure Win32DrawTextBlock(constref ATextBlock: TTopazUIElementTextBlock;
@@ -7274,6 +7303,12 @@ var
   Selection: TTopazUIElementTextSelection;
   FontName: UnicodeString;
   FontSize: Double;
+  KeyPart: TTopazUIElementText;
+  RunKey: UnicodeString = '';
+  AllText: TDWRITE_TEXT_RANGE;
+  PlainColors: Boolean;
+  RunBrush: ID2D1SolidColorBrush;
+  RunColor: TTopazUIColor;
 begin
   if Length(ATextBlock.Parts) = 0 then
     exit;
@@ -7329,11 +7364,16 @@ begin
 
   FontName := Win32FontName(ATextBlock.Parts[BasePartIndex].Font);
   FontSize := Win32FontSize(ATextBlock.Parts[BasePartIndex].Font);
-  Cacheable := (Length(ATextBlock.Parts) = 1) and not ApplyIndent and
-    (Length(ATextBlock.Parts[0].Overflow) <= 16) and (Length(FullContent) <= 4096) and
-    (Length(FontName) <= 256);
-  if Cacheable then
-    TextLayout := Win32FindTextLayout(ATextBlock.Parts[0], FontName, FontSize);
+  Cacheable := (Length(ATextBlock.Parts) <= 64) and not ApplyIndent and
+    (Length(ATextBlock.Parts[BasePartIndex].Overflow) <= 16) and
+    (Length(FullContent) <= 4096) and (Length(FontName) <= 256);
+  if Cacheable and (Length(ATextBlock.Parts) > 1) then
+    Cacheable := Win32TextRunKey(ATextBlock, Ranges, RunKey);
+  if Cacheable then begin
+    KeyPart := ATextBlock.Parts[BasePartIndex];
+    KeyPart.Content := FullContent;
+    TextLayout := Win32FindTextLayout(KeyPart, FontName, RunKey, FontSize);
+  end;
   LayoutCached := Assigned(TextLayout);
   if LayoutCached then begin
     if TextLayout.GetMaxWidth <> BlockWidth then
@@ -7412,7 +7452,7 @@ begin
       end;
     end;
     if Cacheable then
-      Win32StoreTextLayout(ATextBlock.Parts[0], FontName, FontSize, TextLayout);
+      Win32StoreTextLayout(KeyPart, FontName, RunKey, FontSize, TextLayout);
   end;
 
   // Plain single-part text uses the renderer's default brush, including color fonts.
@@ -7421,8 +7461,29 @@ begin
     (Length(ATextBlock.Parts[BasePartIndex].Decoration) > 0) or
     (ATextBlock.Parts[BasePartIndex].Outline.Size > 0) or
     (ATextBlock.Parts[BasePartIndex].Ruby.Content <> '');
+  PlainColors := DrawingEffects and (Length(ATextBlock.Selection.Positions) = 0) and
+    not ApplyIndent;
+  if PlainColors then
+    for I := 0 to High(Ranges) do
+      if (Ranges[I].length > 0) and ((Length(ATextBlock.Parts[I].Decoration) > 0) or
+        (ATextBlock.Parts[I].Outline.Size > 0) or
+        (ATextBlock.Parts[I].Ruby.Content <> '')) then begin
+        PlainColors := False;
+        break;
+      end;
   try
-    if DrawingEffects then
+    if PlainColors then begin
+      RunBrush := nil;
+      for I := 0 to High(Ranges) do begin
+        if Ranges[I].length = 0 then
+          continue;
+        if (RunBrush = nil) or (ATextBlock.Parts[I].Color <> RunColor) then begin
+          RunColor := ATextBlock.Parts[I].Color;
+          OleCheck(ARenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(RunColor), nil, RunBrush));
+        end;
+        OleCheck(TextLayout.SetDrawingEffect(RunBrush, Ranges[I]));
+      end;
+    end else if DrawingEffects then
       for I := 0 to High(Ranges) do begin
         if Ranges[I].length = 0 then
           continue;
@@ -7475,7 +7536,7 @@ begin
         ARenderTarget.SetTransform(MatTransform);
       end;
 
-      if not DrawingEffects and not ApplyIndent and
+      if (PlainColors or not DrawingEffects) and not ApplyIndent and
         (ATextBlock.Parts[BasePartIndex].Overflow = '') then
         ARenderTarget.DrawTextLayout(Point2F(DrawX, DrawY), TextLayout,
           ABaseBrush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT)
@@ -7493,8 +7554,11 @@ begin
       ARenderTarget.PopAxisAlignedClip();
     end;
   finally
-    if Cacheable and DrawingEffects then
-      OleCheck(TextLayout.SetDrawingEffect(nil, Ranges[0]));
+    if Cacheable and DrawingEffects then begin
+      AllText.startPosition := 0;
+      AllText.length := Length(FullContent);
+      OleCheck(TextLayout.SetDrawingEffect(nil, AllText));
+    end;
   end;
 end;
 
@@ -7898,6 +7962,7 @@ const
   WIN_SCROLL_TIMER_ID = $CC0CC0CD;
   WIN_SCROLLBAR_TIMER_ID = $CC0CC0CE;
   WIN_POPUP_FADE_TIMER_ID = $CC0CC0CF;
+  WIN_POPUP_WATCH_TIMER_ID = $CC0CC0D1;
   WIN_ANIMATION_FRAME_TIMER_ID = $CC0CC0D0;
 
   MONITOR_DEFAULTTONULL = 0;
@@ -8052,6 +8117,7 @@ type
     FadeEffect: IDCompositionEffectGroup;
     FadeVisual: IDCompositionVisual3;
     FadeTargetX, FadeTargetY, FadeSlideOffset: LongInt;
+    WatchRect: TRect;
     PopupSlideDirection: LongInt;
     PopupMode: Boolean;
     RenderedBeforeShow: Boolean;
@@ -8661,6 +8727,18 @@ begin
     KillTimer(AWindow^.Base.Handle, WIN_SCROLLBAR_TIMER_ID);
 end;
 
+function Win32Microseconds: QWord;
+var
+  Frequency, Counter: Int64;
+begin
+  Frequency := 0;
+  Counter := 0;
+  QueryPerformanceFrequency(Frequency);
+  QueryPerformanceCounter(Counter);
+  Result := QWord(Counter div Frequency) * 1000000 +
+    QWord((Counter mod Frequency) * 1000000 div Frequency);
+end;
+
 procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double);
 var
   TargetX, TargetY, MaxX, MaxY: Double;
@@ -8696,7 +8774,8 @@ begin
     ScrollStartY := ScrollY;
     ScrollTargetX := TargetX;
     ScrollTargetY := TargetY;
-    ScrollStarted := GetTickCount64;
+    if not ScrollAnimating then
+      ScrollStarted := Win32Microseconds - 12000;
     ScrollAnimating := True;
     Win32TrackAnimation(
       PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata)^.ScrollAnimations, AElement);
@@ -8713,7 +8792,7 @@ var
 
   procedure Walk(E: PTopazUIElement);
   var
-    Progress, Weight, MaxY: Double;
+    Elapsed, Weight, MaxY: Double;
   begin
     with E^.Properties do
       if ScrollAnimating then begin
@@ -8721,8 +8800,9 @@ var
           ((Style.Overflow <> ovScroll) and (Control <> ckListBox)) then
           ScrollAnimating := False
         else begin
-          Progress := Math.Min(1, (Now - ScrollStarted) / 140);
-          Weight := 1 - Sqr(1 - Progress) * (1 - Progress);
+          Elapsed := Math.Min(50, (Now - ScrollStarted) / 1000);
+          Weight := 1 - Exp(-Elapsed / 45);
+          ScrollStarted := Now;
           ScrollTargetX := Math.Max(0, Math.Min(ScrollTargetX,
             Math.Max(0, ContentWidth - E^.Base.Box.Width)));
           if Control = ckListBox then
@@ -8730,19 +8810,21 @@ var
           else
             MaxY := ContentHeight - E^.Base.Box.Height;
           ScrollTargetY := Math.Max(0, Math.Min(ScrollTargetY, Math.Max(0, MaxY)));
-          ScrollStartX := Math.Max(0, Math.Min(ScrollStartX,
-            Math.Max(0, ContentWidth - E^.Base.Box.Width)));
-          ScrollStartY := Math.Max(0, Math.Min(ScrollStartY, Math.Max(0, MaxY)));
-          ScrollX := ScrollStartX + (ScrollTargetX - ScrollStartX) * Weight;
-          ScrollY := ScrollStartY + (ScrollTargetY - ScrollStartY) * Weight;
-          ScrollAnimating := Progress < 1;
+          ScrollX := ScrollX + (ScrollTargetX - ScrollX) * Weight;
+          ScrollY := ScrollY + (ScrollTargetY - ScrollY) * Weight;
+          ScrollAnimating := (Abs(ScrollTargetX - ScrollX) >= 0.5) or
+            (Abs(ScrollTargetY - ScrollY) >= 0.5);
+          if not ScrollAnimating then begin
+            ScrollX := ScrollTargetX;
+            ScrollY := ScrollTargetY;
+          end;
           Win32QueueScroll(AWindow, E);
           Active := Active or ScrollAnimating;
         end;
       end;
   end;
 begin
-  Now := GetTickCount64;
+  Now := Win32Microseconds;
   Active := False;
   List := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollAnimations;
   for I := High(List^) downto 0 do begin
@@ -9086,7 +9168,7 @@ begin
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
-      if Self^.PassivePopup then exit(HTTRANSPARENT);
+      if Self^.PassivePopup and not Self^.PassiveClickable then exit(HTTRANSPARENT);
       Padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
       ScreenToClient(AHandle, Self^.MousePosition);
@@ -9269,6 +9351,15 @@ begin
         KillTimer(AHandle, WIN_ANIMATION_FRAME_TIMER_ID);
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending := False;
         Self^.DispatchAnimationFrame;
+        exit(0);
+      end;
+      if (AWParam = WIN_POPUP_WATCH_TIMER_ID) and Assigned(Self) then begin
+        if Assigned(Self^.Parent) and Self^.PassivePopup then begin
+          if not GetWindowRect(Self^.Parent^.Base.Handle, WRect) or IsIconic(Self^.Parent^.Base.Handle) or
+             not CompareMem(@WRect, @PTopazWin32WindowMetadata(Self^.Base.Metadata)^.WatchRect, SizeOf(TRect)) then
+            Self^.Hide;
+        end else
+          KillTimer(AHandle, WIN_POPUP_WATCH_TIMER_ID);
         exit(0);
       end;
       if (AWParam = WIN_POPUP_FADE_TIMER_ID) and Assigned(Self) then begin
@@ -9735,6 +9826,7 @@ begin
   Resizeable := True;
   Focusable := True;
   PassivePopup := False;
+  PassiveClickable := False;
   Topmost := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
@@ -10308,6 +10400,10 @@ begin
   end;
   SetWindowPos(Base.Handle, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE or SWP_NOACTIVATE);
   Show;
+  if PassivePopup then begin
+    GetWindowRect(AAnchor^.Window^.Base.Handle, PTopazWin32WindowMetadata(Base.Metadata)^.WatchRect);
+    SetTimer(Base.Handle, WIN_POPUP_WATCH_TIMER_ID, 120, nil);
+  end;
 end;
 
 procedure TTopazUIWindow.ShowAtScreen(X, Y: Integer; AAtPointer: Boolean);
@@ -10355,6 +10451,7 @@ var
   WasPassive: Boolean;
 begin
   WasPassive := PassivePopup;
+  KillTimer(Base.Handle, WIN_POPUP_WATCH_TIMER_ID);
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
   if CapturedPopup = @Self then begin
@@ -10377,6 +10474,7 @@ begin
     Update([wupOpacity]);
   end;
   PassivePopup := False;
+  PassiveClickable := False;
   if WasPassive then Update([wupEffects]);
 end;
 
@@ -10558,7 +10656,7 @@ begin
   finally
     ReleaseTasks;
     MainMenu.Done;
-    Animations.Free;
+    FreeAndNil(Animations);
     ClearWindows;
     Handlers.Clear;
     DestroyWindow(Handle);

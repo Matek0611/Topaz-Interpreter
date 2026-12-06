@@ -537,6 +537,79 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
 
+  TTopazGUIEasing = class
+  private
+    FVM: TTopazXVirtualMachine;
+    FCallback: TTopazXHostCallback;
+  public
+    constructor Create(AVM: TTopazXVirtualMachine; AFunction, AHost: TTopazXObject);
+    destructor Destroy; override;
+    function Evaluate(ATime: Double): Double;
+    function Probe: Boolean;
+  end;
+
+  TTopazGUIAnimationKeyframe = record
+    Progress, Value: Double;
+    Easing: UnicodeString;
+  end;
+
+  { TTopazGUIAnimation }
+
+  TTopazGUIAnimation = class(TTopazXObjectTypData)
+  private
+    FVM: TTopazXVirtualMachine;
+    FRoot, FOnUpdate, FOnEnd: TTopazXHostCallback;
+    FOnUpdateObject, FOnEndObject: TTopazXObject;
+    FEasingObject: TTopazXObject;
+    FEasingImpl: TTopazGUIEasing;
+    FOldEasings: array of TTopazGUIEasing;
+    FCustomEasing: TTopazUIAnimationCubicBezier;
+    FHasCustomEasing: Boolean;
+    FAnim: TTopazUIAnimation;
+    FValue, FProgress: Double;
+    FRunning: Boolean;
+    FKeyframes: array of TTopazGUIAnimationKeyframe;
+
+    procedure Tick;
+    procedure Finished;
+    procedure Release;
+    procedure CallHandler(ACallback: TTopazXHostCallback; AWithValue: Boolean);
+  public
+    Duration, Delay: Double;
+    Easing, Direction: UnicodeString;
+    Loops: Int64;
+  public
+    constructor Create(AObject: TTopazXObject); override;
+    destructor Destroy; override;
+
+    procedure SetHandler(AEnd: Boolean; AFunction: TTopazXObject);
+    procedure SetEasingFunction(AFunction: TTopazXObject);
+    procedure AddKeyframe(AProgress, AValue: Double; const AEasing: UnicodeString);
+    procedure ClearKeyframes;
+    procedure Start;
+    procedure Stop;
+
+    property OnUpdateObject: TTopazXObject read FOnUpdateObject;
+    property OnEndObject: TTopazXObject read FOnEndObject;
+    property EasingObject: TTopazXObject read FEasingObject;
+    property Value: Double read FValue;
+    property Progress: Double read FProgress;
+    property Running: Boolean read FRunning;
+  end;
+
+  { TTopazXTypeGUIAnimation }
+
+  TTopazXTypeGUIAnimation = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
 var
   GUIActions: array of TTopazGUIAction;
 
@@ -690,6 +763,76 @@ begin
   Result := True;
 end;
 
+function GUIImage_LoadHex(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  Bytes: TBytes;
+  I, Count, Hi, Lo: SizeInt;
+
+  function Nibble(AChar: WideChar): SizeInt;
+  begin
+    case AChar of
+      '0'..'9': Result := Ord(AChar) - 48;
+      'a'..'f': Result := Ord(AChar) - 87;
+      'A'..'F': Result := Ord(AChar) - 55;
+    else
+      Result := -1;
+    end;
+  end;
+
+begin
+  Text := UnicodeString(AArguments[1].Data);
+  SetLength(Bytes, Length(Text) div 2 + 1);
+  Count := 0;
+  Hi := -1;
+
+  for I := 1 to Length(Text) do begin
+    Lo := Nibble(Text[I]);
+
+    if Lo < 0 then
+      Continue;
+
+    if Hi < 0 then
+      Hi := Lo
+    else begin
+      Bytes[Count] := Hi * 16 + Lo;
+      Inc(Count);
+      Hi := -1;
+    end;
+  end;
+
+  SetLength(Bytes, Count);
+
+  with TTopazGUIImageData(AArguments[0].TypData) do
+    if Image = nil then
+      Image := TTopazUIGraphic.Create;
+
+  GUIImageOf(AArguments[0]).LoadFromBytes(Bytes);
+  Result := True;
+end;
+
+function GUIImage_SaveHex(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+const
+  Digits: UnicodeString = '0123456789abcdef';
+var
+  Bytes: TBytes;
+  Text: UnicodeString;
+  I: SizeInt;
+begin
+  Bytes := GUIImage_Require(AVM, AArguments[0]).SaveToBytes('png');
+  SetLength(Text, Length(Bytes) * 2);
+
+  for I := 0 to High(Bytes) do begin
+    Text[I * 2 + 1] := Digits[Bytes[I] shr 4 + 1];
+    Text[I * 2 + 2] := Digits[Bytes[I] and 15 + 1];
+  end;
+
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  Result := True;
+end;
+
 function GUIImage_BytesObject(AVM: TTopazVirtualMachineBase;
   const ABytes: TBytes): TTopazXObject;
 var
@@ -798,7 +941,9 @@ begin
   NativeMethod(Self, 'SAVETOFILE', @GUIImage_Save, nil, ['PATH'], [StringType]);
   NativeMethod(Self, 'LOADFROMTEXT', @GUIImage_LoadText, nil, ['TEXT'], [StringType]);
   NativeMethod(Self, 'LOADFROMBASE64', @GUIImage_LoadBase64, nil, ['TEXT'], [StringType]);
-  NativeMethod(Self, 'LOADFROMBYTES', @GUIImage_LoadBytes, nil, ['BYTES'], [ByteArrayType]);
+  NativeMethod(Self, 'LOADFROMHEX', @GUIImage_LoadHex, nil, ['TEXT'], [StringType]);
+  NativeMethod(Self, 'SAVETOHEX', @GUIImage_SaveHex, StringType, [], []);
+  NativeMethod(Self, 'LOADFROMBYTES',@GUIImage_LoadBytes, nil, ['BYTES'], [ByteArrayType]);
   NativeMethod(Self, 'SAVETOBYTES', @GUIImage_SaveBytes, ByteArrayType,
     ['EXTENSION'], [StringType], 1);
   NativeMethod(Self, 'SAVETOBASE64', @GUIImage_SaveBase64, StringType, [], []);
@@ -1647,6 +1792,65 @@ begin
   TTopazXHostCallback(AUserData).Free;
 end;
 
+constructor TTopazGUIEasing.Create(AVM: TTopazXVirtualMachine; AFunction, AHost: TTopazXObject);
+begin
+  inherited Create;
+  FVM := AVM;
+  FCallback := TTopazXHostCallback.Create(AVM, AFunction, AHost);
+end;
+
+destructor TTopazGUIEasing.Destroy;
+begin
+  FCallback.Free;
+  inherited Destroy;
+end;
+
+function TTopazGUIEasing.Evaluate(ATime: Double): Double;
+var
+  Arg: TTopazXObject;
+  Handled: Boolean;
+begin
+  Result := ATime;
+  Arg := TTopazXObject(FVM.CreateObjectDouble(ATime));
+  FVM.GC.AddRoot(Arg);
+  try
+    if FCallback.Call([Arg], Handled) and FCallback.HasReturnNumber and
+      not IsNan(FCallback.ReturnNumber) and not IsInfinite(FCallback.ReturnNumber) then
+      Result := FCallback.ReturnNumber;
+  finally
+    FVM.GC.RemoveRoot(Arg);
+  end;
+end;
+
+function TTopazGUIEasing.Probe: Boolean;
+var
+  Arg: TTopazXObject;
+  Handled: Boolean;
+begin
+  Arg := TTopazXObject(FVM.CreateObjectDouble(0.5));
+  FVM.GC.AddRoot(Arg);
+  try
+    Result := FCallback.Call([Arg], Handled) and FCallback.HasReturnNumber and
+      not IsNan(FCallback.ReturnNumber) and not IsInfinite(FCallback.ReturnNumber);
+  finally
+    FVM.GC.RemoveRoot(Arg);
+  end;
+end;
+
+function MakeGUIEasing(AVM: TTopazXVirtualMachine; AFunction, AHost: TTopazXObject): TTopazGUIEasing;
+begin
+  Result := TTopazGUIEasing.Create(AVM, AFunction, AHost);
+  if not Result.Probe then begin
+    Result.Free;
+    raise EArgumentException.Create('Easing function must take a Double and return a finite number.');
+  end;
+end;
+
+function IsFunctionObject(AObject: TTopazXObject): Boolean;
+begin
+  Result := Assigned(AObject) and (AObject.Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]);
+end;
+
 type
   TTopazGUIControlBinding = class(TTopazXHostCallback)
   public
@@ -2298,10 +2502,20 @@ begin
     Cv^.StrokePath(AC(AArguments, 1), CvWidth(AArguments, 2));
 end;
 
+function CanvasLower(const AValue: UnicodeString): UnicodeString;
+var
+  I: SizeInt;
+begin
+  Result := AValue;
+  for I := 1 to Length(AValue) do
+    if (AValue[I] >= 'A') and (AValue[I] <= 'Z') then
+      Result[I] := System.WideChar(Ord(AValue[I]) + 32);
+end;
+
 function CanvasTextPosition(const AValue: UnicodeString;
   AVertical: Boolean): TTopazUIElementTextPosition;
 begin
-  case TopazLowerCase(Trim(AValue)) of
+  case CanvasLower(Trim(AValue)) of
     '', 'start', 'left', 'top': Result := tpStart;
     'end', 'right', 'bottom': Result := tpEnd;
     'center', 'middle': Result := tpCenter;
@@ -2346,6 +2560,131 @@ begin
   end;
   Block.AddText(Txt);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)));
+end;
+
+type
+  TMeasureSlot = record
+    Key: UnicodeString;
+    Width: Double;
+  end;
+
+const
+  MeasureSlotCount = 32749;
+
+var
+  MeasureSlots: array of TMeasureSlot;
+
+function MeasureWordWidth(const AFont: TTopazUIElementFont; const ABase, AWord: UnicodeString): Double;
+var
+  Key: UnicodeString;
+  Slot: SizeInt;
+  H: Cardinal;
+  I: SizeInt;
+  Block: TTopazUIElementTextBlock;
+  Text: TTopazUIElementText;
+  Size: TPointF;
+  Bar: Double;
+begin
+  if Length(MeasureSlots) = 0 then
+    SetLength(MeasureSlots, MeasureSlotCount);
+  Key := ABase + AWord;
+  H := 5381;
+  for I := 1 to Length(Key) do
+    H := H * 33 + Ord(Key[I]);
+  Slot := H mod MeasureSlotCount;
+  if MeasureSlots[Slot].Key = Key then
+    exit(MeasureSlots[Slot].Width);
+  Block.Init;
+  Text.Init;
+  Text.Content := AWord + '|';
+  Text.Font := AFont;
+  Text.Wrap := twNone;
+  Block.AddText(Text);
+  Size := TopazUIMeasureText(Block, 0);
+  Result := Size.X;
+  if AWord <> '' then begin
+    Bar := MeasureWordWidth(AFont, ABase, '');
+    Result := Result - Bar;
+    Slot := H mod MeasureSlotCount;
+  end;
+  MeasureSlots[Slot].Key := Key;
+  MeasureSlots[Slot].Width := Result;
+end;
+
+function Canvas_MeasureWords(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  ArrayType: TTopazXType;
+  Items: TTopazXObjectArray;
+  Text, Base: UnicodeString;
+  Font: TTopazUIElementFont;
+  Size, Start, Stop, Count: SizeInt;
+
+  procedure Push(AValue: LongInt);
+  var
+    Item: TTopazXObject;
+  begin
+    if Count >= Length(Items) then
+      SetLength(Items, Length(Items) * 2 + 16);
+    Item := TTopazXObject(AVM.CreateObjectInteger(AValue));
+    AResult.AddChild(Item);
+    Items[Count] := Item;
+    Inc(Count);
+  end;
+
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Text := UnicodeString(AArguments[1].Data);
+  Font := GUIFontData(AArguments[2]).Font;
+  Base := Font.Name + '/' + FloatToStr(Font.Size) + '/' + IntToStr(Font.Weight) + '/' +
+    IntToStr(Ord(Font.Style)) + '/' + #1;
+  ArrayType := TTopazXType(VM.GetGlobalType(Hash('ARRAY(INTEGER)')));
+  AResult := TTopazXObject.New(VM, ArrayType);
+  VM.GC.AddRoot(AResult);
+  try
+    Count := 0;
+    SetLength(Items, 0);
+    Size := Length(Text);
+    Start := 1;
+    while Start <= Size do begin
+      if Text[Start] = #9 then begin
+        Stop := Start + 1;
+        Push(Start - 1);
+        Push(Stop - 1);
+        Push(-1);
+      end else begin
+        Stop := Start;
+        while (Stop <= Size) and (Text[Stop] <> ' ') and (Text[Stop] <> #9) do
+          Inc(Stop);
+        if (Stop <= Size) and (Text[Stop] = ' ') then
+          Inc(Stop);
+        Push(Start - 1);
+        Push(Stop - 1);
+        Push(Round(MeasureWordWidth(Font, Base, Copy(Text, Start, Stop - Start)) * 1000));
+      end;
+      Start := Stop;
+    end;
+    SetLength(Items, Count);
+    TTopazXTypeArray(ArrayType).SetObjectItems(AResult, Items);
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function Canvas_MeasureRun(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Text, Base: UnicodeString;
+  Font: TTopazUIElementFont;
+begin
+  Text := UnicodeString(AArguments[1].Data);
+  Font := GUIFontData(AArguments[2]).Font;
+  Base := Font.Name + '/' + FloatToStr(Font.Size) + '/' + IntToStr(Font.Weight) + '/' +
+    IntToStr(Ord(Font.Style)) + '/' + #1;
+  AResult := TTopazXObject(AVM.CreateObjectDouble(MeasureWordWidth(Font, Base, Text)));
+  Result := True;
 end;
 
 function Canvas_MeasureTextSize(AVM: TTopazVirtualMachineBase;
@@ -2752,7 +3091,7 @@ begin
       if not Assigned(Map.Entries[J].Key) or not Assigned(Map.Entries[J].Value) then continue;
       if not ObjStr(VM, Map.Entries[J].Key, Key) then
         raise EArgumentException.Create('Rich text keys must be text.');
-      Key := TopazLowerCase(Key);
+      Key := CanvasLower(Key);
       Obj := Map.Entries[J].Value;
       case Key of
         'text':
@@ -2776,7 +3115,7 @@ begin
           begin
             if not ObjStr(VM, Obj, S) then
               raise EArgumentException.Create('Ruby option must be text.');
-            S := TopazLowerCase(S);
+            S := CanvasLower(S);
             if Key = 'rubyalign' then
               case S of
                 'start': Text.Ruby.Align := raStart;
@@ -2809,11 +3148,11 @@ begin
               'align': Text.HorizontalPosition := CanvasTextPosition(S, False);
               'valign': Text.VerticalPosition := CanvasTextPosition(S, True);
               'overflow': begin
-                if TopazLowerCase(S) = 'ellipsis' then S := #$2026;
+                if CanvasLower(S) = 'ellipsis' then S := #$2026;
                 Text.Overflow := S;
               end;
               'wrap':
-                case TopazLowerCase(S) of
+                case CanvasLower(S) of
                   'none': Text.Wrap := twNone;
                   'stable': Text.Wrap := twStable;
                   'balance': Text.Wrap := twBalance;
@@ -2879,6 +3218,15 @@ begin
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.Width));
 end;
 
+function Canvas_GetPixelRatio(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var Cv: PGUICanvas;
+begin
+  Result := True;
+  CvOf(AArguments, Cv);
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.PixelRatio));
+end;
+
 function Canvas_GetHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var Cv: PGUICanvas;
@@ -2922,6 +3270,7 @@ begin
 
   Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil), False);
   NativeProperty(VM, Self, 'WIDTH', D, @Canvas_GetWidth, nil);
+  NativeProperty(VM, Self, 'PIXELRATIO', D, @Canvas_GetPixelRatio, nil);
   NativeProperty(VM, Self, 'HEIGHT', D, @Canvas_GetHeight, nil);
   NativeMethod(Self, 'INTERSECTSDIRTY', @Canvas_IntersectsDirty,
     VM.BasicTypeByKind(okBoolean), ['X', 'Y', 'W', 'H'], [D, D, D, D]);
@@ -2958,6 +3307,13 @@ begin
     ['TEXT', 'X', 'Y', 'W', 'H', 'COLOR', 'SIZE', 'ALIGN', 'VALIGN', 'FONT'],
     [S, D, D, D, D, C, D, S, S,
       TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('FONT')])], 4);
+  NativeMethod(Self, 'MEASUREWORDS', @Canvas_MeasureWords,
+    TTopazXType(VM.GetGlobalType(Hash('ARRAY(INTEGER)'))),
+    ['TEXT', 'FONT'],
+    [S, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('FONT')])]);
+  NativeMethod(Self, 'MEASURERUN', @Canvas_MeasureRun, VM.BasicTypeByKind(okDouble),
+    ['TEXT', 'FONT'],
+    [S, TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('FONT')])]);
   NativeMethod(Self, 'MEASURETEXTSIZE', @Canvas_MeasureTextSize,
     TTopazXType(VM.GetType(TopazGUIHashModule, Hash('GUITEXTSIZE'))),
     ['TEXT', 'FONT', 'MAXWIDTH'],
@@ -3102,6 +3458,10 @@ begin
     AValue := EnumToKebab(EnumName);
     exit(True);
   end;
+  if Assigned(AObj.Data) and (AObj.TargetType.Kind = okUnicodeString) then begin
+    AValue := UnicodeString(AObj.Data);
+    exit(True);
+  end;
   C := CastObj(AVM, AObj, okUnicodeString);
   Result := Assigned(C);
   if Result then
@@ -3158,6 +3518,13 @@ function ObjDbl(AVM: TTopazXVirtualMachine; AObj: TTopazXObject; out AValue: Dou
 var
   C: TTopazXObject;
 begin
+  if Assigned(AObj) and Assigned(AObj.Data) then
+    case AObj.TargetType.Kind of
+      okDouble: begin AValue := PDouble(AObj.Data)^; exit(True); end;
+      okLongInt: begin AValue := PLongInt(AObj.Data)^; exit(True); end;
+      okLongWord: begin AValue := PLongWord(AObj.Data)^; exit(True); end;
+      okInt64: begin AValue := PInt64(AObj.Data)^; exit(True); end;
+    end;
   C := CastObj(AVM, AObj, okDouble);
   Result := Assigned(C);
   if Result then
@@ -3366,7 +3733,7 @@ begin
       continue;
 
     Obj := AMap.Entries[I].Value;
-    Key := TopazLowerCase(UnicodeString(AMap.Entries[I].Key.Data));
+    Key := StringReplace(TopazLowerCase(UnicodeString(AMap.Entries[I].Key.Data)), '-', '', [rfReplaceAll]);
     if not ElPaintOnlyKey(Key) then NeedLayout := True;
 
     with AEl^.Properties.Style do
@@ -3703,6 +4070,112 @@ begin
   Result := True;
 end;
 
+function ElAnimateImpl(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject; AHasFrom: Boolean): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  El: PTopazUIElement;
+  Key, EasingText, DirText: UnicodeString;
+  EasingObject: TTopazXObject;
+  EasingOwner: TTopazGUIEasing;
+  Base: SizeInt;
+  FromVal, ToVal, Duration, Delay: Double;
+  Loops: Int64;
+  Easing: TTopazUIAnimationCubicBezier;
+  Direction: TTopazUIAnimationDirection;
+  Probe: Double;
+begin
+  Result := True;
+  El := ElOf(AArguments[0]);
+  Key := StringReplace(TopazLowerCase(UnicodeString(AArguments[1].Data)), '-', '', [rfReplaceAll]);
+
+  Base := 2;
+  FromVal := 0;
+  if AHasFrom then begin
+    if not ObjDbl(VM, AArguments[Base], FromVal) then
+      raise EArgumentException.Create('Animation start value must be a number.');
+    Inc(Base);
+  end;
+  if not ObjDbl(VM, AArguments[Base], ToVal) or not ObjDbl(VM, AArguments[Base + 1], Duration) or
+    not ObjDbl(VM, AArguments[Base + 3], Delay) then
+    raise EArgumentException.Create('Animation values must be numbers.');
+  EasingObject := AArguments[Base + 2];
+  EasingText := '';
+  Loops := PInt64(AArguments[Base + 4].Data)^;
+  DirText := TopazLowerCase(Trim(UnicodeString(AArguments[Base + 5].Data)));
+
+  if IsNan(ToVal) or IsInfinite(ToVal) or IsNan(Duration) or IsNan(Delay) or IsNan(FromVal) then
+    raise EArgumentException.Create('Animation values must be finite numbers.');
+  if not IsFunctionObject(EasingObject) then begin
+    if Assigned(EasingObject) and IsStringKind(InnerKind(EasingObject)) then
+      ObjStr(VM, EasingObject, EasingText);
+    if not TopazUIParseEasing(EasingText, Easing) then
+      raise EArgumentException.Create('Unknown easing: ' + EasingText);
+  end;
+
+  case DirText of
+    '', 'normal': Direction := adNormal;
+    'reverse': Direction := adReverse;
+    'alternate': Direction := adAlternate;
+    'alternate-reverse', 'alternatereverse': Direction := adAlternateReverse;
+  else
+    raise EArgumentException.Create('Unknown animation direction: ' + DirText);
+  end;
+
+  if Loops = 0 then Loops := 1
+  else if Loops < 0 then Loops := ANIM_INFINITE_LOOPS;
+
+  if not TopazUIAnimatableGet(El, Key, Probe) then begin
+    if not AHasFrom then
+      raise EArgumentException.Create('Property cannot be animated or has no numeric start value (use AnimateFrom): ' + Key);
+    case Key of
+      'width', 'height', 'minwidth', 'minheight', 'maxwidth', 'maxheight',
+      'left', 'top', 'right', 'bottom', 'fontsize', 'color': ;
+    else
+      raise EArgumentException.Create('Property cannot be animated: ' + Key);
+    end;
+  end;
+
+  EasingOwner := nil;
+  if IsFunctionObject(EasingObject) then begin
+    EasingOwner := MakeGUIEasing(VM, EasingObject, AArguments[0]);
+    Easing := TTopazUIAnimationCubicBezier.FromFunction(@EasingOwner.Evaluate);
+  end;
+
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(
+    TopazApplication^.Animations.AnimateElement(El, Key, AHasFrom, FromVal, ToVal,
+      Math.Max(0.0, Duration) / 1000, Math.Max(0.0, Delay) / 1000, Easing, Integer(Loops), Direction, EasingOwner)));
+end;
+
+function GUIElement_Animate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := ElAnimateImpl(AVM, AArguments, AResult, False);
+end;
+
+function GUIElement_AnimateFrom(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := ElAnimateImpl(AVM, AArguments, AResult, True);
+end;
+
+function GUIElement_StopAnimation(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  TopazApplication^.Animations.StopElement(ElOf(AArguments[0]),
+    StringReplace(TopazLowerCase(UnicodeString(AArguments[1].Data)), '-', '', [rfReplaceAll]));
+end;
+
+function GUIElement_IsAnimating(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(
+    TopazApplication^.Animations.IsElementAnimating(ElOf(AArguments[0]),
+      StringReplace(TopazLowerCase(UnicodeString(AArguments[1].Data)), '-', '', [rfReplaceAll]))));
+end;
+
 function GUIElement_Invalidate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -3749,7 +4222,7 @@ begin
   El := ElOf(AArguments[0]);
 
   with El^.Properties do
-    case TopazLowerCase(UnicodeString(AArguments[1].Data)) of
+    case StringReplace(TopazLowerCase(UnicodeString(AArguments[1].Data)), '-', '', [rfReplaceAll]) of
       'text':
         AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.GetText));
       'name':
@@ -4815,6 +5288,18 @@ begin
   NativeMethod(Self, 'FIRE', @GUIElement_Fire, VM.BasicTypeByKind(okBoolean), ['NAME', 'X', 'Y'], [StrType, VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 2);
   NativeMethod(Self, 'FOCUS', @GUIElement_Focus, nil, [], []);
   NativeMethod(Self, 'REQUESTANIMATIONFRAME', @GUIElement_RequestAnimationFrame, nil, [], []);
+  NativeMethod(Self, 'ANIMATE', @GUIElement_Animate, VM.BasicTypeByKind(okBoolean),
+    ['PROPERTY', 'TARGET', 'DURATION', 'EASING', 'DELAY', 'LOOPS', 'DIRECTION'],
+    [StrType, VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), AutoType,
+      VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okInt64), StrType], 4);
+  NativeMethod(Self, 'ANIMATEFROM', @GUIElement_AnimateFrom, VM.BasicTypeByKind(okBoolean),
+    ['PROPERTY', 'START', 'TARGET', 'DURATION', 'EASING', 'DELAY', 'LOOPS', 'DIRECTION'],
+    [StrType, VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble),
+      VM.BasicTypeByKind(okDouble), AutoType, VM.BasicTypeByKind(okDouble),
+      VM.BasicTypeByKind(okInt64), StrType], 4);
+  NativeMethod(Self, 'STOPANIMATION', @GUIElement_StopAnimation, nil, ['PROPERTY'], [StrType], 1);
+  NativeMethod(Self, 'ISANIMATING', @GUIElement_IsAnimating, VM.BasicTypeByKind(okBoolean),
+    ['PROPERTY'], [StrType], 1);
   NativeMethod(Self, 'INVALIDATE', @GUIElement_Invalidate, nil, [], []);
   NativeMethod(Self, 'INVALIDATEAREA', @GUIElement_InvalidateArea, nil,
     ['X', 'Y', 'W', 'H'], [VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble),
@@ -5867,6 +6352,488 @@ begin
   inherited FinalizeObject(AObject);
 end;
 
+{ TTopazGUIAnimation }
+
+constructor TTopazGUIAnimation.Create(AObject: TTopazXObject);
+begin
+  inherited Create(AObject);
+
+  FVM := TTopazXVirtualMachine(AObject.Typ.VM);
+  Duration := 300;
+  Easing := 'ease';
+  Direction := 'normal';
+  Loops := 1;
+end;
+
+destructor TTopazGUIAnimation.Destroy;
+var
+  I: SizeInt;
+begin
+  Stop;
+  FOnUpdate.Free;
+  FOnEnd.Free;
+  FEasingImpl.Free;
+  for I := 0 to High(FOldEasings) do
+    FOldEasings[I].Free;
+
+  inherited Destroy;
+end;
+
+procedure TTopazGUIAnimation.Release;
+begin
+  FreeAndNil(FRoot);
+end;
+
+procedure TTopazGUIAnimation.SetHandler(AEnd: Boolean; AFunction: TTopazXObject);
+var
+  Callback: TTopazXHostCallback;
+begin
+  Callback := nil;
+  if Assigned(AFunction) and (AFunction.Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
+    Callback := TTopazXHostCallback.Create(FVM, AFunction, Host)
+  else
+    AFunction := nil;
+
+  if AEnd then begin
+    FOnEnd.Free;
+    FOnEnd := Callback;
+    FOnEndObject := AFunction;
+  end else begin
+    FOnUpdate.Free;
+    FOnUpdate := Callback;
+    FOnUpdateObject := AFunction;
+  end;
+end;
+
+procedure TTopazGUIAnimation.SetEasingFunction(AFunction: TTopazXObject);
+var
+  Impl: TTopazGUIEasing;
+begin
+  Impl := nil;
+  if IsFunctionObject(AFunction) then
+    Impl := MakeGUIEasing(FVM, AFunction, Host);
+
+  if Assigned(FEasingImpl) then begin
+    SetLength(FOldEasings, Length(FOldEasings) + 1);
+    FOldEasings[High(FOldEasings)] := FEasingImpl;
+  end;
+  FEasingImpl := Impl;
+
+  FHasCustomEasing := Assigned(Impl);
+  if FHasCustomEasing then begin
+    FCustomEasing := TTopazUIAnimationCubicBezier.FromFunction(@Impl.Evaluate);
+    FEasingObject := AFunction;
+  end else
+    FEasingObject := nil;
+end;
+
+procedure TTopazGUIAnimation.AddKeyframe(AProgress, AValue: Double;
+  const AEasing: UnicodeString);
+var
+  Ignored: TTopazUIAnimationCubicBezier;
+  N: SizeInt;
+begin
+  if (AProgress < 0) or (AProgress > 1) or IsNan(AProgress) then
+    raise EArgumentOutOfRangeException.Create('Keyframe progress must be between 0 and 1.');
+  if IsNan(AValue) or IsInfinite(AValue) then
+    raise EArgumentException.Create('Keyframe value must be a finite number.');
+  if not TopazUIParseEasing(AEasing, Ignored) then
+    raise EArgumentException.Create('Unknown easing: ' + AEasing);
+
+  N := Length(FKeyframes);
+  SetLength(FKeyframes, N + 1);
+  FKeyframes[N].Progress := AProgress;
+  FKeyframes[N].Value := AValue;
+  FKeyframes[N].Easing := AEasing;
+end;
+
+procedure TTopazGUIAnimation.ClearKeyframes;
+begin
+  FKeyframes := nil;
+end;
+
+procedure TTopazGUIAnimation.CallHandler(ACallback: TTopazXHostCallback;
+  AWithValue: Boolean);
+var
+  Handled: Boolean;
+  ValueObject: TTopazXObject;
+begin
+  if not Assigned(ACallback) then
+    exit;
+
+  if AWithValue then begin
+    ValueObject := TTopazXObject(FVM.CreateObjectDouble(FValue));
+    FVM.GC.AddRoot(ValueObject);
+    try
+      ACallback.Call([Host, ValueObject], Handled);
+    finally
+      FVM.GC.RemoveRoot(ValueObject);
+    end;
+  end else
+    ACallback.Call([Host], Handled);
+end;
+
+procedure TTopazGUIAnimation.Tick;
+begin
+  if Assigned(FAnim) then
+    FProgress := FAnim.Progress;
+  CallHandler(FOnUpdate, True);
+end;
+
+procedure TTopazGUIAnimation.Finished;
+begin
+  FRunning := False;
+  FAnim := nil;
+  FProgress := 1;
+  try
+    CallHandler(FOnEnd, False);
+  finally
+    if not FRunning then
+      Release;
+  end;
+end;
+
+procedure TTopazGUIAnimation.Start;
+var
+  Ease, KeyEase: TTopazUIAnimationCubicBezier;
+  Dir: TTopazUIAnimationDirection;
+  Count: Int64;
+  I, First: SizeInt;
+begin
+  if FHasCustomEasing then
+    Ease := FCustomEasing
+  else if not TopazUIParseEasing(Easing, Ease) then
+    raise EArgumentException.Create('Unknown easing: ' + Easing);
+
+  case TopazLowerCase(Trim(Direction)) of
+    '', 'normal': Dir := adNormal;
+    'reverse': Dir := adReverse;
+    'alternate': Dir := adAlternate;
+    'alternate-reverse', 'alternatereverse': Dir := adAlternateReverse;
+  else
+    raise EArgumentException.Create('Unknown animation direction: ' + Direction);
+  end;
+
+  Count := Loops;
+  if Count = 0 then Count := 1
+  else if Count < 0 then Count := ANIM_INFINITE_LOOPS;
+
+  Stop;
+
+  FValue := 0;
+  if Length(FKeyframes) > 0 then begin
+    First := 0;
+    for I := 1 to High(FKeyframes) do
+      if FKeyframes[I].Progress < FKeyframes[First].Progress then
+        First := I;
+    FValue := FKeyframes[First].Value;
+  end;
+
+  FAnim := TopazApplication^.Animations.CreateKeyframeAnimation(
+    PDouble(@FValue), Math.Max(0.0, Duration) / 1000);
+
+  if Length(FKeyframes) = 0 then begin
+    FAnim.AddKeyframe(0.0, 0.0, Ease);
+    FAnim.AddKeyframe(1.0, 1.0);
+  end else
+    for I := 0 to High(FKeyframes) do begin
+      if FKeyframes[I].Easing = '' then
+        KeyEase := Ease
+      else
+        TopazUIParseEasing(FKeyframes[I].Easing, KeyEase);
+      FAnim.AddKeyframe(FKeyframes[I].Progress, FKeyframes[I].Value, KeyEase);
+    end;
+
+  FAnim
+    .SetDelay(Math.Max(0.0, Delay) / 1000)
+    .SetLoop(Integer(Count))
+    .SetDirection(Dir)
+    .SetRedrawProc(@Tick)
+    .SetFinishedProc(@Finished);
+
+  FRunning := True;
+  FProgress := 0;
+  if not Assigned(FRoot) then
+    FRoot := TTopazXHostCallback.Create(FVM, nil, Host);
+  TopazUIRequestAnimationFrames;
+end;
+
+procedure TTopazGUIAnimation.Stop;
+begin
+  if Assigned(FAnim) and IsTopazApplicationInitialized and
+    Assigned(TopazApplication^.Animations) then
+    TopazApplication^.Animations.Stop(@FValue);
+  FAnim := nil;
+  FRunning := False;
+  Release;
+end;
+
+function AnimationOf(AObj: TTopazXObject): TTopazGUIAnimation;
+begin
+  if not Assigned(AObj) or not (TObject(AObj.TypData) is TTopazGUIAnimation) then
+    raise Exception.Create('Argument is not an initialized Animation.');
+  Result := TTopazGUIAnimation(AObj.TypData);
+end;
+
+function GUIAnimation_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  D: Double;
+begin
+  Result := True;
+  if ObjDbl(TTopazXVirtualMachine(AVM), AArguments[1], D) and (D > 0) then
+    AnimationOf(AArguments[0]).Duration := D;
+  AResult := AArguments[0];
+end;
+
+function GUIAnimation_AddKeyframe(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  P, V: Double;
+begin
+  Result := True;
+  if not ObjDbl(TTopazXVirtualMachine(AVM), AArguments[1], P) or
+    not ObjDbl(TTopazXVirtualMachine(AVM), AArguments[2], V) then
+    raise EArgumentException.Create('Keyframe progress and value must be numbers.');
+  AnimationOf(AArguments[0]).AddKeyframe(P, V, UnicodeString(AArguments[3].Data));
+  AResult := AArguments[0];
+end;
+
+function GUIAnimation_ClearKeyframes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).ClearKeyframes;
+end;
+
+function GUIAnimation_Start(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).Start;
+  AResult := AArguments[0];
+end;
+
+function GUIAnimation_Stop(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).Stop;
+end;
+
+function GUIAnimation_GetDuration(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Duration));
+end;
+
+function GUIAnimation_SetDuration(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  D: Double;
+begin
+  Result := True;
+  if ObjDbl(TTopazXVirtualMachine(AVM), AArguments[1], D) then
+    AnimationOf(AArguments[0]).Duration := D;
+end;
+
+function GUIAnimation_GetDelay(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Delay));
+end;
+
+function GUIAnimation_SetDelay(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  D: Double;
+begin
+  Result := True;
+  if ObjDbl(TTopazXVirtualMachine(AVM), AArguments[1], D) then
+    AnimationOf(AArguments[0]).Delay := D;
+end;
+
+function GUIAnimation_GetEasing(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(AnimationOf(AArguments[0]).Easing));
+end;
+
+function GUIAnimation_SetEasing(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Ignored: TTopazUIAnimationCubicBezier;
+begin
+  Result := True;
+  if not TopazUIParseEasing(UnicodeString(AArguments[1].Data), Ignored) then
+    raise EArgumentException.Create('Unknown easing: ' + UnicodeString(AArguments[1].Data));
+  AnimationOf(AArguments[0]).Easing := UnicodeString(AArguments[1].Data);
+  AnimationOf(AArguments[0]).SetEasingFunction(nil);
+end;
+
+function GUIAnimation_GetEasingFunction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := AnimationOf(AArguments[0]).EasingObject;
+  if not Assigned(AResult) then
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+end;
+
+function GUIAnimation_SetEasingFunction(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).SetEasingFunction(AArguments[1]);
+end;
+
+function GUIAnimation_GetDirection(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectUnicode(AnimationOf(AArguments[0]).Direction));
+end;
+
+function GUIAnimation_SetDirection(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).Direction := UnicodeString(AArguments[1].Data);
+end;
+
+function GUIAnimation_GetLoops(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(AnimationOf(AArguments[0]).Loops));
+end;
+
+function GUIAnimation_SetLoops(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).Loops := PInt64(AArguments[1].Data)^;
+end;
+
+function GUIAnimation_GetValue(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Value));
+end;
+
+function GUIAnimation_GetProgress(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Progress));
+end;
+
+function GUIAnimation_GetRunning(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(AnimationOf(AArguments[0]).Running));
+end;
+
+function GUIAnimation_GetOnUpdate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := AnimationOf(AArguments[0]).OnUpdateObject;
+  if not Assigned(AResult) then
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+end;
+
+function GUIAnimation_SetOnUpdate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).SetHandler(False, AArguments[1]);
+end;
+
+function GUIAnimation_GetOnEnd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := AnimationOf(AArguments[0]).OnEndObject;
+  if not Assigned(AResult) then
+    AResult := TTopazXObject(AVM.CreateObjectBoolean(False));
+end;
+
+function GUIAnimation_SetOnEnd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AnimationOf(AArguments[0]).SetHandler(True, AArguments[1]);
+end;
+
+{ TTopazXTypeGUIAnimation }
+
+constructor TTopazXTypeGUIAnimation.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'ANIMATION';
+end;
+
+procedure TTopazXTypeGUIAnimation.Setup;
+var
+  StrType, BoolType, DoubleType, IntType, FuncType: TTopazXType;
+begin
+  inherited Setup;
+
+  StrType := VM.BasicTypeByKind(okUnicodeString);
+  BoolType := VM.BasicTypeByKind(okBoolean);
+  DoubleType := VM.BasicTypeByKind(okDouble);
+  IntType := VM.BasicTypeByKind(okInt64);
+  FuncType := VM.BasicTypeByKind(okFunctionOverloads);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeProperty(VM, Self, 'DURATION', DoubleType, @GUIAnimation_GetDuration, @GUIAnimation_SetDuration);
+  NativeProperty(VM, Self, 'DELAY', DoubleType, @GUIAnimation_GetDelay, @GUIAnimation_SetDelay);
+  NativeProperty(VM, Self, 'EASING', StrType, @GUIAnimation_GetEasing, @GUIAnimation_SetEasing);
+  NativeProperty(VM, Self, 'EASINGFUNCTION', FuncType, @GUIAnimation_GetEasingFunction, @GUIAnimation_SetEasingFunction);
+  NativeProperty(VM, Self, 'DIRECTION', StrType, @GUIAnimation_GetDirection, @GUIAnimation_SetDirection);
+  NativeProperty(VM, Self, 'LOOPS', IntType, @GUIAnimation_GetLoops, @GUIAnimation_SetLoops);
+  NativeProperty(VM, Self, 'VALUE', DoubleType, @GUIAnimation_GetValue, nil);
+  NativeProperty(VM, Self, 'PROGRESS', DoubleType, @GUIAnimation_GetProgress, nil);
+  NativeProperty(VM, Self, 'RUNNING', BoolType, @GUIAnimation_GetRunning, nil);
+  NativeProperty(VM, Self, 'ONUPDATE', FuncType, @GUIAnimation_GetOnUpdate, @GUIAnimation_SetOnUpdate);
+  NativeProperty(VM, Self, 'ONEND', FuncType, @GUIAnimation_GetOnEnd, @GUIAnimation_SetOnEnd);
+
+  NativeMethod(Self, 'NEW', @GUIAnimation_New, Self, ['DURATION'], [DoubleType], 1, True);
+  NativeMethod(Self, 'ADDKEYFRAME', @GUIAnimation_AddKeyframe, Self,
+    ['PROGRESS', 'VALUE', 'EASING'], [DoubleType, DoubleType, StrType], 1);
+  NativeMethod(Self, 'CLEARKEYFRAMES', @GUIAnimation_ClearKeyframes, nil, [], []);
+  NativeMethod(Self, 'START', @GUIAnimation_Start, Self, [], []);
+  NativeMethod(Self, 'STOP', @GUIAnimation_Stop, nil, [], []);
+end;
+
+function TTopazXTypeGUIAnimation.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUIAnimation.InitializeObject(AObject: TTopazXObject);
+begin
+  inherited InitializeObject(AObject);
+
+  AObject.TypData := TTopazGUIAnimation.Create(AObject);
+end;
+
+procedure TTopazXTypeGUIAnimation.FinalizeObject(AObject: TTopazXObject);
+begin
+  TTopazGUIAnimation(AObject.TypData).Free;
+  AObject.TypData := nil;
+
+  inherited FinalizeObject(AObject);
+end;
+
 { action list natives }
 
 function GUIActionList_Add(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6048,6 +7015,26 @@ begin
   if Wnd^.Focusable then
     raise EInvalidOperation.Create('A hint window must not be focusable.');
   Wnd^.PassivePopup := True;
+  try
+    Wnd^.ShowRelative(ElOf(AArguments[1]), AD(AArguments, 2), AD(AArguments, 3),
+      AD(AArguments, 4), AD(AArguments, 5));
+  except
+    Wnd^.Hide;
+    raise;
+  end;
+  Result := True;
+end;
+
+function GUIWindow_ShowToolRelative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Wnd: PTopazUIWindow;
+begin
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  if Wnd^.Focusable then
+    raise EInvalidOperation.Create('A tool popup must not be focusable.');
+  Wnd^.PassivePopup := True;
+  Wnd^.PassiveClickable := True;
   try
     Wnd^.ShowRelative(ElOf(AArguments[1]), AD(AArguments, 2), AD(AArguments, 3),
       AD(AArguments, 4), AD(AArguments, 5));
@@ -6945,6 +7932,10 @@ begin
     ['ANCHOR', 'X', 'Y', 'ALTERNATEX', 'ALTERNATEY'],
     [VM.BasicTypeByKind(okAuto), VM.BasicTypeByKind(okDouble),
      VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble)]);
+  NativeMethod(Self, 'SHOWTOOLRELATIVE', @GUIWindow_ShowToolRelative, nil,
+    ['ANCHOR', 'X', 'Y', 'ALTERNATEX', 'ALTERNATEY'],
+    [VM.BasicTypeByKind(okAuto), VM.BasicTypeByKind(okDouble),
+     VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble)]);
   NativeMethod(Self, 'MEASURETEXTWIDTH', @GUIWindow_MeasureTextWidth,
     VM.BasicTypeByKind(okDouble), ['TEXT', 'SIZE'],
     [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okDouble)]);
@@ -7028,7 +8019,7 @@ var
   {$endif}
 begin
   Text := '';
-  {$ifdef Darwin}
+  {$ifdef Unix}
   Text := TopazUIGetClipboard;
   {$endif}
   {$ifdef Windows}
@@ -7062,7 +8053,7 @@ var
   {$endif}
 begin
   Text := TextArg(AArguments, 0);
-  {$ifdef Darwin}
+  {$ifdef Unix}
   TopazUISetClipboard(Text);
   {$endif}
   {$ifdef Windows}
@@ -7085,6 +8076,85 @@ begin
   Result := True;
 end;
 
+function GUIGetClipboardRtf(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  {$ifdef Windows}
+  Data: THandle;
+  P: PAnsiChar;
+  Raw: AnsiString;
+  {$endif}
+begin
+  Text := '';
+  {$ifdef Windows}
+  if OpenClipboard(0) then
+    try
+      Data := GetClipboardData(RegisterClipboardFormatW('Rich Text Format'));
+      if Data <> 0 then begin
+        P := GlobalLock(Data);
+        if Assigned(P) then
+          try
+            Raw := AnsiString(P);
+            Text := UnicodeString(Raw);
+          finally
+            GlobalUnlock(Data);
+          end;
+      end;
+    finally
+      CloseClipboard;
+    end;
+  {$endif}
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  Result := True;
+end;
+
+function GUISetClipboardRich(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text, Rtf: UnicodeString;
+  {$ifdef Windows}
+  Data: THandle;
+  P: PWideChar;
+  A: PAnsiChar;
+  Raw: AnsiString;
+  {$endif}
+begin
+  Text := TextArg(AArguments, 0);
+  Rtf := TextArg(AArguments, 1);
+  {$ifdef Unix}
+  TopazUISetClipboard(Text);
+  {$endif}
+  {$ifdef Windows}
+  if OpenClipboard(0) then
+    try
+      EmptyClipboard;
+      Data := GlobalAlloc(GMEM_MOVEABLE, (Length(Text) + 1) * SizeOf(WideChar));
+      if Data <> 0 then begin
+        P := GlobalLock(Data);
+        if Length(Text) > 0 then
+          Move(Text[1], P^, Length(Text) * SizeOf(WideChar));
+        P[Length(Text)] := #0;
+        GlobalUnlock(Data);
+        SetClipboardData(CF_UNICODETEXT, Data);
+      end;
+      Raw := AnsiString(Rtf);
+      Data := GlobalAlloc(GMEM_MOVEABLE, Length(Raw) + 1);
+      if Data <> 0 then begin
+        A := GlobalLock(Data);
+        if Length(Raw) > 0 then
+          Move(Raw[1], A^, Length(Raw));
+        A[Length(Raw)] := #0;
+        GlobalUnlock(Data);
+        SetClipboardData(RegisterClipboardFormatW('Rich Text Format'), Data);
+      end;
+    finally
+      CloseClipboard;
+    end;
+  {$endif}
+  Result := True;
+end;
+
 {$ifdef Windows}
 function ShellExecuteW(hwnd: HWND; lpOperation, lpFile, lpParameters, lpDirectory: PWideChar;
   nShowCmd: LongInt): HINST; stdcall; external 'shell32.dll' name 'ShellExecuteW';
@@ -7099,7 +8169,7 @@ begin
   {$ifdef Windows}
   Down := (GetKeyState(TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0])) and $8000) <> 0;
   {$endif}
-  {$ifdef Darwin}
+  {$ifdef Unix}
   Down := TopazUIKeyDown(TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0]));
   {$endif}
   AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(Down));
@@ -7112,7 +8182,7 @@ var
   Url: UnicodeString;
 begin
   Url := TextArg(AArguments, 0);
-  {$ifdef Darwin}
+  {$ifdef Unix}
   if Url <> '' then TopazUIOpenUrl(Url);
   {$endif}
   {$ifdef Windows}
@@ -7311,6 +8381,7 @@ var
   var
     ActionTyp: TTopazXTypeGUIAction;
     ListTyp: TTopazXTypeGUIActionList;
+    AnimTyp: TTopazXTypeGUIAnimation;
   begin
     ActionTyp := TTopazXTypeGUIAction.Create(VM);
     ActionTyp.Setup;
@@ -7319,6 +8390,10 @@ var
     ListTyp := TTopazXTypeGUIActionList.Create(VM);
     ListTyp.Setup;
     GUIM.AddType(ListTyp);
+
+    AnimTyp := TTopazXTypeGUIAnimation.Create(VM);
+    AnimTyp.Setup;
+    GUIM.AddType(AnimTyp);
   end;
 
   procedure AddGUISupport;
@@ -7405,6 +8480,8 @@ begin
   AddGUIEnums;
   AddGUIFunction('GETCLIPBOARDTEXT', @GUIGetClipboardText, [], [], VM.BasicTypeByKind(okUnicodeString));
   AddGUIFunction('SETCLIPBOARDTEXT', @GUISetClipboardText, ['TEXT'], [VM.BasicTypeByKind(okUnicodeString)], nil);
+  AddGUIFunction('GETCLIPBOARDRTF', @GUIGetClipboardRtf, [], [], VM.BasicTypeByKind(okUnicodeString));
+  AddGUIFunction('SETCLIPBOARDRICH', @GUISetClipboardRich, ['TEXT', 'RTF'], [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okUnicodeString)], nil);
   AddGUIFunction('OPENURL', @GUIOpenUrl, ['URL'], [VM.BasicTypeByKind(okUnicodeString)], nil);
   AddGUIFunction('KEYPRESSED', @GUIKeyPressed, ['KEY'], [VM.BasicTypeByKind(okInt64)], VM.BasicTypeByKind(okBoolean));
 end;

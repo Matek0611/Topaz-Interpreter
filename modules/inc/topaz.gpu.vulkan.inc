@@ -771,7 +771,7 @@ begin
   end;
 end;
 
-procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+procedure VulkanCompileBackend(AKernel: TTopazGPUKernel);
 var
   ShaderCode: Pointer;
   ShaderCodeSize: SizeUInt;
@@ -879,7 +879,7 @@ begin
   end;
 end;
 
-procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+procedure VulkanRunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
   AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
   Input, Output: TVulkanBuffer;
@@ -906,7 +906,6 @@ begin
   GroupCountX := KernelDispatchGroupCountX(AKernel);
   if GroupCountX = 0 then
     exit;
-  CompileKernelSource(AKernel);
   if not Assigned(vkCreateBuffer) or not Assigned(vkDestroyBuffer) or
      not Assigned(vkGetBufferMemoryRequirements) or
      not Assigned(vkAllocateMemory) or not Assigned(vkFreeMemory) or
@@ -1036,7 +1035,7 @@ begin
   end;
 end;
 
-procedure FreeKernelCompiledData(AData: Pointer);
+procedure VulkanFreeCompiledData(AData: Pointer);
 var
   Data: PVulkanKernelData;
 begin
@@ -1055,15 +1054,7 @@ begin
   Dispose(Data);
 end;
 
-procedure CompileKernel(AStmt: TTopazKernelStatement;
-  out AKernel: TTopazGPUKernel);
-begin
-  AKernel := nil;
-  raise ETopazRuntimeError.Create(recKernel,
-    ['Standalone Vulkan kernel statements are not supported; use a @Kernel function.']);
-end;
-
-function GPUMemoryLimit: SizeUInt;
+function VulkanGPUMemoryLimit: SizeUInt;
 var
   HeapCount, I: LongWord;
   HeapSize, MaximumSize, MaximumDeviceLocalSize: QWord;
@@ -1111,11 +1102,7 @@ begin
   end;
 end;
 
-procedure InitializeGPU;
-begin
-end;
-
-procedure FinalizeGPU;
+procedure VulkanFinalize;
 begin
   if Assigned(VulkanDevice) and Assigned(vkDestroyDevice) then
     vkDestroyDevice(VulkanDevice, nil);

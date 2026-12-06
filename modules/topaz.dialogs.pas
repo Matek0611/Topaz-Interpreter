@@ -60,7 +60,7 @@ uses
   {$elseif defined(Darwin)}
   CocoaAll, MacOSAll
   {$else}
-  Types
+  Types, Topaz.Gtk
   {$endif};
 
 class function TTopazDialogOptions.Defaults: TTopazDialogOptions;
@@ -82,6 +82,8 @@ end;
   {$i inc/topaz.dialogs.windows.inc}
 {$elseif defined(Darwin)}
   {$i inc/topaz.dialogs.macos.inc}
+{$else}
+  {$i inc/topaz.dialogs.unix.inc}
 {$endif}
 
 function TopazShowDialog(AKind: TTopazDialogKind;
@@ -128,7 +130,6 @@ begin
     raise EArgumentException.Create('Invalid copies or page range.');
   if (AKind = dkAuthenticate) and (Trim(AOptions.Text) = '') then
     raise EArgumentException.Create('Authentication requires a nonempty Text reason.');
-  {$if defined(Windows) or defined(Darwin)}
   Result := NativeShowDialog(AKind, AOptions);
   if (Result.Status = '') or
      (Result.Accepted <> (Result.Status = 'accepted')) then
@@ -148,9 +149,6 @@ begin
   end;
   if Result.Accepted and (AKind = dkPrint) and (Result.Printer = '') then
     raise EInvalidOperation.Create('Native print dialog returned no printer.');
-  {$else}
-  raise ENotSupportedException.Create('Core.Dialogs requires Windows or macOS.');
-  {$endif}
 end;
 
 end.

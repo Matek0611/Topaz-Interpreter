@@ -67,8 +67,84 @@ def program():
             'function Run(N: Integer): Integer;',
             '  var T := 0;', '  var V: Integer;',
             '  for V in G1(N, 2) do T := (T + V) mod 100003;',
+            '  for var W in G2(N mod 7, 1) do T := (T * 3 + W) mod 100003;',
+            '  for var A in G1(N mod 5, 0) do',
+            '    for var C2 in G1(A mod 4, 1) do T := (T + A * 5 + C2) mod 100003;',
             '  exit T;', 'end;', 'PrintLine(Run(%d));' % random.randint(0, 50)]
     return '\n'.join(out) + '\n'
+
+def array_program():
+    kind = random.choice(['Integer', 'Double'])
+    out = ['generator A(p: array of %s, q: array of %s, k: Integer): %s;' % (kind, kind, kind),
+           '  var s: %s;' % kind, '  var v: %s;' % kind]
+    def loop(indent, var, depth):
+        pad = ' ' * indent
+        out.append('%sfor %s%s in %s do begin' % (pad, 'var ' if var != 'v' else '', var, random.choice('pq')))
+        for _ in range(random.randint(1, 3)):
+            r = random.random()
+            if r < 0.35:
+                out.append('%s  yield %s + s;' % (pad, var))
+            elif r < 0.5:
+                out.append('%s  s := s + %s;' % (pad, var))
+            elif r < 0.65:
+                out.append('%s  if %s > %d then begin %s; end;' % (pad, var, random.randint(0, 40), random.choice(['continue', 'break'])))
+            elif r < 0.8 and depth < 1:
+                loop(indent + 2, 'w%d' % indent, depth + 1)
+            else:
+                out.append('%s  if %s < k then begin yield s; end;' % (pad, var))
+        out.append(pad + 'end;')
+    for n in range(random.randint(1, 3)):
+        loop(2, random.choice(['v', 'x%d' % n]), 0)
+    out += ['  yield s;', 'end;', 'var p: array of %s;' % kind, 'var q: array of %s;' % kind]
+    for name in 'pq':
+        for _ in range(random.randint(0, 7)):
+            out.append('%s.Add(%d);' % (name, random.randint(0, 50)))
+    out += ['function Run(k: Integer): Integer;', '  var c := 0;',
+            '  for var y in A(p, q, k) do begin', '    PrintLine(y);', '    c += 1;',
+            '    if c > 60 then begin break; end;']
+    for _ in range(random.randint(0, 3)):
+        name = random.choice('pq')
+        at = random.randint(1, 8)
+        action = random.choice([
+            'if %s.Size() > 0 then begin %s[0] := %d; end;' % (name, name, random.randint(0, 50)),
+            'if %s.Size() < 12 then begin %s.Add(%d); end;' % (name, name, random.randint(0, 50)),
+            'if %s.Size() > 2 then begin %s.Delete(1, %s.Size() - 1); end;' % (name, name, name)])
+        out.append('    if c = %d then begin %s end;' % (at, action))
+    out += ['  end;', '  exit c;', 'end;']
+    if random.random() < 0.5:
+        out += ['try', '  PrintLine(Run(%d));' % random.randint(0, 40), 'except', "  PrintLine('caught');", 'end;']
+    else:
+        out.append('PrintLine(Run(%d));' % random.randint(0, 40))
+    out.append('PrintLine(p.Size() * 100 + q.Size());')
+    return '\n'.join(out) + '\n'
+
+def consumer_program():
+    source = array_program()
+    head = source[:source.index('function Run(')]
+    out = ['function Run(k: Integer): Integer;', '  var p: array of ' + ('Double' if 'array of Double' in head else 'Integer') + ';']
+    kind = out[1].split()[-1][:-1]
+    out.append('  var q: array of %s;' % kind)
+    for name in 'pq':
+        for _ in range(random.randint(0, 7)):
+            out.append('  %s.Add(%d);' % (name, random.randint(0, 50)))
+    out += ['  var c := 0;', '  var t: %s;' % kind,
+            '  for var r := 1..%d do' % random.randint(1, 4),
+            '    for var y in A(%s, %s, k) do begin' % (random.choice('pq'), random.choice('pq')),
+            '      t := t + y;', '      c += 1;',
+            '      if c > 200 then begin break; end;']
+    for _ in range(random.randint(0, 3)):
+        name = random.choice('pq')
+        action = random.choice(['if %s.Size() < 12 then begin %s.Add(%d); end;' % (name, name, random.randint(0, 50)),
+                                'c := c + %s.Size();' % name,
+                                'c := c + 100 div (%d - r);' % random.randint(2, 9)])
+        out.append('      if c = %d then begin %s end;' % (random.randint(1, 8), action))
+    out += ['    end;', '  PrintLine(t);', '  PrintLine(p.Size() * 100 + q.Size());', '  exit c;', 'end;']
+    call = 'PrintLine(Run(%d));' % random.randint(0, 40)
+    if random.random() < 0.5:
+        out += ['try', '  ' + call, 'except', "  PrintLine('caught');", 'end;']
+    else:
+        out.append(call)
+    return head[:head.index('var p: array of')] + '\n'.join(out) + '\n'
 
 def run(exe, path, off):
     env = dict(os.environ)
@@ -87,7 +163,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as work:
     path = os.path.join(work, 'g.tpz')
     for seed in range(count):
         random.seed(seed)
-        source = program()
+        source = (program, array_program, consumer_program)[seed % 3]()
         open(path, 'w').write(source)
         a, b = run(exe, path, False), run(exe, path, True)
         errors += a[0] != 0

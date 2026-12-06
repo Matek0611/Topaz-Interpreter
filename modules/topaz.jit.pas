@@ -31,7 +31,8 @@ uses
 
 type
 
-  TTopazGPUKernelSourceTarget = (gkstHLSL, gkstMetal, gkstVulkanGLSL);
+  TTopazGPUKernelSourceTarget = (gkstHLSL, gkstMetal, gkstVulkanGLSL,
+    gkstOpenCL, gkstCPU);
 
   PTopazCodeHeader = ^TTopazCodeHeader;
 
@@ -144,6 +145,7 @@ type
     Kind: TTopazLoopKind;
     ReadOnly, Written: Boolean;
     FrameOffset: SizeInt;
+    Value: Pointer;
   end;
 
   TTopazLoopCallee = record
@@ -153,6 +155,7 @@ type
     Address: Pointer;
     Generator: Boolean;
     BufferIndex: SizeInt;
+    Sources: array of SizeInt;
   end;
 
   TTopazNativeLoop = class
@@ -203,6 +206,7 @@ var
   NativeArrayDoubleHelper: Pointer = nil;
   NativeArrayAddIntegerHelper: Pointer = nil;
   NativeArrayAddDoubleHelper: Pointer = nil;
+
   function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerPower(ALeft, ARight: Int64): Int64; cdecl;
@@ -225,6 +229,9 @@ function CallTopazNativeFloat(AAddress, AArguments: Pointer;
   AFloatMask: UInt32): Double;
 function TopazNativeStackCheck: LongInt; cdecl;
 {$endif}
+
+threadvar
+  TopazKernelSelfCall: Boolean;
 
 implementation
 
@@ -726,6 +733,7 @@ end;
 destructor TTopazNativeLoop.Destroy;
 begin
   Statement.Free;
+
   inherited Destroy;
 end;
 

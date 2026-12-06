@@ -7,7 +7,7 @@ module Math;
 |if def(WINDOWS)|
   |define LIB_STDC_MATH := 'msvcrt.dll'|
 |else if def(LINUX)|
-  |define LIB_STDC_MATH := 'libc.so.6'|
+  |define LIB_STDC_MATH := 'libm.so.6'|
 |else|
   |define LIB_STDC_MATH := '/usr/lib/libSystem.B.dylib'|
 |end|

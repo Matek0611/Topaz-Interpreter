@@ -479,6 +479,7 @@ type
   private
     FCondition: TTopazExpression;
     FToken: TTopazSourceToken;
+    FLevels: SizeInt;
   public
     constructor Create(const AToken: TTopazSourceToken; const ACondition: TTopazExpression); reintroduce;
     destructor Destroy; override;
@@ -488,6 +489,7 @@ type
 
     property Token: TTopazSourceToken read FToken;
     property Condition: TTopazExpression read FCondition;
+    property Levels: SizeInt read FLevels write FLevels;
   end;
 
   TTopazBreakExitType = (betDefault, betAll, betParam);
@@ -1695,6 +1697,7 @@ begin
 
   FToken := AToken;
   FCondition := ACondition;
+  FLevels := 1;
 
   SetPos(FToken.StartPos, FToken.EndPos);
   if Assigned(FCondition) then
@@ -1753,6 +1756,7 @@ begin
   CloneBasics(Result);
 
   Result.FLoopDepth := FLoopDepth;
+  Result.FLevels := FLevels;
 end;
 
 { TTopazContinueStatement }
@@ -1774,6 +1778,7 @@ function TTopazContinueStatement.Clone: TTopazContinueStatement;
 begin
   Result := TTopazContinueStatement.Create(FToken, SafeClone(FCondition));
   CloneBasics(Result);
+  Result.FLevels := FLevels;
 end;
 
 { ETopazBreakWithParamControl }

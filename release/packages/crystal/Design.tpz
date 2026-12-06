@@ -211,42 +211,193 @@ type of
     end;
   end;
 
+  CursorSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Kind', 'pl': 'Rodzaj'], Order := 0,
+      Description := #['default': 'en', 'en': 'Mouse cursor shown over the control.', 'pl': 'Kursor myszy wyświetlany nad kontrolką.'])
+    property Kind: CursorKind get Self.FHost.CursorShape set Self.FHost.CursorShape := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Custom image', 'pl': 'Własny obraz'], Order := 1, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Path to an image (PNG, SVG, ICO) used as the mouse cursor. Overrides Kind when set.', 'pl': 'Ścieżka do obrazu (PNG, SVG, ICO) używanego jako kursor myszy. Zastępuje rodzaj, gdy jest ustawiona.'])
+    property Image: String get Self.FHost.CursorImage set Self.FHost.CursorImage := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Hot spot X', 'pl': 'Punkt aktywny X'], Order := 2,
+      Description := #['default': 'en', 'en': 'Horizontal hot spot of the custom cursor image in pixels.', 'pl': 'Poziomy punkt aktywny obrazu kursora w pikselach.'])
+    property HotSpotX: Double get Self.FHost.CursorHotX set Self.FHost.CursorHotX := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Hot spot Y', 'pl': 'Punkt aktywny Y'], Order := 3,
+      Description := #['default': 'en', 'en': 'Vertical hot spot of the custom cursor image in pixels.', 'pl': 'Pionowy punkt aktywny obrazu kursora w pikselach.'])
+    property HotSpotY: Double get Self.FHost.CursorHotY set Self.FHost.CursorHotY := value;
+
+    property Summary: String get String(Self.FHost.CursorShape);
+  end;
+
+  BorderSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Color', 'pl': 'Kolor'], Order := 0,
+      Description := #['default': 'en', 'en': 'Color of the border.', 'pl': 'Kolor obramowania.'])
+    property Color: Color get Self.FHost.BorderColor set Self.FHost.BorderColor := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Grubość'], Order := 1,
+      Description := #['default': 'en', 'en': 'Thickness of the border in pixels.', 'pl': 'Grubość obramowania w pikselach.'])
+    property Width: Double get Self.FHost.BorderWidth set Self.FHost.BorderWidth := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie'], Order := 2,
+      Description := #['default': 'en', 'en': 'Rounds the corners of the control box.', 'pl': 'Zaokrągla rogi ramki kontrolki.'])
+    property Radius: Double get Self.FHost.CornerRadius set Self.FHost.CornerRadius := value;
+
+  end;
+
+  SizeLimits = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 0,
+      Description := #['default': 'en', 'en': 'Smallest width the layout may give the control.', 'pl': 'Najmniejsza szerokość, jaką układ może nadać kontrolce.'])
+    property MinWidth: Double get Self.FHost.MinWidth set Self.FHost.MinWidth := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 1,
+      Description := #['default': 'en', 'en': 'Smallest height the layout may give the control.', 'pl': 'Najmniejsza wysokość, jaką układ może nadać kontrolce.'])
+    property MinHeight: Double get Self.FHost.MinHeight set Self.FHost.MinHeight := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 2,
+      Description := #['default': 'en', 'en': 'Largest width the layout may give the control.', 'pl': 'Największa szerokość, jaką układ może nadać kontrolce.'])
+    property MaxWidth: Double get Self.FHost.MaxWidth set Self.FHost.MaxWidth := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 3,
+      Description := #['default': 'en', 'en': 'Largest height the layout may give the control.', 'pl': 'Największa wysokość, jaką układ może nadać kontrolce.'])
+    property MaxHeight: Double get Self.FHost.MaxHeight set Self.FHost.MaxHeight := value;
+
+  end;
+
+  GridCell = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Column', 'pl': 'Kolumna'], Order := 0,
+      Description := #['default': 'en', 'en': 'Column of the parent grid layout where the control is placed (1-based, 0 = automatic).', 'pl': 'Kolumna układu siatki, w której umieszczona jest kontrolka (od 1, 0 = automatycznie).'])
+    property Column: Integer get Self.FHost.GridColumn set Self.FHost.GridColumn := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Row', 'pl': 'Wiersz'], Order := 1,
+      Description := #['default': 'en', 'en': 'Row of the parent grid layout where the control is placed (1-based, 0 = automatic).', 'pl': 'Wiersz układu siatki, w którym umieszczona jest kontrolka (od 1, 0 = automatycznie).'])
+    property Row: Integer get Self.FHost.GridRow set Self.FHost.GridRow := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Column span', 'pl': 'Rozpiętość kolumn'], Order := 2,
+      Description := #['default': 'en', 'en': 'Number of grid columns the control occupies.', 'pl': 'Liczba kolumn siatki zajmowanych przez kontrolkę.'])
+    property ColumnSpan: Integer get Self.FHost.ColumnSpan set Self.FHost.ColumnSpan := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Row span', 'pl': 'Rozpiętość wierszy'], Order := 3,
+      Description := #['default': 'en', 'en': 'Number of grid rows the control occupies.', 'pl': 'Liczba wierszy siatki zajmowanych przez kontrolkę.'])
+    property RowSpan: Integer get Self.FHost.RowSpan set Self.FHost.RowSpan := value;
+
+  end;
+
+  FlexSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Shrink', 'pl': 'Zmniejszanie'], Order := 0,
+      Description := #['default': 'en', 'en': 'How strongly the control shrinks when the parent runs out of space.', 'pl': 'Jak mocno kontrolka się zmniejsza, gdy rodzicowi brakuje miejsca.'])
+    property Shrink: Double get Self.FHost.FlexShrink set Self.FHost.FlexShrink := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Basis', 'pl': 'Rozmiar bazowy'], Order := 1,
+      Description := #['default': 'en', 'en': 'Initial size along the parent layout direction before growing or shrinking.', 'pl': 'Początkowy rozmiar w kierunku układu rodzica przed rozciąganiem lub zmniejszaniem.'])
+    property Basis: Double get Self.FHost.FlexBasis set Self.FHost.FlexBasis := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Align self', 'pl': 'Wyrównanie własne'], Order := 2,
+      Description := #['default': 'en', 'en': 'Overrides the parent cross-axis alignment for this control.', 'pl': 'Zastępuje wyrównanie rodzica w osi poprzecznej dla tej kontrolki.'])
+    property AlignSelf: GuiAlignment get Self.FHost.AlignSelf set Self.FHost.AlignSelf := value;
+
+  end;
+
+  DragSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Przeciągalny'], Order := 0,
+      Description := #['default': 'en', 'en': 'Lets the control start a drag and drop operation.', 'pl': 'Pozwala kontrolce rozpocząć operację przeciągnij i upuść.'])
+    property Enabled: Boolean get Self.FHost.Draggable set Self.FHost.Draggable := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Data', 'pl': 'Dane'], Order := 1,
+      Description := #['default': 'en', 'en': 'Text carried by a drag operation started from this control.', 'pl': 'Tekst przenoszony przez operację przeciągania z tej kontrolki.'])
+    property Data: String get Self.FHost.DragData set Self.FHost.DragData := value;
+
+  end;
+
   ElementProps = feature
     use Root: auto;
     use FCursorFile: String;
     use FHotX, FHotY: Double;
     use FActionName: String;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Order := 25,
-      Description := #['default': 'en', 'en': 'Mouse cursor shown over the control.', 'pl': 'Kursor myszy wyświetlany nad kontrolką.'])
-    property Cursor: CursorKind get CursorOf(String(Self.Root.Retrieve('cursor'))) set Self.Root.Update(#['Cursor': Lower(String(value))]);
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor', 'pl': 'Kursor'], Order := 25,
+      Description := #['default': 'en', 'en': 'Mouse cursor shown over the control, including a custom image.', 'pl': 'Kursor myszy nad kontrolką, także z własnym obrazem.'])
+    property Cursor: CursorSettings get CursorSettings.New(Self);
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Ramka'], Order := 42,
+      Description := #['default': 'en', 'en': 'Border color, thickness and rounded corners.', 'pl': 'Kolor, grubość i zaokrąglenie ramki.'])
+    property Border: BorderSettings get BorderSettings.New(Self);
+
+    @Inspectable(Group := True, Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Size limits', 'pl': 'Ograniczenia rozmiaru'], Order := 22,
+      Description := #['default': 'en', 'en': 'Smallest and largest size the layout may give the control.', 'pl': 'Najmniejszy i największy rozmiar nadawany przez układ.'])
+    property Limits: SizeLimits get SizeLimits.New(Self);
+
+    @Inspectable(Group := True, Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Grid cell', 'pl': 'Komórka siatki'], Order := 28,
+      Description := #['default': 'en', 'en': 'Position and span of the control inside a grid layout.', 'pl': 'Pozycja i rozpiętość kontrolki w układzie siatki.'])
+    property GridCell: GridCell get GridCell.New(Self);
+
+    @Inspectable(Group := True, Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Flex', 'pl': 'Układ elastyczny'], Order := 45,
+      Description := #['default': 'en', 'en': 'Shrink, basis and alignment inside a flex layout.', 'pl': 'Zmniejszanie, rozmiar bazowy i wyrównanie w układzie elastycznym.'])
+    property Flex: FlexSettings get FlexSettings.New(Self);
+
+    @Inspectable(Group := True, Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Drag and drop', 'pl': 'Przeciągnij i upuść'], Order := 33,
+      Description := #['default': 'en', 'en': 'Lets the control start a drag and drop operation.', 'pl': 'Pozwala kontrolce rozpocząć przeciąganie.'])
+    property DragDrop: DragSettings get DragSettings.New(Self);
+
+    property CursorShape: CursorKind get CursorOf(String(Self.Root.Retrieve('cursor'))) set Self.Root.Update(#['Cursor': Lower(String(value))]);
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Action', 'pl': 'Akcja'], Order := 4, Editor := 'action',
       Description := #['default': 'en', 'en': 'Action from the form action list that this control triggers; it also supplies enabled state.', 'pl': 'Akcja z listy akcji formularza wywoływana przez kontrolkę; określa też jej stan dostępności.'])
     property Action: String get Self.FActionName set Self.FActionName := value;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Custom cursor', 'pl': 'Własny kursor'], Order := 26, Editor := 'image',
-      Description := #['default': 'en', 'en': 'Path to an image (PNG, SVG, ICO) used as the mouse cursor. Overrides Cursor when set.', 'pl': 'Ścieżka do obrazu (PNG, SVG, ICO) używanego jako kursor myszy. Zastępuje Kursor, gdy jest ustawiona.'])
     property CursorImage: String get Self.FCursorFile set begin Self.FCursorFile := value; Self.ApplyCursor(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor hot spot X', 'pl': 'Punkt aktywny kursora X'], Order := 27,
-      Description := #['default': 'en', 'en': 'Horizontal hot spot of the custom cursor image in pixels.', 'pl': 'Poziomy punkt aktywny obrazu kursora w pikselach.'])
     property CursorHotX: Double get Self.FHotX set begin Self.FHotX := value; Self.ApplyCursor(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor hot spot Y', 'pl': 'Punkt aktywny kursora Y'], Order := 28,
-      Description := #['default': 'en', 'en': 'Vertical hot spot of the custom cursor image in pixels.', 'pl': 'Pionowy punkt aktywny obrazu kursora w pikselach.'])
     property CursorHotY: Double get Self.FHotY set begin Self.FHotY := value; Self.ApplyCursor(); end;
 
     public method ApplyCursor();
       if Self.FCursorFile = '' then begin
-        Self.Root.Update(#['Cursor': Lower(String(Self.Cursor))]);
+        Self.Root.Update(#['Cursor': Lower(String(Self.CursorShape))]);
         exit;
       end;
       try
         var Picture := LoadGraphicRef(Self.FCursorFile);
         Self.Root.Update(#['Cursor': Picture, 'CursorHotX': Self.FHotX, 'CursorHotY': Self.FHotY]);
       except of ERuntimeException:
-        Self.Root.Update(#['Cursor': Lower(String(Self.Cursor))]);
+        Self.Root.Update(#['Cursor': Lower(String(Self.CursorShape))]);
       end;
     end;
 
@@ -262,72 +413,40 @@ type of
       Description := #['default': 'en', 'en': 'Stacking order; higher values are drawn on top.', 'pl': 'Kolejność warstw; wyższe wartości są rysowane na wierzchu.'])
     property ZIndex: Integer get Integer(Self.Root.Retrieve('ZIndex')) set Self.Root.Update(#['ZIndex': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min width', 'pl': 'Min. szerokość'], Order := 22,
-      Description := #['default': 'en', 'en': 'Smallest width the layout may give the control.', 'pl': 'Najmniejsza szerokość, jaką układ może nadać kontrolce.'])
     property MinWidth: Double get Double(Self.Root.Retrieve('MinWidth')) set Self.Root.Update(#['MinWidth': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Min height', 'pl': 'Min. wysokość'], Order := 23,
-      Description := #['default': 'en', 'en': 'Smallest height the layout may give the control.', 'pl': 'Najmniejsza wysokość, jaką układ może nadać kontrolce.'])
     property MinHeight: Double get Double(Self.Root.Retrieve('MinHeight')) set Self.Root.Update(#['MinHeight': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max width', 'pl': 'Maks. szerokość'], Order := 24,
-      Description := #['default': 'en', 'en': 'Largest width the layout may give the control.', 'pl': 'Największa szerokość, jaką układ może nadać kontrolce.'])
     property MaxWidth: Double get Double(Self.Root.Retrieve('MaxWidth')) set Self.Root.Update(#['MaxWidth': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Max height', 'pl': 'Maks. wysokość'], Order := 25,
-      Description := #['default': 'en', 'en': 'Largest height the layout may give the control.', 'pl': 'Największa wysokość, jaką układ może nadać kontrolce.'])
     property MaxHeight: Double get Double(Self.Root.Retrieve('MaxHeight')) set Self.Root.Update(#['MaxHeight': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Grid column', 'pl': 'Kolumna siatki'], Order := 28,
-      Description := #['default': 'en', 'en': 'Column of the parent grid layout where the control is placed (1-based, 0 = automatic).', 'pl': 'Kolumna układu siatki, w której umieszczona jest kontrolka (od 1, 0 = automatycznie).'])
     property GridColumn: Integer get Integer(Self.Root.Retrieve('GridColumn')) set Self.Root.Update(#['GridColumn': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Grid row', 'pl': 'Wiersz siatki'], Order := 29,
-      Description := #['default': 'en', 'en': 'Row of the parent grid layout where the control is placed (1-based, 0 = automatic).', 'pl': 'Wiersz układu siatki, w którym umieszczona jest kontrolka (od 1, 0 = automatycznie).'])
     property GridRow: Integer get Integer(Self.Root.Retrieve('GridRow')) set Self.Root.Update(#['GridRow': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Column span', 'pl': 'Rozpiętość kolumn'], Order := 30,
-      Description := #['default': 'en', 'en': 'Number of grid columns the control occupies.', 'pl': 'Liczba kolumn siatki zajmowanych przez kontrolkę.'])
     property ColumnSpan: Integer get Integer(Self.Root.Retrieve('ColumnSpan')) set Self.Root.Update(#['ColumnSpan': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Row span', 'pl': 'Rozpiętość wierszy'], Order := 31,
-      Description := #['default': 'en', 'en': 'Number of grid rows the control occupies.', 'pl': 'Liczba wierszy siatki zajmowanych przez kontrolkę.'])
     property RowSpan: Integer get Integer(Self.Root.Retrieve('RowSpan')) set Self.Root.Update(#['RowSpan': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Przeciągalny'], Order := 33,
-      Description := #['default': 'en', 'en': 'Lets the control start a drag and drop operation.', 'pl': 'Pozwala kontrolce rozpocząć operację przeciągnij i upuść.'])
     property Draggable: Boolean get Boolean(Self.Root.Retrieve('Draggable')) set Self.Root.Update(#['Draggable': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Drag data', 'pl': 'Dane przeciągania'], Order := 34,
-      Description := #['default': 'en', 'en': 'Text carried by a drag operation started from this control.', 'pl': 'Tekst przenoszony przez operację przeciągania z tej kontrolki.'])
     property DragData: String get String(Self.Root.Retrieve('DragData')) set Self.Root.Update(#['DragData': value]);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 40,
       Description := #['default': 'en', 'en': 'Fill color behind the content.', 'pl': 'Kolor wypełnienia pod zawartością.'])
     property Background: Color get Color(LongInteger(Self.Root.Retrieve('background'))) set Self.Root.Update(#['Background': value]);
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border color', 'pl': 'Kolor ramki'], Order := 42,
-      Description := #['default': 'en', 'en': 'Color of the border.', 'pl': 'Kolor obramowania.'])
     property BorderColor: Color get Color(LongInteger(Self.Root.Retrieve('bordercolor'))) set Self.Root.Update(#['BorderColor': value]);
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border width', 'pl': 'Grubość ramki'], Order := 43,
-      Description := #['default': 'en', 'en': 'Thickness of the border in pixels.', 'pl': 'Grubość obramowania w pikselach.'])
     property BorderWidth: Double get Double(Self.Root.Retrieve('borderwidth')) set Self.Root.Update(#['BorderWidth': value]);
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie'], Order := 44,
-      Description := #['default': 'en', 'en': 'Rounds the corners of the control box.', 'pl': 'Zaokrągla rogi ramki kontrolki.'])
     property CornerRadius: Double get Double(Self.Root.Retrieve('radius')) set Self.Root.Update(#['Radius': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Flex shrink', 'pl': 'Zmniejszanie elastyczne'], Order := 45,
-      Description := #['default': 'en', 'en': 'How strongly the control shrinks when the parent runs out of space.', 'pl': 'Jak mocno kontrolka się zmniejsza, gdy rodzicowi brakuje miejsca.'])
     property FlexShrink: Double get Double(Self.Root.Retrieve('flexshrink')) set Self.Root.Update(#['FlexShrink': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Flex basis', 'pl': 'Bazowy rozmiar elastyczny'], Order := 46,
-      Description := #['default': 'en', 'en': 'Initial size along the parent layout direction before growing or shrinking.', 'pl': 'Początkowy rozmiar w kierunku układu rodzica przed rozciąganiem lub zmniejszaniem.'])
     property FlexBasis: Double get Double(Self.Root.Retrieve('flexbasis')) set Self.Root.Update(#['FlexBasis': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Align self', 'pl': 'Wyrównanie własne'], Order := 47,
-      Description := #['default': 'en', 'en': 'Overrides the parent cross-axis alignment for this control.', 'pl': 'Zastępuje wyrównanie rodzica w osi poprzecznej dla tej kontrolki.'])
     property AlignSelf: GuiAlignment get AlignmentOf(String(Self.Root.Retrieve('alignself'))) set Self.Root.Update(#['AlignSelf': value]);
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Overflow', 'pl': 'Przepełnienie'], Order := 48,

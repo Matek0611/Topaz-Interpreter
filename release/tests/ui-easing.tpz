@@ -1,0 +1,113 @@
+use Core.GUI(Window, Panel, Animation, Application as App);
+
+var Passed := 0;
+var Failed := 0;
+
+function Check(OK: Boolean, Name: UnicodeString);
+  if OK then begin
+    Passed += 1;
+    PrintLine('PASS ', Name);
+  end else begin
+    Failed += 1;
+    PrintLine('FAIL ', Name);
+  end;
+end;
+
+function Rejected(Easing: UnicodeString): Boolean;
+  var A := Animation.New(100);
+  Result := false;
+  try
+    A.Easing := Easing;
+  except
+    Result := true;
+  end;
+end;
+
+function Accepted(Easing: UnicodeString): Boolean;
+  Result := not Rejected(Easing);
+end;
+
+Check(Accepted('linear'), 'linear');
+Check(Accepted('ease'), 'ease');
+Check(Accepted('ease-in'), 'ease-in');
+Check(Accepted('ease-out'), 'ease-out');
+Check(Accepted('ease-in-out'), 'ease-in-out');
+Check(Accepted('step-start'), 'step-start');
+Check(Accepted('step-end'), 'step-end');
+Check(Accepted('steps(4)'), 'steps(4)');
+Check(Accepted('steps(4, jump-start)'), 'steps jump-start');
+Check(Accepted('steps(4, jump-end)'), 'steps jump-end');
+Check(Accepted('steps(4, jump-none)'), 'steps jump-none');
+Check(Accepted('steps(4, jump-both)'), 'steps jump-both');
+Check(Accepted('steps(3, start)'), 'steps start');
+Check(Accepted('cubic-bezier(0.1, -0.6, 0.2, 1.5)'), 'cubic-bezier with overshoot');
+Check(Accepted('linear(0, 0.25 75%, 1)'), 'linear() stops');
+Check(Accepted('linear(0, 1.2 40% 60%, 1)'), 'linear() double position');
+Check(Rejected('steps(0)'), 'steps(0) rejected');
+Check(Rejected('steps(1, jump-none)'), 'steps(1, jump-none) rejected');
+Check(Rejected('steps(2, sideways)'), 'bad jump rejected');
+Check(Rejected('cubic-bezier(2, 0, 0, 1)'), 'x out of range rejected');
+Check(Rejected('linear(1)'), 'single stop rejected');
+Check(Rejected('wobble'), 'unknown rejected');
+
+var W := Window();
+W.Resize(300, 200);
+var Root := Panel();
+W.AddElement(Root);
+
+var Allowed := [0.0, 0.25, 0.5, 0.75, 1.0];
+var StepsOK := true;
+var Steps := Animation.New(300);
+Steps.Easing := 'steps(4)';
+Steps.OnUpdate := ^@VarArgs function(Sender: auto, V: Double): Boolean;
+  var Found := false;
+  for var X in Allowed do
+    if (X - V < 0.0001) and (V - X < 0.0001) then Found := true;
+  if not Found then StepsOK := false;
+  Result := true;
+end;
+
+var Custom := Animation.New(250);
+Custom.EasingFunction := ^@VarArgs function(T: Double): Double;
+  Result := 1 - T;
+end;
+
+var Panel1 := Panel();
+Root.AddChild(Panel1);
+Panel1.Update(#['Width': 50, 'Height': 20, 'Opacity': 1.0]);
+var ElementEnded := false;
+Panel1.Events['animationend'] := ^@VarArgs function(): Boolean;
+  ElementEnded := true;
+  Result := true;
+end;
+Panel1.Animate('width', 200, 250, ^@VarArgs function(T: Double): Double;
+  Result := T * T;
+end);
+
+var LinearStops := Animation.New(250);
+LinearStops.Easing := 'linear(0, 0.25 75%, 1)';
+
+var Done := 0;
+function Finish();
+  Done += 1;
+  if Done = 4 then begin
+    Check(StepsOK, 'steps(4) only yields step values');
+    Check(Steps.Value = 1.0, 'steps ends at 1');
+    Check(Custom.Value = 0.0, 'custom easing function reversed (ends at 0 for 1 - t)');
+    Check(Panel1.Retrieve('width') = 200, 'element animate with function easing');
+    Check(LinearStops.Value = 1.0, 'linear() ends at 1');
+    PrintLine('FINAL: PASS=', Passed, ' FAIL=', Failed);
+    App.Terminate();
+  end;
+end;
+
+Steps.OnEnd := ^@VarArgs function(Sender: auto): Boolean; Finish(); Result := true; end;
+Custom.OnEnd := ^@VarArgs function(Sender: auto): Boolean; Finish(); Result := true; end;
+LinearStops.OnEnd := ^@VarArgs function(Sender: auto): Boolean; Finish(); Result := true; end;
+Panel1.Events['animationend'] := ^@VarArgs function(): Boolean; Finish(); Result := true; end;
+
+Steps.Start();
+Custom.Start();
+LinearStops.Start();
+W.Show();
+App.Run();

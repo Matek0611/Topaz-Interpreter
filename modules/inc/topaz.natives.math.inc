@@ -1233,43 +1233,40 @@ var
     IntFuncs: TXFuncs = (
       (Key: 'SIGN'; Value: @MathSign)
     );
+    procedure NewProto(AReturn, AParam: TTopazXType);
+    begin
+      FuncProto := Default(TTopazFunctionPrototype);
+      FuncProto.Flags := [fpfInbuilt];
+      FuncProto.ReturnXType := AReturn;
+      FuncProto.AddParam('X', TTopazFunctionPrototypeParamProperty.Create(AParam, prfDefault));
+      FuncProto.UpdateHash;
+    end;
   begin
-    FuncProto := Default(TTopazFunctionPrototype);
-    FuncProto.Flags := [fpfInbuilt];
-    FuncProto.ReturnXType := DType;
-    FuncProto.AddParam('X', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
-    FuncProto.UpdateHash;
+    NewProto(DType, DType);
 
     for I := Low(DblFuncs) to High(DblFuncs) do
       AddFunc(DblFuncs[I].Key, DblFuncs[I].Value);
 
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okBoolean);
-    FuncProto.UpdateHash;
+    NewProto(VM.BasicTypeByKind(okBoolean), DType);
 
     for I := Low(BlFuncs) to High(BlFuncs) do
       AddFunc(BlFuncs[I].Key, BlFuncs[I].Value);
 
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okInt64);
-    FuncProto.UpdateHash;
+    NewProto(VM.BasicTypeByKind(okInt64), DType);
 
     for I := Low(LIntFuncs) to High(LIntFuncs) do
       AddFunc(LIntFuncs[I].Key, LIntFuncs[I].Value);
 
-    FuncProto.Params.Properties[0].XType := FuncProto.ReturnXType;
-    FuncProto.UpdateHash;
+    NewProto(VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64));
 
     AddFunc('ABS', @MathAbs);
 
-    FuncProto.Params.Properties[0].XType := DType;
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okLongInt);
-    FuncProto.UpdateHash;
+    NewProto(VM.BasicTypeByKind(okLongInt), DType);
 
     for I := Low(IntFuncs) to High(IntFuncs) do
       AddFunc(IntFuncs[I].Key, IntFuncs[I].Value);
 
-    FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
-    FuncProto.Params.Properties[0].XType := VM.BasicTypeByKind(okByte);
-    FuncProto.UpdateHash;
+    NewProto(VM.BasicTypeByKind(okQWord), VM.BasicTypeByKind(okByte));
 
     AddFunc('FACTORIAL', @MathFactorial);
   end;

@@ -76,6 +76,7 @@ type
     procedure AddChild(AChild: TTopazXManagedObject);
     procedure AppendChild(AChild: TTopazXManagedObject);
     procedure RemoveChild(AChild: TTopazXManagedObject);
+    procedure ReplaceChild(AOld, ANew: TTopazXManagedObject; var AHint: SizeInt);
     procedure PopChild;
     procedure ClearChildren;
     procedure SetChildSlot(AID: SizeInt; AChild: TTopazXManagedObject);
@@ -540,6 +541,51 @@ begin
   finally
     if Assigned(GC) then
       GC.FCS.Leave;
+  end;
+end;
+
+procedure TTopazXManagedObject.ReplaceChild(AOld, ANew: TTopazXManagedObject;
+  var AHint: SizeInt);
+var
+  GC: TTopazXGarbageCollector;
+  i: SizeInt;
+  Replaced: Boolean;
+begin
+  Replaced := False;
+  GC := FCollector;
+  if Assigned(GC) and Assigned(AOld) and Assigned(ANew) and
+     ANew.IsCollectionEnabled then begin
+    if ANew.FCollector <> GC then
+      ANew.Collector := GC;
+    GC.FCS.Enter;
+    try
+      if (FCollector = GC) and (ANew.FCollector = GC) then begin
+        i := AHint;
+        if (i < 0) or (i >= FChildrenCount) or (FChildren[i] <> AOld) then begin
+          i := FChildrenCount - 1;
+          while (i >= 0) and (FChildren[i] <> AOld) do
+            Dec(i);
+        end;
+        if i >= 0 then begin
+          if AOld.FParentRefs > 0 then
+            Dec(AOld.FParentRefs);
+          FChildren[i] := ANew;
+          AHint := i;
+          Inc(ANew.FParentRefs);
+          if (FMarkState = gmsReachableAndScanned) and
+             (ANew.FMarkState = gmsCandidateForCollection) then
+            GC.DiscoverObject(ANew);
+          Replaced := True;
+        end;
+      end;
+    finally
+      GC.FCS.Leave;
+    end;
+  end;
+
+  if not Replaced then begin
+    RemoveChild(AOld);
+    AddChild(ANew);
   end;
 end;
 

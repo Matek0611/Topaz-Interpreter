@@ -1,0 +1,83 @@
+use Core.GUI(Window, Panel, TextLabel, Application as App);
+
+var Passed := 0;
+var Failed := 0;
+
+function Check(OK: Boolean, Name: UnicodeString);
+  if OK then begin
+    Passed += 1;
+    PrintLine('PASS ', Name);
+  end else begin
+    Failed += 1;
+    PrintLine('FAIL ', Name);
+  end;
+end;
+
+var W := Window();
+W.Title := 'Animation test';
+W.Resize(480, 360);
+W.Center();
+
+var Root := Panel();
+Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Gap': 8, 'Padding': '12', 'Width': '100%', 'Height': '100%']);
+
+var Box := Panel();
+Box.Update(#['Width': 100, 'Height': 40, 'Background': $2F80D1FF, 'Opacity': 1.0, 'Radius': 0]);
+Root.AddChild(Box);
+
+var Caption := TextLabel();
+Caption.Text := 'Animating';
+Root.AddChild(Caption);
+
+W.AddElement(Root);
+
+var Ended := 0;
+var Names := '';
+var MidWidth := 0.0;
+var Started := Box.Animate('width', 300, 400, 'ease-in-out');
+Check(Started, 'Animate returns true');
+Check(Box.IsAnimating('width'), 'IsAnimating reports width');
+Check(not Box.IsAnimating('height'), 'IsAnimating false for idle property');
+
+Box.Animate('opacity', 0.25, 400, 'linear');
+Box.Animate('background', $E04040FF, 400, 'cubic-bezier(0.2, 0.0, 0.2, 1.0)');
+Box.AnimateFrom('radius', 0, 16, 400);
+Box.Animate('height', 80, 300, 'ease', 0, 2, 'alternate');
+
+var Cancelled := Box.Animate('borderwidth', 4, 5000);
+Box.StopAnimation('borderwidth');
+Check(not Box.IsAnimating('borderwidth'), 'StopAnimation cancels');
+
+var Bad := false;
+try
+  Box.Animate('text', 1, 100);
+except
+  Bad := true;
+end;
+Check(Bad, 'Non-numeric property is rejected');
+
+Bad := false;
+try
+  Box.Animate('width', 1, 100, 'wobble');
+except
+  Bad := true;
+end;
+Check(Bad, 'Unknown easing is rejected');
+
+Box.Events['animationend'] := ^@VarArgs function(): Boolean;
+  Ended += 1;
+  if Ended = 5 then begin
+    PrintLine('ended=', Ended);
+    Check(Box.Retrieve('width') = 300, 'width reached target');
+    Check(Box.Retrieve('opacity') = 0.25, 'opacity reached target');
+    Check(Box.Retrieve('background') = $E04040FF, 'background reached target');
+    Check(Box.Retrieve('radius') = 16, 'radius reached target');
+    Check(not Box.IsAnimating(), 'nothing animating after end');
+    PrintLine('FINAL: PASS=', Passed, ' FAIL=', Failed);
+    App.Terminate();
+  end;
+  Result := true;
+end;
+
+W.Show();
+App.Run();

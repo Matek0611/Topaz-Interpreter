@@ -23,7 +23,10 @@ type
     FLoop: TTopazNativeLoop;
     FNoSelfCalls: Boolean;
     FGenerator: Boolean;
+    FArrayGenerator: Boolean;
     FYields: SizeInt;
+    function CheckArrayForeach(AEach: TTopazForeachStatement;
+      ALoopDepth: SizeInt): Boolean;
     function CheckForeach(AEach: TTopazForeachStatement;
       ALoopDepth: SizeInt): Boolean;
     function CheckExternal(const AName: UnicodeString;
@@ -35,6 +38,7 @@ type
       AReadOnly: Boolean): Boolean;
     function TypeOfName(AExpr: TTopazExpression): TTopazAutoType;
     function Arguments(ACall: TTopazCallExpression): TTopazAutoExpressions;
+    function CheckWrapped(AExpr: TTopazExpression): TTopazAutoType;
     function CheckExpression(AExpr: TTopazExpression): TTopazAutoType;
     function CheckAssignment(AExpr: TTopazAssignmentExpression): Boolean;
     function CheckAppend(AExpr: TTopazExpression): Boolean;
@@ -204,6 +208,30 @@ begin
   Result := CheckExpression(AExpr);
 end;
 
+function TTopazAutoValidator.CheckWrapped(
+  AExpr: TTopazExpression): TTopazAutoType;
+var
+  Binary: TTopazBinaryExpression;
+  Unary: TTopazUnaryExpression;
+begin
+  if IsSizeCall(AExpr) then
+    exit(atInteger);
+  if Assigned(AExpr) and (AExpr.Kind = ekBinary) then begin
+    Binary := TTopazBinaryExpression(AExpr);
+    if (Binary.Operation.Kind in [stkPlus, stkMinus, stkAsterisk]) and
+       (CheckWrapped(Binary.Left) = atInteger) and
+       (CheckWrapped(Binary.Right) = atInteger) then
+      exit(atInteger);
+  end;
+  if Assigned(AExpr) and (AExpr.Kind = ekUnary) then begin
+    Unary := TTopazUnaryExpression(AExpr);
+    if (Unary.Operation.Kind in [stkPlus, stkMinus]) and
+       (CheckWrapped(Unary.Operand) = atInteger) then
+      exit(atInteger);
+  end;
+  Result := CheckExpression(AExpr);
+end;
+
 function TTopazAutoValidator.CheckExpression(
   AExpr: TTopazExpression): TTopazAutoType;
 var
@@ -255,8 +283,19 @@ begin
       end else begin
         Left := CheckExpression(Binary.Left);
         Right := CheckExpression(Binary.Right);
+        if Binary.Operation.Kind in
+           [stkPlus, stkMinus, stkAsterisk, stkDivR] then begin
+          if (Right = atDouble) and IsSizeCall(Binary.Left) then
+            Left := atInteger;
+          if (Left = atDouble) and IsSizeCall(Binary.Right) then
+            Right := atInteger;
+        end;
       end;
       if (Left = atNone) or (Right = atNone) then
+        exit;
+      if FArrayGenerator and
+         (Binary.Operation.Kind in [stkDivI, stkMod, stkDivR]) and
+         (Binary.Right.Kind <> ekLiteral) then
         exit;
       case Binary.Operation.Kind of
         stkPlus, stkMinus, stkAsterisk, stkDivR:
@@ -282,6 +321,8 @@ begin
       end;
     end;
     ekCall: begin
+      if FArrayGenerator then
+        exit;
       Call := TTopazCallExpression(AExpr);
       Args := Arguments(Call);
       if Call.ArrayStyled then begin
@@ -326,7 +367,10 @@ begin
      Contains(FDead, Name) then
     exit;
   Target := FSymbols[Index].Kind;
-  if AExpr.Operation.Kind = stkAssign then
+  if (Target = atInteger) and (AExpr.Operation.Kind in
+     [stkAssign, stkPlusEqual, stkMinusEqual, stkAsteriskEqual]) then
+    Value := CheckWrapped(AExpr.Value)
+  else if (AExpr.Operation.Kind = stkAssign) or (Target = atDouble) then
     Value := CheckBound(AExpr.Value)
   else
     Value := CheckExpression(AExpr.Value);
@@ -469,15 +513,67 @@ begin
         Result := CheckExpression(TTopazYieldStatement(AStmt).Expression) =
           FReturnKind;
       end;
-    skBreak:
+    skExit:
+      Result := not FGenerator and not Assigned(FLoop) and
+        (not Assigned(TTopazExitStatement(AStmt).CodeExpression) or
+         (CheckExpression(TTopazExitStatement(AStmt).CodeExpression) =
+          FReturnKind));
+    skBreak, skContinue:
       Result := (ALoopDepth > 0) and
-        not Assigned(TTopazBreakStatement(AStmt).Condition) and
-        (TTopazBreakStatement(AStmt).ExitType = betDefault) and
-        not Assigned(TTopazBreakStatement(AStmt).ExitParam);
-    skContinue:
-      Result := (ALoopDepth > 0) and
-        not Assigned(TTopazContinueStatement(AStmt).Condition);
+        (TTopazLoopControlStatement(AStmt).Levels <= ALoopDepth) and
+        (not Assigned(FLoop) or (TTopazLoopControlStatement(AStmt).Levels > 0)) and
+        (not Assigned(TTopazLoopControlStatement(AStmt).Condition) or
+         (CheckExpression(TTopazLoopControlStatement(AStmt).Condition) =
+          atBoolean));
   end;
+end;
+
+function TTopazAutoValidator.CheckArrayForeach(
+  AEach: TTopazForeachStatement; ALoopDepth: SizeInt): Boolean;
+var
+  Counter: UnicodeString;
+  Source, Index, I, LockedCount: SizeInt;
+  Kind: TTopazAutoType;
+begin
+  Result := False;
+  if not FArrayGenerator or Assigned(AEach.CounterType) or
+     (AEach.Collection.Kind <> ekVarConst) then
+    exit;
+  Source := IndexOf(TopazUpperCase(
+    TTopazVarConstExpression(AEach.Collection).Identifier.Term));
+  if Source < 0 then
+    exit;
+  case FSymbols[Source].Kind of
+    atArrayInteger: Kind := atInteger;
+    atArrayDouble: Kind := atDouble;
+    else exit;
+  end;
+  Counter := TopazUpperCase(AEach.Counter.Term);
+  Index := IndexOf(Counter);
+  if Contains(FLocked, Counter) then
+    exit;
+  if AEach.CustomCounter then begin
+    if (Index >= 0) and not Contains(FDead, Counter) then
+      exit;
+  end else if (Index < 0) or FSymbols[Index].ReadOnly then
+    exit;
+  if Index < 0 then begin
+    if not Declare(Counter, Kind, False) then
+      exit;
+  end else if FSymbols[Index].Kind <> Kind then
+    exit;
+  if AEach.CustomCounter then
+    for I := 0 to High(FDead) do
+      if FDead[I] = Counter then
+        FDead[I] := '';
+
+  LockedCount := Length(FLocked);
+  SetLength(FLocked, LockedCount + 1);
+  FLocked[LockedCount] := Counter;
+  Result := CheckStatement(AEach.Body, False, ALoopDepth + 1);
+  SetLength(FLocked, LockedCount);
+  SetLength(FDead, Length(FDead) + 1);
+  FDead[High(FDead)] := Counter;
 end;
 
 function TTopazAutoValidator.CheckForeach(AEach: TTopazForeachStatement;
@@ -487,10 +583,14 @@ var
   Args: TTopazAutoExpressions;
   Callee: TTopazLoopCallee;
   Counter: UnicodeString;
-  Index, I, Count, Generators, LockedCount: SizeInt;
+  Index, I, J, Source, Count, Generators, LockedCount: SizeInt;
+  Kind: TTopazAutoType;
+  ArgName: UnicodeString;
 begin
+  if FGenerator and (AEach.Collection.Kind = ekVarConst) then
+    exit(CheckArrayForeach(AEach, ALoopDepth));
   Result := False;
-  if not Assigned(FResolver) or AEach.CustomCounter or
+  if not Assigned(FResolver) or
      Assigned(AEach.CounterType) or (AEach.Collection.Kind <> ekCall) then
     exit;
   Call := TTopazCallExpression(AEach.Collection);
@@ -498,7 +598,12 @@ begin
     exit;
   Counter := TopazUpperCase(AEach.Counter.Term);
   Index := IndexOf(Counter);
-  if (Index < 0) or FSymbols[Index].ReadOnly or Contains(FLocked, Counter) then
+  if Contains(FLocked, Counter) then
+    exit;
+  if AEach.CustomCounter then begin
+    if (Index >= 0) and not Contains(FDead, Counter) then
+      exit;
+  end else if (Index < 0) or FSymbols[Index].ReadOnly then
     exit;
 
   Args := Arguments(Call);
@@ -508,13 +613,34 @@ begin
   Callee.Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
   Callee.Generator := True;
   SetLength(Callee.Params, Length(Args));
-  for I := 0 to High(Args) do
+  SetLength(Callee.Sources, Length(Args));
+  for I := 0 to High(Args) do begin
+    Callee.Sources[I] := -1;
+    if Args[I].Kind = ekVarConst then begin
+      ArgName := TopazUpperCase(
+        TTopazVarConstExpression(Args[I]).Identifier.Term);
+      Source := IndexOf(ArgName);
+      if (Source >= 0) and
+         (FSymbols[Source].Kind in [atArrayInteger, atArrayDouble]) then begin
+        for J := 0 to High(FLoop.Variables) do
+          if FLoop.Variables[J].Name = ArgName then
+            Callee.Sources[I] := J;
+        if Callee.Sources[I] < 0 then
+          exit;
+        if FSymbols[Source].Kind = atArrayInteger then
+          Callee.Params[I] := lkIntegerArray
+        else
+          Callee.Params[I] := lkDoubleArray;
+        continue;
+      end;
+    end;
     case CheckExpression(Args[I]) of
       atInteger: Callee.Params[I] := lkInteger;
       atDouble: Callee.Params[I] := lkDouble;
       atBoolean: Callee.Params[I] := lkBoolean;
       else exit;
     end;
+  end;
 
   Generators := 0;
   Count := Length(FLoop.Callees);
@@ -525,11 +651,20 @@ begin
      not FResolver(Callee) then
     exit;
   case Callee.ReturnKind of
-    lkInteger: if FSymbols[Index].Kind <> atInteger then exit;
-    lkDouble: if FSymbols[Index].Kind <> atDouble then exit;
-    lkBoolean: if FSymbols[Index].Kind <> atBoolean then exit;
+    lkInteger: Kind := atInteger;
+    lkDouble: Kind := atDouble;
+    lkBoolean: Kind := atBoolean;
     else exit;
   end;
+  if AEach.CustomCounter and (Index < 0) then begin
+    if not Declare(Counter, Kind, False) then
+      exit;
+  end else if FSymbols[Index].Kind <> Kind then
+    exit;
+  if AEach.CustomCounter then
+    for I := 0 to High(FDead) do
+      if FDead[I] = Counter then
+        FDead[I] := '';
   Callee.BufferIndex := TOPAZ_LOOP_MAX_VARIABLES + Generators;
   SetLength(FLoop.Callees, Count + 1);
   FLoop.Callees[Count] := Callee;
@@ -560,6 +695,8 @@ begin
       exit;
     Kind := TypeOfName(AStmt.Prototype.Params[I].ParamXType);
     FParamKinds[I] := Kind;
+    if FGenerator and (Kind in [atArrayInteger, atArrayDouble]) then
+      FArrayGenerator := True;
     if not Declare(TopazUpperCase(AStmt.Prototype.Params[I].Name.Term), Kind,
       AStmt.Prototype.Params[I].ParamRefType = prfConst) then
       exit;

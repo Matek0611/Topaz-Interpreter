@@ -54,7 +54,7 @@ implementation
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topaz.NativesAPI,
   Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure,
   Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
-  Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client;
+  Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer;
 
 {$i inc/topaz.natives.components.inc}
 {$i inc/topaz.natives.diagnostics.inc}

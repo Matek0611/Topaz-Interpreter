@@ -1,0 +1,1254 @@
+module RichText;
+
+use Core.GUI(Graphic);
+use Core.Text(*);
+
+const RICH_INDENT := 26.0;
+const RICH_TAB_STEP := 48.0;
+const RICH_TWIPS := 15.0;
+
+type of
+
+  RichRun = component
+    public var Text: String;
+    public var Bold, Italic, Underline, Strike: Boolean;
+    public var Super: Integer;
+    public var Link: String;
+    public var Font: String;
+    public var Size: Double;
+    public var HasColor, HasHighlight: Boolean;
+    public var ColorValue, HighlightValue: LongInteger;
+
+    constructor New(AText: String);
+      Self.Text := AText;
+    end;
+
+    public method SameStyle(AOther: auto): Boolean;
+      Result := (Self.Bold = AOther.Bold) and (Self.Italic = AOther.Italic) and
+        (Self.Underline = AOther.Underline) and (Self.Strike = AOther.Strike) and
+        (Self.Super = AOther.Super) and (Self.Link = AOther.Link) and (Self.Font = AOther.Font) and
+        (Self.Size = AOther.Size) and (Self.HasColor = AOther.HasColor) and (Self.HasHighlight = AOther.HasHighlight);
+      if Result and Self.HasColor then Result := Self.ColorValue = AOther.ColorValue;
+      if Result and Self.HasHighlight then Result := Self.HighlightValue = AOther.HighlightValue;
+    end;
+  end;
+
+  BlockLayout = component
+    public var Valid, Shifted: Boolean;
+    public var Width, Height, Pre, Post: Double;
+    public var TS, TE, TR, LS, LE, LF, LL: array of Integer;
+    public var TX, TW, LY, LH, LX, LShift: array of Double;
+
+    constructor New();
+      Self.TS := [];
+      Self.TE := [];
+      Self.TR := [];
+      Self.LS := [];
+      Self.LE := [];
+      Self.LF := [];
+      Self.LL := [];
+      Self.TX := [];
+      Self.TW := [];
+      Self.LY := [];
+      Self.LH := [];
+      Self.LX := [];
+      Self.LShift := [];
+    end;
+  end;
+
+  RichBlock = component
+    public var Dirty: Boolean;
+    public var Lay: BlockLayout;
+    public var Kind: String;
+    public var Runs: array of RichRun;
+    public var Size: Double;
+    public var Align: String;
+    public var Rows, Cols: Integer;
+    public var Cells: array of String;
+    public var Images: array of Graphic;
+    public var ImageWidth, ImageHeight: Double;
+    public var LeftIndent, FirstIndent, RightIndent: Double;
+    public var SpaceBefore, SpaceAfter, LineSpacing: Double;
+    public var Tabs: array of Double;
+    public var TabKinds: array of String;
+    public var BulletChar, NumberStyle: String;
+    public var StartAt, ListLevel: Integer;
+
+    constructor New(AKind: String);
+      Self.Dirty := True;
+      Self.Lay := BlockLayout.New();
+      Self.Kind := AKind;
+      Self.Size := 12;
+      Self.Align := 'start';
+      Self.SpaceAfter := -1;
+      Self.LineSpacing := 1;
+      Self.StartAt := 1;
+      Self.Runs := [RichRun.New('')];
+    end;
+
+    public method IsText(): Boolean;
+      Result := (Self.Kind = 'text') or (Self.Kind = 'bullet') or (Self.Kind = 'number') or (Self.Kind = 'heading');
+    end;
+
+    public method IsList(): Boolean;
+      Result := (Self.Kind = 'bullet') or (Self.Kind = 'number');
+    end;
+
+    public method Text(): String;
+      Result := '';
+      for var Run in Self.Runs do Result := Result + Run.Text;
+    end;
+
+    public method Length(): Integer;
+      Result := Core.Text.Length(Self.Text());
+    end;
+
+    public method CopyParagraphFrom(AOther: auto);
+      Self.Dirty := True;
+      Self.Size := AOther.Size;
+      Self.Align := AOther.Align;
+      Self.LeftIndent := AOther.LeftIndent;
+      Self.FirstIndent := AOther.FirstIndent;
+      Self.RightIndent := AOther.RightIndent;
+      Self.SpaceBefore := AOther.SpaceBefore;
+      Self.SpaceAfter := AOther.SpaceAfter;
+      Self.LineSpacing := AOther.LineSpacing;
+      Self.Tabs := [];
+      Self.TabKinds := [];
+      var I := 0;
+      while I < AOther.Tabs.Size() do begin
+        Self.Tabs.Add(AOther.Tabs[I]);
+        Self.TabKinds.Add(AOther.TabKinds[I]);
+        I += 1;
+      end;
+      Self.BulletChar := AOther.BulletChar;
+      Self.NumberStyle := AOther.NumberStyle;
+      Self.ListLevel := AOther.ListLevel;
+    end;
+
+    public method AddTab(APosition: Double, AKind: String);
+      Self.Dirty := True;
+      var I := 0;
+      while (I < Self.Tabs.Size()) and (Self.Tabs[I] < APosition) do I += 1;
+      if (I < Self.Tabs.Size()) and (Self.Tabs[I] = APosition) then begin
+        Self.TabKinds[I] := AKind;
+        exit;
+      end;
+      Self.Tabs.Insert(I, APosition);
+      Self.TabKinds.Insert(I, AKind);
+    end;
+
+    public method RemoveTab(AIndex: Integer);
+      Self.Dirty := True;
+      if (AIndex < 0) or (AIndex >= Self.Tabs.Size()) then exit;
+      Self.Tabs.Remove(AIndex);
+      Self.TabKinds.Remove(AIndex);
+    end;
+  end;
+
+  UndoState = component
+    public var Blocks: array of RichBlock;
+    public var CaretBlock, CaretOffset, AnchorBlock, AnchorOffset, CaretCell: Integer;
+    public var Local: Boolean;
+    public var Lo, Total: Integer;
+  end;
+
+  RtfState = component
+    public var Bold, Italic, Underline, Strike, Skip, DestRoot: Boolean;
+    public var Super, Font, Color, Highlight: Integer;
+    public var Size: Double;
+    public var Dest, Link: String;
+
+    public method Clone(): RtfState;
+      Result := RtfState();
+      Result.Bold := Self.Bold;
+      Result.Italic := Self.Italic;
+      Result.Underline := Self.Underline;
+      Result.Strike := Self.Strike;
+      Result.Skip := Self.Skip;
+      Result.Super := Self.Super;
+      Result.Font := Self.Font;
+      Result.Color := Self.Color;
+      Result.Highlight := Self.Highlight;
+      Result.Size := Self.Size;
+      Result.Dest := Self.Dest;
+      Result.Link := Self.Link;
+      Result.DestRoot := False;
+    end;
+  end;
+
+end;
+
+function CloneRun(ARun: RichRun, AText: String): RichRun;
+  Result := RichRun.New(AText);
+  Result.Bold := ARun.Bold;
+  Result.Italic := ARun.Italic;
+  Result.Underline := ARun.Underline;
+  Result.Strike := ARun.Strike;
+  Result.Super := ARun.Super;
+  Result.Link := ARun.Link;
+  Result.Font := ARun.Font;
+  Result.Size := ARun.Size;
+  Result.HasColor := ARun.HasColor;
+  Result.ColorValue := ARun.ColorValue;
+  Result.HasHighlight := ARun.HasHighlight;
+  Result.HighlightValue := ARun.HighlightValue;
+end;
+
+function CloneBlock(ABlock: RichBlock): RichBlock;
+  var Twin := RichBlock.New(ABlock.Kind);
+  Twin.CopyParagraphFrom(ABlock);
+  Twin.StartAt := ABlock.StartAt;
+  Twin.Rows := ABlock.Rows;
+  Twin.Cols := ABlock.Cols;
+  Twin.ImageWidth := ABlock.ImageWidth;
+  Twin.ImageHeight := ABlock.ImageHeight;
+  Twin.Cells := [];
+  for var Cell in ABlock.Cells do Twin.Cells.Add(Cell);
+  Twin.Images := [];
+  for var Picture in ABlock.Images do Twin.Images.Add(Picture);
+  Twin.Runs := [];
+  for var Run in ABlock.Runs do Twin.Runs.Add(CloneRun(Run, Run.Text));
+  if Twin.Runs.Size() = 0 then Twin.Runs.Add(RichRun.New(''));
+  Result := Twin;
+end;
+
+function IsWordChar(ACode: Integer): Boolean;
+  Result := ((ACode >= 48) and (ACode <= 57)) or ((ACode >= 65) and (ACode <= 90)) or
+    ((ACode >= 97) and (ACode <= 122)) or (ACode = 95) or (ACode > 127);
+end;
+
+function WordBoundary(AText: String, AOffset: Integer, AForward: Boolean): Integer;
+  var N := Length(AText);
+  var I := AOffset;
+  if AForward then begin
+    while (I < N) and IsWordChar(CharCode(AText, I)) do I += 1;
+    while (I < N) and not IsWordChar(CharCode(AText, I)) do I += 1;
+  end else begin
+    while (I > 0) and not IsWordChar(CharCode(AText, I - 1)) do I -= 1;
+    while (I > 0) and IsWordChar(CharCode(AText, I - 1)) do I -= 1;
+  end;
+  Result := I;
+end;
+
+function RunAt(ABlock: RichBlock, AOffset: Integer): Integer;
+  Result := 0;
+  var Position := 0;
+  var I := 0;
+  while I < ABlock.Runs.Size() do begin
+    var Size := Length(ABlock.Runs[I].Text);
+    if AOffset <= Position + Size then exit I;
+    Position += Size;
+    I += 1;
+  end;
+  Result := ABlock.Runs.Size() - 1;
+end;
+
+function RunStart(ABlock: RichBlock, AIndex: Integer): Integer;
+  Result := 0;
+  var I := 0;
+  while I < AIndex do begin
+    Result += Length(ABlock.Runs[I].Text);
+    I += 1;
+  end;
+end;
+
+function SplitRun(ABlock: RichBlock, AOffset: Integer): Integer;
+  ABlock.Dirty := True;
+  var Index := RunAt(ABlock, AOffset);
+  var Start := RunStart(ABlock, Index);
+  var Run := ABlock.Runs[Index];
+  var Local := AOffset - Start;
+  if Local <= 0 then exit Index;
+  if Local >= Length(Run.Text) then exit Index + 1;
+  var Tail := CloneRun(Run, Copy(Run.Text, Local, Length(Run.Text)));
+  Run.Text := Copy(Run.Text, 0, Local);
+  ABlock.Runs.Insert(Index + 1, Tail);
+  Result := Index + 1;
+end;
+
+function MergeRuns(ABlock: RichBlock);
+  ABlock.Dirty := True;
+  var I := 1;
+  while I < ABlock.Runs.Size() do begin
+    if ABlock.Runs[I].SameStyle(ABlock.Runs[I - 1]) then begin
+      ABlock.Runs[I - 1].Text := ABlock.Runs[I - 1].Text + ABlock.Runs[I].Text;
+      ABlock.Runs.Remove(I);
+    end else if (Length(ABlock.Runs[I].Text) = 0) and (ABlock.Runs.Size() > 1) then
+      ABlock.Runs.Remove(I)
+    else
+      I += 1;
+  end;
+  if (ABlock.Runs.Size() > 1) and (Length(ABlock.Runs[0].Text) = 0) then ABlock.Runs.Remove(0);
+end;
+
+function DeleteText(ABlock: RichBlock, (AFrom, ATo): Integer);
+  ABlock.Dirty := True;
+  if ATo <= AFrom then exit;
+  var First := SplitRun(ABlock, AFrom);
+  var Last := SplitRun(ABlock, ATo);
+  while Last > First do begin
+    ABlock.Runs.Remove(First);
+    Last -= 1;
+  end;
+  if ABlock.Runs.Size() = 0 then ABlock.Runs.Add(RichRun.New(''));
+  MergeRuns(ABlock);
+end;
+
+function InsertText(ABlock: RichBlock, AOffset: Integer, AText: String, AStyle: RichRun);
+  ABlock.Dirty := True;
+  var Index := RunAt(ABlock, AOffset);
+  var Run := ABlock.Runs[Index];
+  if Run.SameStyle(AStyle) then begin
+    var Local := AOffset - RunStart(ABlock, Index);
+    Run.Text := Insert(Run.Text, Local, AText);
+    exit;
+  end;
+  var At := SplitRun(ABlock, AOffset);
+  ABlock.Runs.Insert(At, CloneRun(AStyle, AText));
+  MergeRuns(ABlock);
+end;
+
+function SetRunAttr(ARun: RichRun, AName: String, AFlag: Boolean, AText: String, ANumber: Double);
+  if AName = 'bold' then ARun.Bold := AFlag
+  else if AName = 'italic' then ARun.Italic := AFlag
+  else if AName = 'underline' then ARun.Underline := AFlag
+  else if AName = 'strike' then ARun.Strike := AFlag
+  else if AName = 'super' then begin
+    if AFlag then ARun.Super := 1 else ARun.Super := 0;
+  end else if AName = 'sub' then begin
+    if AFlag then ARun.Super := -1 else ARun.Super := 0;
+  end else if AName = 'link' then ARun.Link := AText
+  else if AName = 'font' then ARun.Font := AText
+  else if AName = 'size' then ARun.Size := ANumber
+  else if AName = 'color' then begin
+    ARun.HasColor := AFlag;
+    ARun.ColorValue := LongInteger(ANumber);
+  end else if AName = 'highlight' then begin
+    ARun.HasHighlight := AFlag;
+    ARun.HighlightValue := LongInteger(ANumber);
+  end;
+end;
+
+function ApplyAttr(ABlock: RichBlock, (AFrom, ATo): Integer, AName: String, AFlag: Boolean, AText: String, ANumber: Double);
+  ABlock.Dirty := True;
+  if ATo <= AFrom then exit;
+  var First := SplitRun(ABlock, AFrom);
+  var Last := SplitRun(ABlock, ATo);
+  var I := First;
+  while I < Last do begin
+    SetRunAttr(ABlock.Runs[I], AName, AFlag, AText, ANumber);
+    I += 1;
+  end;
+  MergeRuns(ABlock);
+end;
+
+function ApplyStyle(ABlock: RichBlock, (AFrom, ATo): Integer, AName: String, AValue: Boolean, ALink: String);
+  ApplyAttr(ABlock, AFrom, ATo, AName, AValue, ALink, 0);
+end;
+
+function RunHas(ARun: RichRun, AName: String): Boolean;
+  if AName = 'bold' then exit ARun.Bold;
+  if AName = 'italic' then exit ARun.Italic;
+  if AName = 'strike' then exit ARun.Strike;
+  if AName = 'super' then exit ARun.Super > 0;
+  if AName = 'sub' then exit ARun.Super < 0;
+  Result := ARun.Underline;
+end;
+
+function StyleInRange(ABlock: RichBlock, (AFrom, ATo): Integer, AName: String): Boolean;
+  Result := True;
+  var Position := 0;
+  for var Run in ABlock.Runs do begin
+    var Size := Length(Run.Text);
+    if (Position + Size > AFrom) and (Position < ATo) then
+      if not RunHas(Run, AName) then exit False;
+    Position += Size;
+  end;
+end;
+
+function NumberText(ANumber: Integer, AStyle: String): String;
+  if (AStyle = 'lalpha') or (AStyle = 'ualpha') then begin
+    var Letters := '';
+    var N := ANumber;
+    while N > 0 do begin
+      N -= 1;
+      Letters := FromCharCode(97 + N mod 26) + Letters;
+      N := N div 26;
+    end;
+    if AStyle = 'ualpha' then Letters := Upper(Letters);
+    exit Letters + '.';
+  end;
+  if (AStyle = 'lroman') or (AStyle = 'uroman') then begin
+    var Values: array of Integer := [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+    var Marks: array of String := ['m', 'cm', 'd', 'cd', 'c', 'xc', 'l', 'xl', 'x', 'ix', 'v', 'iv', 'i'];
+    var Roman := '';
+    var N := ANumber;
+    var K := 0;
+    while K < Values.Size() do begin
+      while N >= Values[K] do begin
+        Roman := Roman + Marks[K];
+        N -= Values[K];
+      end;
+      K += 1;
+    end;
+    if AStyle = 'uroman' then Roman := Upper(Roman);
+    exit Roman + '.';
+  end;
+  Result := String(ANumber) + '.';
+end;
+
+var Cp1250High: String := '€' + FromCharCode(129) + '‚' + FromCharCode(131) + '„…†‡' + FromCharCode(136) + '‰Š‹ŚŤŽŹ' +
+  FromCharCode(144) + '‘’“”•–—' + FromCharCode(152) + '™š›śťžź' +
+  FromCharCode(160) + 'ˇ˘Ł¤Ą¦§¨©Ş«¬' + '-' + '®Ż°±˛ł´µ¶·¸ąş»Ľ˝ľż' +
+  'ŔÁÂĂÄĹĆÇČÉĘËĚÍÎĎĐŃŇÓÔŐÖ×ŘŮÚŰÜÝŢßŕáâăäĺćçčéęëěíîďđńňóôőö÷řůúűüýţ˙';
+
+var Cp1252Low: String := '€' + FromCharCode(129) + '‚ƒ„…†‡ˆ‰Š‹Œ' + FromCharCode(141) + 'Ž' + FromCharCode(143) +
+  FromCharCode(144) + '‘’“”•–—˜™š›œ' + FromCharCode(157) + 'žŸ';
+
+function CodePageChar(ACode: Integer, ACodePage: Integer): String;
+  if ACode < 128 then exit FromCharCode(ACode);
+  if ACodePage = 1250 then exit Copy(Cp1250High, ACode - 128, 1);
+  if (ACodePage = 1252) and (ACode < 160) then exit Copy(Cp1252Low, ACode - 128, 1);
+  Result := FromCharCode(ACode);
+end;
+
+function HexValue(AChar: Integer): Integer;
+  Result := 0;
+  if (AChar >= 48) and (AChar <= 57) then Result := AChar - 48
+  else if (AChar >= 65) and (AChar <= 70) then Result := AChar - 55
+  else if (AChar >= 97) and (AChar <= 102) then Result := AChar - 87;
+end;
+
+function ListStyleOf(ANfc: Integer): String;
+  Result := 'decimal';
+  if ANfc = 1 then Result := 'uroman'
+  else if ANfc = 2 then Result := 'lroman'
+  else if ANfc = 3 then Result := 'ualpha'
+  else if ANfc = 4 then Result := 'lalpha';
+end;
+
+function BulletOf(ACode: Integer): String;
+  if (ACode = 183) or (ACode = 61623) or (ACode = 8226) then exit '•';
+  if (ACode = 167) or (ACode = 61607) then exit '▪';
+  if (ACode = 252) or (ACode = 61692) then exit '✓';
+  if (ACode = 216) or (ACode = 61656) then exit '➢';
+  if ACode = 111 then exit '◦';
+  if ACode < 32 then exit '•';
+  Result := FromCharCode(ACode);
+end;
+
+type of
+
+  RtfReader = component
+    private var FSrc: String;
+    private var FPos, FLen, FSkip, FUc, FCodePage, FLevelIdx, FListCur, FFontCur, FRed, FGreen, FBlue: Integer;
+    private var FBlocks: array of RichBlock;
+    private var FCur, FTable: RichBlock;
+    private var FHasCur, FInTable, FIgnore, FHaveColors: Boolean;
+    private var FFonts, FListBullet, FListStyle: array of String;
+    private var FFontIds, FListIds, FOvrLs, FOvrList: array of Integer;
+    private var FColors: array of LongInteger;
+    private var FStack: array of RtfState;
+    private var FState: RtfState;
+    private var FBuf, FPendingLink: String;
+    private var FRow: array of String;
+    private var FCellText: String;
+    private var FAlign: String;
+    private var FLi, FFi, FRi, FSb, FSa, FSl: Double;
+    private var FTabPos: array of Double;
+    private var FTabKind: array of String;
+    private var FPendingTab: String;
+    private var FLs, FIlvl, FPnKind, FSlRaw, FDeff, FPicW, FPicH: Integer;
+    private var FPicOk: Boolean;
+    public var DefaultFont: String;
+    private var FPnBullet: Boolean;
+
+    constructor New();
+      Self.FCodePage := 1252;
+      Self.FUc := 1;
+      Self.FState := RtfState();
+      Self.FState.Font := -1;
+      Self.FSa := -1;
+      Self.FSl := 1;
+      Self.FAlign := 'start';
+      Self.FPendingTab := 'left';
+    end;
+
+    private method ResetParagraph();
+      Self.FAlign := 'start';
+      Self.FLi := 0;
+      Self.FFi := 0;
+      Self.FRi := 0;
+      Self.FSb := 0;
+      Self.FSa := -1;
+      Self.FSl := 1;
+      Self.FSlRaw := 0;
+      Self.FTabPos := [];
+      Self.FTabKind := [];
+      Self.FPendingTab := 'left';
+      Self.FLs := 0;
+      Self.FIlvl := 0;
+      Self.FPnKind := 0;
+      Self.FInTable := False;
+    end;
+
+    private method FontName(AIndex: Integer): String;
+      Result := '';
+      var I := 0;
+      while I < Self.FFontIds.Size() do begin
+        if Self.FFontIds[I] = AIndex then exit Self.FFonts[I];
+        I += 1;
+      end;
+    end;
+
+    private method ListIndex(ALs: Integer): Integer;
+      Result := -1;
+      var I := 0;
+      var ListId := -1;
+      while I < Self.FOvrLs.Size() do begin
+        if Self.FOvrLs[I] = ALs then ListId := Self.FOvrList[I];
+        I += 1;
+      end;
+      I := 0;
+      while I < Self.FListIds.Size() do begin
+        if Self.FListIds[I] = ListId then Result := I;
+        I += 1;
+      end;
+    end;
+
+    private method NewBlock();
+      Self.FCur := RichBlock.New('text');
+      Self.FCur.Runs.Clear();
+      Self.FHasCur := True;
+      Self.FCur.Align := Self.FAlign;
+      Self.FCur.LeftIndent := Self.FLi / RICH_TWIPS;
+      Self.FCur.FirstIndent := Self.FFi / RICH_TWIPS;
+      Self.FCur.RightIndent := Self.FRi / RICH_TWIPS;
+      Self.FCur.SpaceBefore := Self.FSb / RICH_TWIPS;
+      if Self.FSa >= 0 then Self.FCur.SpaceAfter := Self.FSa / RICH_TWIPS;
+      Self.FCur.LineSpacing := Self.FSl;
+      var T := 0;
+      while T < Self.FTabPos.Size() do begin
+        Self.FCur.AddTab(Self.FTabPos[T] / RICH_TWIPS, Self.FTabKind[T]);
+        T += 1;
+      end;
+      if Self.FPnKind = 1 then begin
+        Self.FCur.Kind := 'bullet';
+        Self.FCur.BulletChar := '•';
+      end else if Self.FPnKind = 2 then begin
+        Self.FCur.Kind := 'number';
+        Self.FCur.NumberStyle := 'decimal';
+      end;
+      if Self.FLs > 0 then begin
+        var L := Self.ListIndex(Self.FLs);
+        if L >= 0 then begin
+          if Self.FListStyle[L] = 'bullet' then begin
+            Self.FCur.Kind := 'bullet';
+            Self.FCur.BulletChar := Self.FListBullet[L];
+          end else if Self.FListStyle[L] <> 'none' then begin
+            Self.FCur.Kind := 'number';
+            Self.FCur.NumberStyle := Self.FListStyle[L];
+          end;
+        end;
+        Self.FCur.ListLevel := Self.FIlvl;
+      end;
+    end;
+
+    private method FlushTable();
+      if Self.FTable.Cols > 0 then Self.FBlocks.Add(Self.FTable);
+      Self.FTable := RichBlock.New('table');
+      Self.FTable.Cols := 0;
+      Self.FTable.Rows := 0;
+      Self.FTable.Cells := [];
+    end;
+
+    private method FinishParagraph();
+      if Self.FInTable then begin
+        Self.FCellText := Self.FCellText + ' ';
+        exit;
+      end;
+      if Self.FTable.Cols > 0 then Self.FlushTable();
+      if not Self.FHasCur then Self.NewBlock();
+      if Self.FCur.Runs.Size() = 0 then Self.FCur.Runs.Add(RichRun.New(''));
+      Self.FBlocks.Add(Self.FCur);
+      Self.FHasCur := False;
+    end;
+
+    private method AddText(AText: String);
+      if AText = '' then exit;
+      if Self.FInTable then begin
+        Self.FCellText := Self.FCellText + AText;
+        exit;
+      end;
+      if Self.FTable.Cols > 0 then Self.FlushTable();
+      if not Self.FHasCur then Self.NewBlock();
+      var Run := RichRun.New(AText);
+      Run.Bold := Self.FState.Bold;
+      Run.Italic := Self.FState.Italic;
+      Run.Underline := Self.FState.Underline;
+      Run.Strike := Self.FState.Strike;
+      Run.Super := Self.FState.Super;
+      Run.Link := Self.FState.Link;
+      Run.Size := Self.FState.Size;
+      if Self.FState.Font >= 0 then Run.Font := Self.FontName(Self.FState.Font);
+      if (Self.FState.Color > 0) and (Self.FState.Color < Self.FColors.Size()) then begin
+        Run.HasColor := True;
+        Run.ColorValue := Self.FColors[Self.FState.Color];
+      end;
+      if (Self.FState.Highlight > 0) and (Self.FState.Highlight < Self.FColors.Size()) then begin
+        Run.HasHighlight := True;
+        Run.HighlightValue := Self.FColors[Self.FState.Highlight];
+      end;
+      var Last := Self.FCur.Runs.Size() - 1;
+      if (Last >= 0) and Self.FCur.Runs[Last].SameStyle(Run) then
+        Self.FCur.Runs[Last].Text := Self.FCur.Runs[Last].Text + AText
+      else
+        Self.FCur.Runs.Add(Run);
+    end;
+
+    private method Emit(AText: String);
+      var Text := AText;
+      if Self.FSkip > 0 then begin
+        if Self.FSkip >= Length(Text) then begin
+          Self.FSkip -= Length(Text);
+          exit;
+        end;
+        Text := Copy(Text, Self.FSkip, Length(Text));
+        Self.FSkip := 0;
+      end;
+      var Dest := Self.FState.Dest;
+      if Self.FState.Skip then exit;
+      if Dest = '' then begin
+        Self.AddText(Text);
+        exit;
+      end;
+      if Dest = 'fonttbl' then begin
+        var Cut := Find(Text, ';', 0);
+        if Cut >= 0 then begin
+          Self.FBuf := Self.FBuf + Copy(Text, 0, Cut);
+          Self.FFontIds.Add(Self.FFontCur);
+          Self.FFonts.Add(Trim(Self.FBuf));
+          Self.FBuf := '';
+        end else
+          Self.FBuf := Self.FBuf + Text;
+        exit;
+      end;
+      if Dest = 'colortbl' then begin
+        var I := 0;
+        while I < Length(Text) do begin
+          if Copy(Text, I, 1) = ';' then begin
+            if Self.FHaveColors or (Self.FColors.Size() > 0) or (Self.FRed + Self.FGreen + Self.FBlue > 0) then
+              Self.FColors.Add(LongInteger(Self.FRed) * 16777216 + Self.FGreen * 65536 + Self.FBlue * 256 + 255)
+            else
+              Self.FColors.Add(0);
+            Self.FHaveColors := True;
+            Self.FRed := 0;
+            Self.FGreen := 0;
+            Self.FBlue := 0;
+          end;
+          I += 1;
+        end;
+        exit;
+      end;
+      if (Dest = 'leveltext') or (Dest = 'fldinst') or (Dest = 'pict') then Self.FBuf := Self.FBuf + Text;
+    end;
+
+    private method FinishDestination(ADest: String);
+      if ADest = 'pict' then begin
+        if Self.FPicOk and (Self.FBuf <> '') then begin
+          var Picture := Graphic.New(1, 1);
+          Picture.LoadFromHex(Self.FBuf);
+          if Self.FHasCur then begin
+            if Self.FCur.Runs.Size() = 0 then Self.FCur.Runs.Add(RichRun.New(''));
+            Self.FBlocks.Add(Self.FCur);
+            Self.FHasCur := False;
+          end;
+          if Self.FTable.Cols > 0 then Self.FlushTable();
+          var Block := RichBlock.New('image');
+          Block.Images := [Picture];
+          Block.ImageWidth := Picture.Width;
+          Block.ImageHeight := Picture.Height;
+          if Self.FPicW > 0 then Block.ImageWidth := Self.FPicW / RICH_TWIPS;
+          if Self.FPicH > 0 then Block.ImageHeight := Self.FPicH / RICH_TWIPS;
+          Block.Align := 'center';
+          Self.FBlocks.Add(Block);
+        end;
+        Self.FBuf := '';
+        exit;
+      end;
+      if ADest = 'leveltext' then begin
+        if (Self.FLevelIdx = 1) and (Self.FListCur >= 0) and (Self.FListStyle[Self.FListCur] = 'bullet') then begin
+          var Marker := Self.FBuf;
+          if Length(Marker) > 1 then Marker := Copy(Marker, 1, 1);
+          if Length(Marker) = 1 then Self.FListBullet[Self.FListCur] := BulletOf(CharCode(Marker, 0));
+        end;
+        Self.FBuf := '';
+      end else if ADest = 'fldinst' then begin
+        var Pos := Find(Upper(Self.FBuf), 'HYPERLINK', 0);
+        Self.FPendingLink := '';
+        if Pos >= 0 then begin
+          var Quote := Find(Self.FBuf, '"', Pos);
+          if Quote >= 0 then begin
+            var Rest := Copy(Self.FBuf, Quote + 1, Length(Self.FBuf));
+            var Close := Find(Rest, '"', 0);
+            if Close >= 0 then Self.FPendingLink := Copy(Rest, 0, Close);
+          end;
+        end;
+        Self.FBuf := '';
+      end;
+    end;
+
+    private method OpenGroup();
+      Self.FStack.Add(Self.FState);
+      Self.FState := Self.FState.Clone();
+      Self.FPos += 1;
+      Self.FIgnore := False;
+    end;
+
+    private method CloseGroup();
+      Self.FPos += 1;
+      if Self.FState.DestRoot then Self.FinishDestination(Self.FState.Dest);
+      if Self.FStack.Size() > 0 then begin
+        Self.FState := Self.FStack[Self.FStack.Size() - 1];
+        Self.FStack.Remove(Self.FStack.Size() - 1);
+      end;
+      Self.FIgnore := False;
+    end;
+
+    private method EnterDestination(AName: String);
+      Self.FState.Dest := AName;
+      Self.FState.DestRoot := True;
+      Self.FBuf := '';
+    end;
+
+    private method Control();
+      Self.FPos += 1;
+      if Self.FPos >= Self.FLen then exit;
+      var Code := CharCode(Self.FSrc, Self.FPos);
+      var Letter := ((Code >= 97) and (Code <= 122)) or ((Code >= 65) and (Code <= 90));
+      if not Letter then begin
+        Self.FPos += 1;
+        if Code = 39 then begin
+          var Hi := HexValue(CharCode(Self.FSrc, Self.FPos));
+          var Lo := HexValue(CharCode(Self.FSrc, Self.FPos + 1));
+          Self.FPos += 2;
+          if Self.FSkip > 0 then Self.FSkip -= 1
+          else Self.Emit(CodePageChar(Hi * 16 + Lo, Self.FCodePage));
+        end else if Code = 42 then
+          Self.FIgnore := True
+        else if Code = 126 then Self.Emit(FromCharCode(160))
+        else if Code = 95 then Self.Emit('-')
+        else if Code = 45 then Self.FPos += 0
+        else if (Code = 10) or (Code = 13) then Self.FinishParagraph()
+        else Self.Emit(FromCharCode(Code));
+        exit;
+      end;
+      var Start := Self.FPos;
+      while (Self.FPos < Self.FLen) and (((CharCode(Self.FSrc, Self.FPos) >= 97) and (CharCode(Self.FSrc, Self.FPos) <= 122)) or
+        ((CharCode(Self.FSrc, Self.FPos) >= 65) and (CharCode(Self.FSrc, Self.FPos) <= 90))) do Self.FPos += 1;
+      var Name := Copy(Self.FSrc, Start, Self.FPos - Start);
+      var HasParam := False;
+      var Param := 0;
+      var Negative := False;
+      if (Self.FPos < Self.FLen) and (CharCode(Self.FSrc, Self.FPos) = 45) then begin
+        Negative := True;
+        Self.FPos += 1;
+      end;
+      while (Self.FPos < Self.FLen) and (CharCode(Self.FSrc, Self.FPos) >= 48) and (CharCode(Self.FSrc, Self.FPos) <= 57) do begin
+        Param := Param * 10 + CharCode(Self.FSrc, Self.FPos) - 48;
+        HasParam := True;
+        Self.FPos += 1;
+      end;
+      if Negative then Param := -Param;
+      if (Self.FPos < Self.FLen) and (CharCode(Self.FSrc, Self.FPos) = 32) then Self.FPos += 1;
+      Self.Word(Name, Param, HasParam);
+    end;
+
+    private method IsSkippedDestination(AName: String): Boolean;
+      Result := (AName = 'stylesheet') or (AName = 'info') or (AName = 'header') or (AName = 'footer') or
+        (AName = 'headerl') or (AName = 'headerr') or (AName = 'headerf') or (AName = 'footerl') or
+        (AName = 'footerr') or (AName = 'footerf') or (AName = 'nonshppict') or (AName = 'object') or
+        (AName = 'themedata') or (AName = 'colorschememapping') or (AName = 'latentstyles') or
+        (AName = 'datastore') or (AName = 'xmlnstbl') or (AName = 'rsidtbl') or (AName = 'generator') or
+        (AName = 'footnote') or (AName = 'pntext') or (AName = 'listtext') or (AName = 'shp') or
+        (AName = 'bkmkstart') or (AName = 'bkmkend') or (AName = 'private') or (AName = 'userprops') or
+        (AName = 'revtbl') or (AName = 'listpicture') or (AName = 'pgptbl') or (AName = 'mmathPr');
+    end;
+
+    private method Word(AName: String, AParam: Integer, AHas: Boolean);
+      var Name := AName;
+      var Starred := Self.FIgnore;
+      Self.FIgnore := False;
+      if Name = 'fonttbl' then begin
+        Self.EnterDestination('fonttbl');
+        exit;
+      end;
+      if Name = 'colortbl' then begin
+        Self.EnterDestination('colortbl');
+        Self.FRed := 0;
+        Self.FGreen := 0;
+        Self.FBlue := 0;
+        Self.FHaveColors := False;
+        exit;
+      end;
+      if Name = 'fldinst' then begin
+        Self.EnterDestination('fldinst');
+        exit;
+      end;
+      if Name = 'fldrslt' then begin
+        Self.FState.Link := Self.FPendingLink;
+        exit;
+      end;
+      if Name = 'field' then begin
+        Self.FPendingLink := '';
+        exit;
+      end;
+      if Name = 'listtable' then begin
+        Self.FState.Dest := 'listtable';
+        exit;
+      end;
+      if Name = 'listoverridetable' then begin
+        Self.FState.Dest := 'listoverridetable';
+        exit;
+      end;
+      if Name = 'pn' then begin
+        Self.FState.Dest := 'pn';
+        Self.FState.DestRoot := True;
+        exit;
+      end;
+      if Name = 'leveltext' then begin
+        Self.EnterDestination('leveltext');
+        exit;
+      end;
+      if (Name = 'levelnumbers') or (Name = 'pntxtb') or (Name = 'pntxta') or (Name = 'listname') then begin
+        Self.FState.Skip := True;
+        exit;
+      end;
+      if Name = 'pict' then begin
+        Self.EnterDestination('pict');
+        Self.FPicOk := False;
+        Self.FPicW := 0;
+        Self.FPicH := 0;
+        exit;
+      end;
+      if Name = 'shppict' then exit;
+      if Name = 'deff' then begin
+        Self.FDeff := AParam;
+        exit;
+      end;
+      if Self.IsSkippedDestination(Name) then begin
+        Self.FState.Skip := True;
+        exit;
+      end;
+      if Starred and (Name <> 'fldinst') then begin
+        if (Name <> 'listtable') and (Name <> 'listoverridetable') and (Name <> 'pn') then begin
+          Self.FState.Skip := True;
+          exit;
+        end;
+      end;
+      if Self.FState.Dest = 'fonttbl' then begin
+        if Name = 'f' then Self.FFontCur := AParam;
+        exit;
+      end;
+      if Self.FState.Dest = 'pict' then begin
+        if (Name = 'pngblip') or (Name = 'jpegblip') then Self.FPicOk := True
+        else if Name = 'picwgoal' then Self.FPicW := AParam
+        else if Name = 'pichgoal' then Self.FPicH := AParam;
+        exit;
+      end;
+      if Self.FState.Dest = 'colortbl' then begin
+        if Name = 'red' then Self.FRed := AParam
+        else if Name = 'green' then Self.FGreen := AParam
+        else if Name = 'blue' then Self.FBlue := AParam;
+        exit;
+      end;
+      if Self.FState.Skip then exit;
+      if Name = 'list' then begin
+        Self.FListIds.Add(-1);
+        Self.FListBullet.Add('•');
+        Self.FListStyle.Add('decimal');
+        Self.FListCur := Self.FListIds.Size() - 1;
+        Self.FLevelIdx := 0;
+        exit;
+      end;
+      if Name = 'listid' then begin
+        if (Self.FState.Dest = 'listtable') and (Self.FListCur >= 0) then Self.FListIds[Self.FListCur] := AParam
+        else if Self.FState.Dest = 'listoverridetable' then Self.FOvrList.Add(AParam);
+        exit;
+      end;
+      if Name = 'listlevel' then begin
+        Self.FLevelIdx += 1;
+        exit;
+      end;
+      if Name = 'levelnfc' then begin
+        if (Self.FLevelIdx = 1) and (Self.FListCur >= 0) then begin
+          if AParam = 23 then Self.FListStyle[Self.FListCur] := 'bullet'
+          else if AParam = 255 then Self.FListStyle[Self.FListCur] := 'none'
+          else Self.FListStyle[Self.FListCur] := ListStyleOf(AParam);
+        end;
+        exit;
+      end;
+      if Name = 'listoverride' then begin
+        exit;
+      end;
+      if (Name = 'ls') and (Self.FState.Dest = 'listoverridetable') then begin
+        Self.FOvrLs.Add(AParam);
+        exit;
+      end;
+      if Self.FState.Dest = 'pn' then begin
+        if Name = 'pnlvlblt' then Self.FPnKind := 1
+        else if (Name = 'pndec') or (Name = 'pnucrm') or (Name = 'pnlcrm') or (Name = 'pnucltr') or (Name = 'pnlcltr') then
+          Self.FPnKind := 2;
+        exit;
+      end;
+      if (Self.FState.Dest <> '') and (Self.FState.Dest <> 'listtable') and (Self.FState.Dest <> 'listoverridetable') and (Name <> 'u') then exit;
+      Self.Formatting(Name, AParam, AHas);
+    end;
+
+    private method Formatting(AName: String, AParam: Integer, AHas: Boolean);
+      var Flag := (not AHas) or (AParam <> 0);
+      if AName = 'b' then Self.FState.Bold := Flag
+      else if AName = 'i' then Self.FState.Italic := Flag
+      else if AName = 'ul' then Self.FState.Underline := Flag
+      else if (AName = 'uld') or (AName = 'uldb') or (AName = 'ulw') or (AName = 'ulth') or (AName = 'ulwave') or (AName = 'uldash') then
+        Self.FState.Underline := True
+      else if AName = 'ulnone' then Self.FState.Underline := False
+      else if (AName = 'strike') or (AName = 'striked') then Self.FState.Strike := Flag
+      else if AName = 'super' then Self.FState.Super := 1
+      else if AName = 'sub' then Self.FState.Super := -1
+      else if AName = 'nosupersub' then Self.FState.Super := 0
+      else if AName = 'fs' then Self.FState.Size := AParam * 2 / 3
+      else if AName = 'f' then Self.FState.Font := AParam
+      else if AName = 'cf' then Self.FState.Color := AParam
+      else if (AName = 'highlight') or (AName = 'chcbpat') then Self.FState.Highlight := AParam
+      else if AName = 'plain' then begin
+        Self.FState.Bold := False;
+        Self.FState.Italic := False;
+        Self.FState.Underline := False;
+        Self.FState.Strike := False;
+        Self.FState.Super := 0;
+        Self.FState.Size := 0;
+        Self.FState.Color := 0;
+        Self.FState.Highlight := 0;
+      end
+      else if AName = 'pard' then begin
+        Self.ResetParagraph();
+      end
+      else if AName = 'par' then Self.FinishParagraph()
+      else if (AName = 'line') or (AName = 'sect') or (AName = 'page') then begin
+        if AName = 'line' then Self.AddText(FromCharCode(10)) else Self.FinishParagraph();
+      end
+      else if AName = 'ql' then Self.FAlign := 'start'
+      else if AName = 'qj' then Self.FAlign := 'justify'
+      else if AName = 'qc' then Self.FAlign := 'center'
+      else if AName = 'qr' then Self.FAlign := 'end'
+      else if (AName = 'li') or (AName = 'liN') then Self.FLi := AParam
+      else if AName = 'ri' then Self.FRi := AParam
+      else if AName = 'fi' then Self.FFi := AParam
+      else if AName = 'sb' then Self.FSb := AParam
+      else if AName = 'sa' then Self.FSa := AParam
+      else if AName = 'sl' then Self.FSlRaw := AParam
+      else if AName = 'slmult' then begin
+        if (AParam = 1) and (Self.FSlRaw > 0) then Self.FSl := Self.FSlRaw / 240 else Self.FSl := 1;
+      end
+      else if AName = 'tqr' then Self.FPendingTab := 'right'
+      else if AName = 'tqc' then Self.FPendingTab := 'center'
+      else if AName = 'tqdec' then Self.FPendingTab := 'decimal'
+      else if AName = 'tx' then begin
+        Self.FTabPos.Add(AParam);
+        Self.FTabKind.Add(Self.FPendingTab);
+        Self.FPendingTab := 'left';
+      end
+      else if AName = 'tab' then Self.AddText(FromCharCode(9))
+      else if AName = 'ls' then Self.FLs := AParam
+      else if AName = 'ilvl' then Self.FIlvl := AParam
+      else if AName = 'intbl' then Self.FInTable := True
+      else if AName = 'cell' then begin
+        Self.FRow.Add(Trim(Self.FCellText));
+        Self.FCellText := '';
+      end
+      else if AName = 'row' then Self.EndRow()
+      else if AName = 'emdash' then Self.Emit(FromCharCode(8212))
+      else if AName = 'endash' then Self.Emit(FromCharCode(8211))
+      else if AName = 'bullet' then Self.Emit(FromCharCode(8226))
+      else if AName = 'lquote' then Self.Emit(FromCharCode(8216))
+      else if AName = 'rquote' then Self.Emit(FromCharCode(8217))
+      else if AName = 'ldblquote' then Self.Emit(FromCharCode(8220))
+      else if AName = 'rdblquote' then Self.Emit(FromCharCode(8221))
+      else if AName = 'emspace' then Self.Emit(FromCharCode(8195))
+      else if AName = 'enspace' then Self.Emit(FromCharCode(8194))
+      else if AName = 'uc' then Self.FUc := AParam
+      else if AName = 'ansicpg' then Self.FCodePage := AParam
+      else if AName = 'u' then begin
+        var Value := AParam;
+        if Value < 0 then Value += 65536;
+        Self.Emit(FromCharCode(Value));
+        Self.FSkip := Self.FUc;
+      end;
+    end;
+
+    private method EndRow();
+      if Self.FRow.Size() = 0 then exit;
+      if Self.FTable.Cols = 0 then Self.FTable.Cols := Self.FRow.Size();
+      var C := 0;
+      while C < Self.FTable.Cols do begin
+        if C < Self.FRow.Size() then Self.FTable.Cells.Add(Self.FRow[C]) else Self.FTable.Cells.Add('');
+        C += 1;
+      end;
+      Self.FTable.Rows += 1;
+      Self.FRow := [];
+      Self.FCellText := '';
+    end;
+
+    public method Parse(ASource: String): array of RichBlock;
+      Self.FSrc := ASource;
+      Self.FLen := Length(ASource);
+      Self.FPos := 0;
+      Self.FBlocks := [];
+      Self.FTable := RichBlock.New('table');
+      Self.FTable.Cols := 0;
+      Self.FTable.Cells := [];
+      Self.FColors := [];
+      Self.FListCur := -1;
+      Self.FDeff := -1;
+      Self.DefaultFont := '';
+      Self.ResetParagraph();
+      while Self.FPos < Self.FLen do begin
+        var Code := CharCode(Self.FSrc, Self.FPos);
+        if Code = 123 then Self.OpenGroup()
+        else if Code = 125 then Self.CloseGroup()
+        else if Code = 92 then Self.Control()
+        else if (Code = 10) or (Code = 13) then Self.FPos += 1
+        else begin
+          var From := Self.FPos;
+          while (Self.FPos < Self.FLen) and (CharCode(Self.FSrc, Self.FPos) <> 123) and (CharCode(Self.FSrc, Self.FPos) <> 125) and
+            (CharCode(Self.FSrc, Self.FPos) <> 92) and (CharCode(Self.FSrc, Self.FPos) <> 10) and (CharCode(Self.FSrc, Self.FPos) <> 13) do
+            Self.FPos += 1;
+          Self.Emit(Copy(Self.FSrc, From, Self.FPos - From));
+        end;
+      end;
+      if Self.FInTable then Self.FInTable := False;
+      if Self.FHasCur then begin
+        if Self.FCur.Runs.Size() = 0 then Self.FCur.Runs.Add(RichRun.New(''));
+        Self.FBlocks.Add(Self.FCur);
+        Self.FHasCur := False;
+      end;
+      if Self.FTable.Cols > 0 then Self.FlushTable();
+      if Self.FBlocks.Size() = 0 then Self.FBlocks.Add(RichBlock.New('text'));
+      if Self.FDeff >= 0 then Self.DefaultFont := Self.FontName(Self.FDeff);
+      Result := Self.FBlocks;
+    end;
+  end;
+
+end;
+
+function ParseRtf(ASource: String): array of RichBlock;
+  var Reader := RtfReader.New();
+  Result := Reader.Parse(ASource);
+end;
+
+function IsRtf(AText: String): Boolean;
+  Result := Copy(AText, 0, 5) = "{\\rtf";
+end;
+
+function Twips(AValue: Double): Integer;
+  var Magnitude := AValue;
+  if Magnitude < 0 then Magnitude := 0.0 - Magnitude;
+  Result := Integer(Magnitude * RICH_TWIPS + 0.5);
+  if AValue < 0 then Result := 0 - Result;
+end;
+
+function SignedCode(ACode: Integer): Integer;
+  Result := ACode;
+  if ACode > 32767 then Result := ACode - 65536;
+end;
+
+function RtfEscape(AText: String): String;
+  Result := '';
+  var I := 0;
+  while I < Length(AText) do begin
+    var Code := CharCode(AText, I);
+    if Code = 92 then Result := Result + "\\\\"
+    else if Code = 123 then Result := Result + "\\{"
+    else if Code = 125 then Result := Result + "\\}"
+    else if Code = 9 then Result := Result + "\\tab "
+    else if Code = 10 then Result := Result + "\\line "
+    else if Code < 32 then Result := Result
+    else if Code < 128 then Result := Result + FromCharCode(Code)
+    else Result := Result + "\\u" + String(SignedCode(Code)) + '?';
+    I += 1;
+  end;
+end;
+
+function IndexOfText(AItems: array of String, AValue: String): Integer;
+  Result := -1;
+  var I := 0;
+  while I < AItems.Size() do begin
+    if AItems[I] = AValue then exit I;
+    I += 1;
+  end;
+end;
+
+function IndexOfNumber(AItems: array of LongInteger, AValue: LongInteger): Integer;
+  Result := -1;
+  var I := 0;
+  while I < AItems.Size() do begin
+    if AItems[I] = AValue then exit I;
+    I += 1;
+  end;
+end;
+
+function RtfColorCode(AValue: LongInteger): String;
+  var Rgb := AValue div 256;
+  Result := "\\red" + String(Rgb div 65536) + "\\green" + String((Rgb div 256) mod 256) + "\\blue" + String(Rgb mod 256) + ';';
+end;
+
+function ListKey(ABlock: RichBlock): String;
+  if ABlock.Kind = 'bullet' then begin
+    var Marker := ABlock.BulletChar;
+    if Marker = '' then Marker := '•';
+    exit 'b' + Marker;
+  end;
+  var Style := ABlock.NumberStyle;
+  if Style = '' then Style := 'decimal';
+  Result := 'n' + Style;
+end;
+
+function NfcOf(AStyle: String): Integer;
+  Result := 0;
+  if AStyle = 'uroman' then Result := 1
+  else if AStyle = 'lroman' then Result := 2
+  else if AStyle = 'ualpha' then Result := 3
+  else if AStyle = 'lalpha' then Result := 4;
+end;
+
+function WriteRtf(ABlocks: array of RichBlock, ADefaultFont: String): String;
+  var Fonts: array of String := [ADefaultFont];
+  var Colors: array of LongInteger := [];
+  var Lists: array of String := [];
+  for var Block in ABlocks do begin
+    if Block.IsList() then begin
+      var Key := ListKey(Block);
+      if IndexOfText(Lists, Key) < 0 then Lists.Add(Key);
+    end;
+    for var Run in Block.Runs do begin
+      if (Run.Font <> '') and (IndexOfText(Fonts, Run.Font) < 0) then Fonts.Add(Run.Font);
+      if Run.HasColor and (IndexOfNumber(Colors, Run.ColorValue) < 0) then Colors.Add(Run.ColorValue);
+      if Run.HasHighlight and (IndexOfNumber(Colors, Run.HighlightValue) < 0) then Colors.Add(Run.HighlightValue);
+    end;
+  end;
+  var NL := FromCharCode(10);
+  Result := "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1" + NL + "{\\fonttbl";
+  var F := 0;
+  while F < Fonts.Size() do begin
+    Result := Result + "{\\f" + String(F) + "\\fnil\\fcharset0 " + RtfEscape(Fonts[F]) + ';}';
+    F += 1;
+  end;
+  Result := Result + '}' + NL + "{\\colortbl ;";
+  for var Tone in Colors do Result := Result + RtfColorCode(Tone);
+  Result := Result + '}' + NL;
+  if Lists.Size() > 0 then begin
+    Result := Result + "{\\*\\listtable";
+    var L := 0;
+    while L < Lists.Size() do begin
+      var Key := Lists[L];
+      var Kind := Copy(Key, 0, 1);
+      var Detail := Copy(Key, 1, Length(Key));
+      Result := Result + "{\\list\\listtemplateid" + String(L + 1) + "{\\listlevel";
+      if Kind = 'b' then
+        Result := Result + "\\levelnfc23\\levelstartat1{\\leveltext\\'01\\u" + String(SignedCode(CharCode(Detail, 0))) + "?;}{\\levelnumbers;}"
+      else
+        Result := Result + "\\levelnfc" + String(NfcOf(Detail)) + "\\levelstartat1{\\leveltext\\'02\\'00.;}{\\levelnumbers\\'01;}";
+      Result := Result + "\\fi-360\\li720}\\listid" + String(L + 1) + '}';
+      L += 1;
+    end;
+    Result := Result + '}' + NL + "{\\*\\listoverridetable";
+    L := 0;
+    while L < Lists.Size() do begin
+      Result := Result + "{\\listoverride\\listid" + String(L + 1) + "\\listoverridecount0\\ls" + String(L + 1) + '}';
+      L += 1;
+    end;
+    Result := Result + '}' + NL;
+  end;
+  for var Block in ABlocks do begin
+    if Block.Kind = 'table' then begin
+      var R := 0;
+      while R < Block.Rows do begin
+        Result := Result + "\\trowd\\trgaph108";
+        var C := 0;
+        while C < Block.Cols do begin
+          Result := Result + "\\cellx" + String((C + 1) * 1440);
+          C += 1;
+        end;
+        C := 0;
+        while C < Block.Cols do begin
+          Result := Result + "\\pard\\intbl " + RtfEscape(Block.Cells[R * Block.Cols + C]) + "\\cell";
+          C += 1;
+        end;
+        Result := Result + "\\row" + NL;
+        R += 1;
+      end;
+      continue;
+    end;
+    if Block.Kind = 'image' then begin
+      if Block.Images.Size() > 0 then
+        Result := Result + "\\pard\\qc {\\pict\\pngblip\\picwgoal" + String(Twips(Block.ImageWidth)) + "\\pichgoal" + String(Twips(Block.ImageHeight)) + ' ' + Block.Images[0].SaveToHex() + "}\\par" + NL;
+      continue;
+    end;
+    if not Block.IsText() then continue;
+    Result := Result + "\\pard\\plain";
+    if Block.IsList() then begin
+      var Index := IndexOfText(Lists, ListKey(Block));
+      var Left := Block.LeftIndent;
+      if Left <= 0 then Left := RICH_INDENT;
+      var Hang := Block.FirstIndent;
+      if Hang >= 0 then Hang := -RICH_INDENT;
+      Result := Result + "\\ls" + String(Index + 1) + "\\ilvl" + String(Block.ListLevel) + "\\fi" + String(Twips(Hang)) + "\\li" + String(Twips(Left));
+    end else begin
+      if Block.LeftIndent <> 0 then Result := Result + "\\li" + String(Twips(Block.LeftIndent));
+      if Block.FirstIndent <> 0 then Result := Result + "\\fi" + String(Twips(Block.FirstIndent));
+    end;
+    if Block.RightIndent <> 0 then Result := Result + "\\ri" + String(Twips(Block.RightIndent));
+    if Block.Align = 'center' then Result := Result + "\\qc"
+    else if Block.Align = 'end' then Result := Result + "\\qr"
+    else if Block.Align = 'justify' then Result := Result + "\\qj";
+    if Block.SpaceBefore > 0 then Result := Result + "\\sb" + String(Twips(Block.SpaceBefore));
+    if Block.SpaceAfter >= 0 then Result := Result + "\\sa" + String(Twips(Block.SpaceAfter));
+    if (Block.LineSpacing > 0) and (Block.LineSpacing <> 1) then
+      Result := Result + "\\sl" + String(Integer(Block.LineSpacing * 240)) + "\\slmult1";
+    var T := 0;
+    while T < Block.Tabs.Size() do begin
+      if Block.TabKinds[T] = 'right' then Result := Result + "\\tqr"
+      else if Block.TabKinds[T] = 'center' then Result := Result + "\\tqc"
+      else if Block.TabKinds[T] = 'decimal' then Result := Result + "\\tqdec";
+      Result := Result + "\\tx" + String(Twips(Block.Tabs[T]));
+      T += 1;
+    end;
+    Result := Result + ' ';
+    for var Run in Block.Runs do begin
+      if Run.Text = '' then continue;
+      var Open := '';
+      var Size := Run.Size;
+      if Size <= 0 then Size := Block.Size;
+      var FontIndex := 0;
+      if Run.Font <> '' then FontIndex := IndexOfText(Fonts, Run.Font);
+      Open := "\\f" + String(FontIndex) + "\\fs" + String(Integer(Size * 1.5 + 0.5));
+      if Run.Bold or (Block.Kind = 'heading') then Open := Open + "\\b";
+      if Run.Italic then Open := Open + "\\i";
+      if Run.Underline or (Run.Link <> '') then Open := Open + "\\ul";
+      if Run.Strike then Open := Open + "\\strike";
+      if Run.Super > 0 then Open := Open + "\\super"
+      else if Run.Super < 0 then Open := Open + "\\sub";
+      if Run.HasColor then Open := Open + "\\cf" + String(IndexOfNumber(Colors, Run.ColorValue) + 1);
+      if Run.HasHighlight then Open := Open + "\\highlight" + String(IndexOfNumber(Colors, Run.HighlightValue) + 1);
+      var Body := RtfEscape(Run.Text);
+      if Run.Link <> '' then
+        Result := Result + "{\\field{\\*\\fldinst HYPERLINK \"" + RtfEscape(Run.Link) + "\"}{\\fldrslt{" + Open + ' ' + Body + '}}}'
+      else
+        Result := Result + '{' + Open + ' ' + Body + '}';
+    end;
+    Result := Result + "\\par" + NL;
+  end;
+  Result := Result + '}';
+end;

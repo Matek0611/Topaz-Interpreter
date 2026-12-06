@@ -1402,6 +1402,9 @@ procedure Win32PrepareTabLayout(AWindow: PTopazUIWindow); forward;
 procedure Win32FreeScrollbarOverlay(AElement: PTopazUIElement); forward;
 {$endif}
 procedure PlatformAnimateScrollbar(AElement: PTopazUIElement); forward;
+{$if defined(UNIX) and not defined(DARWIN)}
+procedure GtkForgetScrollElement(AElement: PTopazUIElement); forward;
+{$endif}
 
 const
   TOPAZ_EVENT_NAMES: array[TTopazUIEventType] of UnicodeString = (
@@ -1412,6 +1415,7 @@ const
     'dblclick', 'wheel', 'keydown', 'keyup', 'char', 'focus', 'blur', 'change',
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
     'afterpaint', 'nativemessage', 'drawitem', 'error', 'animationframe',
+    'animationend',
     'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'
   );
 
@@ -1904,8 +1908,12 @@ procedure TTopazUIElement.Done;
 var
   I: SizeInt;
 begin
+  TopazUIStopElementAnimations(@Self);
   {$ifdef windows}
   Win32FreeScrollbarOverlay(@Self);
+  {$endif}
+  {$if defined(UNIX) and not defined(DARWIN)}
+  GtkForgetScrollElement(@Self);
   {$endif}
   if FFactoryOwned then begin
     if Assigned(FFactoryPrevious) then

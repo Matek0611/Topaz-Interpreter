@@ -487,6 +487,15 @@ begin
   Win32ApplyLocal(CanvasState(Self), M);
 end;
 
+function TTopazUIElementCanvas.PixelRatio: Double;
+var
+  DpiX, DpiY: Single;
+begin
+  CanvasState(Self)^.Target.GetDpi(DpiX, DpiY);
+  Result := DpiX / 96;
+  if Result < 1 then Result := 1;
+end;
+
 procedure TTopazUIElementCanvas.ScaleBy(ASX, ASY: Double);
 var
   M: TD2D1_MATRIX_3X2_F;
@@ -2613,6 +2622,7 @@ var
   Paint: TPaintStruct;
   Bounds: TRect;
   Tracking: TTrackMouseEvent;
+  KeyEvent: TTopazUIEvent;
 
   procedure InvalidateComposition(ADirty: Boolean = True);
   var
@@ -2636,6 +2646,20 @@ begin
     if (AMessage = WM_NCHITTEST) and E^.Properties.HitTransparent then
       exit(HTTRANSPARENT);
     if Win32ForwardScrollbarMouse(E, AMessage, AWParam) then exit(0);
+    if (E^.Properties.Control in [ckTextbox, ckSpinEdit]) and
+      ((AMessage = WM_KEYDOWN) or (AMessage = WM_KEYUP)) then begin
+      if AMessage = WM_KEYDOWN then
+        KeyEvent := TTopazUIEvent.Create(uieKeyDown, E)
+      else
+        KeyEvent := TTopazUIEvent.Create(uieKeyUp, E);
+      KeyEvent.KeyCode := AWParam;
+      if AMessage = WM_KEYDOWN then KeyEvent.Text := Win32KeyText(AWParam);
+      Win32FillModifiers(KeyEvent);
+      if E^.Dispatch(@KeyEvent) then exit(0);
+    end;
+    if (AMessage = WM_CHAR) and (E^.Properties.Control in [ckTextbox, ckSpinEdit]) and
+      not E^.Properties.Multiline and ((AWParam = 13) or (AWParam = 27)) then
+        exit(0);
     Data := PTopazWin32ElementData(E^.Base.Metadata);
     if (E^.Properties.Control = ckTabView) and (weDark in E^.Window^.Effects) then
       case AMessage of

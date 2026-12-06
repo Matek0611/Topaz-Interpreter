@@ -100,14 +100,19 @@ type
 
   function GPUMemoryLimit: SizeUInt;
 
+  function KernelSourceSection(const ASource: String;
+    ASection: Integer): String;
+
 const
   TOPAZ_GPU_KERNEL_ENTRYPOINT = 'TopazKernelMain';
+  TOPAZ_GPU_SECTION_OPENCL = #10'//@@TOPAZ-OPENCL@@'#10;
+  TOPAZ_GPU_SECTION_CPU = #10'//@@TOPAZ-CPU@@'#10;
 
 implementation
 
 {$ifndef Windows}
   {$ifndef Darwin}
-    uses Dynlibs, Process;
+    uses Dynlibs, Process, Math;
   {$endif}
 {$endif}
 
@@ -137,8 +142,36 @@ var
     {$i inc/topaz.gpu.metal.inc}
   {$else}
     {$i inc/topaz.gpu.vulkan.inc}
+    {$i inc/topaz.gpu.opencl.inc}
+    {$i inc/topaz.gpu.cpu.inc}
+    {$i inc/topaz.gpu.unix.inc}
   {$endif}
 {$endif}
+
+function KernelSourceSection(const ASource: String;
+  ASection: Integer): String;
+var
+  OpenCLPos, CPUPos: SizeInt;
+begin
+  OpenCLPos := Pos(TOPAZ_GPU_SECTION_OPENCL, ASource);
+  CPUPos := Pos(TOPAZ_GPU_SECTION_CPU, ASource);
+  if OpenCLPos = 0 then begin
+    if ASection = 0 then Result := ASource
+    else Result := '';
+    exit;
+  end;
+  if CPUPos = 0 then
+    CPUPos := Length(ASource) + 1;
+  case ASection of
+    0: Result := Copy(ASource, 1, OpenCLPos - 1);
+    1: Result := Copy(ASource, OpenCLPos + Length(TOPAZ_GPU_SECTION_OPENCL),
+      CPUPos - OpenCLPos - Length(TOPAZ_GPU_SECTION_OPENCL));
+    else
+      if CPUPos > Length(ASource) then Result := ''
+      else Result := Copy(ASource, CPUPos + Length(TOPAZ_GPU_SECTION_CPU),
+        Length(ASource));
+  end;
+end;
 
 function KernelDispatchGroupCountX(AKernel: TTopazGPUKernel): UInt32;
 var

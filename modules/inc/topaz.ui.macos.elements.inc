@@ -168,6 +168,11 @@ begin
   CGContextTranslateCTM(CGContextRef(Context), AX, AY);
 end;
 
+function TTopazUIElementCanvas.PixelRatio: Double;
+begin
+  Result := 1;
+end;
+
 procedure TTopazUIElementCanvas.ScaleBy(ASX, ASY: Double);
 begin
   CGContextScaleCTM(CGContextRef(Context), ASX, ASY);

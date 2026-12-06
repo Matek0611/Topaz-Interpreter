@@ -73,7 +73,6 @@ type
   end;
 
   TTopazIRInstructions = class(specialize TTopazList<TTopazIRInstruction>);
-  TTopazIRInstructionsOptimizeProc = procedure (constref AInstructions: TTopazIRInstructions) of object;
 
   { TTopazIRVariable }
 
@@ -115,6 +114,7 @@ type
     FStack: TBooleanArray;
     FSubcontexts: TTopazIRFunctionContexts;
     FVariables: TTopazIRVariables;
+    FNamed: array of SizeInt;
 
     function GetStackSize: SizeInt;
     procedure SetParams(AParams: TTopazIRParams);
@@ -123,7 +123,7 @@ type
       AParams: TTopazIRParams; AName: UnicodeString = '');
     destructor Destroy; override;
 
-    procedure Optimize(AOptimizeProc: TTopazIRInstructionsOptimizeProc);
+    procedure Optimize;
 
     function GetVar(AName: TTopazSourceString; AElmt: TTopazAbstractElement): TTopazIRVariable;
     function HasVar(AName: TTopazSourceString): Boolean; overload;
@@ -159,6 +159,8 @@ type
     FArrayParams: Boolean;
     FInferTypes: Boolean;
     FLoop: TObject;
+    FGeneratorLoops: SizeInt;
+    FExitJumps: array of SizeInt;
     FLoopContexts: array of TTopazIRLoopContext;
   protected
     procedure CompileVarConstDecl(AStmt: TTopazVarConstDeclStatement;
@@ -180,7 +182,6 @@ type
       out AAddress: Pointer; out AParams: SizeInt): Boolean;
     function GetConstantValue(const AExpr: TTopazExpression;
       const ACtx: TTopazIRFunctionContext; out AData: TTopazIRData): Boolean;
-    procedure Optimize(constref AInstructions: TTopazIRInstructions);
   public
     constructor Create(AVM: TTopazVirtualMachineBase; AEmitter: TTopazXEmitter;
       AModuleID: SizeInt);
@@ -514,6 +515,19 @@ end;
 
 { TTopazIRData }
 
+function IRSlotKey(const AData: TTopazIRData): SizeInt;
+begin
+  Result := -1;
+  if AData.Typ = dtUnused then
+    exit;
+  case AData.Loc of
+    dlRegister:
+      Result := SizeInt(AData.Imm) * 3 + Ord(AData.Typ in IR_DATATYPE_FLOATS);
+    dlStack:
+      Result := SizeInt(AData.Imm) * 3 + 2;
+  end;
+end;
+
 constructor TTopazIRData.Create(ATyp: TTopazIRDataType;
   ALoc: TTopazIRDataLocalisation; AImm: UInt64; ARef: Boolean);
 begin
@@ -576,6 +590,7 @@ begin
   for i := Low(AParams) to High(AParams) do begin
     AParams[i].IsArgument := True;
     FVariables[AParams[i].Name] := AParams[i];
+    Insert(IRSlotKey(AParams[i].Data), FNamed, Length(FNamed));
 
     case AParams[i].Data.Loc of
       dlRegister:
@@ -621,18 +636,175 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazIRFunctionContext.Optimize(
-  AOptimizeProc: TTopazIRInstructionsOptimizeProc);
+procedure TTopazIRFunctionContext.Optimize;
+const
+  JUMPS = [opJump, opJumpEqual, opJumpNotEqual, opJumpGreater,
+    opJumpGreaterEqual, opJumpLess, opJumpLessEqual];
+  PURE = [opLoad, opStore, opCnv, opAdd, opSub, opMul, opNeg, opNot, opAnd,
+    opOr, opXor, opShl, opShr, opCmpEqual, opCmpNotEqual, opCmpLess,
+    opCmpLessEqual, opCmpGreater, opCmpGreaterEqual];
+  COMPARISONS = [opCmpEqual, opCmpNotEqual, opCmpLess, opCmpLessEqual,
+    opCmpGreater, opCmpGreaterEqual];
 var
-  i: SizeInt;
+  Code: array of TTopazIRInstruction;
+  Targets: array of Boolean;
+  Seen, Pending, Map: array of SizeInt;
+  Count, Stamp, Top, I, Kept: SizeInt;
+
+  function IsNamed(AKey: SizeInt): Boolean;
+  var
+    K: SizeInt;
+  begin
+    Result := False;
+    for K := 0 to High(FNamed) do
+      if FNamed[K] = AKey then
+        exit(True);
+  end;
+
+  procedure Push(AIndex: SizeInt);
+  begin
+    if (AIndex < 0) or (AIndex >= Count) or (Seen[AIndex] = Stamp) then
+      exit;
+    Seen[AIndex] := Stamp;
+    Pending[Top] := AIndex;
+    Inc(Top);
+  end;
+
+  function LiveAfter(AIndex, AKey: SizeInt): Boolean;
+  var
+    At: SizeInt;
+  begin
+    Result := False;
+    Inc(Stamp);
+    Top := 0;
+    if Code[AIndex].Code in JUMPS then
+      Push(SizeInt(Code[AIndex].Dest.Imm));
+    if Code[AIndex].Code <> opJump then
+      Push(AIndex + 1);
+    while Top > 0 do begin
+      Dec(Top);
+      At := Pending[Top];
+      if (IRSlotKey(Code[At].Src1) = AKey) or (IRSlotKey(Code[At].Src2) = AKey) then
+        exit(True);
+      if not (Code[At].Code in JUMPS) and (IRSlotKey(Code[At].Dest) = AKey) then
+        continue;
+      if Code[At].Code in JUMPS then
+        Push(SizeInt(Code[At].Dest.Imm));
+      if Code[At].Code <> opJump then
+        Push(At + 1);
+    end;
+  end;
+
+  function IsTemporary(const AData: TTopazIRData): Boolean;
+  var
+    Key: SizeInt;
+  begin
+    Key := IRSlotKey(AData);
+    Result := (Key >= 0) and not IsNamed(Key);
+  end;
+
+  procedure FuseComparison(AIndex: SizeInt);
+  var
+    Compare, Jump: TTopazIRInstruction;
+    Inverse: TTopazIROpCode;
+  begin
+    Compare := Code[AIndex];
+    Jump := Code[AIndex + 1];
+    if not (Compare.Code in COMPARISONS) or (Jump.Code <> opJumpEqual) or
+       Targets[AIndex + 1] or (Compare.Src1.Typ in IR_DATATYPE_FLOATS) or
+       (Compare.Src2.Typ in IR_DATATYPE_FLOATS) or
+       (Jump.Src2.Loc <> dlImmediate) or (Jump.Src2.Imm <> 0) or
+       not IsTemporary(Compare.Dest) or
+       (IRSlotKey(Jump.Src1) <> IRSlotKey(Compare.Dest)) or
+       LiveAfter(AIndex + 1, IRSlotKey(Compare.Dest)) then
+      exit;
+    case Compare.Code of
+      opCmpEqual: Inverse := opJumpNotEqual;
+      opCmpNotEqual: Inverse := opJumpEqual;
+      opCmpLess: Inverse := opJumpGreaterEqual;
+      opCmpLessEqual: Inverse := opJumpGreater;
+      opCmpGreater: Inverse := opJumpLessEqual;
+      else Inverse := opJumpLess;
+    end;
+    Jump.Code := Inverse;
+    Jump.Src1 := Compare.Src1;
+    Jump.Src2 := Compare.Src2;
+    Code[AIndex + 1] := Jump;
+    Code[AIndex].Code := opNone;
+  end;
+
+  procedure MergeStore(AIndex: SizeInt);
+  var
+    Producer, Store: TTopazIRInstruction;
+  begin
+    Producer := Code[AIndex];
+    Store := Code[AIndex + 1];
+    if not ((Producer.Code in PURE) or
+       ((Producer.Code = opDiv) and (Producer.Dest.Typ = dtDouble))) or
+       not (Store.Code in [opStore, opLoad]) or Targets[AIndex + 1] or
+       not IsTemporary(Producer.Dest) or (IRSlotKey(Store.Dest) < 0) or
+       (Store.Dest.Typ <> Producer.Dest.Typ) or
+       (Store.Src1.Typ <> Producer.Dest.Typ) or
+       (IRSlotKey(Store.Src1) <> IRSlotKey(Producer.Dest)) then
+      exit;
+    if (IRSlotKey(Store.Dest) <> IRSlotKey(Producer.Dest)) and
+       LiveAfter(AIndex + 1, IRSlotKey(Producer.Dest)) then
+      exit;
+    Producer.Dest := Store.Dest;
+    Code[AIndex + 1] := Producer;
+    Code[AIndex].Code := opNone;
+  end;
+
 begin
-  if not Assigned(AOptimizeProc) then
+  for I := 0 to FSubcontexts.Count - 1 do
+    FSubcontexts[I].Optimize;
+
+  Count := FInstructions.Size;
+  if Count < 2 then
     exit;
+  Code := nil;
+  SetLength(Code, Count);
+  Targets := nil;
+  SetLength(Targets, Count + 1);
+  Seen := nil;
+  SetLength(Seen, Count);
+  SetLength(Pending, Count);
+  Stamp := 0;
+  for I := 0 to Count - 1 do
+    Code[I] := FInstructions[I];
+  for I := 0 to Count - 1 do
+    if (Code[I].Code in JUMPS) and (SizeInt(Code[I].Dest.Imm) <= Count) then
+      Targets[SizeInt(Code[I].Dest.Imm)] := True;
+  if (FAbortTarget > 0) and (FAbortTarget <= Count) then
+    Targets[FAbortTarget] := True;
 
-  AOptimizeProc(FInstructions);
+  for I := 0 to Count - 2 do
+    if Code[I].Code <> opNone then begin
+      FuseComparison(I);
+      if Code[I].Code <> opNone then
+        MergeStore(I);
+    end;
 
-  for i := 0 to FSubcontexts.Count - 1 do
-    FSubcontexts[i].Optimize(AOptimizeProc);
+  Map := nil;
+  SetLength(Map, Count + 1);
+  Kept := 0;
+  for I := 0 to Count - 1 do begin
+    Map[I] := Kept;
+    if Code[I].Code <> opNone then
+      Inc(Kept);
+  end;
+  Map[Count] := Kept;
+  if Kept = Count then
+    exit;
+  FInstructions.Clear;
+  for I := 0 to Count - 1 do
+    if Code[I].Code <> opNone then begin
+      if (Code[I].Code in JUMPS) and (SizeInt(Code[I].Dest.Imm) <= Count) then
+        Code[I].Dest.Imm := Map[SizeInt(Code[I].Dest.Imm)];
+      FInstructions.Add(Code[I]);
+    end;
+  if (FAbortTarget > 0) and (FAbortTarget <= Count) then
+    FAbortTarget := Map[FAbortTarget];
 end;
 
 function TTopazIRFunctionContext.GetVar(AName: TTopazSourceString;
@@ -714,6 +886,7 @@ begin
   end else AddToStack;
 
   FVariables[AName] := V;
+  Insert(IRSlotKey(V.Data), FNamed, Length(FNamed));
   Result := True;
 end;
 
@@ -892,11 +1065,23 @@ function TTopazIRCompiler.IsSelfCall(const AExpr: TTopazExpression;
 var
   Call: TTopazCallExpression;
   Name: UnicodeString;
+  I: SizeInt;
 begin
   Result := False;
+  if FKernel and (AExpr.Kind = ekCall) and
+     not TTopazCallExpression(AExpr).ArrayStyled and
+     (TTopazCallExpression(AExpr).Callee.Kind = ekVarConst) and
+     (TopazUpperCase(TTopazVarConstExpression(
+       TTopazCallExpression(AExpr).Callee).Identifier.Term) =
+       TopazUpperCase(ACtx.Name)) and not ACtx.HasVar(TopazUpperCase(ACtx.Name)) then
+    TopazKernelSelfCall := True;
   {$if defined(CPUX86_64) and defined(Windows)}
-  if FKernel or (AExpr.Kind <> ekCall) then
+  if AExpr.Kind <> ekCall then
     exit;
+  if FKernel then
+    for I := 0 to High(ACtx.Params) do
+      if not (ACtx.Params[I].Data.Typ in [dtInt32, dtInt64, dtDouble, dtBoolean]) then
+        exit;
   Call := TTopazCallExpression(AExpr);
   if Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) or
      (ACtx.ReturnType = dtUnused) then
@@ -1919,18 +2104,20 @@ var
   procedure CompileLoopControl(AControl: TTopazLoopControlStatement;
     AIsBreak: Boolean);
   var
-    JumpIndex, SkipJump: SizeInt;
+    JumpIndex, SkipJump, Levels, Target: SizeInt;
     Jump: TTopazIRInstruction;
     Jumps: array of SizeInt;
   begin
     if Length(FLoopContexts) = 0 then
       raise ETopazSyntaxError.Create(AControl.StartPos, AControl.EndPos,
         secOutsideLoop, [IfThen(AIsBreak, 'break', 'continue')]);
-    if AIsBreak and
-      ((TTopazBreakStatement(AControl).ExitType <> betDefault) or
-       Assigned(TTopazBreakStatement(AControl).ExitParam)) then
+    Levels := AControl.Levels;
+    if Levels < 0 then
+      Levels := Length(FLoopContexts);
+    if Levels > Length(FLoopContexts) then
       raise ETopazSyntaxError.Create(AControl.StartPos, AControl.EndPos,
-        secCustom, ['Native break with an exit parameter is not supported.']);
+        secOutsideLoop, [IfThen(AIsBreak, 'break', 'continue')]);
+    Target := Length(FLoopContexts) - Levels;
 
     SkipJump := -1;
     if Assigned(AControl.Condition) then
@@ -1940,18 +2127,45 @@ var
     Jump := TTopazIRInstruction.Create(opJump);
     ACtx.Instructions.Add(Jump);
     if AIsBreak then
-      Jumps := FLoopContexts[High(FLoopContexts)].BreakJumps
+      Jumps := FLoopContexts[Target].BreakJumps
     else
-      Jumps := FLoopContexts[High(FLoopContexts)].ContinueJumps;
+      Jumps := FLoopContexts[Target].ContinueJumps;
     SetLength(Jumps, Length(Jumps) + 1);
     Jumps[High(Jumps)] := JumpIndex;
     if AIsBreak then
-      FLoopContexts[High(FLoopContexts)].BreakJumps := Jumps
+      FLoopContexts[Target].BreakJumps := Jumps
     else
-      FLoopContexts[High(FLoopContexts)].ContinueJumps := Jumps;
+      FLoopContexts[Target].ContinueJumps := Jumps;
 
     if SkipJump >= 0 then
       PatchJump(SkipJump, ACtx.Instructions.Size);
+  end;
+
+  procedure CompileExit(AExit: TTopazExitStatement);
+  var
+    Assignment: TTopazAssignmentExpression;
+    Jump: TTopazIRInstruction;
+  begin
+    if Assigned(FLoop) or (ACtx.Parent <> nil) or
+       (Assigned(AExit.CodeExpression) and not ACtx.HasVar('RESULT')) then
+      raise ETopazSyntaxError.Create(AExit.StartPos, AExit.EndPos,
+        secIllegalExpression, []);
+    if Assigned(AExit.CodeExpression) then begin
+      Assignment := TTopazAssignmentExpression.Create(
+        TTopazSourceToken.Create(stkIdentifier, 'RESULT', AExit.StartPos, AExit.EndPos),
+        TTopazSourceToken.Create(stkAssign, ':=', AExit.StartPos, AExit.EndPos),
+        AExit.CodeExpression);
+      try
+        CompileExpr(Assignment, ACtx);
+      finally
+        Assignment.ReleaseValue;
+        Assignment.Free;
+      end;
+    end;
+    SetLength(FExitJumps, Length(FExitJumps) + 1);
+    FExitJumps[High(FExitJumps)] := ACtx.Instructions.Size;
+    Jump := TTopazIRInstruction.Create(opJump);
+    ACtx.Instructions.Add(Jump);
   end;
 
   procedure CheckConditionalBody(ABody: TTopazStatement);
@@ -2138,10 +2352,59 @@ var
       TTopazIRData.Create(dtInt32, dlImmediate, ACtx.YieldCount)));
   end;
 
+  procedure CompileArrayLoop(AEach: TTopazForeachStatement;
+    const ASource: TTopazIRData);
+  var
+    Position, Count, One, Flag, NotSet, Counter: TTopazIRData;
+    Start, ExitJump, ContinueAt: SizeInt;
+    Jump: TTopazIRInstruction;
+  begin
+    if AEach.CustomCounter and not ACtx.HasVar(AEach.Counter.Term) then
+      ACtx.NewVar(AEach.Counter.Term, IRArrayElementType(ASource.Typ), nil);
+
+    Position := NewSlot(dtInt32);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Position,
+      TTopazIRData.Create(dtInt32, dlImmediate, 0)));
+    Count := NewSlot(dtInt32);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opArraySize, Count,
+      ASource));
+    One := NewSlot(dtInt32);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, One,
+      TTopazIRData.Create(dtInt32, dlImmediate, 1)));
+    Flag := NewSlot(dtBoolean);
+    NotSet := TTopazIRData.Create(dtBoolean, dlImmediate, 0);
+
+    Start := ACtx.Instructions.Size;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opCmpLess, Flag,
+      Position, Count));
+    ExitJump := ACtx.Instructions.Size;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opJumpEqual,
+      Default(TTopazIRData), Flag, NotSet));
+    Counter := ACtx.GetVar(AEach.Counter.Term, AEach).Data;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opArrayRead, Counter,
+      ASource, Position));
+
+    BeginLoop;
+    CompileBlock(AEach.Body, ACtx);
+    ContinueAt := ACtx.Instructions.Size;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opAdd, Position,
+      Position, One));
+    Jump := TTopazIRInstruction.Create(opJump);
+    Jump.Dest.Imm := Start;
+    ACtx.Instructions.Add(Jump);
+    PatchJump(ExitJump, ACtx.Instructions.Size);
+    EndLoop(ACtx.Instructions.Size, ContinueAt);
+
+    ACtx.FreeItem(Flag);
+    ACtx.FreeItem(One);
+    ACtx.FreeItem(Count);
+    ACtx.FreeItem(Position);
+  end;
+
   procedure CompileGeneratorLoop(AEach: TTopazForeachStatement);
   var
     Call: TTopazCallExpression;
-    Callee, Index, I, Start, ExitJump: SizeInt;
+    Callee, Index, I, Start, ExitJump, Ordinal: SizeInt;
     Args: array of TTopazExpression;
     Buffer, Gen, Value, Stored, Zero, Flag, Dummy, Counter: TTopazIRData;
     Jump: TTopazIRInstruction;
@@ -2164,11 +2427,16 @@ var
 
     Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
     Callee := -1;
+    Ordinal := 0;
     for I := 0 to High(TTopazNativeLoop(FLoop).Callees) do
-      if TTopazNativeLoop(FLoop).Callees[I].Generator and (TTopazNativeLoop(FLoop).Callees[I].Name = Name) and
-         (Length(TTopazNativeLoop(FLoop).Callees[I].Params) = Length(Args)) then
-        Callee := I;
-    if Callee < 0 then
+      if TTopazNativeLoop(FLoop).Callees[I].Generator then begin
+        if Ordinal = FGeneratorLoops then
+          Callee := I;
+        Inc(Ordinal);
+      end;
+    Inc(FGeneratorLoops);
+    if (Callee < 0) or (TTopazNativeLoop(FLoop).Callees[Callee].Name <> Name) or
+       (Length(TTopazNativeLoop(FLoop).Callees[Callee].Params) <> Length(Args)) then
       raise ETopazSyntaxError.Create(AEach.StartPos, AEach.EndPos,
         secIllegalExpression, []);
     Index := TTopazNativeLoop(FLoop).Callees[Callee].BufferIndex;
@@ -2179,6 +2447,12 @@ var
     Zero := Constant(0);
     StoreBuffer(Gen, 0, Zero);
     for I := 0 to High(Args) do begin
+      if TTopazNativeLoop(FLoop).Callees[Callee].Params[I] in
+         [lkIntegerArray, lkDoubleArray] then begin
+        StoreBuffer(Gen, 3 + I, ACtx.GetVar(
+          TTopazVarConstExpression(Args[I]).Identifier.Term, Args[I]).Data);
+        continue;
+      end;
       Value := CompileExpr(Args[I], ACtx);
       case TTopazNativeLoop(FLoop).Callees[Callee].Params[I] of
         lkInteger: Stored := Converted(Value, dtInt32);
@@ -2203,6 +2477,12 @@ var
     ExitJump := ACtx.Instructions.Size;
     ACtx.Instructions.Add(TTopazIRInstruction.Create(opJumpEqual,
       Default(TTopazIRData), Flag, Zero));
+    if AEach.CustomCounter and not ACtx.HasVar(AEach.Counter.Term) then
+      case TTopazNativeLoop(FLoop).Callees[Callee].ReturnKind of
+        lkInteger: ACtx.NewVar(AEach.Counter.Term, dtInt32, nil);
+        lkDouble: ACtx.NewVar(AEach.Counter.Term, dtDouble, nil);
+        else ACtx.NewVar(AEach.Counter.Term, dtBoolean, nil);
+      end;
     Counter := ACtx.GetVar(AEach.Counter.Term, AEach).Data;
     LoadBuffer(Counter, Gen, 2);
     BeginLoop;
@@ -2237,7 +2517,14 @@ begin
     skYield:
       CompileYield(TTopazYieldStatement(AStmt));
     skForeach:
-      CompileGeneratorLoop(TTopazForeachStatement(AStmt));
+      if ACtx.HasVar('@BUFFER') and
+         (TTopazForeachStatement(AStmt).Collection.Kind = ekVarConst) then
+        CompileArrayLoop(TTopazForeachStatement(AStmt),
+          ACtx.GetVar(TTopazVarConstExpression(
+            TTopazForeachStatement(AStmt).Collection).Identifier.Term,
+            TTopazForeachStatement(AStmt).Collection).Data)
+      else
+        CompileGeneratorLoop(TTopazForeachStatement(AStmt));
     skVarConstDecl:
       CompileVarConstDecl(TTopazVarConstDeclStatement(AStmt), ACtx);
     skIf: begin
@@ -2363,6 +2650,8 @@ begin
       CompileLoopControl(TTopazBreakStatement(AStmt), True);
     skContinue:
       CompileLoopControl(TTopazContinueStatement(AStmt), False);
+    skExit:
+      CompileExit(TTopazExitStatement(AStmt));
 
     else raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
   end;
@@ -2378,6 +2667,7 @@ var
   Params: TTopazIRParams = nil;
   Generator: Boolean;
   Buffer: TTopazIRData;
+  Patch: TTopazIRInstruction;
 begin
   ACtx := nil;
   SetLength(Params, AFuncStmt.Prototype.Params.Count);
@@ -2452,7 +2742,14 @@ begin
       ACtx.NewVar('RESULT', ACtx.ReturnType, FEmitter.GetInternalType(AFuncStmt.Prototype.ReturnType, FModuleID));
     end;
 
+    FExitJumps := nil;
     CompileBlock(AFuncStmt.Body, ACtx);
+    for i := 0 to High(FExitJumps) do begin
+      Patch := ACtx.Instructions[FExitJumps[i]];
+      Patch.Dest.Imm := ACtx.Instructions.Size;
+      ACtx.Instructions[FExitJumps[i]] := Patch;
+    end;
+    FExitJumps := nil;
   except
     FreeAndNil(ACtx);
     raise;
@@ -2939,12 +3236,6 @@ begin
   end;
 end;
 
-procedure TTopazIRCompiler.Optimize(constref AInstructions: TTopazIRInstructions
-  );
-begin
-
-end;
-
 constructor TTopazIRCompiler.Create(AVM: TTopazVirtualMachineBase;
   AEmitter: TTopazXEmitter; AModuleID: SizeInt);
 begin
@@ -2961,6 +3252,6 @@ begin
   FLoopContexts := nil;
   CompileFunc(AFuncStmt, ACtx);
 
-  if Assigned(ACtx) then
-    ACtx.Optimize(@Optimize);
+  if Assigned(ACtx) and not FKernel then
+    ACtx.Optimize;
 end;

@@ -23,4 +23,13 @@ for J := 1..5 do
   R_native := F_native(20);
 var E_native := System.MonoTime() - S_native;
 PrintLine('native|', String(R_native), '|', String(E_native));
-PrintLine('kernel|unsupported|0');
+@Kernel
+function F_kernel(N: Integer): Integer;
+  if N < 2 then Result := N else Result := F_kernel(N - 1) + F_kernel(N - 2);
+end;
+var R_kernel := F_kernel(20);
+var S_kernel := System.MonoTime();
+for J := 1..5 do
+  R_kernel := F_kernel(20);
+var E_kernel := System.MonoTime() - S_kernel;
+PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));

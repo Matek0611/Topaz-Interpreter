@@ -22,6 +22,8 @@ var Output: String := '';
 var Failed: Integer := 0;
 var Faster: Integer := 0;
 var Total: Integer := 0;
+var NumbaWins: Integer := 0;
+var NumbaTotal: Integer := 0;
 
 {** Two decimals of Numerator / Denominator. }
 function Fixed(Numerator: LongInteger, Denominator: LongInteger): String;
@@ -51,6 +53,20 @@ function Best(Exe: String, Script: String): LongInteger;
   while I < Runs do begin
     var Elapsed := RunOnce(Exe, Script);
     if Elapsed < Result then Result := Elapsed;
+    I += 1;
+  end;
+end;
+
+{** Fastest of Runs executions of an empty program, in nanoseconds. }
+function Startup(Exe: String, Code: String): LongInteger;
+  Result := 0;
+  var I := 0;
+  while I < Runs do begin
+    var Started := System.MonoTime();
+    var Answer := Execute(Exe, ['-c', Code], Root);
+    var Elapsed := System.MonoTime() - Started;
+    if Answer[0] <> '0' then raise 'Could not start ' + Exe;
+    if (Result = 0) or (Elapsed < Result) then Result := Elapsed;
     I += 1;
   end;
 end;
@@ -88,16 +104,50 @@ function Line(Text: String);
 end;
 
 function Milliseconds(Nanoseconds: LongInteger): String;
-  Result := Fixed(Nanoseconds, 1000000);
+  if Nanoseconds <= 0 then Result := '-'
+  else Result := Fixed(Nanoseconds, 1000000);
 end;
 
-function Ratio(Mine: LongInteger, Theirs: LongInteger): String;
-  Result := Fixed(Mine, Theirs) + 'x';
+{** How much faster or slower Mine is than Other, judged by speed:
+    "200% faster" is three times the speed, "100% slower" takes twice the time. }
+function Versus(Mine: LongInteger, Other: LongInteger): String;
+  if (Mine <= 0) or (Other <= 0) then begin
+    Result := '-';
+    exit;
+  end;
+  var Percent: LongInteger := 0;
+  var Word := 'faster';
+  if Mine <= Other then
+    Percent := ((Other - Mine) * 100 + Mine div 2) div Mine
+  else begin
+    Percent := ((Mine - Other) * 100 + Other div 2) div Other;
+    Word := 'slower';
+  end;
+  if Percent = 0 then Result := 'same speed'
+  else Result := String(Percent) + '% ' + Word;
 end;
 
 {** True when two printed numbers agree to nine significant characters. }
 function SameResult(Left: String, Right: String): Boolean;
   Result := (Left = Right) or ((Length(Left) > 9) and (Copy(Left, 0, 9) = Copy(Right, 0, 9)));
+end;
+
+{** Nanoseconds of the line that starts with Tag, or 0 when there is none. }
+function Time(Text: String, Tag: String): LongInteger;
+  Result := 0;
+  if Field(Text, Tag, 1) <> '' then Result := LongInteger(Field(Text, Tag, 1));
+end;
+
+{** False when the line that starts with Tag exists and prints another result. }
+function Agrees(Text: String, Tag: String, Wanted: String): Boolean;
+  var Answer := Field(Text, Tag, 0);
+  Result := (Answer = '') or (Answer = 'unsupported') or SameResult(Answer, Wanted);
+end;
+
+function Header(Columns: String, Rule: String);
+  Line('');
+  Line(Columns);
+  Line(Rule);
 end;
 
 function Program(Name: String);
@@ -119,9 +169,11 @@ function Program(Name: String);
   Total += 1;
   if TopazTime < PythonTime then Faster += 1;
   Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(TopazTime) +
-    ' | ' + Ratio(TopazTime, PythonTime) + ' | ' + Milliseconds(PlainTime) +
-    ' | ' + Ratio(PlainTime, PythonTime) + ' | ' + Verdict + ' |');
+    ' | ' + Versus(TopazTime, PythonTime) + ' | ' + Milliseconds(PlainTime) +
+    ' | ' + Versus(PlainTime, PythonTime) + ' | ' + Verdict + ' |');
 end;
+
+var Comparisons: array of String;
 
 function Kernel(Name: String);
   var Path := Join(Join(Root, 'kernels'), Name);
@@ -130,56 +182,119 @@ function Kernel(Name: String);
   RunOnce(Topaz, Path + '.tpz');
   var TopazText := Output;
   var Wanted := Field(PythonText, 'python', 0);
-  var Base: LongInteger := 0;
-  if Wanted <> '' then Base := LongInteger(Field(PythonText, 'python', 1));
-  var Row := '| ' + Name + ' | ' + Milliseconds(Base);
+  var PythonTime := Time(PythonText, 'python');
+  var NumbaTime := Time(PythonText, 'numba');
+  var PlainTime := Time(TopazText, 'interp');
+  var NativeTime := Time(TopazText, 'native');
+  var KernelTime := Time(TopazText, 'kernel');
   var State := 'ok';
+  if not Agrees(PythonText, 'numba', Wanted) then State := 'MISMATCH';
   for var Mode in ['interp', 'native', 'kernel'] do begin
-    if Field(TopazText, Mode, 0) = 'unsupported' then
-      Row += ' | - | -'
-    else if Field(TopazText, Mode, 0) = '' then begin
-      Row += ' | - | -';
-      State := 'FAILED';
-    end else begin
-      var Elapsed := LongInteger(Field(TopazText, Mode, 1));
-      Row += ' | ' + Milliseconds(Elapsed) + ' | ' + Ratio(Elapsed, Base);
-      if not SameResult(Field(TopazText, Mode, 0), Wanted) then State := 'MISMATCH';
-    end;
+    if not Agrees(TopazText, Mode, Wanted) then State := 'MISMATCH';
+    if Field(TopazText, Mode, 0) = '' then State := 'FAILED';
   end;
+  if Wanted = '' then State := 'FAILED';
   if State <> 'ok' then Failed += 1;
-  Line(Row + ' | ' + State + ' |');
+  if (NativeTime > 0) and (NumbaTime > 0) then begin
+    NumbaTotal += 1;
+    if NativeTime < NumbaTime then NumbaWins += 1;
+  end;
+  Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(NumbaTime) +
+    ' | ' + Milliseconds(PlainTime) + ' | ' + Milliseconds(NativeTime) +
+    ' | ' + Milliseconds(KernelTime) + ' | ' + State + ' |');
+  Comparisons.Add('| ' + Name + ' | ' + Versus(PlainTime, PythonTime) +
+    ' | ' + Versus(NativeTime, PythonTime) + ' | ' + Versus(KernelTime, PythonTime) +
+    ' | ' + Versus(NativeTime, NumbaTime) + ' |');
+end;
+
+var GpuComparisons: array of String;
+
+function GpuCase(Name: String);
+  var Path := Join(Join(Root, 'gpu'), Name);
+  RunOnce(Python, Path + '.py');
+  var PythonText := Output;
+  RunOnce(Topaz, Path + '.tpz');
+  var TopazText := Output;
+  var Wanted := Field(PythonText, 'python', 0);
+  var PythonTime := Time(PythonText, 'python');
+  var NumbaTime := Time(PythonText, 'numba');
+  var ParallelTime := Time(PythonText, 'parallel');
+  var NativeTime := Time(TopazText, 'native');
+  var GpuTime := Time(TopazText, 'gpu');
+  var State := 'ok';
+  if GpuTime = 0 then State := 'no GPU';
+  if not Agrees(PythonText, 'numba', Wanted) then State := 'MISMATCH';
+  if not Agrees(PythonText, 'parallel', Wanted) then State := 'MISMATCH';
+  if not Agrees(TopazText, 'native', Wanted) then State := 'MISMATCH';
+  if not Agrees(TopazText, 'gpu', Wanted) then State := 'MISMATCH';
+  if (Wanted = '') or (NativeTime = 0) then State := 'FAILED';
+  if (State = 'MISMATCH') or (State = 'FAILED') then Failed += 1;
+  if (NativeTime > 0) and (NumbaTime > 0) then begin
+    NumbaTotal += 1;
+    if NativeTime < NumbaTime then NumbaWins += 1;
+  end;
+  Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(NumbaTime) +
+    ' | ' + Milliseconds(ParallelTime) + ' | ' + Milliseconds(NativeTime) +
+    ' | ' + Milliseconds(GpuTime) + ' | ' + State + ' |');
+  GpuComparisons.Add('| ' + Name + ' | ' + Versus(NativeTime, NumbaTime) +
+    ' | ' + Versus(GpuTime, NativeTime) + ' | ' + Versus(GpuTime, ParallelTime) + ' |');
+end;
+
+function Gpu();
+  Line('');
+  Line('## GPU parallel kernels (time per call in ms, compilation excluded)');
+  Header('| Case | Python | Numba | Numba parallel | Topaz @Native | Topaz GPU | Output |',
+    '|---|---:|---:|---:|---:|---:|---|');
+  for var Name in Names('gpu') do
+    GpuCase(Name);
+  Header('| Case | @Native vs Numba | GPU vs @Native | GPU vs Numba parallel |',
+    '|---|---:|---:|---:|');
+  for var Row in GpuComparisons do
+    Line(Row);
 end;
 
 function Programs();
   Line('# Topaz benchmark summary');
   Line('');
   Line('System: ' + OsName() + ' ' + Arch() + '. Best of ' + String(Runs) + ' runs.');
-  Line('Ratio is Topaz time divided by Python time, so below 1.00x means Topaz is faster.');
   Line('');
-  Line('## Programs (whole process, including startup)');
+  Line('"A vs B" compares the speed of A with that of B: "200% faster" is three times the speed,');
+  Line('"100% slower" takes twice the time. A dash means there is no measurement.');
   Line('');
-  Line('| Case | Python ms | Topaz ms | Ratio | Topaz no auto-compile ms | Ratio | Output |');
-  Line('|---|---:|---:|---:|---:|---:|---|');
-
+  Line('## Programs (whole process in ms, including startup)');
+  Line('');
+  Line('Starting an empty program takes ' + Milliseconds(Startup(Python, 'pass')) + ' ms in Python and ' +
+    Milliseconds(Startup(Topaz, 'var Nothing := 0;')) + ' ms in Topaz; both are part of every time below.');
+  Header('| Case | Python | Topaz | Topaz vs Python | Topaz no auto-compile | No auto-compile vs Python | Output |',
+    '|---|---:|---:|---:|---:|---:|---|');
   for var Name in Names('cases') do
     Program(Name);
-
-  Line('');
-  Line('## Function modes (timed inside the program, repeated calls)');
-  Line('');
-  Line('| Case | Python ms | Plain ms | Ratio | @Native ms | Ratio | @Kernel ms | Ratio | Output |');
-  Line('|---|---:|---:|---:|---:|---:|---:|---:|---|');
 end;
 
 function Kernels();
+  Line('');
+  Line('## Function modes (repeated calls timed inside the program, in ms)');
+  Header('| Case | Python | Numba | Topaz plain | Topaz @Native | Topaz @Kernel | Output |',
+    '|---|---:|---:|---:|---:|---:|---|');
   for var Name in Names('kernels') do
     Kernel(Name);
+  Header('| Case | Plain vs Python | @Native vs Python | @Kernel vs Python | @Native vs Numba |',
+    '|---|---:|---:|---:|---:|');
+  for var Row in Comparisons do
+    Line(Row);
+
+  Gpu();
 
   Line('');
   Line('## Result');
   Line('');
   Line('- Topaz is faster than Python in ' + String(Faster) + ' of ' + String(Total) + ' programs.');
-  Line('- A dash means the mode does not support the case (@Kernel cannot recurse).');
+  if NumbaTotal > 0 then
+    Line('- Topaz @Native is faster than single-threaded Numba in ' + String(NumbaWins) +
+      ' of ' + String(NumbaTotal) + ' function cases.')
+  else
+    Line('- Numba was not measured (install it with pip to compare).');
+  Line('- Numba compile time is excluded; each case is warmed up first.');
   Line('- Cases with wrong or missing output: ' + String(Failed) + '.');
 
   CreateDir(Join(Root, 'results'));

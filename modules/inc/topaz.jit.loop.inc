@@ -4,6 +4,7 @@ type
     FVM: TTopazVirtualMachineBase;
     FLoop: TTopazNativeLoop;
     FFailed: Boolean;
+    FLocals: TTopazLoopNames;
     procedure AddVariable(const AToken: TTopazSourceToken; AWritten: Boolean);
     procedure CollectNames(AExpr: TTopazExpression; var ANames: TTopazLoopNames);
     function Expression(AExpr: TTopazExpression): TTopazExpression;
@@ -44,6 +45,8 @@ var
   I: SizeInt;
 begin
   Name := TopazUpperCase(AToken.Term);
+  if LoopNameListed(FLocals, Name) then
+    exit;
   for I := 0 to High(FLoop.Variables) do
     if FLoop.Variables[I].Name = Name then begin
       FLoop.Variables[I].Written := FLoop.Variables[I].Written or AWritten;
@@ -199,7 +202,7 @@ var
   Value: TTopazExpression;
   Used, Inner: TTopazLoopNames;
   Each, EachCopy: TTopazForeachStatement;
-  I: SizeInt;
+  I, LocalCount: SizeInt;
   Progress: Boolean;
 begin
   Result := nil;
@@ -294,15 +297,24 @@ begin
     end;
     skForeach: begin
       Each := TTopazForeachStatement(AStmt);
-      if not (Each.CustomCounter or Assigned(Each.CounterType)) and
+      if not Assigned(Each.CounterType) and
          (Each.Collection.Kind = ekCall) and
          (TTopazCallExpression(Each.Collection).Callee.Kind = ekVarConst) and
          not TTopazCallExpression(Each.Collection).ArrayStyled then begin
-        AddVariable(Each.Counter, True);
         Condition := Expression(Each.Collection);
+        LocalCount := Length(FLocals);
+        if Each.CustomCounter then begin
+          for I := 0 to High(FLoop.Variables) do
+            if FLoop.Variables[I].Name = TopazUpperCase(Each.Counter.Term) then
+              FFailed := True;
+          LoopNameAdd(FLocals, TopazUpperCase(Each.Counter.Term));
+        end else
+          AddVariable(Each.Counter, True);
         Child := Statement(Each.Body, AAssigned, AHasLoop);
+        SetLength(FLocals, LocalCount);
         if not FFailed then begin
           EachCopy := TTopazForeachStatement.Create;
+          EachCopy.CustomCounter := Each.CustomCounter;
           EachCopy.Counter := Each.Counter;
           EachCopy.Collection := Condition;
           EachCopy.Body := Child;
@@ -313,15 +325,22 @@ begin
         end;
       end;
     end;
-    skBreak:
-      if not Assigned(TTopazBreakStatement(AStmt).Condition) and
-         (TTopazBreakStatement(AStmt).ExitType = betDefault) and
-         not Assigned(TTopazBreakStatement(AStmt).ExitParam) then
-        Result := TTopazBreakStatement.Create(Default(TTopazSourceToken), nil,
-          nil, betDefault);
-    skContinue:
-      if not Assigned(TTopazContinueStatement(AStmt).Condition) then
-        Result := TTopazContinueStatement.Create(Default(TTopazSourceToken), nil);
+    skBreak, skContinue: begin
+      Condition := nil;
+      if Assigned(TTopazLoopControlStatement(AStmt).Condition) then
+        Condition := Expression(TTopazLoopControlStatement(AStmt).Condition);
+      if not FFailed then begin
+        if AStmt.Kind = skBreak then
+          Result := TTopazBreakStatement.Create(Default(TTopazSourceToken),
+            Condition, nil, betDefault)
+        else
+          Result := TTopazContinueStatement.Create(Default(TTopazSourceToken),
+            Condition);
+        TTopazLoopControlStatement(Result).Levels :=
+          TTopazLoopControlStatement(AStmt).Levels;
+      end else
+        Condition.Free;
+    end;
   end;
 
   if not Assigned(Result) then
@@ -339,6 +358,7 @@ begin
   Assigned_ := nil;
   HasLoop := False;
   FFailed := False;
+  FLocals := nil;
   FLoop := TTopazNativeLoop.Create;
   FLoop.Statement := Statement(AStmt, Assigned_, HasLoop);
   if FFailed or (Length(FLoop.Variables) = 0) or (Length(FLoop.Variables) > TOPAZ_LOOP_MAX_VARIABLES) then
@@ -426,6 +446,8 @@ begin
           Context.Instructions.Add(TTopazIRInstruction.Create(opBufferStore,
             TTopazIRData.Create(dtInt32, dlImmediate, I), Buffer.Data, Variable));
         end;
+
+      Context.Optimize;
 
       Emitter := TTopazNativeEmitter.Create(AVM);
       try

@@ -1,0 +1,288 @@
+type
+  TUnixBackend = (ubVulkan, ubOpenCL, ubCPU);
+
+  TUnixKernelData = record
+    SourceCode: String;
+    VulkanData: Pointer;
+    OpenCLData: Pointer;
+    CPUProgram: TCPUProgram;
+    Failed: array[TUnixBackend] of Boolean;
+  end;
+  PUnixKernelData = ^TUnixKernelData;
+
+const
+  UnixBackendNames: array[TUnixBackend] of String = ('vulkan', 'opencl', 'cpu');
+
+var
+  UnixGPULock: TCriticalSection = nil;
+  UnixBackendOrder: array of TUnixBackend;
+  UnixBackendState: array[TUnixBackend] of ShortInt;
+  UnixBackendDebug: Boolean = False;
+  UnixBackendDump: Boolean = False;
+
+procedure UnixConfigureBackends;
+var
+  Setting: String;
+  Parts: TStringList;
+  I: SizeInt;
+  Backend: TUnixBackend;
+begin
+  SetLength(UnixBackendOrder, 0);
+  Setting := LowerCase(Trim(GetEnvironmentVariable('TOPAZ_GPU_BACKEND')));
+  UnixBackendDebug := GetEnvironmentVariable('TOPAZ_GPU_DEBUG') <> '';
+  UnixBackendDump := GetEnvironmentVariable('TOPAZ_GPU_DEBUG') = '2';
+  if Setting <> '' then begin
+    Parts := TStringList.Create;
+    try
+      Parts.Delimiter := ',';
+      Parts.StrictDelimiter := True;
+      Parts.DelimitedText := Setting;
+      for I := 0 to Parts.Count - 1 do
+        for Backend := Low(TUnixBackend) to High(TUnixBackend) do
+          if UnixBackendNames[Backend] = Trim(Parts[I]) then begin
+            SetLength(UnixBackendOrder, Length(UnixBackendOrder) + 1);
+            UnixBackendOrder[High(UnixBackendOrder)] := Backend;
+          end;
+    finally
+      Parts.Free;
+    end;
+  end;
+  if Length(UnixBackendOrder) = 0 then begin
+    SetLength(UnixBackendOrder, 3);
+    UnixBackendOrder[0] := ubVulkan;
+    UnixBackendOrder[1] := ubOpenCL;
+    UnixBackendOrder[2] := ubCPU;
+  end;
+  for Backend := Low(TUnixBackend) to High(TUnixBackend) do
+    UnixBackendState[Backend] := 0;
+end;
+
+function UnixErrorText(E: Exception): String;
+begin
+  if E is ETopazRuntimeError then
+    Result := String(ETopazRuntimeError(E).ToString)
+  else
+    Result := E.Message;
+end;
+
+procedure UnixReport(const AMessage: String);
+begin
+  if UnixBackendDebug then
+    WriteLn(StdErr, '[topaz-gpu] ', AMessage);
+end;
+
+function UnixBackendUsable(ABackend: TUnixBackend): Boolean;
+begin
+  if UnixBackendState[ABackend] = 0 then begin
+    try
+      case ABackend of
+        ubVulkan: EnsureVulkanDevice;
+        ubOpenCL: EnsureOpenCLDevice;
+        else ;
+      end;
+      UnixBackendState[ABackend] := 1;
+    except
+      on E: Exception do begin
+        UnixBackendState[ABackend] := -1;
+        UnixReport(UnixBackendNames[ABackend] + ' unavailable: ' +
+          UnixErrorText(E));
+      end;
+    end;
+  end;
+  Result := UnixBackendState[ABackend] > 0;
+end;
+
+procedure UnixPrepareShim(AKernel, AShim: TTopazGPUKernel;
+  const ASource: String; ASection: Integer; ACompiled: Pointer);
+begin
+  AShim.SourceCode := KernelSourceSection(ASource, ASection);
+  AShim.NumThreads := AKernel.NumThreads;
+  AShim.WorkItemCount := AKernel.WorkItemCount;
+  AShim.CompiledData := ACompiled;
+end;
+
+procedure UnixRunVulkan(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
+  AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Shim: TTopazGPUKernel;
+begin
+  Shim := TTopazGPUKernel.Create;
+  try
+    UnixPrepareShim(AKernel, Shim, AData^.SourceCode, 0, AData^.VulkanData);
+    VulkanCompileBackend(Shim);
+    AData^.VulkanData := Shim.CompiledData;
+    VulkanRunKernel(Shim, AInputBuffer, AOutputBuffer, AInputSize, AOutputSize);
+  finally
+    Shim.Free;
+  end;
+end;
+
+procedure UnixRunOpenCL(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
+  AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Shim: TTopazGPUKernel;
+begin
+  Shim := TTopazGPUKernel.Create;
+  try
+    UnixPrepareShim(AKernel, Shim, AData^.SourceCode, 1, AData^.OpenCLData);
+    if UnixBackendDump and not Assigned(Shim.CompiledData) then
+      UnixReport('OpenCL source:' + LineEnding + Shim.SourceCode);
+    OpenCLCompileBackend(Shim);
+    AData^.OpenCLData := Shim.CompiledData;
+    OpenCLRunKernel(Shim, AInputBuffer, AOutputBuffer, AInputSize, AOutputSize);
+  finally
+    Shim.Free;
+  end;
+end;
+
+procedure UnixRunCPU(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
+  AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Source: String;
+begin
+  if not Assigned(AData^.CPUProgram) then begin
+    Source := KernelSourceSection(AData^.SourceCode, 2);
+    if Source = '' then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['GPU kernel CPU program is unavailable.']);
+    AData^.CPUProgram := CPUParseProgram(Source);
+  end;
+  CPURunProgram(AData^.CPUProgram, AInputBuffer, AInputSize, AOutputBuffer,
+    AOutputSize, AKernel.WorkItemCount);
+end;
+
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+var
+  Data: PUnixKernelData;
+  Backend: TUnixBackend;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+  if AKernel.SourceCode = '' then
+    raise ETopazRuntimeError.Create(recKernel, ['GPU kernel source is empty.']);
+  if Assigned(AKernel.CompiledData) then begin
+    if PUnixKernelData(AKernel.CompiledData)^.SourceCode <>
+       AKernel.SourceCode then
+      raise ETopazRuntimeError.Create(recKernel,
+        ['Compiled GPU kernel source has changed.']);
+    exit;
+  end;
+  New(Data);
+  Data^.SourceCode := AKernel.SourceCode;
+  Data^.VulkanData := nil;
+  Data^.OpenCLData := nil;
+  Data^.CPUProgram := nil;
+  for Backend := Low(TUnixBackend) to High(TUnixBackend) do
+    Data^.Failed[Backend] := False;
+  AKernel.CompiledData := Data;
+end;
+
+procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+  AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Data: PUnixKernelData;
+  I: SizeInt;
+  Backend: TUnixBackend;
+  LastError: String;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+  if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
+     ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
+    raise ETopazRuntimeError.Create(recKernel, ['Invalid GPU kernel buffer.']);
+  if AKernel.WorkItemCount = 0 then
+    exit;
+  CompileKernelSource(AKernel);
+  Data := PUnixKernelData(AKernel.CompiledData);
+  LastError := 'no backend is enabled';
+  UnixGPULock.Acquire;
+  try
+    for I := 0 to High(UnixBackendOrder) do begin
+      Backend := UnixBackendOrder[I];
+      if Data^.Failed[Backend] or not UnixBackendUsable(Backend) then
+        Continue;
+      try
+        case Backend of
+          ubVulkan:
+            UnixRunVulkan(AKernel, Data, AInputBuffer, AOutputBuffer,
+              AInputSize, AOutputSize);
+          ubOpenCL:
+            UnixRunOpenCL(AKernel, Data, AInputBuffer, AOutputBuffer,
+              AInputSize, AOutputSize);
+          ubCPU:
+            UnixRunCPU(AKernel, Data, AInputBuffer, AOutputBuffer,
+              AInputSize, AOutputSize);
+        end;
+        exit;
+      except
+        on E: EProcess do begin
+          Data^.Failed[Backend] := True;
+          UnixBackendState[Backend] := -1;
+          LastError := UnixErrorText(E);
+          UnixReport(UnixBackendNames[Backend] + ' failed: ' + LastError);
+        end;
+        on E: Exception do begin
+          Data^.Failed[Backend] := True;
+          LastError := UnixErrorText(E);
+          UnixReport(UnixBackendNames[Backend] + ' failed: ' + LastError);
+        end;
+      end;
+    end;
+  finally
+    UnixGPULock.Release;
+  end;
+  raise ETopazRuntimeError.Create(recKernel,
+    ['No GPU backend could run the kernel: ' + LastError]);
+end;
+
+procedure FreeKernelCompiledData(AData: Pointer);
+var
+  Data: PUnixKernelData;
+begin
+  if not Assigned(AData) then
+    exit;
+  Data := PUnixKernelData(AData);
+  VulkanFreeCompiledData(Data^.VulkanData);
+  OpenCLFreeCompiled(Data^.OpenCLData);
+  Data^.CPUProgram.Free;
+  Dispose(Data);
+end;
+
+procedure CompileKernel(AStmt: TTopazKernelStatement;
+  out AKernel: TTopazGPUKernel);
+begin
+  AKernel := nil;
+  raise ETopazRuntimeError.Create(recKernel,
+    ['Standalone GPU kernel statements are not supported; use a @Kernel function.']);
+end;
+
+function GPUMemoryLimit: SizeUInt;
+var
+  I: SizeInt;
+begin
+  Result := 0;
+  for I := 0 to High(UnixBackendOrder) do
+    case UnixBackendOrder[I] of
+      ubVulkan:
+        if UnixBackendUsable(ubVulkan) then
+          exit(VulkanGPUMemoryLimit);
+      ubOpenCL:
+        if UnixBackendUsable(ubOpenCL) then
+          exit(OpenCLGPUMemoryLimit);
+      ubCPU:
+        exit(SizeUInt(High(LongWord)));
+    end;
+end;
+
+procedure InitializeGPU;
+begin
+  UnixGPULock := TCriticalSection.Create;
+  UnixConfigureBackends;
+end;
+
+procedure FinalizeGPU;
+begin
+  OpenCLFinalize;
+  VulkanFinalize;
+  FreeAndNil(UnixGPULock);
+end;

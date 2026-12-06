@@ -14,6 +14,7 @@ type of
     ReadOnly: Boolean := False;
     Order: Integer := 0;
     Kinds: String := '';
+    Group: Boolean := False;
   end;
 
   InspectedProperty = component
@@ -26,6 +27,9 @@ type of
     public var ReadOnly: Boolean;
     public var Order: Integer;
     public var TypeName: String;
+    public var IsGroup: Boolean;
+    public var Depth: Integer;
+    public var Children: array of auto;
   end;
 
   InspectedProperties = array of InspectedProperty;
@@ -79,6 +83,8 @@ function InspectProperty(ATarget: auto, AName: String, AAttr: auto,
   Result.ReadOnly := AAttr.ReadOnly;
   Result.Order := AAttr.Order;
   Result.TypeName := GetPropertyType(ATarget, AName);
+  Result.IsGroup := AAttr.Group;
+  if AAttr.Group then exit;
   var Current := GetPropertyValue(ATarget, AName);
   if IsEnum(Current) then begin
     Result.Editor := 'list';
@@ -90,6 +96,71 @@ function InspectProperty(ATarget: auto, AName: String, AAttr: auto,
       K += 1;
     end;
   end;
+end;
+
+function PathValue(ATarget: auto, APath: String): auto;
+  var Cut := Find(APath, '.', 0);
+  if Cut < 0 then exit GetPropertyValue(ATarget, APath);
+  Result := PathValue(GetPropertyValue(ATarget, Copy(APath, 0, Cut)), Copy(APath, Cut + 1, Length(APath)));
+end;
+
+function SetPathValue(ATarget: auto, APath: String, AValue: auto);
+  var Cut := Find(APath, '.', 0);
+  if Cut < 0 then begin
+    SetPropertyValue(ATarget, APath, AValue);
+    exit;
+  end;
+  SetPathValue(GetPropertyValue(ATarget, Copy(APath, 0, Cut)), Copy(APath, Cut + 1, Length(APath)), AValue);
+end;
+
+function PathLeaf(APath: String): String;
+  Result := APath;
+  var Cut := Find(Result, '.', 0);
+  while Cut >= 0 do begin
+    Result := Copy(Result, Cut + 1, Length(Result));
+    Cut := Find(Result, '.', 0);
+  end;
+end;
+
+function PathParent(APath: String): String;
+  Result := '';
+  var Leaf := PathLeaf(APath);
+  if Length(APath) > Length(Leaf) then Result := Copy(APath, 0, Length(APath) - Length(Leaf) - 1);
+end;
+
+function SortInspected(AProps: array of auto): InspectedProperties;
+  Result := [];
+  for var Prop in AProps do Result.Add(Prop);
+  var I := 1;
+  while I < Result.Size() do begin
+    var J := I;
+    while J > 0 do begin
+      var A := Result[J];
+      var B := Result[J - 1];
+      var Less := A.Caption < B.Caption;
+      if A.Order <> B.Order then Less := A.Order < B.Order;
+      if not Less then break;
+      Result[J] := B;
+      Result[J - 1] := A;
+      J -= 1;
+    end;
+    I += 1;
+  end;
+end;
+
+function FlattenInspected(AProps: array of auto): InspectedProperties;
+  Result := [];
+  for var Prop in AProps do begin
+    Result.Add(Prop);
+    if Prop.IsGroup then
+      for var Child in FlattenInspected(Prop.Children) do Result.Add(Child);
+  end;
+end;
+
+function InspectLeaves(ATarget: auto, ALanguage: String): InspectedProperties;
+  Result := [];
+  for var Prop in FlattenInspected(InspectProperties(ATarget, ALanguage)) do
+    if not Prop.IsGroup then Result.Add(Prop);
 end;
 
 function InspectProperties(ATarget: auto, ALanguage: String): InspectedProperties;
@@ -110,7 +181,24 @@ function InspectProperties(ATarget: auto, ALanguage: String): InspectedPropertie
         var Allowed := True;
         if (Kind <> '') and (Attrs[AttrIndex].Kinds <> '') then
           Allowed := Find('|' + Attrs[AttrIndex].Kinds + '|', Kind, 0) >= 0;
-        if Allowed then Result.Add(InspectProperty(ATarget, Names[NameIndex], Attrs[AttrIndex], ALanguage));
+        if Allowed then begin
+          var Entry := InspectProperty(ATarget, Names[NameIndex], Attrs[AttrIndex], ALanguage);
+          if Entry.IsGroup then begin
+            var Inner := SortInspected(InspectProperties(GetPropertyValue(ATarget, Names[NameIndex]), ALanguage));
+            for var Child in Inner do begin
+              Child.Name := Names[NameIndex] + '.' + Child.Name;
+              Child.Category := Entry.Category;
+              Child.Depth := Child.Depth + 1;
+              for var Deep in FlattenInspected(Child.Children) do begin
+                Deep.Name := Names[NameIndex] + '.' + Deep.Name;
+                Deep.Category := Entry.Category;
+                Deep.Depth := Deep.Depth + 1;
+              end;
+              Entry.Children.Add(Child);
+            end;
+          end;
+          Result.Add(Entry);
+        end;
       end;
       AttrIndex += 1;
     end;

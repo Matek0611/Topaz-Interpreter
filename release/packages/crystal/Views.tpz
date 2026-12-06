@@ -9,7 +9,7 @@ use Core.Reflection(GetPropertyValue, SetPropertyValue, GetPropertyNames, GetEve
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
 use Core.Dialogs;
 use Crystal.Design(SetActionNames, GetActionNames, StartupPlacement, EscapeField, AttrValue, AttrHas, ParseHexColor, HexColorText, ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
-use Crystal.Attributes(Inspectable, InspectedProperty, InspectedProperties, InspectProperties, PrettyName);
+use Crystal.Attributes(Inspectable, InspectedProperty, InspectedProperties, InspectProperties, InspectLeaves, FlattenInspected, PathValue, SetPathValue, PathParent, PrettyName);
 use Crystal.Toolbars(CrystalToolBar);
 use Crystal.Resources(LoadGraphicRef, ImportResourceFile, ResourcesCode, ResourcesToText, ResourcesFromText, ResourceCount, ResourceNameAt, ResourceKind, ResourceText, ResourceGraphic, AddResource, RemoveResource, RenameResource, ClearResources, UniqueResourceName);
 use Crystal.Sliders(CrystalSlider);
@@ -761,8 +761,14 @@ type of
           var X := 12.0 - ScrollLeft;
           if Self.HasTree() then begin
             X += Self.FLevels[I] * 18;
-            if Item.Children.Size() > 0 then
+            if Item.Children.Size() > 0 then begin
+              if not Item.Turn.Running then begin
+                var Rest := 0.0;
+                if Item.Expanded then Rest := 1;
+                if Item.Turn.Value <> Rest then Item.Turn.Jump(Rest);
+              end;
               Self.DrawChevron(ACanvas, X + 6, Y + Self.FRowHeight / 2 - 1, Item.Turn.Value);
+            end;
             X += 16;
           end;
           if Item.Graphics.Size() > 0 then begin
@@ -1028,10 +1034,10 @@ type of
       Self.Root.AddChild(Self.FEditor);
       Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
         var Key := Integer(VarArgs[1]['Key']);
+        Result := (Key = 13) or (Key = 9) or (Key = 27);
         if Key = 13 then Self.MoveTo(Self.FRow + 1, Self.FCol)
         else if Key = 9 then Self.MoveTo(Self.FRow, Self.FCol + 1)
         else if Key = 27 then Self.CancelEdit();
-        Result := False;
       end;
       Self.FEditor.Events['blur'] := ^@VarArgs function(): Boolean;
         Self.CommitEdit();
@@ -2364,7 +2370,7 @@ type of
     private var FEvents: array of String;
     private var FRowKinds, FRowIndex: array of Integer;
     private var FRowCategory: array of String;
-    private var FCollapsed: array of String;
+    private var FCollapsed, FOpenGroups: array of String;
     private var FTextKeys, FTextLangs, FTextValues: array of String;
     private var FLanguage, FLastEvent: String;
     private var FCategorized, FShowEvents: Boolean;
@@ -2440,10 +2446,18 @@ type of
       Self.Root.AddChild(Self.FEditor);
       Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
         var Key := Integer(VarArgs[1]['Key']);
-        if Key = 13 then begin
-          if (not Self.FEditMulti) or KeyPressed(17) then Self.CommitEdit();
-        end else if Key = 27 then Self.CancelEdit();
         Result := False;
+        if Key = 13 then begin
+          if (not Self.FEditMulti) or KeyPressed(17) then begin
+            Self.CommitEdit();
+            Self.Root.Focus();
+            Result := True;
+          end;
+        end else if Key = 27 then begin
+          Self.CancelEdit();
+          Self.Root.Focus();
+          Result := True;
+        end;
       end;
       Self.FEditor.Events['blur'] := ^@VarArgs function(): Boolean;
         Self.CommitEdit();
@@ -2542,8 +2556,10 @@ type of
       if Self.FTarget.Size() > 0 then begin
         Self.FTargetType := TypeDisplayName(Self.FTarget[0]);
         for var PropName in GetPropertyNames(Self.FTarget[0]) do
-          if Upper(PropName) = 'NAME' then Self.FTargetName := String(GetPropertyValue(Self.FTarget[0], PropName));
+          if Upper(PropName) = 'NAME' then Self.FTargetName := String(PathValue(Self.FTarget[0], PropName));
         Self.FProps := InspectProperties(Self.FTarget[0], Self.FLanguage);
+        Self.SortProperties();
+        Self.FProps := FlattenInspected(Self.FProps);
         var Q := 0;
         while Q < Self.FProps.Size() do begin
           if Self.FProps[Q].Editor = 'action' then begin
@@ -2555,7 +2571,6 @@ type of
         end;
         for var Name in GetEventNames(Self.FTarget[0]) do Self.FEvents.Add(Name);
       end;
-      Self.SortProperties();
       Self.BuildRows();
       Self.Invalidate();
     end;
@@ -2596,6 +2611,40 @@ type of
       end;
     end;
 
+    private method IsGroupOpen(APath: String): Boolean;
+      Result := False;
+      for var Name in Self.FOpenGroups do
+        if Name = APath then exit True;
+    end;
+
+    private method IsHiddenByGroup(AProp: InspectedProperty): Boolean;
+      Result := False;
+      var Parent := PathParent(AProp.Name);
+      while Parent <> '' do begin
+        if not Self.IsGroupOpen(Parent) then exit True;
+        Parent := PathParent(Parent);
+      end;
+    end;
+
+    private method ToggleGroup(APath: String);
+      var Next: array of String := [];
+      var Found := False;
+      for var Name in Self.FOpenGroups do
+        if Name = APath then Found := True else Next.Add(Name);
+      if not Found then Next.Add(APath);
+      Self.FOpenGroups := Next;
+      Self.CancelEdit();
+      Self.BuildRows();
+      Self.Invalidate();
+    end;
+
+    private method GroupSummary(AProp: InspectedProperty): String;
+      Result := '';
+      var Sub := PathValue(Self.FTarget[0], AProp.Name);
+      for var PropName in GetPropertyNames(Sub) do
+        if Upper(PropName) = 'SUMMARY' then Result := String(GetPropertyValue(Sub, PropName));
+    end;
+
     private method IsCollapsed(ACategory: String): Boolean;
       Result := False;
       for var Name in Self.FCollapsed do
@@ -2632,8 +2681,9 @@ type of
             Last := Category;
             First := False;
           end;
-          if not Self.FCategorized or not Self.IsCollapsed(Category) then begin
-            Self.FRowKinds.Add(1);
+          if (not Self.FCategorized or not Self.IsCollapsed(Category)) and not Self.IsHiddenByGroup(Self.FProps[I]) then begin
+            if Self.FProps[I].IsGroup then Self.FRowKinds.Add(3)
+            else Self.FRowKinds.Add(1);
             Self.FRowIndex.Add(I);
             Self.FRowCategory.Add(Category);
           end;
@@ -2765,7 +2815,7 @@ type of
     end;
 
     private method ValueText(AProp: InspectedProperty): String;
-      var Value := GetPropertyValue(Self.FTarget[0], AProp.Name);
+      var Value := PathValue(Self.FTarget[0], AProp.Name);
       if Self.IsColorProp(AProp) then exit Self.HexText(Value);
       if Self.IsBooleanProp(AProp) then begin
         if Value then exit 'True';
@@ -2800,22 +2850,22 @@ type of
       try
         if Self.IsColorProp(Prop) then begin
           var Value: Color := Self.ParseHex(AText);
-          SetPropertyValue(Target, AName, Value);
+          SetPathValue(Target, AName, Value);
         end else if (Kind = 'INTEGER') or (Kind = 'LONGINT') or (Kind = 'SMALLINT') or (Kind = 'SHORTINT') then
-          SetPropertyValue(Target, AName, Integer(AText))
+          SetPathValue(Target, AName, Integer(AText))
         else if (Kind = 'LONGINTEGER') or (Kind = 'INT64') then
-          SetPropertyValue(Target, AName, LongInteger(AText))
+          SetPathValue(Target, AName, LongInteger(AText))
         else if (Kind = 'DOUBLE') or (Kind = 'SINGLE') or (Kind = 'EXTENDED') or (Kind = 'CURRENCY') then
-          SetPropertyValue(Target, AName, Double(AText))
+          SetPathValue(Target, AName, Double(AText))
         else if Kind = 'BOOLEAN' then
-          SetPropertyValue(Target, AName, Boolean(AText))
+          SetPathValue(Target, AName, Boolean(AText))
         else if Prop.Editor = 'action' then begin
-          if AText = '(none)' then SetPropertyValue(Target, AName, '')
-          else SetPropertyValue(Target, AName, AText);
-        end else if IsEnum(GetPropertyValue(Target, AName)) then
-          SetPropertyValue(Target, AName, EnumParse(GetPropertyValue(Target, AName), AText))
+          if AText = '(none)' then SetPathValue(Target, AName, '')
+          else SetPathValue(Target, AName, AText);
+        end else if IsEnum(PathValue(Target, AName)) then
+          SetPathValue(Target, AName, EnumParse(PathValue(Target, AName), AText))
         else
-          SetPropertyValue(Target, AName, AText);
+          SetPathValue(Target, AName, AText);
       except
       end;
       Self.Invalidate();
@@ -2825,7 +2875,7 @@ type of
     private method ApplyColor();
       if (Self.FTarget.Size() = 0) or (Self.FPaletteName = '') then exit;
       try
-        SetPropertyValue(Self.FTarget[0], Self.FPaletteName, Self.FPalette.SelectedColor);
+        SetPathValue(Self.FTarget[0], Self.FPaletteName, Self.FPalette.SelectedColor);
       except
       end;
       Self.FColorPopup.Hide();
@@ -2907,8 +2957,8 @@ type of
               ACanvas.FillRect(0, Y, W, Row, Fade(Self.FTheme.Hover, Self.FHoverT.Value));
             var NameInk := Self.FTheme.Text;
             if Selected then NameInk := $FFFFFFFF;
-            var Indent := 8.0;
-            if Self.FCategorized or Self.FShowEvents then Indent := 24;
+            var Indent := 20.0;
+            if Self.FCategorized or Self.FShowEvents then Indent := 28;
             if Self.FRowKinds[I] = 2 then begin
               var EventName := Self.FEvents[Self.FRowIndex[I]];
               ACanvas.DrawText(PrettyEvent(EventName), Indent, Y, Split - Indent - 4, Row, NameInk, 12, 'start', 'center');
@@ -2920,12 +2970,25 @@ type of
               ACanvas.DrawText(State, Split + 8, Y, W - Split - 12, Row, StateInk, 12, 'start', 'center');
             end else begin
               var Prop := Self.FProps[Self.FRowIndex[I]];
+              Indent += Prop.Depth * 14;
+              if Prop.IsGroup then begin
+                var GY := Y + Row / 2;
+                if Self.IsGroupOpen(Prop.Name) then begin
+                  ACanvas.DrawLine(Indent - 15, GY - 2, Indent - 11, GY + 2, NameInk, 1.2);
+                  ACanvas.DrawLine(Indent - 11, GY + 2, Indent - 7, GY - 2, NameInk, 1.2);
+                end else begin
+                  ACanvas.DrawLine(Indent - 13, GY - 4, Indent - 9, GY, NameInk, 1.2);
+                  ACanvas.DrawLine(Indent - 9, GY, Indent - 13, GY + 4, NameInk, 1.2);
+                end;
+              end;
               ACanvas.DrawText(Prop.Caption, Indent, Y, Split - Indent - 4, Row, NameInk, 12, 'start', 'center');
               var ValueInk := Self.FTheme.Text;
               if Prop.ReadOnly then ValueInk := Self.FTheme.DisabledText;
-              if I <> Self.FEditing then begin
+              if Prop.IsGroup then
+                ACanvas.DrawText(Self.GroupSummary(Prop), Split + 8, Y, W - Split - 12, Row, Self.FTheme.SecondaryText, 12, 'start', 'center')
+              else if I <> Self.FEditing then begin
                 if Self.IsBooleanProp(Prop) then begin
-                  var Checked: Boolean := GetPropertyValue(Self.FTarget[0], Prop.Name);
+                  var Checked: Boolean := PathValue(Self.FTarget[0], Prop.Name);
                   var BX := Split + 8;
                   if Checked then begin
                     ACanvas.FillRect(BX, Y + 5, 16, 16, Self.FTheme.Accent, 3);
@@ -2934,7 +2997,7 @@ type of
                   end else
                     ACanvas.StrokeRect(BX + 0.5, Y + 5.5, 15, 15, Self.FTheme.SecondaryText, 1, 3);
                 end else if Self.IsImageProp(Prop) then begin
-                  var Path := String(GetPropertyValue(Self.FTarget[0], Prop.Name));
+                  var Path := String(PathValue(Self.FTarget[0], Prop.Name));
                   ACanvas.FillRect(Split + 8, Y + 4, 22, 18, Self.FTheme.Background, 2);
                   var Slot := Self.ImageIndex(Path);
                   if Self.FImgOk[Slot] then ACanvas.DrawImage(Self.FImgGfx[Slot], Split + 9, Y + 5, 20, 16, 1);
@@ -2944,7 +3007,7 @@ type of
                   ACanvas.DrawText(ShownName, Split + 36, Y, W - Split - 62, Row, ValueInk, 12, 'start', 'center');
                   ACanvas.DrawText('...', W - 22, Y, 18, Row, Self.FTheme.SecondaryText, 12, 'center', 'center');
                 end else if Self.IsColorProp(Prop) then begin
-                  var Swatch: Color := GetPropertyValue(Self.FTarget[0], Prop.Name);
+                  var Swatch: Color := PathValue(Self.FTarget[0], Prop.Name);
                   ACanvas.FillRect(Split + 8, Y + 6, 22, 14, Swatch, 2);
                   ACanvas.StrokeRect(Split + 8.5, Y + 6.5, 21, 13, Self.FTheme.SurfaceBorder, 1, 2);
                   ACanvas.DrawText(Self.ValueText(Prop), Split + 36, Y, W - Split - 40, Row, ValueInk, 12, 'start', 'center');
@@ -2999,7 +3062,7 @@ type of
       ACanvas.FillRect(0, DescTop, W, Desc, Self.FTheme.Background);
       ACanvas.DrawLine(0, DescTop + 0.5, W, DescTop + 0.5, Self.FTheme.Separator, 1);
       if (Self.FSelected >= 0) and (Self.FSelected < Self.FRowKinds.Size()) then begin
-        if Self.FRowKinds[Self.FSelected] = 1 then begin
+        if (Self.FRowKinds[Self.FSelected] = 1) or (Self.FRowKinds[Self.FSelected] = 3) then begin
           var Prop := Self.FProps[Self.FRowIndex[Self.FSelected]];
           ACanvas.DrawText(Prop.Caption, 10, DescTop + 6, W - 20, 18, Self.FTheme.Text, 12, 'start', 'center', Self.FBold);
           ACanvas.DrawText(Prop.Description, 10, DescTop + 26, W - 20, Desc - 30, Self.FTheme.SecondaryText, 11, 'start', 'top');
@@ -3105,7 +3168,7 @@ type of
     private method ShowOptions(ARow: Integer);
       var Prop := Self.FProps[Self.FRowIndex[ARow]];
       var GalleryType := '';
-      var CurrentValue := GetPropertyValue(Self.FTarget[0], Prop.Name);
+      var CurrentValue := PathValue(Self.FTarget[0], Prop.Name);
       if IsEnum(CurrentValue) then GalleryType := Prop.TypeName
       else if Upper(Prop.Name) = 'LAYOUT' then GalleryType := 'LAYOUTKIND';
       if (GalleryType <> '') and HasGallery(GalleryType) then begin
@@ -3131,7 +3194,7 @@ type of
     private method ShowColors(ARow: Integer);
       var Prop := Self.FProps[Self.FRowIndex[ARow]];
       Self.FPaletteName := Prop.Name;
-      Self.FPalette.SelectedColor := GetPropertyValue(Self.FTarget[0], Prop.Name);
+      Self.FPalette.SelectedColor := PathValue(Self.FTarget[0], Prop.Name);
       Self.FColorPopup.Hide();
       Self.FColorPopup.AdoptTheme(Self.FTheme);
       Self.FColorPopup.Prepare(True);
@@ -3203,21 +3266,28 @@ type of
           exit;
         end;
       end;
+      if ((Key = 37) or (Key = 39)) and (Self.FSelected >= 0) and (Self.FSelected < Self.FRowKinds.Size()) and (Self.FRowKinds[Self.FSelected] = 3) then begin
+        var GroupName := Self.FProps[Self.FRowIndex[Self.FSelected]].Name;
+        if (Key = 39) <> Self.IsGroupOpen(GroupName) then Self.ToggleGroup(GroupName);
+        exit;
+      end;
       if Key = 38 then begin
         if Self.FSelected < 0 then Self.MoveSelection(1) else Self.MoveSelection(-1);
       end else if Key = 40 then
         Self.MoveSelection(1)
       else if (Key = 13) or (Key = 113) then begin
         if (Self.FSelected < 0) or (Self.FSelected >= Self.FRowKinds.Size()) then exit;
-        if Self.FRowKinds[Self.FSelected] = 2 then begin
+        if Self.FRowKinds[Self.FSelected] = 3 then
+          Self.ToggleGroup(Self.FProps[Self.FRowIndex[Self.FSelected]].Name)
+        else if Self.FRowKinds[Self.FSelected] = 2 then begin
           Self.FLastEvent := Self.FEvents[Self.FRowIndex[Self.FSelected]];
           if Self.OnEventActivated then Self.OnEventActivated();
         end else if Self.FRowKinds[Self.FSelected] = 1 then begin
           var Prop := Self.FProps[Self.FRowIndex[Self.FSelected]];
           if Prop.ReadOnly then exit;
           if Self.IsBooleanProp(Prop) then begin
-            var Value: Boolean := GetPropertyValue(Self.FTarget[0], Prop.Name);
-            SetPropertyValue(Self.FTarget[0], Prop.Name, not Value);
+            var Value: Boolean := PathValue(Self.FTarget[0], Prop.Name);
+            SetPathValue(Self.FTarget[0], Prop.Name, not Value);
             Self.Invalidate();
             if Self.OnPropertyChanged then Self.OnPropertyChanged();
           end else if Self.IsImageProp(Prop) then
@@ -3260,11 +3330,15 @@ type of
       end;
       Self.SelectRow(Row);
       if Self.FRowKinds[Row] = 2 then exit;
+      if Self.FRowKinds[Row] = 3 then begin
+        Self.ToggleGroup(Self.FProps[Self.FRowIndex[Row]].Name);
+        exit;
+      end;
       var Prop := Self.FProps[Self.FRowIndex[Row]];
       if Prop.ReadOnly or (X < Self.NameWidth()) then exit;
       if Self.IsBooleanProp(Prop) then begin
-        var Value: Boolean := GetPropertyValue(Self.FTarget[0], Prop.Name);
-        SetPropertyValue(Self.FTarget[0], Prop.Name, not Value);
+        var Value: Boolean := PathValue(Self.FTarget[0], Prop.Name);
+        SetPathValue(Self.FTarget[0], Prop.Name, not Value);
         Self.Invalidate();
         if Self.OnPropertyChanged then Self.OnPropertyChanged();
       end else if Self.IsImageProp(Prop) and (X >= Self.FWidth - 26) then
@@ -3285,6 +3359,84 @@ type of
       Self.FLastEvent := Self.FEvents[Self.FRowIndex[Row]];
       if Self.OnEventActivated then Self.OnEventActivated();
     end;
+  end;
+
+  WindowTitleBar = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Show icon', 'pl': 'Pokaż ikonę'], Order := 0,
+      Description := #['default': 'en', 'en': 'Shows the application icon in the title bar (design preview).', 'pl': 'Pokazuje ikonę aplikacji na pasku tytułu (podgląd).'])
+    property ShowIcon: Boolean get Self.FHost.ShowIcon set Self.FHost.ShowIcon := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Icon file', 'pl': 'Plik ikony'], Order := 1, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Path to the image used as the window icon (ICO, PNG or SVG).', 'pl': 'Ścieżka do obrazu używanego jako ikona okna (ICO, PNG lub SVG).'])
+    property Icon: String get Self.FHost.Icon set Self.FHost.Icon := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Minimize button', 'pl': 'Przycisk minimalizacji'], Order := 2,
+      Description := #['default': 'en', 'en': 'Shows the minimize button in the title bar.', 'pl': 'Pokazuje przycisk minimalizacji na pasku tytułu.'])
+    property Minimize: Boolean get Self.FHost.ShowMinimize set Self.FHost.ShowMinimize := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Maximize button', 'pl': 'Przycisk maksymalizacji'], Order := 3,
+      Description := #['default': 'en', 'en': 'Shows the maximize (zoom) button in the title bar.', 'pl': 'Pokazuje przycisk maksymalizacji na pasku tytułu.'])
+    property Maximize: Boolean get Self.FHost.ShowMaximize set Self.FHost.ShowMaximize := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Close button', 'pl': 'Przycisk zamknięcia'], Order := 4,
+      Description := #['default': 'en', 'en': 'Shows the close button in the title bar.', 'pl': 'Pokazuje przycisk zamknięcia na pasku tytułu.'])
+    property Close: Boolean get Self.FHost.ShowClose set Self.FHost.ShowClose := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Dark mode', 'pl': 'Tryb ciemny'], Order := 5,
+      Description := #['default': 'en', 'en': 'Uses the dark variant of the system window frame.', 'pl': 'Używa ciemnego wariantu systemowej ramki okna.'])
+    property DarkMode: Boolean get Self.FHost.DarkMode set Self.FHost.DarkMode := value;
+
+    property Summary: String get Self.FHost.ButtonCodes();
+  end;
+
+  WindowBorder = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Resizable', 'pl': 'Zmienny rozmiar'], Order := 0,
+      Description := #['default': 'en', 'en': 'Lets the user resize the window.', 'pl': 'Pozwala użytkownikowi zmieniać rozmiar okna.'])
+    property Resizable: Boolean get Self.FHost.Resizable set Self.FHost.Resizable := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Shadow', 'pl': 'Cień'], Order := 1,
+      Description := #['default': 'en', 'en': 'Draws the system shadow around the window.', 'pl': 'Rysuje systemowy cień wokół okna.'])
+    property Shadow: Boolean get Self.FHost.Shadow set Self.FHost.Shadow := value;
+
+    property Summary: String get String(Self.FHost.Resizable);
+  end;
+
+  WindowEffects = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 0,
+      Description := #['default': 'en', 'en': 'Window opacity from 0 (invisible) to 1 (opaque).', 'pl': 'Krycie okna od 0 (niewidoczne) do 1 (pełne).'])
+    property Opacity: Double get Self.FHost.Opacity set Self.FHost.Opacity := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Blur', 'pl': 'Rozmycie'], Order := 1,
+      Description := #['default': 'en', 'en': 'Blurs the content behind a translucent window.', 'pl': 'Rozmywa zawartość za półprzezroczystym oknem.'])
+    property Blur: Boolean get Self.FHost.Blur set Self.FHost.Blur := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Backdrop material', 'pl': 'Materiał tła'], Order := 2,
+      Description := #['default': 'en', 'en': 'Uses the system backdrop material (Mica / vibrancy) behind the window content.', 'pl': 'Używa systemowego materiału tła (Mica / vibrancy) za zawartością okna.'])
+    property Backdrop: Boolean get Self.FHost.Backdrop set Self.FHost.Backdrop := value;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Animations', 'pl': 'Animacje'], Order := 3,
+      Description := #['default': 'en', 'en': 'Enables the system open, close and minimize animations.', 'pl': 'Włącza systemowe animacje otwierania, zamykania i minimalizacji.'])
+    property Animations: Boolean get Self.FHost.Animations set Self.FHost.Animations := value;
+
+    property Summary: String get String(Self.FHost.Opacity);
   end;
 
   DesignForm = component
@@ -3359,24 +3511,14 @@ type of
       Description := #['default': 'en', 'en': 'Scrolls the form content with the mouse wheel when it does not fit.', 'pl': 'Przewija zawartość formularza kółkiem myszy, gdy się nie mieści.'])
     property Scrollable: Boolean get Self.FScrollable set Self.FScrollable := value;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show icon', 'pl': 'Pokaż ikonę'], Order := 2,
-      Description := #['default': 'en', 'en': 'Shows the application icon in the title bar (design preview).', 'pl': 'Pokazuje ikonę aplikacji na pasku tytułu (podgląd).'])
     property ShowIcon: Boolean get Self.FShowIcon set Self.FShowIcon := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Minimize button', 'pl': 'Przycisk minimalizacji'], Order := 3,
-      Description := #['default': 'en', 'en': 'Shows the minimize button in the title bar.', 'pl': 'Pokazuje przycisk minimalizacji na pasku tytułu.'])
     property ShowMinimize: Boolean get Self.FShowMinimize set Self.FShowMinimize := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Maximize button', 'pl': 'Przycisk maksymalizacji'], Order := 4,
-      Description := #['default': 'en', 'en': 'Shows the maximize (zoom) button in the title bar.', 'pl': 'Pokazuje przycisk maksymalizacji na pasku tytułu.'])
     property ShowMaximize: Boolean get Self.FShowMaximize set Self.FShowMaximize := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Close button', 'pl': 'Przycisk zamknięcia'], Order := 5,
-      Description := #['default': 'en', 'en': 'Shows the close button in the title bar.', 'pl': 'Pokazuje przycisk zamknięcia na pasku tytułu.'])
     property ShowClose: Boolean get Self.FShowClose set Self.FShowClose := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Resizable', 'pl': 'Zmienny rozmiar'], Order := 6,
-      Description := #['default': 'en', 'en': 'Lets the user resize the window.', 'pl': 'Pozwala użytkownikowi zmieniać rozmiar okna.'])
     property Resizable: Boolean get Self.FResizable set Self.FResizable := value;
 
     @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Top most', 'pl': 'Zawsze na wierzchu'], Order := 7,
@@ -3388,39 +3530,37 @@ type of
         'pl': 'Gdzie okno pojawia się po raz pierwszy: na środku głównego monitora, monitora aktywnego okna lub monitora pod kursorem myszy.'])
     property StartPosition: StartupPlacement get Self.FStart set Self.FStart := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Icon file', 'pl': 'Plik ikony'], Order := 9, Editor := 'image',
-      Description := #['default': 'en', 'en': 'Path to the image used as the window icon (ICO, PNG or SVG).', 'pl': 'Ścieżka do obrazu używanego jako ikona okna (ICO, PNG lub SVG).'])
     property Icon: String get Self.FIcon set Self.FIcon := value;
 
-    @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Dark mode', 'pl': 'Tryb ciemny'], Order := 1,
-      Description := #['default': 'en', 'en': 'Uses the dark variant of the system window frame.', 'pl': 'Używa ciemnego wariantu systemowej ramki okna.'])
     property DarkMode: Boolean get Self.FDark set Self.FDark := value;
 
-    @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Shadow', 'pl': 'Cień'], Order := 2,
-      Description := #['default': 'en', 'en': 'Draws the system shadow around the window.', 'pl': 'Rysuje systemowy cień wokół okna.'])
     property Shadow: Boolean get Self.FShadow set Self.FShadow := value;
 
-    @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Blur', 'pl': 'Rozmycie'], Order := 3,
-      Description := #['default': 'en', 'en': 'Blurs the content behind a translucent window.', 'pl': 'Rozmywa zawartość za półprzezroczystym oknem.'])
     property Blur: Boolean get Self.FBlur set Self.FBlur := value;
 
-    @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Backdrop material', 'pl': 'Materiał tła'], Order := 4,
-      Description := #['default': 'en', 'en': 'Uses the system backdrop material (Mica / vibrancy) behind the window content.', 'pl': 'Używa systemowego materiału tła (Mica / vibrancy) za zawartością okna.'])
     property Backdrop: Boolean get Self.FBackdrop set Self.FBackdrop := value;
 
     @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Show in taskbar', 'pl': 'Pokaż na pasku zadań'], Order := 5,
       Description := #['default': 'en', 'en': 'Shows the window in the taskbar or dock.', 'pl': 'Pokazuje okno na pasku zadań lub w doku.'])
     property ShowInTaskbar: Boolean get Self.FInTaskbar set Self.FInTaskbar := value;
 
-    @Inspectable(Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Animations', 'pl': 'Animacje'], Order := 6,
-      Description := #['default': 'en', 'en': 'Enables the system open, close and minimize animations.', 'pl': 'Włącza systemowe animacje otwierania, zamykania i minimalizacji.'])
     property Animations: Boolean get Self.FAnimations set Self.FAnimations := value;
 
-    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 8,
-      Description := #['default': 'en', 'en': 'Window opacity from 0 (invisible) to 1 (opaque).', 'pl': 'Krycie okna od 0 (niewidoczne) do 1 (pełne).'])
     property Opacity: Double get Self.FOpacity set begin
       if value < 0.1 then Self.FOpacity := 0.1 else if value > 1 then Self.FOpacity := 1 else Self.FOpacity := value;
     end;
+
+    @Inspectable(Group := True, Category := 'Window', DisplayName := #['default': 'en', 'en': 'Title bar', 'pl': 'Pasek tytułu'], Order := 2,
+      Description := #['default': 'en', 'en': 'Icon, caption buttons and frame theme of the window title bar.', 'pl': 'Ikona, przyciski i motyw paska tytułu okna.'])
+    property TitleBar: WindowTitleBar get WindowTitleBar.New(Self);
+
+    @Inspectable(Group := True, Category := 'Window', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Ramka'], Order := 6,
+      Description := #['default': 'en', 'en': 'Resizing and shadow of the window frame.', 'pl': 'Zmiana rozmiaru i cień ramki okna.'])
+    property Border: WindowBorder get WindowBorder.New(Self);
+
+    @Inspectable(Group := True, Category := 'Effects', DisplayName := #['default': 'en', 'en': 'Effects', 'pl': 'Efekty'], Order := 1,
+      Description := #['default': 'en', 'en': 'Opacity, blur, backdrop material and animations.', 'pl': 'Krycie, rozmycie, materiał tła i animacje.'])
+    property Effects: WindowEffects get WindowEffects.New(Self);
 
     public method ButtonCodes(): String;
       Result := '';
@@ -7285,7 +7425,7 @@ type of
       end;
       Result := 'var ' + Name + ' := ' + AKind + '();' + NL;
       var Defaults := Self.DefaultFor(AKind);
-      var Props := InspectProperties(AControl, 'en');
+      var Props := InspectLeaves(AControl, 'en');
       if AParentAbsolute and (AParentIsForm or ParentNative) then Result := Result + Name + '.Anchored := true;' + NL;
       var I := 0;
       while I < Props.Size() do begin
@@ -7295,8 +7435,8 @@ type of
         if (PN = 'LEFT') or (PN = 'TOP') then Skip := not AParentAbsolute;
         if PN = 'FILL' then Skip := AParentAbsolute;
         if not Skip then begin
-          var Current := GetPropertyValue(AControl, P.Name);
-          var Initial := GetPropertyValue(Defaults, P.Name);
+          var Current := PathValue(AControl, P.Name);
+          var Initial := PathValue(Defaults, P.Name);
           if String(Current) <> String(Initial) then
             Result := Result + Name + '.' + PrettyName(P.Name) + ' := ' + CodeLiteral(Current, P.TypeName, P.Editor) + ';' + NL;
         end;
@@ -7312,15 +7452,15 @@ type of
 
     private method CopyProps(ASource: auto, AClone: auto, AKind: String);
       var Defaults := Self.DefaultFor(AKind);
-      var Props := InspectProperties(ASource, 'en');
+      var Props := InspectLeaves(ASource, 'en');
       var I := 0;
       while I < Props.Size() do begin
         var P := Props[I];
         var PN := Upper(P.Name);
         if (PN <> 'NAME') and (PN <> 'LEFT') and (PN <> 'TOP') and (PN <> 'FILL') and (PN <> 'SELECTEDINDEX') and (PN <> 'TABSTOP') and not P.ReadOnly then begin
-          var Current := GetPropertyValue(ASource, P.Name);
-          var Initial := GetPropertyValue(Defaults, P.Name);
-          if String(Current) <> String(Initial) then SetPropertyValue(AClone, P.Name, Current);
+          var Current := PathValue(ASource, P.Name);
+          var Initial := PathValue(Defaults, P.Name);
+          if String(Current) <> String(Initial) then SetPathValue(AClone, P.Name, Current);
         end;
         I += 1;
       end;

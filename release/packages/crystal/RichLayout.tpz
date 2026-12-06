@@ -1,0 +1,655 @@
+module RichLayout;
+
+use Core.GUI(Canvas, Font, Color);
+use Core.Text(*);
+use Crystal.RichText(*);
+
+type of
+
+  TabHit = component
+    public var Stop: Double;
+    public var Kind: String;
+  end;
+
+  PlaceResult = component
+    public var Tops, Bottoms, Lefts, Widths: array of Double;
+
+    constructor New();
+      Self.Tops := [];
+      Self.Bottoms := [];
+      Self.Lefts := [];
+      Self.Widths := [];
+    end;
+  end;
+
+end;
+
+function IsListKind(AKind: String): Boolean;
+  Result := (AKind = 'bullet') or (AKind = 'number');
+end;
+
+function IsTextKind(AKind: String): Boolean;
+  Result := (AKind = 'text') or (AKind = 'bullet') or (AKind = 'number') or (AKind = 'heading');
+end;
+
+function EffLeft(ABlock: RichBlock): Double;
+  Result := 0;
+  var Kind := ABlock.Kind;
+  if (Kind = 'image') or (Kind = 'table') then exit;
+  Result := ABlock.LeftIndent;
+  if IsListKind(Kind) and (Result <= 0) then Result := RICH_INDENT * (ABlock.ListLevel + 1);
+  if Result < 0 then Result := 0;
+end;
+
+function EffFirst(ABlock: RichBlock): Double;
+  Result := 0;
+  var Kind := ABlock.Kind;
+  if not IsTextKind(Kind) or IsListKind(Kind) then exit;
+  Result := ABlock.FirstIndent;
+  var Left := EffLeft(ABlock);
+  if Left + Result < 0 then Result := -Left;
+end;
+
+function RunBaseSize(ARun: RichRun, ABlock: RichBlock): Double;
+  Result := ABlock.Size;
+  if ARun.Size > 0 then Result := ARun.Size;
+end;
+
+function RunFaceSize(ARun: RichRun, ABlock: RichBlock): Double;
+  Result := ABlock.Size;
+  if ARun.Size > 0 then Result := ARun.Size;
+  if ARun.Super <> 0 then Result := Result * 0.65;
+end;
+
+function FontFor(AFont: Font, ARun: RichRun, ABlock: RichBlock, ADefault: String);
+  var Size := ABlock.Size;
+  if ARun.Size > 0 then Size := ARun.Size;
+  if ARun.Super <> 0 then Size := Size * 0.65;
+  var Weight := 400;
+  if ARun.Bold or (ABlock.Kind = 'heading') then Weight := 700;
+  var Style := 'normal';
+  if ARun.Italic then Style := 'italic';
+  var Name := ADefault;
+  if ARun.Font <> '' then Name := ARun.Font;
+  AFont.Size := Size;
+  AFont.Weight := Weight;
+  AFont.Style := Style;
+  AFont.Name := Name;
+end;
+
+function FindTabStop(AHit: TabHit, ABlock: RichBlock, (APos, ALeft): Double);
+  AHit.Stop := -1;
+  AHit.Kind := 'left';
+  var Tabs := ABlock.Tabs;
+  var I := 0;
+  while I < Tabs.Size() do begin
+    if Tabs[I] > APos + 0.5 then begin
+      AHit.Stop := Tabs[I];
+      AHit.Kind := ABlock.TabKinds[I];
+      break;
+    end;
+    I += 1;
+  end;
+  if (ABlock.FirstIndent < 0) and not IsListKind(ABlock.Kind) and (APos < ALeft - 0.5) and
+    ((AHit.Stop < 0) or (ALeft < AHit.Stop)) then begin
+    AHit.Stop := ALeft;
+    AHit.Kind := 'left';
+  end;
+  if AHit.Stop < 0 then begin
+    AHit.Stop := (Integer(APos / RICH_TAB_STEP) + 1) * RICH_TAB_STEP;
+    AHit.Kind := 'left';
+  end;
+end;
+
+function ResolveTab(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, AText: String,
+  TS: array of Integer, TE: array of Integer, TR: array of Integer, TX: array of Double, TW: array of Double,
+  PTok: Integer, PKind: String, (PStop, PPos, PW0, ALineWidth): Double, ADefault: String): Double;
+  var Seg := ALineWidth - PW0;
+  var TokCount := TS.Size();
+  if PKind = 'decimal' then begin
+    Seg := 0;
+    var T := PTok + 1;
+    var Found := False;
+    while (T < TokCount) and not Found do begin
+      var Piece := Copy(AText, TS[T], TE[T] - TS[T]);
+      var Dot := Find(Piece, '.', 0);
+      var Comma := Find(Piece, ',', 0);
+      if (Dot < 0) or ((Comma >= 0) and (Comma < Dot)) then Dot := Comma;
+      if Dot >= 0 then begin
+        FontFor(AFont, ABlock.Runs[TR[T]], ABlock, ADefault);
+        Seg += ACanvas.MeasureRun(Copy(Piece, 0, Dot), AFont);
+        Found := True;
+      end else
+        Seg += TW[T];
+      T += 1;
+    end;
+  end;
+  var Tab := PStop - PPos;
+  if PKind = 'center' then Tab -= Seg / 2 else Tab -= Seg;
+  if Tab < 1 then Tab := 1;
+  TW[PTok] := Tab;
+  var K := PTok + 1;
+  while K < TokCount do begin
+    TX[K] := TX[K] + Tab;
+    K += 1;
+  end;
+  Result := Tab;
+end;
+
+function CommitLine(TS: array of Integer, TE: array of Integer, TX: array of Double, TW: array of Double,
+  LS: array of Integer, LE: array of Integer, LF: array of Integer, LL: array of Integer,
+  LY: array of Double, LnH: array of Double, LX: array of Double, AText: String,
+  (AFirst, AEnd): Integer, (AWidth, AHeight, AY, ALeft, AAvail): Double, AAlign: String, AJustify: Boolean);
+  var X := ALeft;
+  if AAlign = 'center' then X += (AAvail - AWidth) / 2
+  else if AAlign = 'end' then X += AAvail - AWidth;
+  var Start := 0;
+  var Stop := 0;
+  if AFirst < AEnd then begin
+    Start := TS[AFirst];
+    Stop := TE[AEnd - 1];
+  end;
+  var Extra := 0.0;
+  if AJustify and (AEnd - AFirst > 1) then begin
+    var Gaps := 0;
+    var G := AFirst;
+    while G < AEnd - 1 do begin
+      if CharCode(AText, TE[G] - 1) = 32 then Gaps += 1;
+      G += 1;
+    end;
+    var Spare := AAvail - AWidth;
+    if (Gaps > 0) and (Spare > 0) then Extra := Spare / Gaps;
+  end;
+  var Shift := X;
+  var T := AFirst;
+  while T < AEnd do begin
+    TX[T] := TX[T] + Shift;
+    if (Extra > 0) and (T < AEnd - 1) and (CharCode(AText, TE[T] - 1) = 32) then begin
+      TW[T] := TW[T] + Extra;
+      Shift += Extra;
+    end;
+    T += 1;
+  end;
+  LS.Add(Start);
+  LE.Add(Stop);
+  LF.Add(AFirst);
+  LL.Add(AEnd - 1);
+  LY.Add(AY);
+  LnH.Add(AHeight);
+  LX.Add(X);
+end;
+
+function LayoutBlock(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, AWidth: Double, ADefault: String);
+  var Lay := ABlock.Lay;
+  var Kind := ABlock.Kind;
+  Lay.Width := AWidth;
+  if Kind = 'image' then begin
+    var IW := ABlock.ImageWidth;
+    var IH := ABlock.ImageHeight;
+    if IW > AWidth then IH := IH * AWidth / IW;
+    Lay.Height := IH + 12;
+    Lay.Valid := True;
+    ABlock.Dirty := False;
+    exit;
+  end;
+  if Kind = 'table' then begin
+    Lay.Height := ABlock.Rows * (ABlock.Size * 2.2) + 12;
+    Lay.Valid := True;
+    ABlock.Dirty := False;
+    exit;
+  end;
+  var Eff := EffLeft(ABlock);
+  var First := EffFirst(ABlock);
+  var BlockWidth := AWidth - Eff - ABlock.RightIndent;
+  if BlockWidth < 40 then BlockWidth := 40;
+  var Text := ABlock.Text();
+  var Runs := ABlock.Runs;
+  var RunCount := Runs.Size();
+  var TS: array of Integer := [];
+  var TE: array of Integer := [];
+  var TR: array of Integer := [];
+  var LS: array of Integer := [];
+  var LE: array of Integer := [];
+  var LF: array of Integer := [];
+  var LL: array of Integer := [];
+  var TX: array of Double := [];
+  var TW: array of Double := [];
+  var LY: array of Double := [];
+  var LnH: array of Double := [];
+  var LX: array of Double := [];
+  var Hit := TabHit();
+  var Align := ABlock.Align;
+  var Spacing := ABlock.LineSpacing;
+  var Justify := Align = 'justify';
+  var LineOff := First;
+  var LineWidth := 0.0;
+  var MaxSize := 0.0;
+  var LineStart := 0;
+  var Y := 0.0;
+  var PTok := -1;
+  var PStop := 0.0;
+  var PKind := '';
+  var PPos := 0.0;
+  var PW0 := 0.0;
+  var Position := 0;
+  var R := 0;
+  while R < RunCount do begin
+    var Run := Runs[R];
+    var Base := RunBaseSize(Run, ABlock);
+    var RText := Run.Text;
+    var Total := Length(RText);
+    if (Total > 0) or (RunCount = 1) then
+      if Base > MaxSize then MaxSize := Base;
+    if Total > 0 then begin
+      FontFor(AFont, Run, ABlock, ADefault);
+      var Spans := ACanvas.MeasureWords(RText, AFont);
+      var SN := Spans.Size();
+      var K := 0;
+      while K < SN do begin
+        var Local := Spans[K];
+        var Next := Spans[K + 1];
+        var WW := Spans[K + 2] / 1000.0;
+        var IsTab := WW < 0;
+        if IsTab then WW := 0;
+        K += 3;
+        if (not IsTab) and (LineWidth + WW > BlockWidth - LineOff) and (TS.Size() > LineStart) then begin
+          var LH := MaxSize * 1.5;
+          if Spacing > 0 then LH := LH * Spacing;
+          if PTok >= 0 then begin
+            LineWidth += ResolveTab(ACanvas, AFont, ABlock, Text, TS, TE, TR, TX, TW, PTok, PKind, PStop, PPos, PW0, LineWidth, ADefault);
+            PTok := -1;
+            FontFor(AFont, Run, ABlock, ADefault);
+          end;
+          CommitLine(TS, TE, TX, TW, LS, LE, LF, LL, LY, LnH, LX, Text, LineStart, TS.Size(), LineWidth, LH, Y,
+            Eff + LineOff, BlockWidth - LineOff, Align, Justify);
+          Y += LH;
+          LineOff := 0;
+          LineStart := TS.Size();
+          LineWidth := 0;
+          MaxSize := Base;
+        end;
+        var TokW := WW;
+        if IsTab then begin
+          if PTok >= 0 then begin
+            LineWidth += ResolveTab(ACanvas, AFont, ABlock, Text, TS, TE, TR, TX, TW, PTok, PKind, PStop, PPos, PW0, LineWidth, ADefault);
+            PTok := -1;
+            FontFor(AFont, Run, ABlock, ADefault);
+          end;
+          var Here := Eff + LineOff + LineWidth;
+          FindTabStop(Hit, ABlock, Here, Eff);
+          TokW := Hit.Stop - Here;
+          if Hit.Kind <> 'left' then begin
+            PTok := TS.Size();
+            PStop := Hit.Stop;
+            PKind := Hit.Kind;
+            PPos := Here;
+            PW0 := LineWidth;
+            TokW := 0;
+          end else begin
+            if LineWidth + TokW > BlockWidth - LineOff then TokW := BlockWidth - LineOff - LineWidth;
+            if TokW < 1 then TokW := 1;
+          end;
+        end;
+        TS.Add(Position + Local);
+        TE.Add(Position + Next);
+        TR.Add(R);
+        TX.Add(LineWidth);
+        TW.Add(TokW);
+        LineWidth += TokW;
+      end;
+    end;
+    Position += Total;
+    R += 1;
+  end;
+  if (TS.Size() > LineStart) or (LS.Size() = 0) then begin
+    if MaxSize <= 0 then MaxSize := ABlock.Size;
+    var LH := MaxSize * 1.5;
+    if Spacing > 0 then LH := LH * Spacing;
+    if PTok >= 0 then
+      LineWidth += ResolveTab(ACanvas, AFont, ABlock, Text, TS, TE, TR, TX, TW, PTok, PKind, PStop, PPos, PW0, LineWidth, ADefault);
+    CommitLine(TS, TE, TX, TW, LS, LE, LF, LL, LY, LnH, LX, Text, LineStart, TS.Size(), LineWidth, LH, Y,
+      Eff + LineOff, BlockWidth - LineOff, Align, False);
+    Y += LH;
+  end;
+  var Shifts: array of Double := [];
+  Shifts.Resize(LS.Size());
+  Lay.TS := TS;
+  Lay.TE := TE;
+  Lay.TR := TR;
+  Lay.TX := TX;
+  Lay.TW := TW;
+  Lay.LS := LS;
+  Lay.LE := LE;
+  Lay.LF := LF;
+  Lay.LL := LL;
+  Lay.LY := LY;
+  Lay.LH := LnH;
+  Lay.LX := LX;
+  Lay.LShift := Shifts;
+  Lay.Shifted := False;
+  Lay.Height := Y;
+  Lay.Valid := True;
+  ABlock.Dirty := False;
+end;
+
+function EstimateHeight(ABlock: RichBlock, AWidth: Double): Double;
+  var Kind := ABlock.Kind;
+  if Kind = 'image' then begin
+    var IW := ABlock.ImageWidth;
+    var IH := ABlock.ImageHeight;
+    if (IW > AWidth) and (IW > 0) then IH := IH * AWidth / IW;
+    exit IH + 12;
+  end;
+  if Kind = 'table' then exit ABlock.Rows * (ABlock.Size * 2.2) + 12;
+  var Chars := 0;
+  for var Run in ABlock.Runs do Chars += Length(Run.Text);
+  var PerLine := (AWidth - EffLeft(ABlock) - ABlock.RightIndent) / (ABlock.Size * 0.52);
+  if PerLine < 4 then PerLine := 4;
+  var Lines := Integer(Chars / PerLine) + 1;
+  var Spacing := ABlock.LineSpacing;
+  if Spacing <= 0 then Spacing := 1;
+  Result := Lines * ABlock.Size * 1.5 * Spacing;
+end;
+
+function BlockPre(ABlock: RichBlock): Double;
+  Result := 0;
+  if (ABlock.Kind <> 'image') and (ABlock.Kind <> 'table') and (ABlock.SpaceBefore > 0) then Result := ABlock.SpaceBefore;
+end;
+
+function BlockPost(ABlock: RichBlock): Double;
+  Result := 0;
+  if (ABlock.Kind = 'image') or (ABlock.Kind = 'table') then exit;
+  if ABlock.SpaceAfter >= 0 then Result := ABlock.SpaceAfter else Result := ABlock.Size * 0.45;
+end;
+
+function BlockReady(ABlock: RichBlock, AWidth: Double): Boolean;
+  Result := (not ABlock.Dirty) and ABlock.Lay.Valid and (ABlock.Lay.Width = AWidth);
+end;
+
+function PlaceBlocks(ABlocks: array of RichBlock, APlace: PlaceResult,
+  (AOrigin, ATextWidth, AFirstTop, AStride, APageH, AMargin): Double, APaged: Boolean): Double;
+  var BlockCount := ABlocks.Size();
+  var ATops: array of Double := [];
+  var ABottoms: array of Double := [];
+  var ALefts: array of Double := [];
+  var AWidths: array of Double := [];
+  var PageNo := 0;
+  var Y := AFirstTop + AMargin;
+  var PageStart := Y;
+  var PageLimit := AFirstTop + APageH - AMargin;
+  var B := 0;
+  while B < BlockCount do begin
+    var Block := ABlocks[B];
+    var Lay := Block.Lay;
+    var Eff := EffLeft(Block);
+    var BW := ATextWidth - Eff - Block.RightIndent;
+    if BW < 40 then BW := 40;
+    var Ready := (not Block.Dirty) and Lay.Valid and (Lay.Width = ATextWidth);
+    var H := Lay.Height;
+    if not Ready then H := EstimateHeight(Block, ATextWidth);
+    var Kind := Block.Kind;
+    if (Kind = 'image') or (Kind = 'table') then begin
+      if APaged and (Y + H > PageLimit) and (Y > PageStart) then begin
+        PageNo += 1;
+        PageStart := AFirstTop + PageNo * AStride + AMargin;
+        Y := PageStart;
+        PageLimit := AFirstTop + PageNo * AStride + APageH - AMargin;
+      end;
+      ATops.Add(Y);
+      ALefts.Add(AOrigin + Eff);
+      AWidths.Add(BW);
+      Y += H;
+      ABottoms.Add(Y);
+      B += 1;
+      continue;
+    end;
+    var Pre := BlockPre(Block);
+    var Post := BlockPost(Block);
+    ATops.Add(Y);
+    ALefts.Add(AOrigin + Eff);
+    AWidths.Add(BW);
+    if (not APaged) or (not Ready) or (Y + Pre + H <= PageLimit) then begin
+      if Ready and Lay.Shifted then begin
+        var Zeros: array of Double := [];
+        Zeros.Resize(Lay.LS.Size());
+        Lay.LShift := Zeros;
+        Lay.Shifted := False;
+      end;
+      Y += Pre + H + Post;
+      if APaged and (not Ready) then
+        while Y > PageLimit do begin
+          PageNo += 1;
+          PageStart := AFirstTop + PageNo * AStride + AMargin;
+          PageLimit := AFirstTop + PageNo * AStride + APageH - AMargin;
+        end;
+    end else begin
+      var LY := Lay.LY;
+      var LnH := Lay.LH;
+      var Shifts := Lay.LShift;
+      var Shift := 0.0;
+      var I := 0;
+      var Lines := LY.Size();
+      var Top := Y + Pre;
+      while I < Lines do begin
+        var LineTop := Top + LY[I] + Shift;
+        if (LineTop + LnH[I] > PageLimit) and (LineTop > PageStart) then begin
+          PageNo += 1;
+          PageStart := AFirstTop + PageNo * AStride + AMargin;
+          PageLimit := AFirstTop + PageNo * AStride + APageH - AMargin;
+          Shift += PageStart - LineTop;
+          LineTop := PageStart;
+        end;
+        Shifts[I] := Shift;
+        I += 1;
+      end;
+      Lay.Shifted := True;
+      Y := Top + H + Shift + Post;
+    end;
+    ABottoms.Add(Y);
+    B += 1;
+  end;
+  APlace.Tops := ATops;
+  APlace.Bottoms := ABottoms;
+  APlace.Lefts := ALefts;
+  APlace.Widths := AWidths;
+  if APaged then Result := PageNo else Result := Y;
+end;
+
+function BlockAtY(APlace: PlaceResult, AY: Double): Integer;
+  var ABottoms := APlace.Bottoms;
+  var Lo := 0;
+  var Hi := ABottoms.Size() - 1;
+  if Hi < 0 then exit 0;
+  while Lo < Hi do begin
+    var Mid := (Lo + Hi) div 2;
+    if AY >= ABottoms[Mid] then Lo := Mid + 1 else Hi := Mid;
+  end;
+  Result := Lo;
+end;
+
+function LineIndexOf(ALay: BlockLayout, AOffset: Integer): Integer;
+  var LS := ALay.LS;
+  Result := 0;
+  var I := 0;
+  var N := LS.Size();
+  while I < N do begin
+    if AOffset >= LS[I] then Result := I;
+    I += 1;
+  end;
+end;
+
+function LineIndexAtY(ALay: BlockLayout, (ATop, AY): Double): Integer;
+  var LY := ALay.LY;
+  var Shifts := ALay.LShift;
+  Result := 0;
+  var I := 0;
+  var N := LY.Size();
+  while I < N do begin
+    if AY >= ATop + LY[I] + Shifts[I] then Result := I;
+    I += 1;
+  end;
+end;
+
+function TokenForOffset(ALay: BlockLayout, ALine: Integer, AOffset: Integer): Integer;
+  var TS := ALay.TS;
+  var TE := ALay.TE;
+  var First := ALay.LF[ALine];
+  var Last := ALay.LL[ALine];
+  Result := -1;
+  var T := First;
+  while T <= Last do begin
+    if (AOffset >= TS[T]) and (AOffset <= TE[T]) then exit T;
+    T += 1;
+  end;
+end;
+
+function OffsetXRel(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, ADefault: String, AText: String,
+  ATok: Integer, AOffset: Integer): Double;
+  var Lay := ABlock.Lay;
+  var Start := Lay.TS[ATok];
+  Result := Lay.TX[ATok];
+  if AOffset <= Start then exit;
+  if CharCode(AText, Start) = 9 then begin
+    Result += Lay.TW[ATok];
+    exit;
+  end;
+  FontFor(AFont, ABlock.Runs[Lay.TR[ATok]], ABlock, ADefault);
+  Result += ACanvas.MeasureRun(Copy(AText, Start, AOffset - Start), AFont);
+end;
+
+function OffsetXInBlock(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, ADefault: String,
+  AOffset: Integer, ALine: Integer): Double;
+  var Lay := ABlock.Lay;
+  Result := Lay.LX[ALine];
+  var Tok := TokenForOffset(Lay, ALine, AOffset);
+  if Tok >= 0 then begin
+    Result := OffsetXRel(ACanvas, AFont, ABlock, ADefault, ABlock.Text(), Tok, AOffset);
+    exit;
+  end;
+  if Lay.LL[ALine] >= Lay.LF[ALine] then Result := Lay.TX[Lay.LL[ALine]] + Lay.TW[Lay.LL[ALine]];
+end;
+
+function HitOffset(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, ADefault: String,
+  ALine: Integer, AX: Double): Integer;
+  var Lay := ABlock.Lay;
+  Result := Lay.LS[ALine];
+  var Text := ABlock.Text();
+  var T := Lay.LF[ALine];
+  var Last := Lay.LL[ALine];
+  var TX := Lay.TX;
+  var TW := Lay.TW;
+  while T <= Last do begin
+    if (T < Last) and (AX > TX[T] + TW[T]) then begin
+      T += 1;
+      continue;
+    end;
+    var Best := 1000000.0;
+    var Offset := Lay.TS[T];
+    var Stop := Lay.TE[T];
+    while Offset <= Stop do begin
+      var Distance := OffsetXRel(ACanvas, AFont, ABlock, ADefault, Text, T, Offset) - AX;
+      if Distance < 0 then Distance := -Distance;
+      if Distance < Best then begin
+        Best := Distance;
+        Result := Offset;
+      end;
+      Offset += 1;
+    end;
+    break;
+  end;
+  var Next := ALine + 1;
+  if (Next < Lay.LS.Size()) and (Result = Lay.LE[ALine]) and (Result > Lay.LS[ALine]) then Result -= 1;
+end;
+
+function DrawBlockText(ACanvas: Canvas, AFont: Font, ABlock: RichBlock, ADefault: String,
+  (ATop, AOrigin, SY, AViewH): Double, AInk: Color, ALinkInk: Color, ASelInk: Color, (ASelFrom, ASelTo): Integer);
+  var Lay := ABlock.Lay;
+  var Text := ABlock.Text();
+  var TextLength := Length(Text);
+  var LY := Lay.LY;
+  var LnH := Lay.LH;
+  var Shifts := Lay.LShift;
+  var LF := Lay.LF;
+  var LL := Lay.LL;
+  var LS := Lay.LS;
+  var LE := Lay.LE;
+  var LX := Lay.LX;
+  var TS := Lay.TS;
+  var TE := Lay.TE;
+  var TR := Lay.TR;
+  var TX := Lay.TX;
+  var TW := Lay.TW;
+  var Runs := ABlock.Runs;
+  var Lines := LY.Size();
+  var L := 0;
+  while L < Lines do begin
+    var Y := ATop + LY[L] + Shifts[L] - SY;
+    var H := LnH[L];
+    if (Y + H < 0) or (Y > AViewH) then begin
+      L += 1;
+      continue;
+    end;
+    var First := LF[L];
+    var Last := LL[L];
+    var T := First;
+    while T <= Last do begin
+      if CharCode(Text, TS[T]) = 9 then begin
+        T += 1;
+        continue;
+      end;
+      var RunIndex := TR[T];
+      var J := T;
+      while (J < Last) and (TR[J + 1] = RunIndex) and (CharCode(Text, TS[J + 1]) <> 9) do J += 1;
+      var Run := Runs[RunIndex];
+      var Piece := Copy(Text, TS[T], TE[J] - TS[T]);
+      var SX := AOrigin + TX[T];
+      var SW := TX[J] + TW[J] - TX[T];
+      FontFor(AFont, Run, ABlock, ADefault);
+      var Base := RunBaseSize(Run, ABlock);
+      var Face := RunFaceSize(Run, ABlock);
+      var Shift := 0.0;
+      if Run.Super > 0 then Shift := -Base * 0.35
+      else if Run.Super < 0 then Shift := Base * 0.2;
+      if Run.HasHighlight then begin
+        var Fill: Color := Run.HighlightValue;
+        ACanvas.FillRect(SX, Y, SW, H, Fill);
+      end;
+      var Ink: Color := AInk;
+      if Run.HasColor then Ink := Run.ColorValue
+      else if Run.Link <> '' then Ink := ALinkInk;
+      ACanvas.DrawText(Piece, SX, Y + Shift, SW + 20, H, Ink, Face, 'start', 'center', AFont);
+      var UW := SW;
+      if CharCode(Piece, Length(Piece) - 1) = 32 then UW -= ACanvas.MeasureRun(' ', AFont);
+      if Run.Underline or (Run.Link <> '') then begin
+        var Under := Y + Shift + H / 2 + Face * 0.62;
+        ACanvas.DrawLine(SX, Under, SX + UW, Under, Ink, 1);
+      end;
+      if Run.Strike then begin
+        var Mid := Y + Shift + H / 2 + Face * 0.05;
+        ACanvas.DrawLine(SX, Mid, SX + UW, Mid, Ink, 1);
+      end;
+      T := J + 1;
+    end;
+    if ASelFrom >= 0 then begin
+      var A := ASelFrom;
+      if LS[L] > A then A := LS[L];
+      var Z := ASelTo;
+      var Mark := False;
+      if Z > LE[L] then begin
+        if (L = Lines - 1) and (Z > TextLength) then Mark := True;
+        Z := LE[L];
+      end;
+      if (Z > A) or (Mark and (Z >= A)) then begin
+        var X1 := LX[L];
+        var X2 := LX[L];
+        if Last >= First then begin
+          if A <= LS[L] then X1 := TX[First] else X1 := OffsetXInBlock(ACanvas, AFont, ABlock, ADefault, A, L);
+          if Z >= LE[L] then X2 := TX[Last] + TW[Last] else X2 := OffsetXInBlock(ACanvas, AFont, ABlock, ADefault, Z, L);
+        end;
+        if Mark then X2 += 6;
+        if X2 > X1 then ACanvas.FillRect(AOrigin + X1, Y, X2 - X1, H, ASelInk);
+      end;
+    end;
+    L += 1;
+  end;
+end;

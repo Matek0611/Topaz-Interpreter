@@ -6,6 +6,20 @@ type
   { TTopazX64Emitter }
 
   TTopazX64Emitter = class(TTopazNativeBaseEmitter)
+  private
+    FCacheSlots: array of Int32;
+    FCacheRegisters: array of Byte;
+    FCacheFloats: array of Boolean;
+    FSaveBase: Int32;
+
+    procedure AllocateRegisters(AContext: TTopazIRFunctionContext);
+    function CachedRegister(ADisplacement: Int32; AFloat: Boolean): Integer;
+    procedure MoveFrame(ARegister: Byte; AFloat, AStore: Boolean; ADisplacement: Int32);
+    procedure MoveSaved(ARegister: Byte; AFloat, AStore: Boolean; ADisplacement: Int32);
+    procedure ReloadRegisters(AIntegers, AFloats: Boolean);
+    procedure PreserveRegisters(ASave: Boolean);
+    procedure LoadRCX(const AData: TTopazIRData);
+    procedure EmitCall;
   protected
     procedure AddCodeByte(var ACode: TTopazJITCode; AByte: Byte);
     procedure AddCodeBytes(var ACode: TTopazJITCode; ABytes: array of Byte);
@@ -103,6 +117,211 @@ begin
   ]);
 end;
 
+procedure TTopazX64Emitter.AllocateRegisters(AContext: TTopazIRFunctionContext);
+const
+  {$ifdef Windows}
+  INTEGER_POOL: array[0..6] of Byte = (3, 12, 13, 14, 15, 6, 7);
+  {$else}
+  INTEGER_POOL: array[0..4] of Byte = (3, 12, 13, 14, 15);
+  {$endif}
+  FLOAT_POOL: array[0..9] of Byte = (6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+type
+  TCandidate = record
+    Slot: Int32;
+    Weight: Int64;
+    Kind: Integer;
+  end;
+var
+  Candidates: array of TCandidate;
+  Depth: array of Integer;
+  Instruction: TTopazIRInstruction;
+  I, K, Best, Count, IntegerUsed, FloatUsed: SizeInt;
+  Weight: Int64;
+
+  procedure Visit(const AData: TTopazIRData);
+  var
+    Slot: Int32;
+    Kind, N: Integer;
+  begin
+    if (AData.Typ = dtUnused) or not (AData.Loc in [dlRegister, dlStack]) then
+      exit;
+    Slot := SlotDisplacement(AData);
+    if AData.Typ = dtDouble then
+      Kind := 1
+    else if AData.Typ in [dtInt32, dtInt64, dtBoolean, dtArrayInt32,
+      dtArrayDouble] then
+      Kind := 0
+    else
+      Kind := 2;
+    for N := 0 to Count - 1 do
+      if Candidates[N].Slot = Slot then begin
+        if Candidates[N].Kind <> Kind then
+          Candidates[N].Kind := 2;
+        Inc(Candidates[N].Weight, Weight);
+        exit;
+      end;
+    if Count = Length(Candidates) then
+      SetLength(Candidates, Count * 2 + 16);
+    Candidates[Count].Slot := Slot;
+    Candidates[Count].Kind := Kind;
+    Candidates[Count].Weight := Weight;
+    Inc(Count);
+  end;
+
+begin
+  FCacheSlots := nil;
+  FCacheRegisters := nil;
+  FCacheFloats := nil;
+  Candidates := nil;
+  Count := 0;
+  Depth := nil;
+  SetLength(Depth, AContext.Instructions.Size);
+  for I := 0 to AContext.Instructions.Size - 1 do begin
+    Instruction := AContext.Instructions[I];
+    if (Instruction.Code in [opJump, opJumpEqual, opJumpNotEqual, opJumpGreater,
+       opJumpGreaterEqual, opJumpLess, opJumpLessEqual]) and
+       (SizeInt(Instruction.Dest.Imm) <= I) then
+      for K := SizeInt(Instruction.Dest.Imm) to I do
+        Inc(Depth[K]);
+  end;
+  for I := 0 to AContext.Instructions.Size - 1 do begin
+    Instruction := AContext.Instructions[I];
+    K := Depth[I];
+    if K > 4 then
+      K := 4;
+    Weight := Int64(1) shl (3 * K);
+    Visit(Instruction.Src1);
+    Visit(Instruction.Src2);
+    Visit(Instruction.Dest);
+  end;
+
+  IntegerUsed := 0;
+  FloatUsed := 0;
+  repeat
+    Best := -1;
+    for I := 0 to Count - 1 do
+      if (((Candidates[I].Kind = 0) and (IntegerUsed < Length(INTEGER_POOL))) or
+         ((Candidates[I].Kind = 1) and (FloatUsed < Length(FLOAT_POOL)))) and
+         ((Best < 0) or (Candidates[I].Weight > Candidates[Best].Weight)) then
+        Best := I;
+    if Best < 0 then
+      break;
+    K := Length(FCacheSlots);
+    SetLength(FCacheSlots, K + 1);
+    SetLength(FCacheFloats, K + 1);
+    SetLength(FCacheRegisters, K + 1);
+    FCacheSlots[K] := Candidates[Best].Slot;
+    FCacheFloats[K] := Candidates[Best].Kind = 1;
+    if FCacheFloats[K] then begin
+      FCacheRegisters[K] := FLOAT_POOL[FloatUsed];
+      Inc(FloatUsed);
+    end else begin
+      FCacheRegisters[K] := INTEGER_POOL[IntegerUsed];
+      Inc(IntegerUsed);
+    end;
+    Candidates[Best].Kind := 2;
+  until False;
+end;
+
+function TTopazX64Emitter.CachedRegister(ADisplacement: Int32;
+  AFloat: Boolean): Integer;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  for I := 0 to High(FCacheSlots) do
+    if (FCacheSlots[I] = ADisplacement) and (FCacheFloats[I] = AFloat) then
+      exit(FCacheRegisters[I]);
+end;
+
+procedure TTopazX64Emitter.MoveFrame(ARegister: Byte; AFloat, AStore: Boolean;
+  ADisplacement: Int32);
+begin
+  if AFloat then begin
+    AddCodeByte(FOutput, $F2);
+    if ARegister >= 8 then
+      AddCodeByte(FOutput, $44);
+    AddCodeBytes(FOutput, [$0F, $10 + Ord(AStore)]);
+  end else begin
+    AddCodeByte(FOutput, $48 or ((ARegister shr 3) shl 2));
+    if AStore then
+      AddCodeByte(FOutput, $89)
+    else
+      AddCodeByte(FOutput, $8B);
+  end;
+  AddCodeByte(FOutput, $85 or ((ARegister and 7) shl 3));
+  Emit32(FOutput, UInt32(ADisplacement));
+end;
+
+procedure TTopazX64Emitter.MoveSaved(ARegister: Byte; AFloat, AStore: Boolean;
+  ADisplacement: Int32);
+begin
+  if not AFloat then begin
+    MoveFrame(ARegister, False, AStore, ADisplacement);
+    exit;
+  end;
+  if ARegister >= 8 then
+    AddCodeByte(FOutput, $44);
+  AddCodeBytes(FOutput, [$0F, $10 + Ord(AStore),
+    Byte($85 or ((ARegister and 7) shl 3))]);
+  Emit32(FOutput, UInt32(ADisplacement));
+end;
+
+procedure TTopazX64Emitter.ReloadRegisters(AIntegers, AFloats: Boolean);
+var
+  I: SizeInt;
+begin
+  for I := 0 to High(FCacheSlots) do
+    if (FCacheFloats[I] and AFloats) or (not FCacheFloats[I] and AIntegers) then
+      MoveFrame(FCacheRegisters[I], FCacheFloats[I], False, FCacheSlots[I]);
+end;
+
+procedure TTopazX64Emitter.PreserveRegisters(ASave: Boolean);
+var
+  I: SizeInt;
+  Offset, IntegerCount, FloatCount: Int32;
+begin
+  IntegerCount := 0;
+  FloatCount := 0;
+  for I := 0 to High(FCacheSlots) do begin
+    if FCacheFloats[I] then begin
+      {$ifndef Windows}
+      continue;
+      {$endif}
+      Inc(FloatCount);
+      Offset := FSaveBase - 56 - 16 * FloatCount;
+    end else begin
+      Inc(IntegerCount);
+      Offset := FSaveBase - 8 * IntegerCount;
+    end;
+    MoveSaved(FCacheRegisters[I], FCacheFloats[I], ASave, Offset);
+  end;
+end;
+
+procedure TTopazX64Emitter.LoadRCX(const AData: TTopazIRData);
+var
+  Register: Integer;
+begin
+  Register := -1;
+  if (AData.Loc in [dlRegister, dlStack]) and (AData.Typ = dtInt64) then
+    Register := CachedRegister(SlotDisplacement(AData), False);
+  if Register >= 0 then
+    AddCodeBytes(FOutput, [Byte($48 or ((Register shr 3) shl 2)), $89,
+      Byte($C1 or ((Register and 7) shl 3))])
+  else begin
+    LoadRAX(AData);
+    AddCodeBytes(FOutput, [$48, $89, $C1]);
+  end;
+end;
+
+procedure TTopazX64Emitter.EmitCall;
+begin
+  AddCodeBytes(FOutput, [$FF, $D0]);
+  {$ifndef Windows}
+  ReloadRegisters(False, True);
+  {$endif}
+end;
+
 procedure TTopazX64Emitter.CheckData(const AData: TTopazIRData);
 begin
   if not (AData.Typ in [dtInt32, dtInt64, dtSingle, dtDouble, dtBoolean,
@@ -132,6 +351,8 @@ begin
 end;
 
 procedure TTopazX64Emitter.LoadRAX(const AData: TTopazIRData);
+var
+  Register: Integer;
 begin
   CheckData(AData);
   if AData.Typ in [dtSingle, dtDouble] then
@@ -141,8 +362,14 @@ begin
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, AData.Imm);
   end else begin
-    AddCodeBytes(FOutput, [$48, $8B, $85]);
-    Emit32(FOutput, UInt32(SlotDisplacement(AData)));
+    Register := CachedRegister(SlotDisplacement(AData), False);
+    if Register >= 0 then
+      AddCodeBytes(FOutput, [Byte($48 or ((Register shr 3) shl 2)), $89,
+        Byte($C0 or ((Register and 7) shl 3))])
+    else begin
+      AddCodeBytes(FOutput, [$48, $8B, $85]);
+      Emit32(FOutput, UInt32(SlotDisplacement(AData)));
+    end;
   end;
   if AData.Typ = dtInt32 then
     AddCodeBytes(FOutput, [$48, $63, $C0]);
@@ -151,6 +378,8 @@ begin
 end;
 
 procedure TTopazX64Emitter.StoreRAX(const AData: TTopazIRData);
+var
+  Register: Integer;
 begin
   CheckData(AData);
   if AData.Typ in [dtSingle, dtDouble] then
@@ -162,14 +391,28 @@ begin
     AddCodeBytes(FOutput, [$48, $85, $C0, $0F, $95, $C0, $48, $0F, $B6, $C0]);
   AddCodeBytes(FOutput, [$48, $89, $85]);
   Emit32(FOutput, UInt32(SlotDisplacement(AData)));
+  Register := CachedRegister(SlotDisplacement(AData), False);
+  if Register >= 0 then
+    AddCodeBytes(FOutput, [Byte($48 or (Register shr 3)), $89,
+      Byte($C0 or (Register and 7))]);
 end;
 
 procedure TTopazX64Emitter.LoadDouble(const AData: TTopazIRData);
+var
+  Register: Integer;
 begin
   CheckData(AData);
-  if not (AData.Typ in [dtSingle, dtDouble]) then begin
+  Register := -1;
+  if (AData.Typ = dtDouble) and (AData.Loc in [dlRegister, dlStack]) then
+    Register := CachedRegister(SlotDisplacement(AData), True);
+  if Register >= 0 then begin
+    AddCodeByte(FOutput, $66);
+    if Register >= 8 then
+      AddCodeByte(FOutput, $41);
+    AddCodeBytes(FOutput, [$0F, $28, Byte($C0 or (Register and 7))]);
+  end else if not (AData.Typ in [dtSingle, dtDouble]) then begin
     LoadRAX(AData);
-    AddCodeBytes(FOutput, [$F2, $48, $0F, $2A, $C0]);
+    AddCodeBytes(FOutput, [$66, $0F, $EF, $C0, $F2, $48, $0F, $2A, $C0]);
   end else if AData.Loc = dlImmediate then begin
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, AData.Imm);
@@ -188,6 +431,8 @@ begin
 end;
 
 procedure TTopazX64Emitter.StoreDouble(const AData: TTopazIRData);
+var
+  Register: Integer;
 begin
   CheckData(AData);
   if not (AData.Typ in [dtSingle, dtDouble]) then
@@ -199,6 +444,15 @@ begin
   end else
     AddCodeBytes(FOutput, [$F2, $0F, $11, $85]);
   Emit32(FOutput, UInt32(SlotDisplacement(AData)));
+  if AData.Typ <> dtDouble then
+    exit;
+  Register := CachedRegister(SlotDisplacement(AData), True);
+  if Register >= 0 then begin
+    AddCodeByte(FOutput, $66);
+    if Register >= 8 then
+      AddCodeByte(FOutput, $44);
+    AddCodeBytes(FOutput, [$0F, $28, Byte($C0 or ((Register and 7) shl 3))]);
+  end;
 end;
 
 procedure TTopazX64Emitter.EmitInstructions(AContext: TTopazIRFunctionContext);
@@ -246,26 +500,11 @@ var
     ArgCount := 0;
   end;
 
-  procedure Binary;
-  begin
-    LoadRAX(Instruction.Src1);
-    AddCodeByte(FOutput, $50);
-    LoadRAX(Instruction.Src2);
-    AddCodeBytes(FOutput, [$48, $89, $C1, $58]);
-    case Instruction.Code of
-      opAdd: AddCodeBytes(FOutput, [$48, $01, $C8]);
-      opSub: AddCodeBytes(FOutput, [$48, $29, $C8]);
-      opMul: AddCodeBytes(FOutput, [$48, $0F, $AF, $C1]);
-    end;
-    StoreRAX(Instruction.Dest);
-  end;
-
   procedure FloatBinary;
   begin
-    LoadDouble(Instruction.Src1);
-    AddCodeBytes(FOutput, [$F2, $0F, $11, $04, $24]);
     LoadDouble(Instruction.Src2);
-    AddCodeBytes(FOutput, [$66, $0F, $28, $C8, $F2, $0F, $10, $04, $24]);
+    AddCodeBytes(FOutput, [$66, $0F, $28, $C8]);
+    LoadDouble(Instruction.Src1);
     if Instruction.Dest.Typ = dtSingle then begin
       AddCodeBytes(FOutput, [$F2, $0F, $5A, $C0, $F2, $0F, $5A, $C9]);
       case Instruction.Code of
@@ -305,7 +544,7 @@ var
     end;
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, UInt64(PtrUInt(AAddress)));
-    AddCodeBytes(FOutput, [$FF, $D0]);
+    EmitCall;
     if AFloatArgs then
       StoreDouble(Instruction.Dest)
     else
@@ -316,7 +555,8 @@ var
   begin
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, UInt64(PtrUInt(@PeekNativeRuntimeError)));
-    AddCodeBytes(FOutput, [$FF, $D0, $85, $C0, $0F, $85]);
+    EmitCall;
+    AddCodeBytes(FOutput, [$85, $C0, $0F, $85]);
     PatchPositions[PatchCount] := Length(FOutput);
     if AContext.AbortTarget > 0 then
       PatchTargets[PatchCount] := AContext.AbortTarget
@@ -349,13 +589,40 @@ var
     AddCodeBytes(FOutput, [$48, $89, {$ifdef Windows}$E9{$else}$EF{$endif}, $48, $B8]);
     Emit64(FOutput, UInt64(PtrUInt(Helper)));
     AddCodeBytes(FOutput, [$FF, $D0]);
+    ReloadRegisters(True, True);
     EmitAbortOnError;
     PInt32(@FOutput[SkipPosition])^ := Length(FOutput) - (SkipPosition + 4);
+  end;
+
+  procedure EmitIntegerDivision;
+  var
+    SlowPosition, DonePosition: SizeInt;
+  begin
+    LoadRCX(Instruction.Src2);
+    LoadRAX(Instruction.Src1);
+    AddCodeBytes(FOutput, [$48, $8D, $51, $01, $48, $83, $FA, $01, $0F, $86]);
+    SlowPosition := Length(FOutput);
+    Emit32(FOutput, 0);
+    AddCodeBytes(FOutput, [$48, $99, $48, $F7, $F9]);
+    if Instruction.Code = opMod then
+      AddCodeBytes(FOutput, [$48, $89, $D0]);
+    StoreRAX(Instruction.Dest);
+    AddCodeByte(FOutput, $E9);
+    DonePosition := Length(FOutput);
+    Emit32(FOutput, 0);
+    PInt32(@FOutput[SlowPosition])^ := Length(FOutput) - (SlowPosition + 4);
+    if Instruction.Code = opDiv then
+      EmitCallHelper(@NativeIntegerDivide, False)
+    else
+      EmitCallHelper(@NativeIntegerModulo, False);
+    EmitAbortOnError;
+    PInt32(@FOutput[DonePosition])^ := Length(FOutput) - (DonePosition + 4);
   end;
 
   procedure EmitArrayAccess;
   var
     Helper: Pointer;
+    SkipPosition: SizeInt;
   begin
     if Instruction.Code = opArraySize then
       Helper := NativeArraySizeHelper
@@ -376,13 +643,20 @@ var
     end;
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, UInt64(PtrUInt(Helper)));
-    AddCodeBytes(FOutput, [$FF, $D0]);
+    EmitCall;
     if Instruction.Dest.Typ = dtDouble then
       StoreDouble(Instruction.Dest)
     else
       StoreRAX(Instruction.Dest);
-    if Instruction.Code = opArrayRead then
+    if Instruction.Code = opArrayRead then begin
+      if Instruction.Dest.Typ = dtDouble then
+        AddCodeBytes(FOutput, [$66, $48, $0F, $7E, $C0]);
+      AddCodeBytes(FOutput, [$48, $85, $C0, $0F, $85]);
+      SkipPosition := Length(FOutput);
+      Emit32(FOutput, 0);
       EmitAbortOnError;
+      PInt32(@FOutput[SkipPosition])^ := Length(FOutput) - (SkipPosition + 4);
+    end;
   end;
 
   procedure EmitComparison;
@@ -396,10 +670,9 @@ var
       LoadDouble(Instruction.Src2);
       AddCodeBytes(FOutput, [$66, $0F, $2E, $C8]);
     end else begin
+      LoadRCX(Instruction.Src2);
       LoadRAX(Instruction.Src1);
-      AddCodeByte(FOutput, $50);
-      LoadRAX(Instruction.Src2);
-      AddCodeBytes(FOutput, [$48, $89, $C1, $58, $48, $39, $C8]);
+      AddCodeBytes(FOutput, [$48, $39, $C8]);
     end;
     if IsFloat then
       case Instruction.Code of
@@ -462,6 +735,9 @@ begin
         LoadArguments;
         AddCodeByte(FOutput, $E8);
         Emit32(FOutput, UInt32(Int32(-(Length(FOutput) + 4))));
+        {$ifndef Windows}
+        ReloadRegisters(False, True);
+        {$endif}
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then
           StoreDouble(Instruction.Dest)
         else
@@ -477,6 +753,9 @@ begin
         Emit32(FOutput, UInt32(Instruction.Src2.Imm * 8));
         AddCodeBytes(FOutput, [$48, $89, $85]);
         Emit32(FOutput, UInt32(SlotDisplacement(Instruction.Dest)));
+        for k := 0 to High(FCacheSlots) do
+          if FCacheSlots[k] = SlotDisplacement(Instruction.Dest) then
+            MoveFrame(FCacheRegisters[k], FCacheFloats[k], False, FCacheSlots[k]);
       end;
       opYield: begin
         SlotCount := INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize;
@@ -507,6 +786,7 @@ begin
           AddCodeBytes(FOutput, [$48, $89, $8D]);
           Emit32(FOutput, UInt32(-8 * (k + 1)));
         end;
+        ReloadRegisters(True, True);
       end;
       opResume: begin
         AddCodeBytes(FOutput, [$48, $8B, $85]);
@@ -532,7 +812,7 @@ begin
         LoadArguments;
         AddCodeBytes(FOutput, [$48, $B8]);
         Emit64(FOutput, Instruction.Src1.Imm);
-        AddCodeBytes(FOutput, [$FF, $D0]);
+        EmitCall;
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then
           StoreDouble(Instruction.Dest)
         else
@@ -550,41 +830,34 @@ begin
       end;
       opAdd, opSub, opMul, opDiv, opMod, opPow: begin
         if Instruction.Dest.Typ in [dtSingle, dtDouble] then begin
-          if Instruction.Code = opMod then
-            EmitCallHelper(@NativeFloatModulo, True)
-          else if Instruction.Code = opPow then
-            EmitCallHelper(@NativeFloatPower, True)
-          else
-            FloatBinary;
-        end else begin
-          if Instruction.Code in [opDiv, opMod, opPow] then begin
-            if Instruction.Code = opDiv then
-              EmitCallHelper(@NativeIntegerDivide, False)
-            else if Instruction.Code = opMod then
-              EmitCallHelper(@NativeIntegerModulo, False)
+          if Instruction.Code in [opMod, opPow] then begin
+            if Instruction.Code = opMod then
+              EmitCallHelper(@NativeFloatModulo, True)
             else
-              EmitCallHelper(@NativeIntegerPower, False);
+              EmitCallHelper(@NativeFloatPower, True);
             EmitAbortOnError;
-          end else begin
-            LoadRAX(Instruction.Src1);
-            AddCodeByte(FOutput, $50);
-            LoadRAX(Instruction.Src2);
-            AddCodeBytes(FOutput, [$48, $89, $C1, $58]);
-            if Instruction.Code = opAdd then
-              AddCodeBytes(FOutput, [$48, $01, $C8])
-            else if Instruction.Code = opSub then
-              AddCodeBytes(FOutput, [$48, $29, $C8])
-            else
-              AddCodeBytes(FOutput, [$48, $0F, $AF, $C1]);
-            StoreRAX(Instruction.Dest);
-          end;
+          end else
+            FloatBinary;
+        end else if Instruction.Code in [opDiv, opMod] then
+          EmitIntegerDivision
+        else if Instruction.Code = opPow then begin
+          EmitCallHelper(@NativeIntegerPower, False);
+          EmitAbortOnError;
+        end else begin
+          LoadRCX(Instruction.Src2);
+          LoadRAX(Instruction.Src1);
+          if Instruction.Code = opAdd then
+            AddCodeBytes(FOutput, [$48, $01, $C8])
+          else if Instruction.Code = opSub then
+            AddCodeBytes(FOutput, [$48, $29, $C8])
+          else
+            AddCodeBytes(FOutput, [$48, $0F, $AF, $C1]);
+          StoreRAX(Instruction.Dest);
         end;
       end;
       opAnd, opOr, opXor: begin
+        LoadRCX(Instruction.Src2);
         LoadRAX(Instruction.Src1);
-        AddCodeByte(FOutput, $50);
-        LoadRAX(Instruction.Src2);
-        AddCodeBytes(FOutput, [$48, $89, $C1, $58]);
         case Instruction.Code of
           opAnd: AddCodeBytes(FOutput, [$48, $21, $C8]);
           opOr: AddCodeBytes(FOutput, [$48, $09, $C8]);
@@ -634,10 +907,9 @@ begin
         if Instruction.Code = opJump then
           AddCodeByte(FOutput, $E9)
         else begin
+          LoadRCX(Instruction.Src2);
           LoadRAX(Instruction.Src1);
-          AddCodeByte(FOutput, $50);
-          LoadRAX(Instruction.Src2);
-          AddCodeBytes(FOutput, [$48, $89, $C1, $58, $48, $39, $C8, $0F]);
+          AddCodeBytes(FOutput, [$48, $39, $C8, $0F]);
           case Instruction.Code of
             opJumpEqual: AddCodeByte(FOutput, $84);
             opJumpNotEqual: AddCodeByte(FOutput, $85);
@@ -715,7 +987,9 @@ begin
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom, ['Unsupported native return type.']);
 
-  StackSize := ((INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize + 1) * 8 + 96 + 15) and not 15;
+  FSaveBase := -8 * Int32(INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize + 1);
+  StackSize := (-FSaveBase + 216 + 96 + 15) and not 15;
+  AllocateRegisters(AContext);
 
   AddFuncInit(AContext);
   SetupStack;
@@ -823,6 +1097,9 @@ begin
         Break;
       end;
 
+  PreserveRegisters(True);
+  ReloadRegisters(True, True);
+
   EmitInstructions(AContext);
 
   if AContext.HasVar('RESULT', ResultVariable) then
@@ -832,6 +1109,7 @@ begin
         AddCodeBytes(FOutput, [$F2, $0F, $5A, $C0]);
     end else
       LoadRAX(ResultVariable.Data);
+  PreserveRegisters(False);
   FreeStack;
   AddReturn;
 

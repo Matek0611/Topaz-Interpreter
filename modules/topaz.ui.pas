@@ -96,6 +96,7 @@ type
     uieFocus, uieBlur, uieChange, uieInput, uieSelect, uieScroll,
     uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
     uieNativeMessage, uieDrawItem, uieError, uieAnimationFrame,
+    uieAnimationEnd,
     uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd
   );
 
@@ -486,6 +487,7 @@ type
     procedure Restore;
     procedure Translate(AX, AY: Double);
     procedure ScaleBy(ASX, ASY: Double);
+    function PixelRatio: Double;
     procedure Rotate(ARadians: Double);
     procedure Transform(AA, AB, AC, AD, AE, AF: Double);
     procedure SetStrokeStyle(ALineCap, ALineJoin: Byte;
@@ -981,6 +983,7 @@ type
     Resizeable: Boolean;
     Focusable: Boolean;
     PassivePopup: Boolean;
+    PassiveClickable: Boolean;
     Topmost: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
@@ -1160,14 +1163,31 @@ type
 
   { TTopazUIAnimationCubicBezier }
 
+  TTopazUIAnimationEasingKind = (aekBezier, aekSteps, aekPoints, aekCallback);
+
+  TTopazUIAnimationEasingFunc = function(ATime: Double): Double of object;
+
+  TTopazUIAnimationStepJump = (asjStart, asjEnd, asjNone, asjBoth);
+
+  TTopazUIAnimationEasingPoint = record
+    X, Y: Double;
+  end;
+
   TTopazUIAnimationCubicBezier = record
   private
     LUT: array[0..ANIM_BEZIER_LUT_SIZE] of Double;
     Initialized: Boolean;
 
     procedure Precompute;
+    function SolveSteps(t: Double): Double;
+    function SolvePoints(t: Double): Double;
   public
     X1, Y1, X2, Y2: Double;
+    Kind: TTopazUIAnimationEasingKind;
+    StepCount: Integer;
+    StepJump: TTopazUIAnimationStepJump;
+    Points: array of TTopazUIAnimationEasingPoint;
+    Func: TTopazUIAnimationEasingFunc;
   public
     constructor Create(AX1, AY1, AX2, AY2: Double);
 
@@ -1178,6 +1198,12 @@ type
     class function EaseIn: TTopazUIAnimationCubicBezier; static;
     class function EaseOut: TTopazUIAnimationCubicBezier; static;
     class function EaseInOut: TTopazUIAnimationCubicBezier; static;
+    class function Steps(ACount: Integer;
+      AJump: TTopazUIAnimationStepJump): TTopazUIAnimationCubicBezier; static;
+    class function FromFunction(
+      AFunc: TTopazUIAnimationEasingFunc): TTopazUIAnimationCubicBezier; static;
+    class function FromPoints(
+      const APoints: array of TTopazUIAnimationEasingPoint): TTopazUIAnimationCubicBezier; static;
   end;
 
   { TTopazUIAnimationKeyframe }
@@ -1197,6 +1223,8 @@ type
     FState: TTopazUIAnimationState;
     FTarget: Pointer;
     FRedrawProc: TTopazUIAnimationRedrawProc;
+    FFinishedProc: TTopazUIAnimationRedrawProc;
+    FProgress: Double;
     FKeyframes: array of TTopazUIAnimationKeyframe;
     FDuration: Double;
     FDelay: Double;
@@ -1220,13 +1248,38 @@ type
     function SetDelay(ADelaySec: Double): TTopazUIAnimation;
 
     function SetRedrawProc(AHandler: TTopazUIAnimationRedrawProc): TTopazUIAnimation;
+    function SetFinishedProc(AHandler: TTopazUIAnimationRedrawProc): TTopazUIAnimation;
 
     procedure Update(ADeltaTime: Double);
+    procedure NotifyFinished;
     procedure Cancel;
 
     property Target: Pointer read FTarget;
     property CurrentValue: Double read FCurrentValue;
     property State: TTopazUIAnimationState read FState;
+    property Progress: Double read FProgress;
+  end;
+
+  { TTopazUIElementAnimation }
+
+  TTopazUIElementAnimation = class
+  private
+    FEasingOwner: TObject;
+    FManager: TTopazUIAnimationManager;
+    FElement: PTopazUIElement;
+    FKey: UnicodeString;
+    FFrom, FTo, FValue: Double;
+    FIsColor: Boolean;
+    FAnimation: TTopazUIAnimation;
+
+    procedure Apply;
+    procedure Tick;
+    procedure Finished;
+  public
+    destructor Destroy; override;
+
+    property Element: PTopazUIElement read FElement;
+    property Key: UnicodeString read FKey;
   end;
 
   { TTopazUIAnimationManager }
@@ -1234,10 +1287,20 @@ type
   TTopazUIAnimationManager = class(TInterfacedObject)
   private
     FAnimations: TList;
+    FElementAnimations, FFinishing, FGraveyard: TList;
+    FUpdating: Boolean;
     FLastTime, FCurrentTime, FDeltaTime: Double;
   public
     constructor Create;
     destructor Destroy; override;
+
+    function AnimateElement(AElement: PTopazUIElement; const AKey: UnicodeString;
+      AHasFrom: Boolean; AFromVal, AToVal, ADurationSec, ADelaySec: Double;
+      AEasing: TTopazUIAnimationCubicBezier; ALoops: Integer;
+      ADirection: TTopazUIAnimationDirection; AEasingOwner: TObject = nil): Boolean;
+    procedure StopElement(AElement: PTopazUIElement; const AKey: UnicodeString = '');
+    function IsElementAnimating(AElement: PTopazUIElement;
+      const AKey: UnicodeString = ''): Boolean;
 
     function Animate(ATarget: PDouble; AFromVal, AToVal, ADurationSec: Double;
       AEasing: TTopazUIAnimationCubicBezier): TTopazUIAnimation; overload;
@@ -1273,12 +1336,18 @@ type
   procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
   procedure TopazUIFreeImage(AImage: Pointer);
   function TopazUIImageSize(AImage: Pointer): TPointF;
-  {$ifdef Darwin}
+  {$ifdef Unix}
   function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
   function TopazUIGetClipboard: UnicodeString;
   procedure TopazUISetClipboard(const AText: UnicodeString);
   procedure TopazUIOpenUrl(const AUrl: UnicodeString);
   {$endif}
+  function TopazUIParseEasing(const AText: UnicodeString;
+    out AEasing: TTopazUIAnimationCubicBezier): Boolean;
+  function TopazUIAnimatableGet(AElement: PTopazUIElement; const AKey: UnicodeString;
+    out AValue: Double): Boolean;
+  procedure TopazUIStopElementAnimations(AElement: PTopazUIElement);
+  procedure TopazUIRequestAnimationFrames;
   function TopazUIEventName(AType: TTopazUIEventType): UnicodeString;
   function TopazUIEventTypeByName(const AName: UnicodeString; out AType: TTopazUIEventType): Boolean;
   function TopazApplication: PTopazUIApplication;
@@ -1299,7 +1368,7 @@ implementation
 
 {$define IMPLEMENTATION_SECTION}
 
-uses fgl;
+uses fgl{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;

@@ -602,6 +602,11 @@ function UnicodeCompareSign(const AFirst, ASecond: UnicodeString):
   TValueRelationship;
 begin
   Result := Sign(UnicodeCompareStr(AFirst, ASecond));
+  if (Result = 0) and (AFirst <> ASecond) then
+    if AFirst < ASecond then
+      Result := -1
+    else
+      Result := 1;
 end;
 
 function VariantArrayOfConst(AArray: TVariantArray): TVarRecArray;

@@ -48,7 +48,7 @@ def function(r, index):
             "  var I: Integer := 0;"]
     names += [("C", "Integer"), ("Y", "Double"), ("Result", ret)]
     for _ in range(r.randint(1, 4)):
-        shape = r.choice(["set", "compound", "if", "while", "for"])
+        shape = r.choice(["set", "compound", "if", "while", "for", "exit"])
         if shape == "set":
             body.append(f"  C := {expr(r, 'Integer', 3, names)};")
         elif shape == "compound":
@@ -57,6 +57,9 @@ def function(r, index):
             body.append(f"  if {expr(r, 'Boolean', 2, names)} then\n    Y := {expr(r, 'Double', 2, names)}\n  else\n    Y += {expr(r, 'Integer', 2, names)};")
         elif shape == "while":
             body.append(f"  I := 0;\n  while I < {r.randint(0, 6)} do begin\n    C += {expr(r, 'Integer', 2, names)};\n    I += 1;\n    if {expr(r, 'Boolean', 1, names)} then break;\n  end;")
+        elif shape == "exit":
+            value = r.choice(["", " " + expr(r, ret, 2, [n for n in names if n[0] != "Result"])]) if ret != "Double" else ""
+            body.append(f"  if {expr(r, 'Boolean', 2, names)} then exit{value};")
         else:
             low, high = r.randint(-3, 3), r.randint(-3, 5)
             body.append(f"  for I := {low}..{high} do\n    C += I * {expr(r, 'Integer', 1, names)};")

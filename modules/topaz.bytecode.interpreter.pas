@@ -968,6 +968,8 @@ type
     procedure Add(AObject: TTopazXObject);
     function CanAppendValue: Boolean;
     procedure AppendValue(ABits: Int64);
+    function TryCopyTo(ADest: PByte; AKind: TTopazObjectKind): Boolean;
+    function TryLoadFrom(ASource: PByte; ACount: SizeInt): Boolean;
     function TryReadDense(AIndex: Int64; out ABits: Int64): Boolean;
     procedure Truncate(ASize: SizeInt);
     procedure Insert(AID: SizeInt; AObject: TTopazXObject);
@@ -1030,6 +1032,7 @@ type
   public
     Key, Value: TTopazXObject;
     Distance: SizeInt;
+    ChildHint: SizeInt;
   public
     procedure Connect(AHost: TTopazXObject); inline;
     procedure Disconnect(AHost: TTopazXObject); inline;
@@ -1933,6 +1936,8 @@ type
     PooledCode: Pointer;
     BaseLocals: SizeInt;
     Captured: Boolean;
+    Pinned: Boolean;
+    procedure PinChain;
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame;
       AChunk: TTopazXChunk);
     constructor Create(AVM: TTopazXVirtualMachine; AParent: TTopazXStackFrame);
@@ -2194,6 +2199,9 @@ type
     FModuleID: UInt32;
     FFileName, FSourceCode: TTopazSourceString;
   public
+    ReturnNumber: Double;
+    HasReturnNumber: Boolean;
+
     procedure DetachVM;
     constructor Create(AVM: TTopazXVirtualMachine; AFunction, ASender: TTopazXObject);
     destructor Destroy; override;
@@ -2309,6 +2317,8 @@ type
     function StoreFastResult(var AState: TTopazXVirtualMachineRunState;
       const ACode: TTopazXVirtualCode; AKind: TTopazObjectKind;
       ABits: QWord): Boolean;
+    function TryFastStringOperation(var AState: TTopazXVirtualMachineRunState;
+      const ACode: TTopazXVirtualCode): Boolean;
     function TryFastArith(var AState: TTopazXVirtualMachineRunState;
       const ACode: TTopazXVirtualCode): Boolean;
     function TryStoreUnboxedToVariable(var AState: TTopazXVirtualMachineRunState;
@@ -2347,6 +2357,8 @@ type
     procedure PerformMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSELFMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformVIAMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
+    function TryFastSetIndex(var AState: TTopazXVirtualMachineRunState;
+      ABase: TTopazXObject): Boolean;
     procedure PerformSETIDX(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformSETMEMB(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformNEWARRAY(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -2364,6 +2376,9 @@ type
       AOverload: TTopazXFunctionOverload; const AArgs: TTopazXObjectArray);
     function TryNativeGeneratorNext(var AState: TTopazXVirtualMachineRunState;
       AGenerator: TTopazXGeneratorState): Boolean;
+    function ScopeKey(var AState: TTopazXVirtualMachineRunState): Pointer; inline;
+    procedure RecycleScope(var AState: TTopazXVirtualMachineRunState;
+      AFrame: TTopazXStackFrame);
     procedure PerformPUSHSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformPOPSF(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformDROPSF(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -2825,7 +2840,6 @@ begin
   for I := 0 to High(FOwnedExtensions) do begin
     TTopazXStaticObject(FOwnedExtensions[I]).FData := nil;
     TTopazXStaticObject(FOwnedExtensions[I]).FTyp := nil;
-    FOwnedExtensions[I].Free;
   end;
   FExtensions.Free;
   FOperators.Free;
@@ -7243,6 +7257,64 @@ begin
   Add(Item);
 end;
 
+function TTopazXTypeArrayData.TryCopyTo(ADest: PByte;
+  AKind: TTopazObjectKind): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := False;
+  if Assigned(FBackingRecord) or not (AKind in [okLongInt, okDouble]) then
+    exit;
+  EnterCriticalSection(DenseArrayLock);
+  try
+    if FIsDense then begin
+      if AKind = okLongInt then begin
+        for I := 0 to FDenseCount - 1 do
+          PLongInt(ADest)[I] := LongInt(FDense[I]);
+      end else if FDenseCount > 0 then
+        Move(FDense[0], ADest^, FDenseCount * SizeOf(Int64));
+    end else begin
+      for I := 0 to High(FArray) do
+        if not Assigned(FArray[I]) or not Assigned(FArray[I].FData) then
+          exit;
+      if AKind = okLongInt then begin
+        for I := 0 to High(FArray) do
+          PLongInt(ADest)[I] := PLongInt(FArray[I].FData)^;
+      end else
+        for I := 0 to High(FArray) do
+          PInt64(ADest)[I] := PInt64(FArray[I].FData)^;
+    end;
+    Result := True;
+  finally
+    LeaveCriticalSection(DenseArrayLock);
+  end;
+end;
+
+function TTopazXTypeArrayData.TryLoadFrom(ASource: PByte;
+  ACount: SizeInt): Boolean;
+var
+  ElementType: TTopazXType;
+  I: SizeInt;
+begin
+  Result := False;
+  if not CanAppendValue or FIsDense or (Length(FArray) <> 0) or
+     (ACount <= 0) then
+    exit;
+  ElementType := TTopazXTypeArray(FHost.FTyp.WithoutAlias).ArrayType;
+  if ElementType = ElementType.FVM.BasicTypeByKind(okLongInt) then begin
+    SetLength(FDense, ACount);
+    for I := 0 to ACount - 1 do
+      FDense[I] := PLongInt(ASource)[I];
+  end else if ElementType = ElementType.FVM.BasicTypeByKind(okDouble) then begin
+    SetLength(FDense, ACount);
+    Move(ASource^, FDense[0], ACount * SizeOf(Int64));
+  end else
+    exit;
+  FDenseCount := ACount;
+  FIsDense := True;
+  Result := True;
+end;
+
 function TTopazXTypeArrayData.TryReadDense(AIndex: Int64;
   out ABits: Int64): Boolean;
 begin
@@ -7375,6 +7447,8 @@ end;
 
 procedure TTopazXTypeArrayData.SetElement(AID: SizeInt;
   const AValue: TTopazXObject);
+var
+  Hint: SizeInt;
 begin
   CheckMutable;
   Unpack;
@@ -7387,9 +7461,9 @@ begin
     exit;
   end;
 
-  FHost.RemoveChild(FArray[AID]);
+  Hint := AID;
+  FHost.ReplaceChild(FArray[AID], AValue, Hint);
   FArray[AID] := AValue;
-  FHost.AddChild(FArray[AID]);
 end;
 
 constructor TTopazXTypeArrayData.Create(AObject: TTopazXObject);
@@ -7760,7 +7834,7 @@ begin
   if not (Length(AArguments) in [2, 3]) then
     exit;
 
-  ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
+  ArrayType := TTopazXTypeArray(AArguments[0].TargetType.WithoutAlias);
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
 
   if NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
@@ -7809,7 +7883,7 @@ begin
 
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
   ArrayData.CheckMutable;
-  ElementType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias).ArrayType;
+  ElementType := TTopazXTypeArray(AArguments[0].TargetType.WithoutAlias).ArrayType;
   Value := AArguments[1];
   if Value.Typ.CompatibileWith(ElementType) <> tclExact then begin
     if not Value.PerformCast(ElementType, CastValue) then
@@ -7863,12 +7937,12 @@ begin
   if Length(AArguments) <> 2 then
     exit;
 
-  ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
+  ArrayType := TTopazXTypeArray(AArguments[0].TargetType.WithoutAlias);
   TTopazXTypeArrayData(AArguments[0].TypData).CheckMutable;
   Value := AArguments[1];
 
   if not (ArrayType.ArrayType.IsAuto and
-    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads])) and
+    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads, okMap, okArray])) and
     (Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact) then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
@@ -7894,7 +7968,7 @@ begin
   if Length(AArguments) <> 3 then
     exit;
 
-  ArrayType := TTopazXTypeArray(AArguments[0].Typ.WithoutAlias);
+  ArrayType := TTopazXTypeArray(AArguments[0].TargetType.WithoutAlias);
   ArrayData := TTopazXTypeArrayData(AArguments[0].TypData);
 
   if not NormalizeArrayIndex(ArrayArgumentAsInteger(AArguments[1]), ArrayData.Size,
@@ -7904,7 +7978,7 @@ begin
   Value := AArguments[2];
 
   if not (ArrayType.ArrayType.IsAuto and
-    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads])) and
+    (Value.Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads, okMap, okArray])) and
     (Value.Typ.CompatibileWith(ArrayType.ArrayType) <> tclExact) then begin
     if not Value.PerformCast(ArrayType.ArrayType, CastValue) then
       exit;
@@ -8237,7 +8311,8 @@ begin
   SetLength(ArrDt.FArray, Length(AItems));
 
   for I := 0 to High(AItems) do begin
-    if AItems[I].Typ.CompatibileWith(FArrayType) <> tclExact then begin
+    if not (FArrayType.IsAuto and (AItems[I].Typ.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads, okMap, okArray])) and
+      (AItems[I].Typ.CompatibileWith(FArrayType) <> tclExact) then begin
       if not AItems[I].PerformCast(FArrayType, Obj) then begin
         Obj := FArrayType.DefaultValue;
         Obj.Collector := FVM.GC;
@@ -8321,6 +8396,7 @@ begin
     Key := AKey;
     Value := AValue;
     Distance := 0;
+    ChildHint := -1;
     Connect(FHost);
   end;
 
@@ -8332,9 +8408,8 @@ begin
     end;
 
     if FEntries[Id].Key.Compare(AKey) = 0 then begin
-      FHost.RemoveChild(FEntries[Id].Value);
+      FHost.ReplaceChild(FEntries[Id].Value, AValue, FEntries[Id].ChildHint);
       FEntries[Id].Value := AValue;
-      FHost.AddChild(AValue);
       exit;
     end;
 
@@ -9715,6 +9790,8 @@ var
 begin
   Result := False;
   AHandled := False;
+  HasReturnNumber := False;
+  ReturnNumber := 0;
   StateInitialized := False;
   ArgumentRoots := nil;
   Args := nil;
@@ -9790,10 +9867,15 @@ begin
         FVM.FLastError.Message := 'UI handler failed: ' + ErrorMessage;
         FVM.FLastError.Code := Ord(recFunctionCall);
         FVM.FLastError.Kind := ETopazRuntimeError;
-      end else if Assigned(ReturnObject) and
-         (ReturnObject.Typ.WithoutAlias.Kind = okBoolean) and
-         Assigned(ReturnObject.FData) then
-        AHandled := Boolean(ReturnObject.FData^);
+      end else if Assigned(ReturnObject) and Assigned(ReturnObject.FData) then begin
+        case ReturnObject.Typ.WithoutAlias.Kind of
+          okBoolean: AHandled := Boolean(ReturnObject.FData^);
+          okDouble: begin ReturnNumber := PDouble(ReturnObject.FData)^; HasReturnNumber := True; end;
+          okSingle: begin ReturnNumber := PSingle(ReturnObject.FData)^; HasReturnNumber := True; end;
+          okInt64: begin ReturnNumber := PInt64(ReturnObject.FData)^; HasReturnNumber := True; end;
+          okLongInt: begin ReturnNumber := PLongInt(ReturnObject.FData)^; HasReturnNumber := True; end;
+        end;
+      end;
     except
       on E: Exception do begin
         Result := False;
@@ -11566,7 +11648,7 @@ begin
     (FTyp.CompatibileWith(AType) = tclExact) then begin
     AResult := Self;
     Result := True;
-  end else if AType.IsAuto and (FTyp.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads]) then begin
+  end else if AType.IsAuto and (FTyp.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads, okMap, okArray]) then begin
     AResult := Self;
     Result := True;
     exit;
@@ -12830,6 +12912,17 @@ begin
   inherited Destroy;
 end;
 
+procedure TTopazXStackFrame.PinChain;
+var
+  Frame: TTopazXStackFrame;
+begin
+  Frame := Self;
+  while Assigned(Frame) do begin
+    Frame.Pinned := True;
+    Frame := Frame.Parent;
+  end;
+end;
+
 procedure TTopazXStackFrame.Rebind(AParent: TTopazXStackFrame);
 begin
   FParent := AParent;
@@ -13942,7 +14035,7 @@ begin
     exit;
 
   case AState.Code[APosition + 1].Instruction of
-    viAdd, viSub, viMul, viMod, viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq:
+    viAdd, viSub, viMul, viMod, viDiv, viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq:
       ;
   else
     exit;
@@ -14323,6 +14416,76 @@ end;
 
 var FastIntState: ShortInt = 0;
 
+function TTopazXVirtualMachine.TryFastStringOperation(
+  var AState: TTopazXVirtualMachineRunState;
+  const ACode: TTopazXVirtualCode): Boolean;
+var
+  Left, Right, Joined: TTopazXObject;
+
+  function Peek(AID: UInt32; AMode: TTopazXVirtualInstructionMode): TTopazXObject;
+  var
+    V: TTopazXAnyVariable;
+    Index: UInt64;
+    Kind: TTopazObjectKind;
+    Bits: QWord;
+  begin
+    Result := nil;
+    V := nil;
+    case AMode of
+      rmRegister: begin
+        Index := AState.ActiveStackFrame.Chunk.RegistersOffset + AID;
+        if not AState.Registers.TryGetUnboxedInteger(Index, Kind, Bits) then
+          Result := AState.Registers[Index];
+      end;
+      rmLocal: V := FastLocalVariable(AState, AID);
+      rmReference:
+        if not Assigned(InternalGetXType(AState, AID)) then
+          V := InternalGetVarConst(AState, AID);
+    end;
+    if Assigned(V) then
+      if V.Kind = vkVariable then
+        Result := TTopazXVariable(V).FValue
+      else if V.Kind = vkConstant then
+        Result := TTopazXConstant(V).Value;
+    if Assigned(Result) and
+       (not Assigned(Result.TargetType) or (Result.ObjectKind = okProperty) or
+        (Result.TargetType.ClassType <> TTopazXTypeString) or
+        (Result.TargetType.CurrentKind <> okUnicodeString)) then
+      Result := nil;
+  end;
+
+begin
+  Result := False;
+  Left := Peek(ACode.Source.First, ACode.Modes[msFirstSource]);
+  if not Assigned(Left) or AState.PendingException or
+     AState.ControlTransferred then
+    exit;
+  Right := Peek(ACode.Source.Second, ACode.Modes[msSecondSource]);
+  if not Assigned(Right) or AState.PendingException or
+     AState.ControlTransferred then
+    exit;
+  if ACode.Instruction <> viAdd then
+    exit(StoreFastResult(AState, ACode, okBoolean,
+      Ord((UnicodeString(Left.FData) = UnicodeString(Right.FData)) =
+        (ACode.Instruction = viEq))));
+
+  if (ACode.Modes[msDestination] <> rmRegister) or
+     (TopazInbuiltOperators.Results[stkPlus, okUnicodeString,
+       okUnicodeString] <> okUnicodeString) then
+    exit;
+  Joined := TTopazXObject.New(Self, FBasicTypes[okUnicodeString]);
+  FGC.AddRoot(Joined);
+  try
+    UnicodeString(Joined.FData) := UnicodeString(Left.FData) +
+      UnicodeString(Right.FData);
+    InternalSetXObject(AState, ACode.Destination, rmRegister, Joined);
+    InternalStoreXObjectAsArgument(AState, ACode.StoredAsArgument, Joined);
+  finally
+    FGC.RemoveRoot(Joined);
+  end;
+  Result := True;
+end;
+
 function TTopazXVirtualMachine.TryFastArith(
   var AState: TTopazXVirtualMachineRunState;
   const ACode: TTopazXVirtualCode): Boolean;
@@ -14346,6 +14509,10 @@ begin
      TryFastStringAppend(AState, ACode) then
     exit(True);
 
+  if (ACode.Instruction in [viAdd, viEq, viNEq]) and
+     TryFastStringOperation(AState, ACode) then
+    exit(True);
+
   if not TryReadFastOperand(AState, ACode.Source.First,
        ACode.Modes[msFirstSource], LKind, L) or
      not TryReadFastOperand(AState, ACode.Source.Second,
@@ -14360,6 +14527,7 @@ begin
          (TopazInbuiltOperators.Results[stkMinus, okLongInt, okLongInt] = okLongInt) and
          (TopazInbuiltOperators.Results[stkAsterisk, okLongInt, okLongInt] = okLongInt) and
          (TopazInbuiltOperators.Results[stkMod, okLongInt, okLongInt] = okLongInt) and
+         (TopazInbuiltOperators.Results[stkDivI, okLongInt, okLongInt] = okLongInt) and
          (TopazInbuiltOperators.Results[stkLess, okLongInt, okLongInt] = okBoolean) then
         FastIntState := 1
       else
@@ -14381,6 +14549,11 @@ begin
           if RI <> 0 then 
             ResultBits := DWord(LI mod RI) 
           else 
+            exit;
+        viDiv:
+          if (RI <> 0) and (RI <> -1) then
+            ResultBits := DWord(LI div RI)
+          else
             exit;
         viLt: begin 
           ResultBits := Ord(LI < RI); 
@@ -15411,9 +15584,11 @@ var
           PLongWord(PByte(InputData) + InputOffsets[I] +
             SizeOf(LongWord))^ := LongWord(ArrayData.Size);
           Width := ScalarWidth(ElementType);
-          for J := 0 to ArrayData.Size - 1 do
-            WriteInputValue(PByte(InputData) + InputPayloadOffsets[I] +
-              SizeUInt(J) * Width, ArrayData[J]);
+          if not ArrayData.TryCopyTo(PByte(InputData) + InputPayloadOffsets[I],
+             ElementType.CurrentKind) then
+            for J := 0 to ArrayData.Size - 1 do
+              WriteInputValue(PByte(InputData) + InputPayloadOffsets[I] +
+                SizeUInt(J) * Width, ArrayData[J]);
         end else
           WriteInputValue(PByte(InputData) + InputOffsets[I], AArgs[I]);
       end;
@@ -15424,11 +15599,13 @@ var
       try
         if ReturnIsArray then begin
           ArrayData := TTopazXTypeArrayData(KernelResult.TypData);
-          ArrayData.Resize(ArrayLength);
-          Width := ScalarWidth(ReturnArrayType.ArrayType);
-          for J := 0 to ArrayLength - 1 do
-            ReadOutputValue(PByte(OutputData) + SizeUInt(J) * Width,
-              ArrayData[J]);
+          if not ArrayData.TryLoadFrom(PByte(OutputData), ArrayLength) then begin
+            ArrayData.Resize(ArrayLength);
+            Width := ScalarWidth(ReturnArrayType.ArrayType);
+            for J := 0 to ArrayLength - 1 do
+              ReadOutputValue(PByte(OutputData) + SizeUInt(J) * Width,
+                ArrayData[J]);
+          end;
         end else
           ReadOutputValue(OutputData, KernelResult);
         KernelResult.Collector := FGC;
@@ -15776,7 +15953,13 @@ var
       while Valid and (K < Length(AArgs)) do begin
         Candidate := Locals.L[Offset + K].Variable;
         Valid := Assigned(Candidate) and (Candidate is TTopazXVariable) and
-          (TTopazXVariable(Candidate).FTyp = AArgs[K].FTyp);
+          ((TTopazXVariable(Candidate).FTyp = AArgs[K].FTyp) or
+           ((Candidate.ClassType = TTopazXVariable) and
+            (AArgs[K].FTyp = FBasicTypes[okUnicodeString]) and
+            (TTopazXVariable(Candidate).FTyp =
+              TTopazXType(Prototype^.Params.Properties[K].XType)) and
+            (TTopazXVariable(Candidate).FTyp.WithoutAlias.CurrentKind =
+              okUnicodeString)));
         Inc(K);
       end;
       if not Valid then
@@ -15795,7 +15978,8 @@ var
         Offset := 1;
       end;
       for K := 0 to High(AArgs) do
-        if AArgs[K].Typ.WithoutAlias is TTopazXTypeRecord then
+        if (AArgs[K].Typ.WithoutAlias is TTopazXTypeRecord) or
+           (TTopazXVariable(Locals.L[Offset + K].Variable).FTyp <> AArgs[K].FTyp) then
           TTopazXVariable(Locals.L[Offset + K].Variable).Assign(AArgs[K])
         else
           TTopazXVariable(Locals.L[Offset + K].Variable).RebindValue(AArgs[K]);
@@ -15804,6 +15988,8 @@ var
   begin
     Reused := False;
     {$ifdef TOPAZ_PROF}QueryPerformanceCounter(PQ0);{$endif}
+    if Prototype^.Flags * [fpfGenerator, fpfAsync] <> [] then
+      AState.ActiveStackFrame.PinChain;
     if fpfGenerator in Prototype^.Flags then begin
       if Assigned(Fn.ClosureFrame) then
         NewFrame := TTopazXStackFrame.Create(Self, Fn.ClosureFrame)
@@ -16191,7 +16377,7 @@ begin
   if (FOptimizationLevel >= tlO1) and
      not AState.Code[AState.Position].StoredAsArgument and
      (AState.Position + 1 < Length(AState.Code)) and
-     (AState.Code[AState.Position + 1].Instruction in [viAdd, viSub, viMul, viMod,
+     (AState.Code[AState.Position + 1].Instruction in [viAdd, viSub, viMul, viMod, viDiv,
        viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq]) and
      Assigned(Obj) and Assigned(Obj.TargetType) and Assigned(Obj.Data) and
      (Obj.ObjectKind <> okProperty) then begin
@@ -16229,7 +16415,20 @@ begin
     exit;
 
   if (FOptimizationLevel >= tlO1) and
-     (AState.Code[AState.Position].Modes[msFirstSource] in [rmLocal, rmReference]) and
+     (AState.Code[AState.Position].Modes[msFirstSource] = rmRegister) and
+     (AState.Code[AState.Position].Modes[msDestination] = rmRegister) and
+     not AState.Code[AState.Position].StoredAsArgument and
+     AState.Registers.TryGetUnboxedInteger(
+       AState.ActiveStackFrame.Chunk.RegistersOffset +
+       AState.Code[AState.Position].Source.First, UnboxedKind, UnboxedValue) then begin
+    AState.Registers.SetUnboxedInteger(
+      AState.ActiveStackFrame.Chunk.RegistersOffset +
+      AState.Code[AState.Position].Destination, UnboxedKind, UnboxedValue);
+    exit;
+  end;
+
+  if (FOptimizationLevel >= tlO1) and
+     (AState.Code[AState.Position].Modes[msFirstSource] in [rmRegister, rmLocal, rmReference]) and
      (AState.Code[AState.Position].Modes[msDestination] in [rmReference, rmLocal]) and
      not AState.Code[AState.Position].StoredAsArgument and
      TryReadFastOperand(AState, AState.Code[AState.Position].Source.First,
@@ -16893,6 +17092,58 @@ begin
     AState.Registers.A.Push(CObj);
 end;
 
+function TTopazXVirtualMachine.TryFastSetIndex(
+  var AState: TTopazXVirtualMachineRunState; ABase: TTopazXObject): Boolean;
+var
+  Stack: TTopazXRegisters.TArgumentsStack;
+  IndexObject, ValueObject: TTopazXObject;
+  ArrayData: TTopazXTypeArrayData;
+  MapType: TTopazXTypeMap;
+  Id: SizeInt;
+
+  function IsPlain(AType: TTopazXType): Boolean;
+  begin
+    Result := (AType = FBasicTypes[okLongInt]) or
+      (AType = FBasicTypes[okDouble]) or
+      (AType = FBasicTypes[okUnicodeString]);
+  end;
+
+begin
+  Result := False;
+  if (AState.Code[AState.Position].Source.Immediate <> 2) or
+     not Assigned(ABase.TypData) then
+    exit;
+
+  Stack := AState.Registers.A;
+  ValueObject := Stack.Top(0);
+  IndexObject := Stack.Top(1);
+  if not Assigned(ValueObject) or not Assigned(IndexObject) then
+    exit;
+
+  if ABase.FTyp.ClassType = TTopazXTypeArray then begin
+    ArrayData := TTopazXTypeArrayData(ABase.TypData);
+    if (ValueObject.FTyp <> TTopazXTypeArray(ABase.FTyp).ArrayType) or
+       not IsPlain(ValueObject.FTyp) or
+       (IndexObject.FTyp <> FBasicTypes[okLongInt]) or ArrayData.Frozen then
+      exit;
+    Id := PLongInt(IndexObject.FData)^;
+    if Id < 0 then
+      Id := ArrayData.Size - Abs(Id);
+    ArrayData.SetElement(Id, ValueObject);
+  end else if ABase.FTyp.ClassType = TTopazXTypeMap then begin
+    MapType := TTopazXTypeMap(ABase.FTyp);
+    if (IndexObject.FTyp <> MapType.KeyType) or
+       (ValueObject.FTyp <> MapType.ValueType) or
+       not IsPlain(IndexObject.FTyp) or not IsPlain(ValueObject.FTyp) then
+      exit;
+    TTopazXTypeMapData(ABase.TypData).SetElement(IndexObject, ValueObject);
+  end else
+    exit;
+
+  Stack.Discard(2);
+  Result := True;
+end;
+
 procedure TTopazXVirtualMachine.PerformSETIDX(
   var AState: TTopazXVirtualMachineRunState);
 var
@@ -16906,6 +17157,10 @@ begin
 
   if not Assigned(BObj) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
+
+  if FFastCalls and (FOptimizationLevel >= tlO1) and
+     TryFastSetIndex(AState, BObj) then
+    exit;
 
   Ovld := BObj.Typ.GetPropertyIndexer(BObj, False);
 
@@ -17316,9 +17571,18 @@ begin
       Values[I] := PInt64(AArgs[I].FData)^
     else if ParamType = FBasicTypes[okBoolean] then
       Values[I] := Ord(PBoolean(AArgs[I].FData)^)
+    else if (ParamType.WithoutAlias is TTopazXTypeArray) and
+       ((TTopazXTypeArray(ParamType.WithoutAlias).FArrayType =
+           FBasicTypes[okLongInt]) or
+        (TTopazXTypeArray(ParamType.WithoutAlias).FArrayType =
+           FBasicTypes[okDouble])) then
+      Values[I] := Int64(PtrUInt(Pointer(AArgs[I].TypData)))
     else
       exit;
   end;
+  for I := 0 to High(AArgs) do
+    if AArgs[I].TargetType is TTopazXTypeArray then
+      AGenerator.AddChild(AArgs[I]);
   AGenerator.UseNative(Fn.FCPUAddress, Kind, Values);
 end;
 
@@ -17368,6 +17632,13 @@ begin
   end;
 
   AGenerator.FNative := nil;
+  if ErrorCode = TOPAZ_NATIVE_ERROR_INDEX then begin
+    GenRun^.GeneratorFinished := True;
+    GenRun^.GeneratorYielded := False;
+    GenRun^.StackFrames[GenRun^.GeneratorStackFrame].Chunk.State := csFinished;
+    InternalRaiseTopazException(AState, recInvalidObject, []);
+    exit(True);
+  end;
   GenRun^.AsyncTask := AState.AsyncTask;
   for I := 1 to AGenerator.FNativeCount do begin
     GenRun^.GeneratorYielded := False;
@@ -17441,7 +17712,7 @@ begin
       viJumpT:
         if AState.Registers.C then
           AState.Position := AState.Code[OldPosition].Source.Immediate - 1;
-      viAdd, viSub, viMul, viMod, viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq:
+      viAdd, viSub, viMul, viMod, viDiv, viFDiv, viLt, viGt, viEq, viLEq, viGEq, viNEq:
         if (FOptimizationLevel < tlO1) or
            not TryFastArith(AState, AState.Code[OldPosition]) then
           InstructionMethods[Opcode](AState)
@@ -17671,9 +17942,24 @@ begin
   if CollectionObject.TargetType.CurrentKind = okArray then
     AState.Registers.C := True;
 
-  if AState.Registers.C then
+  if not AState.Registers.C then
+    exit;
+  if (FOptimizationLevel >= tlO1) and
+     (AState.Code[AState.Position].Modes[msDestination] = rmRegister) and
+     Assigned(Item) and (Item.FTyp = FBasicTypes[okLongInt]) and
+     Assigned(Item.FData) then
+    AState.Registers.SetUnboxedInteger(
+      AState.ActiveStackFrame.Chunk.RegistersOffset +
+      AState.Code[AState.Position].Destination, okLongInt, PDWord(Item.FData)^)
+  else
     InternalSetXObject(AState, AState.Code[AState.Position].Destination,
       AState.Code[AState.Position].Modes[msDestination], Item);
+end;
+
+function TTopazXVirtualMachine.ScopeKey(
+  var AState: TTopazXVirtualMachineRunState): Pointer;
+begin
+  Result := Pointer(PtrUInt(@AState.Code[AState.Position]) or 1);
 end;
 
 procedure TTopazXVirtualMachine.PerformPUSHSF(
@@ -17685,7 +17971,19 @@ begin
   CurrentFrame.Chunk.RuntimePos := AState.Position +
     AState.Code[AState.Position].Destination - 1;
 
-  NewFrame := TTopazXStackFrame.Create(Self, CurrentFrame);
+  NewFrame := nil;
+  if FFastCalls and (FOptimizationLevel >= tlO1) and
+     Assigned(AState.FramePool) then
+    NewFrame := AState.FramePool.Take(ScopeKey(AState));
+  if Assigned(NewFrame) then begin
+    NewFrame.Rebind(CurrentFrame);
+    NewFrame.ModuleID := CurrentFrame.ModuleID;
+  end else begin
+    NewFrame := TTopazXStackFrame.Create(Self, CurrentFrame);
+    if FFastCalls and (FOptimizationLevel >= tlO1) and
+       not AState.IsGenerator then
+      NewFrame.PooledCode := ScopeKey(AState);
+  end;
   AState.StackFrames.Add(NewFrame);
   with NewFrame.Chunk do begin
     State := csRunning;
@@ -17697,12 +17995,52 @@ begin
   Inc(AState.CurentStackFrame);
 end;
 
+procedure TTopazXVirtualMachine.RecycleScope(
+  var AState: TTopazXVirtualMachineRunState; AFrame: TTopazXStackFrame);
+var
+  Locals: TTopazXChunkLocals;
+  I: SizeInt;
+begin
+  if AFrame.Captured or AFrame.Pinned or AFrame.IsMain or
+     AFrame.IsFunction or AFrame.HasParentRefs or AFrame.IsRootObject or
+     Assigned(AFrame.ImportedGlobals) or Assigned(AFrame.ImportedTypes) or
+     (AFrame.Chunk.State <> csRunning) then
+    exit;
+
+  if FPoolVerify then begin
+    Inc(FPoolGives);
+    if FPoolGives and 63 = 0 then
+      if FGC.ReachableFromRoots(AFrame) then
+        raise Exception.Create('Frame pool verification failed: a popped scope is still reachable');
+  end;
+
+  if not Assigned(AState.FramePool) then begin
+    AState.FramePool := TTopazXFramePool.Create;
+    AState.FramePool.Collector := FGC;
+    FGC.AddRoot(AState.FramePool);
+  end;
+  if not AState.FramePool.Give(AFrame) then
+    exit;
+
+  Locals := AFrame.Chunk.Locals;
+  for I := Locals.LSize - 1 downto 0 do begin
+    Locals.L[I].Clear(Locals);
+    Locals.L[I].Variable := nil;
+  end;
+  Locals.LSize := 0;
+end;
+
 procedure TTopazXVirtualMachine.PerformPOPSF(
   var AState: TTopazXVirtualMachineRunState);
+var
+  Popped: TTopazXStackFrame;
 begin
+  Popped := AState.ActiveStackFrame;
   Dec(AState.CurentStackFrame);
 
   AState.StackFrames.Pop;
+  if Assigned(Popped.PooledCode) then
+    RecycleScope(AState, Popped);
 
   if AState.ActiveStackFrame.ModuleID <> 0 then
     AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
@@ -17716,9 +18054,14 @@ end;
 
 procedure TTopazXVirtualMachine.PerformDROPSF(
   var AState: TTopazXVirtualMachineRunState);
+var
+  Popped: TTopazXStackFrame;
 begin
+  Popped := AState.ActiveStackFrame;
   Dec(AState.CurentStackFrame);
   AState.StackFrames.Pop;
+  if Assigned(Popped.PooledCode) and not Popped.IsFunction then
+    RecycleScope(AState, Popped);
   if AState.ActiveStackFrame.ModuleID <> 0 then
     AState.CurrentModule := AState.ActiveStackFrame.ModuleID;
 end;
@@ -18206,6 +18549,7 @@ begin
        (Loop.Variables[I].ReadOnly <> ReadOnly) then
       exit;
 
+    Loop.Variables[I].Value := Pointer(Value);
     case Kind of
       lkInteger: ARun.Buffer[I] := PLongInt(Value.FData)^;
       lkDouble: ARun.Buffer[I] := PInt64(Value.FData)^;
@@ -18625,6 +18969,7 @@ type
   public
     VM: TTopazXVirtualMachine;
     State: ^TTopazXVirtualMachineRunState;
+    Loop: TTopazNativeLoop;
     function Resolve(var ACallee: TTopazLoopCallee): Boolean;
   end;
 
@@ -18638,6 +18983,7 @@ var
   NameHash: UInt32;
   ReturnType: TTopazXType;
   K: TTopazLoopKind;
+  ParamType, ElementType: TTopazXType;
   I: SizeInt;
 begin
   Result := False;
@@ -18649,11 +18995,16 @@ begin
   SetLength(Args, Length(ACallee.Params));
   try
     for I := 0 to High(Args) do
-      Args[I] := TTopazXObject.Create(VM.FBasicTypes[OBJECT_KINDS[ACallee.Params[I]]]);
+      if ACallee.Params[I] in [lkIntegerArray, lkDoubleArray] then
+        Args[I] := TTopazXObject(Loop.Variables[ACallee.Sources[I]].Value)
+      else
+        Args[I] := TTopazXObject.Create(
+          VM.FBasicTypes[OBJECT_KINDS[ACallee.Params[I]]]);
     VM.InternalFindFunction(State^, NameHash, Args, Overload);
   finally
     for I := 0 to High(Args) do
-      Args[I].Free;
+      if not (ACallee.Params[I] in [lkIntegerArray, lkDoubleArray]) then
+        Args[I].Free;
   end;
 
   if not Assigned(Overload) or (fpfAsync in Overload.FPrototype.Flags) or
@@ -18671,11 +19022,22 @@ begin
      (Length(Overload.FPrototype.Params.Properties) <> Length(ACallee.Params)) then
     exit;
 
-  for I := 0 to High(ACallee.Params) do
-    if not (Overload.FPrototype.Params.Properties[I].RefType in [prfDefault, prfConst]) or
-       (TTopazXType(Overload.FPrototype.Params.Properties[I].XType) <>
-        VM.FBasicTypes[OBJECT_KINDS[ACallee.Params[I]]]) then
+  for I := 0 to High(ACallee.Params) do begin
+    if not (Overload.FPrototype.Params.Properties[I].RefType in [prfDefault, prfConst]) then
       exit;
+    ParamType := TTopazXType(Overload.FPrototype.Params.Properties[I].XType);
+    if ACallee.Params[I] in [lkIntegerArray, lkDoubleArray] then begin
+      if not ACallee.Generator or (ParamType.ClassType <> TTopazXTypeArray) then
+        exit;
+      if ACallee.Params[I] = lkIntegerArray then
+        ElementType := VM.FBasicTypes[okLongInt]
+      else
+        ElementType := VM.FBasicTypes[okDouble];
+      if TTopazXTypeArray(ParamType).ArrayType <> ElementType then
+        exit;
+    end else if ParamType <> VM.FBasicTypes[OBJECT_KINDS[ACallee.Params[I]]] then
+      exit;
+  end;
 
   ReturnType := TTopazXType(Overload.FPrototype.ReturnXType);
   ACallee.ReturnKind := lkNone;
@@ -18716,6 +19078,7 @@ begin
   try
     Resolver.VM := Self;
     Resolver.State := @AState;
+    Resolver.Loop := Loop;
     if not Loop.Compiled then begin
       if not CompileTopazNativeLoop(Self, Loop, @Resolver.Resolve) then begin
         Loop.Disabled := True;
@@ -19030,6 +19393,9 @@ begin
     viFuncExt: begin
       LibraryName := TTopazXEmitter(AState.Emmiter).GetName(
         AState.Code[AState.Position].Source.First);
+      {$IFDEF UNIX}
+      LibraryName := StringReplace(LibraryName, '', '/', [rfReplaceAll]);
+      {$ENDIF}
       if (LibraryName <> '') and
          (ExtractFileDrive(LibraryName) = '') and
          (LibraryName[1] <> PathDelim) and (LibraryName[1] <> '/') and
@@ -19053,6 +19419,7 @@ begin
 
   FuncOvld.Prototype := Proto;
   if FuncOvld is TTopazXFunctionDefaultOverload then begin
+    AState.ActiveStackFrame.PinChain;
     AState.ActiveStackFrame.Captured := True;
     TTopazXFunctionDefaultOverload(FuncOvld).ClosureFrame :=
       AState.ActiveStackFrame;
@@ -19951,7 +20318,7 @@ begin
                 viJumpT:
                   if RunState.Registers.C then
                     RunState.Position := RunState.Code[OldPosition].Source.Immediate - 1;
-                viAdd, viSub, viMul, viMod, viFDiv, viLt, viGt, viEq, viLEq,
+                viAdd, viSub, viMul, viMod, viDiv, viFDiv, viLt, viGt, viEq, viLEq,
                 viGEq, viNEq:
                   if (FOptimizationLevel < tlO1) or
                      not TryFastArith(RunState, RunState.Code[OldPosition]) then
@@ -21577,12 +21944,8 @@ begin
       {$elseif defined(CPUAARCH64)}
       Inc(Context^.uc_mcontext^.__ss.__pc, 4);
       {$endif}
-    {$else}
-      {$if defined(CPUX86_64)}
-      Inc(Context^.uc_mcontext.gregs[REG_RIP]);
-      {$elseif defined(CPUAARCH64)}
-      Inc(Context^.uc_mcontext.pc, 4);
-      {$endif}
+    {$elseif defined(CPUAARCH64)}
+      Inc(PUContext(Context)^.uc_mcontext.pc, 4);
     {$endif}
   end;
 end;

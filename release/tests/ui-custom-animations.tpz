@@ -1,0 +1,100 @@
+use Core.GUI(Window, Panel, Animation, Application as App);
+
+var Passed := 0;
+var Failed := 0;
+
+function Check(OK: Boolean, Name: UnicodeString);
+  if OK then begin
+    Passed += 1;
+    PrintLine('PASS ', Name);
+  end else begin
+    Failed += 1;
+    PrintLine('FAIL ', Name);
+  end;
+end;
+
+var W := Window();
+W.Resize(300, 200);
+var Root := Panel();
+W.AddElement(Root);
+
+var Plain := Animation.New(200);
+var PlainTicks := 0;
+var PlainLast := -1.0;
+var PlainMonotonic := true;
+var PlainEnded := false;
+Plain.Easing := 'linear';
+Plain.OnUpdate := ^@VarArgs function(Sender: auto, V: Double): Boolean;
+  PlainTicks += 1;
+  if V < PlainLast then PlainMonotonic := false;
+  PlainLast := V;
+  Result := true;
+end;
+
+var Keyed := Animation.New(300);
+var KeyedMax := 0.0;
+var KeyedEnded := false;
+Keyed.AddKeyframe(0, 10).AddKeyframe(0.5, 100, 'ease-out').AddKeyframe(1, 50);
+Keyed.OnUpdate := ^@VarArgs function(Sender: auto, V: Double): Boolean;
+  if V > KeyedMax then KeyedMax := V;
+  Result := true;
+end;
+
+var Chain := Animation.New(100);
+var ChainRuns := 0;
+Chain.OnEnd := ^@VarArgs function(Sender: auto): Boolean;
+  ChainRuns += 1;
+  if ChainRuns < 3 then Chain.Start();
+  Result := true;
+end;
+
+var Delayed := Animation.New(100);
+Delayed.Delay := 500;
+var DelayedEnded := false;
+
+var Bad := false;
+try
+  Plain.Easing := 'wobble';
+except
+  Bad := true;
+end;
+Check(Bad, 'Unknown easing rejected');
+Check(not Plain.Running, 'Not running before Start');
+
+var Cancelled := Animation.New(5000);
+Cancelled.Start();
+Check(Cancelled.Running, 'Running after Start');
+Cancelled.Stop();
+Check(not Cancelled.Running, 'Stop cancels');
+
+Plain.OnEnd := ^@VarArgs function(Sender: auto): Boolean;
+  PlainEnded := true;
+  Result := true;
+end;
+Keyed.OnEnd := ^@VarArgs function(Sender: auto): Boolean;
+  KeyedEnded := true;
+  Result := true;
+end;
+Delayed.OnEnd := ^@VarArgs function(Sender: auto): Boolean;
+  DelayedEnded := true;
+  if PlainEnded and KeyedEnded and (ChainRuns = 3) then begin
+    Check(PlainTicks > 1, 'Plain animation ticked');
+    Check(PlainMonotonic, 'Plain animation is monotonic');
+    Check(Plain.Value = 1.0, 'Plain animation ends at 1');
+    Check(Plain.Progress = 1.0, 'Progress ends at 1');
+    Check(not Plain.Running, 'Not running after end');
+    Check(KeyedMax >= 99.0, 'Keyframe peak reached');
+    Check(Keyed.Value = 50.0, 'Keyframe end value');
+    Check(ChainRuns = 3, 'Restart inside OnEnd works');
+    PrintLine('FINAL: PASS=', Passed, ' FAIL=', Failed);
+    App.Terminate();
+  end;
+  Result := true;
+end;
+
+Plain.Start();
+Keyed.Start();
+Chain.Start();
+Delayed.Start();
+W.Show();
+App.Run();

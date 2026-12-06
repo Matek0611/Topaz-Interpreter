@@ -1,0 +1,199 @@
+use Core.GUI(Window, Panel, Application as App);
+use Crystal.Buttons(CrystalButton, CrystalCheckBox);
+use Crystal.Boxes(CrystalLabel);
+use Crystal.Editor(CodeEditor);
+use Core.Dialogs;
+use Core.IO;
+
+{** Code editor demo: semantic colours, colour folding, rendered doc blocks, hover cards, parameter hints, usage lens,
+    completion window, diagnostics, breakpoints, go to declaration, find usages, rename, quick fixes, breadcrumbs and sticky scroll. }
+
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  PrintLine('GUI error (', Details['Source'], '): ', Details['Message']);
+  Result := false;
+end;
+
+var NL := Core.Text.FromCharCode(10);
+
+var Sample :=
+  'use Core.GUI(Window, Panel);' + NL + NL +
+  '{** Adds **one** to the value, see *Next* and `Result`.' + NL +
+  '    @param Value the number to increase' + NL +
+  '    @returns the increased value }' + NL +
+  'function Next(Value: Integer): Integer;' + NL +
+  '  Result := Value + 1;' + NL +
+  'end;' + NL + NL +
+  '{** Computes the **Fibonacci** number for `N`.' + NL +
+  '' + NL +
+  '    Uses plain recursion, so keep `N` small:' + NL +
+  '    - fast for N below 20' + NL +
+  '    - exponential afterwards' + NL +
+  '    @param N index of the number' + NL +
+  '    @returns the Fibonacci number }' + NL +
+  'function Fibonacci(N: Integer): Integer;' + NL +
+  '  if N < 2 then begin' + NL +
+  '    exit N;' + NL +
+  '  end;' + NL +
+  '  Result := Fibonacci(N - 1) + Fibonacci(N - 2);' + NL +
+  'end;' + NL + NL +
+  '{** Keeps a running total. }' + NL +
+  'type Counter = component' + NL +
+  '  public var Total: Integer;' + NL +
+  '  public var Unused: Integer;' + NL + NL +
+  '  {** Adds `Amount` to `Total`.' + NL +
+  '      @param Amount the value to add }' + NL +
+  '  public method Add(Amount: Integer);' + NL +
+  '    Self.Total := Self.Total + Amount;' + NL +
+  '  end;' + NL +
+  'end;' + NL + NL +
+  'var Box := Counter();' + NL +
+  'for var I := 0..10 do begin' + NL +
+  '  Box.Add(Fibonacci(I));' + NL +
+  '  PrintLine(Next(I), Box.Total);' + NL +
+  'end;' + NL +
+  'var Broken := Fibonacci(;' + NL;
+
+var W := Window();
+W.Title := 'Code editor demo';
+W.Resize(1100, 760);
+W.Center();
+
+var Root := Panel();
+Root.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex', 'FlexDirection': 'column', 'Background': $F3F3F3FF]);
+
+var Bar := Panel();
+Bar.Update(#['Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'wrap', 'Width': '100%', 'Gap': 8, 'AlignItems': 'center',
+  'Padding': #['Left': 10, 'Right': 10, 'Top': 8, 'Bottom': 8]]);
+
+var Status := CrystalLabel.New('F12 declaration | Alt+F7 usages | Shift+F6 rename | Alt+Enter actions | Ctrl+Space completion | Ctrl+Alt+L format');
+Status.Root.Update(#['Width': '100%', 'Padding': #['Left': 10, 'Top': 4, 'Bottom': 6]]);
+
+var Code := CodeEditor();
+Code.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+Code.ShowMinimap := True;
+Code.Text := Sample;
+Code.LanguageService := True;
+Code.SetRunLines([5, 18]);
+
+Code.OnRun := ^function();
+  Status.Caption := 'Run requested from line ' + String(Code.GutterLine + 1);
+end;
+Code.OnBreakpoint := ^function();
+  Status.Caption := 'Breakpoints: ' + String(Code.Breakpoints().Size());
+end;
+Code.OnQuickFix := ^function();
+  Code.AddQuickFix('Wrap line in PrintLine', 'wrap');
+end;
+Code.OnAction := ^function();
+  Status.Caption := 'Custom action: ' + Code.ActionId;
+end;
+
+{** Loads a source file into the editor, picking the language from its extension, and reports its size and load time. }
+function Load(APath: String);
+  var Started := Integer(System.Ticks());
+  var Source := Core.IO.ReadText(APath);
+  var Name := Core.Text.Lower(APath);
+  var Dot := Core.Text.Find(Name, '.', 0);
+  var Extension := '';
+  while Dot >= 0 do begin
+    Extension := Core.Text.Copy(Name, Dot + 1, Core.Text.Length(Name));
+    Dot := Core.Text.Find(Name, '.', Dot + 1);
+  end;
+  var Language := 'topaz';
+  if (Extension = 'pas') or (Extension = 'inc') or (Extension = 'pp') or (Extension = 'lpr') then Language := 'pascal'
+  else if Extension = 'py' then Language := 'python'
+  else if (Extension = 'js') or (Extension = 'ts') then Language := 'c'
+  else if (Extension = 'c') or (Extension = 'h') then Language := 'c'
+  else if (Extension = 'cpp') or (Extension = 'hpp') then Language := 'cpp';
+  Code.Language := Language;
+  Code.LanguageService := Language = 'topaz';
+  Code.SetRunLines([]);
+  Code.FileName := APath;
+  Code.Text := Source;
+  Status.Caption := APath + ' | ' + String(Code.LineCount) + ' lines | loaded in ' + String(Integer(System.Ticks()) - Started) + ' ms';
+end;
+
+function Tool(ACaption: String): CrystalButton;
+  Result := CrystalButton.New(ACaption);
+  Bar.AddChild(Result.Root);
+end;
+
+Tool('Open...').OnClick := ^function();
+  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': 'Open source file',
+    'Filter': 'Source files|*.tpz;*.pas;*.inc;*.py;*.js;*.ts;*.c;*.cpp;*.h|All files|*.*']);
+  if Picked['Accepted'] then Load(Picked['Path']);
+end;
+Tool('Declaration').OnClick := ^function();
+  Code.GoToDefinition();
+end;
+Tool('Usages').OnClick := ^function();
+  Code.FindUsages();
+end;
+Tool('Rename').OnClick := ^function();
+  Code.BeginRename();
+end;
+Tool('Actions').OnClick := ^function();
+  Code.ShowActions();
+end;
+Tool('Format').OnClick := ^function();
+  Code.FormatDocument();
+end;
+Tool('Reset').OnClick := ^function();
+  Code.Language := 'topaz';
+  Code.LanguageService := True;
+  Code.FileName := '';
+  Code.Text := Sample;
+  Code.SetRunLines([5, 18]);
+  Status.Caption := 'Sample restored';
+end;
+
+var Docs := CrystalCheckBox.New('Rendered docs');
+Docs.Checked := True;
+Docs.OnClick := ^function();
+  Code.RenderDocs := Docs.Checked;
+end;
+var Sticky := CrystalCheckBox.New('Sticky scroll');
+Sticky.Checked := True;
+Sticky.OnClick := ^function();
+  Code.StickyScroll := Sticky.Checked;
+end;
+var Crumbs := CrystalCheckBox.New('Breadcrumbs');
+Crumbs.Checked := True;
+Crumbs.OnClick := ^function();
+  Code.Breadcrumbs := Crumbs.Checked;
+end;
+var Inlays := CrystalCheckBox.New('Inline errors');
+Inlays.Checked := True;
+Inlays.OnClick := ^function();
+  Code.InlayMessages := Inlays.Checked;
+end;
+var Hints := CrystalCheckBox.New('Parameter hints');
+Hints.Checked := True;
+Hints.OnClick := ^function();
+  Code.InlayHints := Hints.Checked;
+end;
+var Lens := CrystalCheckBox.New('Usage lens');
+Lens.Checked := True;
+Lens.OnClick := ^function();
+  Code.UsageLens := Lens.Checked;
+end;
+var Minimap := CrystalCheckBox.New('Minimap');
+Minimap.Checked := True;
+Minimap.OnClick := ^function();
+  Code.ShowMinimap := Minimap.Checked;
+end;
+Bar.AddChild(Minimap.Root);
+Bar.AddChild(Docs.Root);
+Bar.AddChild(Sticky.Root);
+Bar.AddChild(Crumbs.Root);
+Bar.AddChild(Inlays.Root);
+Bar.AddChild(Hints.Root);
+Bar.AddChild(Lens.Root);
+
+Root.AddChild(Bar);
+Root.AddChild(Code.Root);
+Root.AddChild(Status.Root);
+W.AddElement(Root);
+W.Show();
+App.Run();

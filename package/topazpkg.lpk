@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="78">
+    <Files Count="89">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -348,6 +348,51 @@
         <Filename Value="..\modules\inc\topaz.natives.registration.inc"/>
         <Type Value="Include"/>
       </Item78>
+      <Item79>
+        <Filename Value="..\modules\inc\topaz.dialogs.unix.inc"/>
+        <Type Value="Include"/>
+      </Item79>
+      <Item80>
+        <Filename Value="..\modules\inc\topaz.gpu.cpu.inc"/>
+        <Type Value="Include"/>
+      </Item80>
+      <Item81>
+        <Filename Value="..\modules\inc\topaz.gpu.opencl.inc"/>
+        <Type Value="Include"/>
+      </Item81>
+      <Item82>
+        <Filename Value="..\modules\inc\topaz.gpu.unix.inc"/>
+        <Type Value="Include"/>
+      </Item82>
+      <Item83>
+        <Filename Value="..\modules\inc\topaz.gtk.resolve.inc"/>
+        <Type Value="Include"/>
+      </Item83>
+      <Item84>
+        <Filename Value="..\modules\inc\topaz.jit.auto.inc"/>
+        <Type Value="Include"/>
+      </Item84>
+      <Item85>
+        <Filename Value="..\modules\inc\topaz.jit.loop.inc"/>
+        <Type Value="Include"/>
+      </Item85>
+      <Item86>
+        <Filename Value="..\modules\inc\topaz.ui.unix.canvas.inc"/>
+        <Type Value="Include"/>
+      </Item86>
+      <Item87>
+        <Filename Value="..\modules\inc\topaz.ui.unix.elements.inc"/>
+        <Type Value="Include"/>
+      </Item87>
+      <Item88>
+        <Filename Value="..\modules\inc\topaz.ui.unix.menus.inc"/>
+        <Type Value="Include"/>
+      </Item88>
+      <Item89>
+        <Filename Value="..\modules\topaz.gtk.pas"/>
+        <AddToUsesPkgSection Value="False"/>
+        <UnitName Value="Topaz.Gtk"/>
+      </Item89>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

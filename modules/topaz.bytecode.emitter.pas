@@ -59,6 +59,7 @@ type
     function StmtExtension: TTopazStatement;
     function IsExtensionStart: Boolean;
     function StmtIf: TTopazStatement;
+    function StmtLoopControl: TTopazStatement;
     function StmtFor: TTopazStatement;
     function StmtRepeat: TTopazStatement;
     function StmtWhile: TTopazStatement;
@@ -197,6 +198,7 @@ type
     FuncDepth: SizeInt;
     ReturnsValue: array of Boolean;
     LoopFrames, LoopFinalizers: array of SizeInt;
+    LoopBase: SizeInt;
     LoopBreaks, LoopContinues: array of array of SizeInt;
   public
     procedure Init(const AEmitter: TTopazXEmitter);
@@ -969,69 +971,8 @@ begin
         Next;
         Result := StmtRaise();
       end;
-      stkContinue: begin
-        Tok := FCurrent;
-        Next;
-
-        if Check(stkSemicolon) then begin
-          Expect(stkSemicolon);
-          Result := TTopazContinueStatement.Create(Tok, nil);
-        end else begin
-          Expect(stkIf);
-          Expr := ElmtExpression(false);
-          if not Check(stkSemicolon) then Expr.Free;
-          Expect(stkSemicolon);
-
-          Result := TTopazContinueStatement.Create(Tok, Expr);
-        end;
-      end;
-      stkBreak: begin
-        Tok := FCurrent;
-        Next;
-
-        if Check(stkSemicolon) then begin
-          Expect(stkSemicolon);
-          Result := TTopazBreakStatement.Create(Tok, nil, nil, betDefault)
-        end else begin
-          ExitExpr := nil;
-          Expr := nil;
-          Bet := betDefault;
-
-          if Check(stkRoundLeft) then begin
-            Expect(stkRoundLeft);
-
-            if Check(stkExit) then begin
-              Expect(stkExit);
-              Bet := betAll;
-            end else begin
-              Bet := betParam;
-              ExitExpr := ElmtExpression(false);
-            end;
-
-            if not Check(stkRoundRight) and Assigned(ExitExpr) then
-              ExitExpr.Free;
-
-            Expect(stkRoundRight);
-
-            if not Check(stkSemicolon) and Assigned(ExitExpr) then
-              ExitExpr.Free;
-          end;
-
-          if Check(stkIf) then begin
-            Expect(stkIf);
-            Expr := ElmtExpression(false);
-
-            if not Check(stkSemicolon) then begin
-              if Assigned(ExitExpr) then
-                ExitExpr.Free;
-              Expr.Free;
-            end;
-          end;
-
-          Expect(stkSemicolon);
-          Result := TTopazBreakStatement.Create(Tok, Expr, ExitExpr, Bet);
-        end;
-      end;
+      stkContinue, stkBreak:
+        Result := StmtLoopControl;
       stkAsm: begin
         Next;
         Result := StmtAsm();
@@ -2249,6 +2190,47 @@ begin
   end;
 end;
 
+function TTopazXParser.StmtLoopControl: TTopazStatement;
+var
+  Token: TTopazSourceToken;
+  Condition: TTopazExpression;
+  Levels: Int64;
+begin
+  Token := FCurrent;
+  Next;
+  Levels := 1;
+
+  if Match([stkRoundLeft]) then begin
+    if Match([stkExit]) then
+      Levels := -1
+    else begin
+      if not Check(stkInteger) or
+         not TryStrToInt64(AnsiString(FCurrent.Term), Levels) or (Levels < 1) then
+        raise ETopazSyntaxError.Create(FCurrent.StartPos, FCurrent.EndPos,
+          secCustom, ['The loop count must be a whole number of at least 1.']);
+      Next;
+    end;
+    Expect(stkRoundRight);
+  end;
+
+  Condition := nil;
+  try
+    if Match([stkIf]) then begin
+      Condition := ElmtExpression(false);
+    end;
+    Expect(stkSemicolon);
+  except
+    Condition.Free;
+    raise;
+  end;
+
+  if Token.Kind = stkBreak then
+    Result := TTopazBreakStatement.Create(Token, Condition, nil, betDefault)
+  else
+    Result := TTopazContinueStatement.Create(Token, Condition);
+  TTopazLoopControlStatement(Result).Levels := Levels;
+end;
+
 function TTopazXParser.StmtIf: TTopazStatement;
 var
   Expr: TTopazExpression;
@@ -2520,6 +2502,7 @@ begin
             secIllegalExpression, []);
       end else begin
         HandlerTypes := TTopazExpressions.Create;
+        HandlerBody := nil;
         try
           HandlerBody := ParseBlockUntil([stkFinally, stkEnd]);
           Handlers.Add(TTopazTryExceptionHandler.Create(HandlerTypes,
@@ -2995,6 +2978,7 @@ begin
 
   while Match(AKinds) do begin
     Op := FPrevious;
+    Expr := nil;
 
     try
       Expr := ASecond();
@@ -3428,6 +3412,7 @@ var
   Stmt: TTopazStatement = nil;
   Reslv: TTopazXResolver;
   ModName: TTopazSourceString;
+  Before: TTopazSourceSize;
 begin
   try
     FHasError := false;
@@ -3460,6 +3445,7 @@ begin
     end;
 
     while not Check(stkEOF) do begin
+      Before := FCurrent.StartPos.Index;
       try
         Stmt := StmtDeclaration(true);
       except
@@ -3471,7 +3457,7 @@ begin
 
       if Assigned(Stmt) then
         AStatements.Add(Stmt)
-      else
+      else if FCurrent.StartPos.Index = Before then
         break;
 
       Stmt := nil;
@@ -4008,6 +3994,7 @@ begin
 
   PrevPos := TTopazSourcePosition.Empty;
   JumpOffset := 0;
+  LoopBase := 0;
   AsArgument := TBooleanArray.Create(False);
   ModuleID := 0;
   DataEx := 0;
@@ -5751,7 +5738,11 @@ begin
   for i := 0 to TTopazBlockStatement(AStmt).Statements.Count-1 do begin
     AnalyzeStatement(TTopazBlockStatement(AStmt).Statements[i], AState);
 
-    if (FVM.OptimizationLevel > tlO0) and (TTopazBlockStatement(AStmt).Statements[i].Kind in [skBreak, skContinue, skExit, skStop]) then
+    if (FVM.OptimizationLevel > tlO0) and
+       ((TTopazBlockStatement(AStmt).Statements[i].Kind in [skExit, skStop]) or
+        ((TTopazBlockStatement(AStmt).Statements[i].Kind in [skBreak, skContinue]) and
+         not Assigned(TTopazLoopControlStatement(
+           TTopazBlockStatement(AStmt).Statements[i]).Condition))) then
       break;
   end;
 
@@ -5981,12 +5972,19 @@ procedure TTopazXEmitter.AnalyzeLoopControlStatement(const AStmt: TTopazStatemen
   var AState: TTopazXEmitterState);
 var
   VirtualCode: TTopazXVirtualCode;
-  SkipPos, JumpPos, I, Top: SizeInt;
+  SkipPos, JumpPos, I, Top, Levels: SizeInt;
   Finalizers: array of TTopazBlockStatement;
 begin
-  Top := High(AState.LoopFrames);
-  if Top < 0 then
-    exit;
+  if Length(AState.LoopFrames) <= AState.LoopBase then
+    raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secOutsideLoop,
+      [IfThen(AStmt.Kind = skBreak, 'break', 'continue')]);
+  Levels := TTopazLoopControlStatement(AStmt).Levels;
+  if Levels < 0 then
+    Levels := Length(AState.LoopFrames) - AState.LoopBase;
+  if Levels > Length(AState.LoopFrames) - AState.LoopBase then
+    raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secCustom,
+      ['The loop count is larger than the number of surrounding loops.']);
+  Top := Length(AState.LoopFrames) - Levels;
   SkipPos := -1;
   if Assigned(TTopazLoopControlStatement(AStmt).Condition) then begin
     VirtualCode.Reset;
@@ -7104,7 +7102,7 @@ var
 
   procedure AnalyzeFunctionBody;
   var
-    BodyIndex: SizeInt;
+    BodyIndex, PrevLoopBase: SizeInt;
   begin
     VirtualCode.Reset;
     VirtualCode.Instruction := viFuncImpl;
@@ -7149,6 +7147,8 @@ var
         AState.LocalsStack[High(AState.LocalsStack)].AddLocal(InbuiltLocal);
       end;
 
+      PrevLoopBase := AState.LoopBase;
+      AState.LoopBase := Length(AState.LoopFrames);
       InterlockedIncrement64(AState.FuncDepth);
       SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) + 1);
       AState.ReturnsValue[High(AState.ReturnsValue)] := Assigned(FuncProto.ReturnXType) and
@@ -7159,6 +7159,7 @@ var
         AnalyzeStatement(TTopazBlockStatement(S.Body).Statements[BodyIndex], AState);
       SetLength(AState.ReturnsValue, Length(AState.ReturnsValue) - 1);
       InterlockedDecrement64(AState.FuncDepth);
+      AState.LoopBase := PrevLoopBase;
 
       AState.Registers := FuncRegs;
       AState.UsedRegisters := FuncUsedRegs;
@@ -7473,12 +7474,16 @@ begin
   FNames[VirtualCode.Destination] := TopazUpperCase(S.Name.Term);
   VirtualCode.Reset;
 
+  InternalCode := '';
+  KernelUsesGlobalThreadIndex := False;
   if fpfKernel in FuncProto.Flags then begin
     if FuncProto.Flags * [fpfNative, fpfExternal, fpfAsync, fpfGenerator,
       fpfVariadic, fpfMappedArgs, fpfMethod] <> [] then
       raise ETopazSyntaxError.Create(S.StartPos, S.EndPos, secCustom,
         ['GPU kernels cannot be combined with native, external, async, ' +
          'variadic, mapped, or method function flags.']);
+    TopazKernelSelfCall := False;
+    try
     {$ifdef Windows}
     InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
       gkstHLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
@@ -7492,8 +7497,31 @@ begin
     InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
       gkstVulkanGLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
       FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    InternalCode := InternalCode + TOPAZ_GPU_SECTION_OPENCL +
+      GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+        gkstOpenCL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+        FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex) +
+      TOPAZ_GPU_SECTION_CPU +
+      GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+        gkstCPU, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+        FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
     {$endif}
     {$endif}
+    except
+      on E: ETopazSyntaxError do begin
+        if not TopazKernelSelfCall then
+          raise;
+        FuncProto.Flags := FuncProto.Flags - [fpfKernel] + [fpfNative];
+        FuncProto.UpdateHash;
+        FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+        VirtualCode := AState.Code[FuncDeclPos];
+        VirtualCode.Source.Immediate := FuncProto.HashCache;
+        AState.Code[FuncDeclPos] := VirtualCode;
+      end;
+    end;
+  end;
+
+  if fpfKernel in FuncProto.Flags then begin
     FuncProto.KernelUsesGlobalThreadIndex := KernelUsesGlobalThreadIndex;
     FVM.FunctionPrototype[FuncProto.HashCache]^ := FuncProto;
     AddInternalCodeMetadata(InternalCode);
