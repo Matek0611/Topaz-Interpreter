@@ -1,5 +1,6 @@
 var
   LangNatives: TStringList = nil;      { module|name|signature|params|return }
+  LangNativeSeen: TStringList = nil;
   LangProject: TTopazASTProject = nil;
   LangExitRegistered: Boolean = False;
   LangParses: Integer = 0;
@@ -18,6 +19,12 @@ var
   I: SizeInt;
 begin
   if LangNatives = nil then LangNatives := TStringList.Create;
+  if LangNativeSeen = nil then begin
+    LangNativeSeen := TStringList.Create;
+    LangNativeSeen.Sorted := True;
+    LangNativeSeen.CaseSensitive := True;
+    LangNativeSeen.Duplicates := dupIgnore;
+  end;
   Params := '';
   for I := 0 to High(ANames) do begin
     if I > 0 then Params := Params + ', ';
@@ -25,7 +32,11 @@ begin
   end;
   Sig := 'function ' + AName + '(' + Params + ')';
   if AReturn <> '' then Sig := Sig + ': ' + AReturn;
-  LangNatives.Add(UTF8Encode(AModule + '|' + AName + '|' + Sig + '|' + Params + '|' + AReturn));
+  Sig := AModule + '|' + AName + '|' + Sig + '|' + Params + '|' + AReturn;
+  I := LangNativeSeen.Count;
+  LangNativeSeen.Add(UTF8Encode(Sig));
+  if LangNativeSeen.Count > I then
+    LangNatives.Add(UTF8Encode(Sig));
 end;
 
 

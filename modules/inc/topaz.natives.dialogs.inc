@@ -149,30 +149,30 @@ begin
   try
     Pairs := nil;
     Put('Accepted', TTopazXObject(VM.CreateObjectBoolean(AValue.Accepted)));
-    Put('Status', TTopazXObject(VM.CreateObjectUnicode(AValue.Status)));
+    Put('Status', TTopazXObject(NewText(VM, AValue.Status)));
     if Length(AValue.Paths) > 0 then
-      Put('Path', TTopazXObject(VM.CreateObjectUnicode(AValue.Paths[0])))
+      Put('Path', TTopazXObject(NewText(VM, AValue.Paths[0])))
     else
       Put('Path', TTopazXObject(VM.CreateObjectUnicode('')));
     PathArray := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashStringArray)));
     Put('Paths', PathArray);
     SetLength(Paths, Length(AValue.Paths));
     for I := 0 to High(AValue.Paths) do begin
-      PathObject := TTopazXObject(VM.CreateObjectUnicode(AValue.Paths[I]));
+      PathObject := TTopazXObject(NewText(VM, AValue.Paths[I]));
       PathArray.AddChild(PathObject);
       Paths[I] := PathObject;
     end;
     TTopazXTypeArray(PathArray.Typ).SetObjectItems(PathArray, Paths);
-    Put('Color', TTopazXObject(VM.CreateObjectLongInteger(Int64(AValue.Color))));
-    Put('FontName', TTopazXObject(VM.CreateObjectUnicode(AValue.FontName)));
-    Put('FontSize', TTopazXObject(VM.CreateObjectDouble(AValue.FontSize)));
+    Put('Color', TTopazXObject(NewInteger(VM, Int64(AValue.Color))));
+    Put('FontName', TTopazXObject(NewText(VM, AValue.FontName)));
+    Put('FontSize', TTopazXObject(NewDouble(VM, AValue.FontSize)));
     Put('Bold', TTopazXObject(VM.CreateObjectBoolean(AValue.Bold)));
     Put('Italic', TTopazXObject(VM.CreateObjectBoolean(AValue.Italic)));
-    Put('Button', TTopazXObject(VM.CreateObjectLongInteger(AValue.Button)));
-    Put('Printer', TTopazXObject(VM.CreateObjectUnicode(AValue.Printer)));
-    Put('Copies', TTopazXObject(VM.CreateObjectLongInteger(AValue.Copies)));
-    Put('FromPage', TTopazXObject(VM.CreateObjectLongInteger(AValue.FromPage)));
-    Put('ToPage', TTopazXObject(VM.CreateObjectLongInteger(AValue.ToPage)));
+    Put('Button', TTopazXObject(NewInteger(VM, AValue.Button)));
+    Put('Printer', TTopazXObject(NewText(VM, AValue.Printer)));
+    Put('Copies', TTopazXObject(NewInteger(VM, AValue.Copies)));
+    Put('FromPage', TTopazXObject(NewInteger(VM, AValue.FromPage)));
+    Put('ToPage', TTopazXObject(NewInteger(VM, AValue.ToPage)));
     TTopazXTypeMap(Result.Typ).SetObjectItems(Result, Pairs);
   finally
     VM.GC.RemoveRoot(Result);

@@ -50,7 +50,7 @@ function GUIAPP_GetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObject
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Name));
+  AResult := NewText(AVM, TopazApplication^.Name);
 end;
 
 function GUIAPP_SetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -63,14 +63,14 @@ end;
 function GUIAPP_GetLanguage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Language));
+  AResult := NewText(AVM, TopazApplication^.Language);
   Result := True;
 end;
 
 function GUIAPP_GetLanguageWarning(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.LanguageWarning));
+  AResult := NewText(AVM, TopazApplication^.LanguageWarning);
   Result := True;
 end;
 
@@ -137,7 +137,7 @@ function GUIAPP_Translate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObje
   var AResult: TTopazXObject): Boolean;
 begin
   try
-    AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Translate(
+    AResult := TTopazXObject(NewText(AVM, TopazApplication^.Translate(
       UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data))));
   except
     on E: EArgumentException do
@@ -165,7 +165,7 @@ end;
 function GUIAPP_GetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(TopazApplication^.Icon));
+  AResult := NewText(AVM, TopazApplication^.Icon);
   Result := True;
 end;
 
@@ -412,6 +412,14 @@ type
     procedure InitializeObject(AObject: TTopazXObject); override;
   end;
 
+  TTopazGUIElementData = class(TTopazXObjectTypData)
+  public
+    Element: PTopazUIElement;
+
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
   { TTopazXTypeGUIElement }
 
   TTopazXTypeGUIElement = class(TTopazXTypeComponent)
@@ -425,6 +433,7 @@ type
 
     function DefaultValue: TTopazXObject; override;
     procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
 
   { TTopazXTypeGUIContextMenu }
@@ -829,7 +838,7 @@ begin
     Text[I * 2 + 2] := Digits[Bytes[I] and 15 + 1];
   end;
 
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  AResult := NewText(TTopazXVirtualMachine(AVM), Text);
   Result := True;
 end;
 
@@ -874,7 +883,7 @@ begin
   if Length(Bytes) > 0 then
     Move(Bytes[0], Raw[1], Length(Bytes));
 
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(
+  AResult := TTopazXObject(NewText(AVM, 
     UnicodeString(EncodeStringBase64(Raw))));
   Result := True;
 end;
@@ -897,7 +906,7 @@ begin
   if Image = nil then
     raise EInvalidOperation.Create('Graphic is not loaded.');
 
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(TopazUIImageSize(Image.Handle).X));
+  AResult := TTopazXObject(NewDouble(AVM, TopazUIImageSize(Image.Handle).X));
   Result := True;
 end;
 
@@ -910,7 +919,7 @@ begin
   if Image = nil then
     raise EInvalidOperation.Create('Graphic is not loaded.');
 
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(TopazUIImageSize(Image.Handle).Y));
+  AResult := TTopazXObject(NewDouble(AVM, TopazUIImageSize(Image.Handle).Y));
   Result := True;
 end;
 
@@ -1055,7 +1064,7 @@ end;
 function GUIGraphicList_Count(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+  AResult := TTopazXObject(NewInteger(AVM, 
     Length(GUIGraphicListData(AArguments[0]).Items)));
   Result := True;
 end;
@@ -1063,7 +1072,7 @@ end;
 function GUIGraphicList_GetWidth(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+  AResult := TTopazXObject(NewInteger(AVM, 
     GUIGraphicListData(AArguments[0]).Width));
   Result := True;
 end;
@@ -1071,7 +1080,7 @@ end;
 function GUIGraphicList_GetHeight(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(
+  AResult := TTopazXObject(NewInteger(AVM, 
     GUIGraphicListData(AArguments[0]).Height));
   Result := True;
 end;
@@ -1115,7 +1124,7 @@ begin
   SetLength(Data.Names, Length(Data.Items));
   SetLength(Data.Overlays, Length(Data.Items));
   Data.Overlays[High(Data.Overlays)] := -1;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(High(Data.Items)));
+  AResult := TTopazXObject(NewInteger(AVM, High(Data.Items)));
   Result := True;
 end;
 
@@ -1145,7 +1154,7 @@ begin
     if Data.Overlays[I] >= Index then
       Inc(Data.Overlays[I]);
 
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Index));
+  AResult := TTopazXObject(NewInteger(AVM, Index));
   Result := True;
 end;
 
@@ -1245,7 +1254,7 @@ begin
       Data.Items[First + I].AddReference;
   end;
 
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(First));
+  AResult := TTopazXObject(NewInteger(AVM, First));
   Result := True;
 end;
 
@@ -1270,11 +1279,11 @@ begin
 
   for I := 0 to High(Data.Names) do
     if Data.Names[I] = Name then begin
-      AResult := TTopazXObject(AVM.CreateObjectLongInteger(I));
+      AResult := TTopazXObject(NewInteger(AVM, I));
       exit(True);
     end;
 
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(-1));
+  AResult := TTopazXObject(NewInteger(AVM, -1));
   Result := True;
 end;
 
@@ -1721,28 +1730,28 @@ begin
   Details := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)));
   VM.GC.AddRoot(Details);
   try
-    Put('Type', TTopazXObject(VM.CreateObjectUnicode(TopazUIEventName(AEvent^.&Type))));
-    Put('X', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.X)));
-    Put('Y', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.LocalPosition.Y)));
-    Put('ScreenX', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.X)));
-    Put('ScreenY', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.GlobalPosition.Y)));
-    Put('Buttons', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons)));
-    Put('Clicks', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks)));
-    Put('DeltaX', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)));
-    Put('DeltaY', TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY)));
+    Put('Type', TTopazXObject(NewText(VM, TopazUIEventName(AEvent^.&Type))));
+    Put('X', TTopazXObject(NewInteger(VM, AEvent^.LocalPosition.X)));
+    Put('Y', TTopazXObject(NewInteger(VM, AEvent^.LocalPosition.Y)));
+    Put('ScreenX', TTopazXObject(NewInteger(VM, AEvent^.GlobalPosition.X)));
+    Put('ScreenY', TTopazXObject(NewInteger(VM, AEvent^.GlobalPosition.Y)));
+    Put('Buttons', TTopazXObject(NewInteger(VM, AEvent^.MouseButtons)));
+    Put('Clicks', TTopazXObject(NewInteger(VM, AEvent^.MouseClicks)));
+    Put('DeltaX', TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaX)));
+    Put('DeltaY', TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaY)));
     Put('Ctrl', TTopazXObject(VM.CreateObjectBoolean(AEvent^.CtrlKey)));
     Put('Shift', TTopazXObject(VM.CreateObjectBoolean(AEvent^.ShiftKey)));
     Put('Alt', TTopazXObject(VM.CreateObjectBoolean(AEvent^.AltKey)));
     Put('Meta', TTopazXObject(VM.CreateObjectBoolean(AEvent^.MetaKey)));
-    Put('Key', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode)));
-    Put('Text', TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)));
+    Put('Key', TTopazXObject(NewInteger(VM, AEvent^.KeyCode)));
+    Put('Text', TTopazXObject(NewText(VM, AEvent^.Text)));
     if AEvent^.&Type = uieError then begin
-      Put('Message', TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)));
-      Put('Source', TTopazXObject(VM.CreateObjectUnicode(AEvent^.ErrorSource)));
-      Put('ClassName', TTopazXObject(VM.CreateObjectUnicode(AEvent^.ErrorClass)));
+      Put('Message', TTopazXObject(NewText(VM, AEvent^.Text)));
+      Put('Source', TTopazXObject(NewText(VM, AEvent^.ErrorSource)));
+      Put('ClassName', TTopazXObject(NewText(VM, AEvent^.ErrorClass)));
     end;
-    Put('Width', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.X)));
-    Put('Height', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.Y)));
+    Put('Width', TTopazXObject(NewInteger(VM, AEvent^.Dimensions.X)));
+    Put('Height', TTopazXObject(NewInteger(VM, AEvent^.Dimensions.Y)));
     if AEvent^.&Type = uieDrawItem then begin
       if AEvent^.DrawCanvas = nil then
         raise EInvalidOperation.Create('DrawItem requires a native drawing context.');
@@ -1750,16 +1759,16 @@ begin
         TTopazXType(VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas]));
       Put('Canvas', DrawCanvas);
       SetSlot(DrawCanvas, 0, AEvent^.DrawCanvas);
-      Put('Index', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.ItemIndex)));
+      Put('Index', TTopazXObject(NewInteger(VM, AEvent^.ItemIndex)));
       Put('Selected', TTopazXObject(VM.CreateObjectBoolean(AEvent^.ItemSelected)));
     end;
 
     if AEvent^.&Type = uieNativeMessage then begin
-      Put('Message', TTopazXObject(VM.CreateObjectLongInteger(Int64(AEvent^.Native.Message))));
-      Put('Param1', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param1)));
-      Put('Param2', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param2)));
-      Put('Param3', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.Param3)));
-      Put('Result', TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Native.ReturnValue)));
+      Put('Message', TTopazXObject(NewInteger(VM, Int64(AEvent^.Native.Message))));
+      Put('Param1', TTopazXObject(NewInteger(VM, AEvent^.Native.Param1)));
+      Put('Param2', TTopazXObject(NewInteger(VM, AEvent^.Native.Param2)));
+      Put('Param3', TTopazXObject(NewInteger(VM, AEvent^.Native.Param3)));
+      Put('Result', TTopazXObject(NewInteger(VM, AEvent^.Native.ReturnValue)));
     end;
 
     TTopazXTypeMap(Details.Typ).SetObjectItems(Details, Items);
@@ -1811,7 +1820,7 @@ var
   Handled: Boolean;
 begin
   Result := ATime;
-  Arg := TTopazXObject(FVM.CreateObjectDouble(ATime));
+  Arg := TTopazXObject(NewDouble(FVM, ATime));
   FVM.GC.AddRoot(Arg);
   try
     if FCallback.Call([Arg], Handled) and FCallback.HasReturnNumber and
@@ -1827,7 +1836,7 @@ var
   Arg: TTopazXObject;
   Handled: Boolean;
 begin
-  Arg := TTopazXObject(FVM.CreateObjectDouble(0.5));
+  Arg := TTopazXObject(NewDouble(FVM, 0.5));
   FVM.GC.AddRoot(Arg);
   try
     Result := FCallback.Call([Arg], Handled) and FCallback.HasReturnNumber and
@@ -2022,7 +2031,7 @@ end;
 function GUIFont_GetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(GUIFontData(AArguments[0]).Font.Name));
+  AResult := NewText(AVM, GUIFontData(AArguments[0]).Font.Name);
   Result := True;
 end;
 
@@ -2036,7 +2045,7 @@ end;
 function GUIFont_GetSize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectDouble(GUIFontData(AArguments[0]).Font.Size));
+  AResult := TTopazXObject(NewDouble(AVM, GUIFontData(AArguments[0]).Font.Size));
   Result := True;
 end;
 
@@ -2055,7 +2064,7 @@ end;
 function GUIFont_GetWeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(GUIFontData(AArguments[0]).Font.Weight));
+  AResult := TTopazXObject(NewInteger(AVM, GUIFontData(AArguments[0]).Font.Weight));
   Result := True;
 end;
 
@@ -2076,7 +2085,7 @@ function GUIFont_GetStyle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObje
 const
   Names: array[TTopazUIElementFontStyle] of UnicodeString = ('normal', 'italic', 'oblique');
 begin
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(Names[GUIFontData(AArguments[0]).Font.Style]));
+  AResult := NewText(AVM, Names[GUIFontData(AArguments[0]).Font.Style]);
   Result := True;
 end;
 
@@ -2099,7 +2108,7 @@ end;
 function GUIFont_GetWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectDouble(GUIFontData(AArguments[0]).Font.Width));
+  AResult := TTopazXObject(NewDouble(AVM, GUIFontData(AArguments[0]).Font.Width));
   Result := True;
 end;
 
@@ -2118,7 +2127,7 @@ end;
 const
   GUIFontVariantNames: array[TTopazUIElementFontVariant] of UnicodeString = (
     'small-caps', 'ligatures', 'oldstyle-figures', 'tabular-figures', 'fractions',
-    'discretionary-ligatures'
+    'discretionary-ligatures', 'no-ligatures'
   );
 
 function GUIFont_GetVariants(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -2133,7 +2142,7 @@ begin
       if Value <> '' then Value := Value + ',';
       Value := Value + GUIFontVariantNames[Variant];
     end;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(Value));
+  AResult := NewText(AVM, Value);
   Result := True;
 end;
 
@@ -2627,7 +2636,7 @@ var
   begin
     if Count >= Length(Items) then
       SetLength(Items, Length(Items) * 2 + 16);
-    Item := TTopazXObject(AVM.CreateObjectInteger(AValue));
+    Item := TTopazXObject(NewNormal(AVM, AValue));
     AResult.AddChild(Item);
     Items[Count] := Item;
     Inc(Count);
@@ -2683,7 +2692,7 @@ begin
   Font := GUIFontData(AArguments[2]).Font;
   Base := Font.Name + '/' + FloatToStr(Font.Size) + '/' + IntToStr(Font.Weight) + '/' +
     IntToStr(Ord(Font.Style)) + '/' + #1;
-  AResult := TTopazXObject(AVM.CreateObjectDouble(MeasureWordWidth(Font, Base, Text)));
+  AResult := TTopazXObject(NewDouble(AVM, MeasureWordWidth(Font, Base, Text)));
   Result := True;
 end;
 
@@ -2715,9 +2724,9 @@ begin
   VM.GC.AddRoot(AResult);
   try
     SetLength(Items, 2);
-    Items[0] := TTopazXObject(AVM.CreateObjectDouble(Size.X));
+    Items[0] := TTopazXObject(NewDouble(AVM, Size.X));
     AResult.AddChild(Items[0]);
-    Items[1] := TTopazXObject(AVM.CreateObjectDouble(Size.Y));
+    Items[1] := TTopazXObject(NewDouble(AVM, Size.Y));
     AResult.AddChild(Items[1]);
     TTopazXTypeArray(ArrayType).SetObjectItems(AResult, Items);
   finally
@@ -3215,7 +3224,7 @@ var Cv: PGUICanvas;
 begin
   Result := True;
   CvOf(AArguments, Cv);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.Width));
+  AResult := TTopazXObject(NewDouble(AVM, Cv^.Width));
 end;
 
 function Canvas_GetPixelRatio(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -3224,7 +3233,7 @@ var Cv: PGUICanvas;
 begin
   Result := True;
   CvOf(AArguments, Cv);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.PixelRatio));
+  AResult := TTopazXObject(NewDouble(AVM, Cv^.PixelRatio));
 end;
 
 function Canvas_GetHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -3233,7 +3242,7 @@ var Cv: PGUICanvas;
 begin
   Result := True;
   CvOf(AArguments, Cv);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Cv^.Height));
+  AResult := TTopazXObject(NewDouble(AVM, Cv^.Height));
 end;
 
 function Canvas_IntersectsDirty(AVM: TTopazVirtualMachineBase;
@@ -3971,6 +3980,46 @@ begin
   ElRefresh(ElOf(AArguments[0]));
 end;
 
+procedure GUIReleaseHandlers(AElement: PTopazUIElement);
+var
+  I: SizeInt;
+begin
+  TopazUIStopElementAnimations(AElement);
+  for I := 0 to High(AElement^.Children) do
+    GUIReleaseHandlers(AElement^.Children[I]);
+  AElement^.Base.Handlers.Clear;
+end;
+
+function GUIElement_Dispose(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Element, Parent: PTopazUIElement;
+begin
+  Result := True;
+  Element := ElOf(AArguments[0]);
+  if Element^.ParentType = eptElement then begin
+    Parent := Element^.ParentElement;
+    Parent^.RemoveChild(Element, False);
+    ElRefresh(Parent);
+  end else if Element^.ParentType = eptWindow then
+    Element^.ParentWindow^.RemoveElement(Element, False);
+  GUIReleaseHandlers(Element);
+end;
+
+function GUIWindow_Dispose(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Wnd: PTopazUIWindow;
+begin
+  Result := True;
+  Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
+  if not Assigned(Wnd) then
+    exit;
+  SetSlot(AArguments[0], 0, nil);
+  Wnd^.Hide;
+  TopazApplication^.RemoveWindow(Wnd);
+end;
+
 function GUIElement_RemoveChild(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -4065,8 +4114,12 @@ var
 begin
   El := ElOf(AArguments[0]);
   El^.Properties.FrameRequested := True;
-  if Assigned(El^.Window) then
-    El^.Window^.RequestAnimationFrame;
+  if Assigned(El^.Window) then begin
+    if (Length(AArguments) > 1) and Assigned(AArguments[1]) and (PInt64(AArguments[1].Data)^ > 16) then
+      El^.Window^.RequestDelayedFrame(PInt64(AArguments[1].Data)^)
+    else
+      El^.Window^.RequestAnimationFrame;
+  end;
   Result := True;
 end;
 
@@ -4224,24 +4277,24 @@ begin
   with El^.Properties do
     case StringReplace(TopazLowerCase(UnicodeString(AArguments[1].Data)), '-', '', [rfReplaceAll]) of
       'text':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.GetText));
+        AResult := NewText(AVM, El^.GetText);
       'name':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(El^.Name));
+        AResult := NewText(AVM, El^.Name);
       'visible':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(Visible));
       'scrollbars':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(ScrollBars));
       'scrollx':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(ScrollX));
+        AResult := TTopazXObject(NewDouble(AVM, ScrollX));
       'scrolly':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(ScrollY));
+        AResult := TTopazXObject(NewDouble(AVM, ScrollY));
       'scrollbarwidth':
         case Style.Scrollbar.Width of
-          swAuto: AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'));
-          swThin: AResult := TTopazXObject(AVM.CreateObjectUnicode('thin'));
-          swNone: AResult := TTopazXObject(AVM.CreateObjectUnicode('none'));
+          swAuto: AResult := NewText(AVM, 'auto');
+          swThin: AResult := NewText(AVM, 'thin');
+          swNone: AResult := NewText(AVM, 'none');
         else
-          AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Scrollbar.Pixels));
+          AResult := TTopazXObject(NewDouble(AVM, Style.Scrollbar.Pixels));
         end;
       'scrollbarcolor':
         if Style.Scrollbar.AutoColor then
@@ -4253,9 +4306,9 @@ begin
           VM.GC.AddRoot(AResult);
           try
             SetLength(Colors, 2);
-            Colors[0] := TTopazXObject(AVM.CreateObjectLongInteger(Style.Scrollbar.ThumbColor));
+            Colors[0] := TTopazXObject(NewInteger(AVM, Style.Scrollbar.ThumbColor));
             AResult.AddChild(Colors[0]);
-            Colors[1] := TTopazXObject(AVM.CreateObjectLongInteger(Style.Scrollbar.TrackColor));
+            Colors[1] := TTopazXObject(NewInteger(AVM, Style.Scrollbar.TrackColor));
             AResult.AddChild(Colors[1]);
             TTopazXTypeArray(ColorArrayType).SetObjectItems(AResult, Colors);
           finally
@@ -4263,7 +4316,7 @@ begin
           end;
         end;
       'platform':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(
+        AResult := TTopazXObject(NewText(AVM, 
           {$if defined(Windows)}'windows'{$elseif defined(Darwin)}'macos'{$else}'linux'{$endif}));
       'nativeborder':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(NativeBorder));
@@ -4282,107 +4335,107 @@ begin
       'ownerdraw':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(OwnerDraw));
       'value':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Value));
+        AResult := TTopazXObject(NewDouble(AVM, Value));
       'min':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Min));
+        AResult := TTopazXObject(NewDouble(AVM, Min));
       'max':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Max));
+        AResult := TTopazXObject(NewDouble(AVM, Max));
       'step':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Step));
+        AResult := TTopazXObject(NewDouble(AVM, Step));
       'selectedindex':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(SelectedIndex));
+        AResult := TTopazXObject(NewInteger(AVM, SelectedIndex));
       'placeholder':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(Placeholder));
+        AResult := NewText(AVM, Placeholder);
       'group':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(Group));
+        AResult := NewText(AVM, Group);
       'cursor':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(Cursor));
+        AResult := NewText(AVM, Cursor);
       'background':
         if Style.Shape.Fill.Kind = bkSolid then
-          AResult := TTopazXObject(AVM.CreateObjectLongInteger(Int64(Style.Shape.Fill.Color)))
+          AResult := TTopazXObject(NewInteger(AVM, Int64(Style.Shape.Fill.Color)))
         else
-          AResult := TTopazXObject(AVM.CreateObjectLongInteger(0));
+          AResult := TTopazXObject(NewInteger(AVM, 0));
       'bordercolor':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Int64(Style.Shape.BorderColor)));
+        AResult := TTopazXObject(NewInteger(AVM, Int64(Style.Shape.BorderColor)));
       'borderwidth':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Shape.BorderWidth));
+        AResult := TTopazXObject(NewDouble(AVM, Style.Shape.BorderWidth));
       'radius':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Shape.Radius));
+        AResult := TTopazXObject(NewDouble(AVM, Style.Shape.Radius));
       'flexgrow':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexGrow));
+        AResult := TTopazXObject(NewDouble(AVM, Style.FlexGrow));
       'flexshrink':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexShrink));
+        AResult := TTopazXObject(NewDouble(AVM, Style.FlexShrink));
       'flexbasis':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.FlexBasis.Value));
+        AResult := TTopazXObject(NewDouble(AVM, Style.FlexBasis.Value));
       'padding':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.Base.Box.Padding.Left));
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Left));
       'overflow':
         case Style.Overflow of
-          ovHidden: AResult := TTopazXObject(AVM.CreateObjectUnicode('hidden'));
-          ovScroll: AResult := TTopazXObject(AVM.CreateObjectUnicode('scroll'));
+          ovHidden: AResult := NewText(AVM, 'hidden');
+          ovScroll: AResult := NewText(AVM, 'scroll');
         else
-          AResult := TTopazXObject(AVM.CreateObjectUnicode('visible'));
+          AResult := NewText(AVM, 'visible');
         end;
       'alignself':
         case Style.AlignSelf of
-          alStart: AResult := TTopazXObject(AVM.CreateObjectUnicode('start'));
-          alEnd: AResult := TTopazXObject(AVM.CreateObjectUnicode('end'));
-          alCenter: AResult := TTopazXObject(AVM.CreateObjectUnicode('center'));
-          alStretch: AResult := TTopazXObject(AVM.CreateObjectUnicode('stretch'));
+          alStart: AResult := NewText(AVM, 'start');
+          alEnd: AResult := NewText(AVM, 'end');
+          alCenter: AResult := NewText(AVM, 'center');
+          alStretch: AResult := NewText(AVM, 'stretch');
         else
-          AResult := TTopazXObject(AVM.CreateObjectUnicode('auto'));
+          AResult := NewText(AVM, 'auto');
         end;
       'hittransparent':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(HitTransparent));
       'opacity':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.Opacity));
+        AResult := TTopazXObject(NewDouble(AVM, Style.Opacity));
       'zindex':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.ZIndex));
+        AResult := TTopazXObject(NewInteger(AVM, Style.ZIndex));
       'gridcolumn':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridColumn));
+        AResult := TTopazXObject(NewInteger(AVM, Style.GridColumn));
       'gridrow':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridRow));
+        AResult := TTopazXObject(NewInteger(AVM, Style.GridRow));
       'columnspan':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridColumnSpan));
+        AResult := TTopazXObject(NewInteger(AVM, Style.GridColumnSpan));
       'rowspan':
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(Style.GridRowSpan));
+        AResult := TTopazXObject(NewInteger(AVM, Style.GridRowSpan));
       'minwidth':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MinWidth.Value));
+        AResult := TTopazXObject(NewDouble(AVM, Style.MinWidth.Value));
       'minheight':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MinHeight.Value));
+        AResult := TTopazXObject(NewDouble(AVM, Style.MinHeight.Value));
       'maxwidth':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MaxWidth.Value));
+        AResult := TTopazXObject(NewDouble(AVM, Style.MaxWidth.Value));
       'maxheight':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(Style.MaxHeight.Value));
+        AResult := TTopazXObject(NewDouble(AVM, Style.MaxHeight.Value));
       'margin':
-        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.Base.Box.Margins.Left));
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Margins.Left));
       'draggable':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(Draggable));
       'dragdata':
-        AResult := TTopazXObject(AVM.CreateObjectUnicode(DragData));
+        AResult := NewText(AVM, DragData);
       'width': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Width));
+        AResult := TTopazXObject(NewInteger(AVM, El^.Base.Box.Width));
       end;
       'height': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectLongInteger(El^.Base.Box.Height));
+        AResult := TTopazXObject(NewInteger(AVM, El^.Base.Box.Height));
       end;
       'absolutex': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.AbsoluteOrigin.X));
+        AResult := TTopazXObject(NewDouble(AVM, El^.AbsoluteOrigin.X));
       end;
       'absolutey': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectDouble(El^.AbsoluteOrigin.Y));
+        AResult := TTopazXObject(NewDouble(AVM, El^.AbsoluteOrigin.Y));
       end;
       'contentwidth': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectDouble(ContentWidth));
+        AResult := TTopazXObject(NewDouble(AVM, ContentWidth));
       end;
       'contentheight': begin
         ElFlushLayout(El);
-        AResult := TTopazXObject(AVM.CreateObjectDouble(ContentHeight));
+        AResult := TTopazXObject(NewDouble(AVM, ContentHeight));
       end;
     else
       raise ETopazRuntimeError.Create(recInvalidOperation, []);
@@ -4393,7 +4446,7 @@ function GUIElement_GetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXOb
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(ElOf(AArguments[0])^.GetText));
+  AResult := NewText(AVM, ElOf(AArguments[0])^.GetText);
 end;
 
 function GUIControlModel(AObject: TTopazXObject; AKind: TTopazUIControlKind): TTopazUIControlModel;
@@ -4430,7 +4483,7 @@ begin
     SetLength(M.Rows[I].Cells, Length(M.Columns));
 
   ElModelRefresh(ElOf(AArguments[0]));
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(C.ID));
+  AResult := TTopazXObject(NewInteger(AVM, C.ID));
   Result := True;
 end;
 
@@ -4445,7 +4498,7 @@ begin
   G.Text := UnicodeString(AArguments[1].Data);
   Insert(G, M.Groups, Length(M.Groups));
   ElModelRefresh(ElOf(AArguments[0]));
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(G.ID));
+  AResult := TTopazXObject(NewInteger(AVM, G.ID));
   Result := True;
 end;
 
@@ -4486,7 +4539,7 @@ begin
   R.Image := nil;
   Insert(R, M.Rows, Length(M.Rows));
   ElModelRefresh(ElOf(AArguments[0]));
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(R.ID));
+  AResult := TTopazXObject(NewInteger(AVM, R.ID));
   Result := True;
 end;
 
@@ -4514,7 +4567,7 @@ begin
   N.ID := M.AllocateID;
   Insert(N, M.Nodes, Length(M.Nodes));
   ElModelRefresh(ElOf(AArguments[0]));
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(N.ID));
+  AResult := TTopazXObject(NewInteger(AVM, N.ID));
   Result := True;
 end;
 
@@ -4539,7 +4592,7 @@ begin
   P.ID := M.AllocateID;
   Insert(P, M.Columns, Length(M.Columns));
   ElModelRefresh(ElOf(AArguments[0]));
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(P.ID));
+  AResult := TTopazXObject(NewInteger(AVM, P.ID));
   Result := True;
 end;
 
@@ -4905,21 +4958,21 @@ begin
       ID := 0;
       if (AKind = 'columns') or (AKind = 'panels') then begin
         ID := M.Columns[I].ID;
-        Field('Text', TTopazXObject(VM.CreateObjectUnicode(M.Columns[I].Text)));
-        Field('Width', TTopazXObject(VM.CreateObjectLongInteger(M.Columns[I].Width)));
+        Field('Text', TTopazXObject(NewText(VM, M.Columns[I].Text)));
+        Field('Width', TTopazXObject(NewInteger(VM, M.Columns[I].Width)));
       end;
       if AKind = 'groups' then begin
         ID := M.Groups[I].ID;
-        Field('Text', TTopazXObject(VM.CreateObjectUnicode(M.Groups[I].Text)));
+        Field('Text', TTopazXObject(NewText(VM, M.Groups[I].Text)));
       end;
       if AKind = 'rows' then begin
         ID := M.Rows[I].ID;
-        Field('GroupID', TTopazXObject(VM.CreateObjectLongInteger(M.Rows[I].GroupID)));
+        Field('GroupID', TTopazXObject(NewInteger(VM, M.Rows[I].GroupID)));
         CellArray := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashStringArray)));
         Entry.AddChild(CellArray);
         Cells := nil;
         for J := 0 to High(M.Rows[I].Cells) do begin
-          Value := TTopazXObject(VM.CreateObjectUnicode(M.Rows[I].Cells[J]));
+          Value := TTopazXObject(NewText(VM, M.Rows[I].Cells[J]));
           CellArray.AddChild(Value);
           Insert(Value, Cells, Length(Cells));
         end;
@@ -4928,13 +4981,13 @@ begin
       end;
       if AKind = 'nodes' then begin
         ID := M.Nodes[I].ID;
-        Field('ParentID', TTopazXObject(VM.CreateObjectLongInteger(M.Nodes[I].ParentID)));
-        Field('Text', TTopazXObject(VM.CreateObjectUnicode(M.Nodes[I].Text)));
+        Field('ParentID', TTopazXObject(NewInteger(VM, M.Nodes[I].ParentID)));
+        Field('Text', TTopazXObject(NewText(VM, M.Nodes[I].Text)));
         Field('Expanded', TTopazXObject(VM.CreateObjectBoolean(M.Nodes[I].Expanded)));
       end;
-      Field('ID', TTopazXObject(VM.CreateObjectLongInteger(ID)));
+      Field('ID', TTopazXObject(NewInteger(VM, ID)));
       MapType.SetObjectItems(Entry, Fields);
-      Key := TTopazXObject(VM.CreateObjectUnicode(IntToStr(ID)));
+      Key := TTopazXObject(NewText(VM, IntToStr(ID)));
       Result.AddChild(Key);
       Insert(Key, Pairs, Length(Pairs));
       Insert(Entry, Pairs, Length(Pairs));
@@ -5078,7 +5131,7 @@ function GUIElement_GetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXOb
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(ElOf(AArguments[0])^.Name));
+  AResult := NewText(AVM, ElOf(AArguments[0])^.Name);
 end;
 
 function GUIElement_SetName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -5107,13 +5160,13 @@ function GUIElement_GetValue(AVM: TTopazVirtualMachineBase; AArguments: TTopazXO
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(ElOf(AArguments[0])^.Properties.Value));
+  AResult := TTopazXObject(NewDouble(AVM, ElOf(AArguments[0])^.Properties.Value));
 end;
 
 function GUIElement_GetStep(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(AVM.CreateObjectDouble(ElOf(AArguments[0])^.Properties.Step));
+  AResult := TTopazXObject(NewDouble(AVM, ElOf(AArguments[0])^.Properties.Step));
   Result := True;
 end;
 
@@ -5157,7 +5210,7 @@ function GUIElement_GetSelected(AVM: TTopazVirtualMachineBase; AArguments: TTopa
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(ElOf(AArguments[0])^.Properties.SelectedIndex));
+  AResult := TTopazXObject(NewInteger(AVM, ElOf(AArguments[0])^.Properties.SelectedIndex));
 end;
 
 function GUIElement_SetSelected(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -5282,12 +5335,14 @@ begin
   NativeMethod(Self, 'RETRIEVE', @GUIElement_Retrieve, AutoType, ['NAME'], [StrType]);
   NativeMethod(Self, 'ADDCHILD', @GUIElement_AddChild, nil, ['CHILD'], [AutoType]);
   NativeMethod(Self, 'REMOVECHILD', @GUIElement_RemoveChild, nil, ['CHILD'], [AutoType]);
+  NativeMethod(Self, 'DISPOSE', @GUIElement_Dispose, nil, [], []);
   NativeMethod(Self, 'ADDTAB', @GUIElement_AddTab, nil, ['TITLE', 'PAGE'], [StrType, AutoType]);
   NativeMethod(Self, 'REMOVETAB', @GUIElement_RemoveTab, nil, ['PAGE'], [AutoType]);
   NativeMethod(Self, 'ADDITEM', @GUIElement_AddItem, nil, ['TEXT'], [StrType]);
   NativeMethod(Self, 'FIRE', @GUIElement_Fire, VM.BasicTypeByKind(okBoolean), ['NAME', 'X', 'Y'], [StrType, VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 2);
   NativeMethod(Self, 'FOCUS', @GUIElement_Focus, nil, [], []);
-  NativeMethod(Self, 'REQUESTANIMATIONFRAME', @GUIElement_RequestAnimationFrame, nil, [], []);
+  NativeMethod(Self, 'REQUESTANIMATIONFRAME', @GUIElement_RequestAnimationFrame, nil,
+    ['DELAY'], [VM.BasicTypeByKind(okInt64)], 1);
   NativeMethod(Self, 'ANIMATE', @GUIElement_Animate, VM.BasicTypeByKind(okBoolean),
     ['PROPERTY', 'TARGET', 'DURATION', 'EASING', 'DELAY', 'LOOPS', 'DIRECTION'],
     [StrType, VM.BasicTypeByKind(okDouble), VM.BasicTypeByKind(okDouble), AutoType,
@@ -5311,11 +5366,46 @@ begin
   Result := TTopazXObject.New(VM, Self);
 end;
 
+procedure GUIElementOwnerGone(AOwner: Pointer);
+begin
+  TTopazGUIElementData(AOwner).Element := nil;
+end;
+
+destructor TTopazGUIElementData.Destroy;
+begin
+  if Assigned(Element) then
+    TTopazUIElementFactory.Abandon(Element);
+  inherited Destroy;
+end;
+
+function TTopazGUIElementData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+begin
+  Result := TTopazGUIElementData.Create(ANewHost);
+end;
+
 procedure TTopazXTypeGUIElement.InitializeObject(AObject: TTopazXObject);
+var
+  Element: PTopazUIElement;
+  Data: TTopazGUIElementData;
 begin
   inherited InitializeObject(AObject);
 
-  SetSlot(AObject, 0, TTopazUIElementFactory.New(FControl));
+  TTopazUIElementFactory.Collect;
+  Element := TTopazUIElementFactory.New(FControl);
+  Data := TTopazGUIElementData.Create(AObject);
+  Data.Element := Element;
+  Element^.Owner := Data;
+  Element^.OwnerGone := @GUIElementOwnerGone;
+  AObject.TypData := Data;
+  SetSlot(AObject, 0, Element);
+end;
+
+procedure TTopazXTypeGUIElement.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
+
+  inherited FinalizeObject(AObject);
 end;
 
 { custom control }
@@ -5355,38 +5445,38 @@ begin
       begin
         Origin := Bind.Element^.AbsoluteOrigin;
         Bind.Call([
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y))),
-          TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseButtons))], Handled);
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
+          TTopazXObject(NewInteger(VM, AEvent^.MouseButtons))], Handled);
       end;
     uieClick, uieDblClick:
       begin
         Origin := Bind.Element^.AbsoluteOrigin;
         Bind.Call([
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y))),
-          TTopazXObject(VM.CreateObjectLongInteger(AEvent^.MouseClicks))], Handled);
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
+          TTopazXObject(NewInteger(VM, AEvent^.MouseClicks))], Handled);
       end;
     uieMouseWheel:
       Bind.Call([
-        TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaX)),
-        TTopazXObject(VM.CreateObjectDouble(AEvent^.ScrollingDeltaY))], Handled);
+        TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaX)),
+        TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaY))], Handled);
     uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd:
       begin
         Origin := Bind.Element^.AbsoluteOrigin;
         Bind.Call([
-          TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text)),
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(VM.CreateObjectLongInteger(Round(AEvent^.LocalPosition.Y - Origin.Y)))], Handled);
+          TTopazXObject(NewText(VM, AEvent^.Text)),
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y)))], Handled);
       end;
     uieKeyDown, uieKeyUp:
-      Bind.Call([TTopazXObject(VM.CreateObjectLongInteger(AEvent^.KeyCode))], Handled);
+      Bind.Call([TTopazXObject(NewInteger(VM, AEvent^.KeyCode))], Handled);
     uieChar:
-      Bind.Call([TTopazXObject(VM.CreateObjectUnicode(AEvent^.Text))], Handled);
+      Bind.Call([TTopazXObject(NewText(VM, AEvent^.Text))], Handled);
     uieResized:
       Bind.Call([
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.X)),
-        TTopazXObject(VM.CreateObjectLongInteger(AEvent^.Dimensions.Y))], Handled);
+        TTopazXObject(NewInteger(VM, AEvent^.Dimensions.X)),
+        TTopazXObject(NewInteger(VM, AEvent^.Dimensions.Y))], Handled);
   else
     Bind.Call([], Handled);
   end;
@@ -5497,7 +5587,7 @@ var
 begin
   Result := True;
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Wnd^.SendNativeMessage(
+  AResult := TTopazXObject(NewInteger(AVM, Wnd^.SendNativeMessage(
     UInt64(PInt64(AArguments[1].Data)^),
     PInt64(AArguments[2].Data)^,
     PInt64(AArguments[3].Data)^,
@@ -6193,7 +6283,7 @@ function GUIAction_GetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObj
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(ActionOf(AArguments[0]).Text));
+  AResult := NewText(AVM, ActionOf(AArguments[0]).Text);
 end;
 
 function GUIAction_SetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6208,7 +6298,7 @@ function GUIAction_GetShortcut(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(ActionOf(AArguments[0]).Shortcut));
+  AResult := NewText(AVM, ActionOf(AArguments[0]).Shortcut);
 end;
 
 function GUIAction_SetShortcut(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6462,7 +6552,7 @@ begin
     exit;
 
   if AWithValue then begin
-    ValueObject := TTopazXObject(FVM.CreateObjectDouble(FValue));
+    ValueObject := TTopazXObject(NewDouble(FVM, FValue));
     FVM.GC.AddRoot(ValueObject);
     try
       ACallback.Call([Host, ValueObject], Handled);
@@ -6625,7 +6715,7 @@ function GUIAnimation_GetDuration(AVM: TTopazVirtualMachineBase; AArguments: TTo
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Duration));
+  AResult := TTopazXObject(NewDouble(AVM, AnimationOf(AArguments[0]).Duration));
 end;
 
 function GUIAnimation_SetDuration(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6642,7 +6732,7 @@ function GUIAnimation_GetDelay(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Delay));
+  AResult := TTopazXObject(NewDouble(AVM, AnimationOf(AArguments[0]).Delay));
 end;
 
 function GUIAnimation_SetDelay(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6659,7 +6749,7 @@ function GUIAnimation_GetEasing(AVM: TTopazVirtualMachineBase; AArguments: TTopa
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(AnimationOf(AArguments[0]).Easing));
+  AResult := NewText(AVM, AnimationOf(AArguments[0]).Easing);
 end;
 
 function GUIAnimation_SetEasing(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6694,7 +6784,7 @@ function GUIAnimation_GetDirection(AVM: TTopazVirtualMachineBase; AArguments: TT
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(AnimationOf(AArguments[0]).Direction));
+  AResult := NewText(AVM, AnimationOf(AArguments[0]).Direction);
 end;
 
 function GUIAnimation_SetDirection(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6708,7 +6798,7 @@ function GUIAnimation_GetLoops(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(AnimationOf(AArguments[0]).Loops));
+  AResult := TTopazXObject(NewInteger(AVM, AnimationOf(AArguments[0]).Loops));
 end;
 
 function GUIAnimation_SetLoops(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6722,14 +6812,14 @@ function GUIAnimation_GetValue(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Value));
+  AResult := TTopazXObject(NewDouble(AVM, AnimationOf(AArguments[0]).Value));
 end;
 
 function GUIAnimation_GetProgress(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectDouble(AnimationOf(AArguments[0]).Progress));
+  AResult := TTopazXObject(NewDouble(AVM, AnimationOf(AArguments[0]).Progress));
 end;
 
 function GUIAnimation_GetRunning(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6896,7 +6986,7 @@ begin
     if GUIActions[I].InList(AArguments[0]) then
       Inc(N);
 
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(N));
+  AResult := TTopazXObject(NewInteger(AVM, N));
 end;
 
 { TTopazXTypeGUIActionList }
@@ -7057,7 +7147,7 @@ begin
   Text.Visible := True;
   Text.Font.Size := AD(AArguments, 2);
   Block.AddText(Text);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(
+  AResult := TTopazXObject(NewDouble(AVM, 
     TopazUIMeasureText(Block, 0).X));
   Result := True;
 end;
@@ -7131,7 +7221,7 @@ begin
     13, 27, 32, 37, 38, 39, 40: Normalized := Key;
   end;
   {$endif}
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Normalized));
+  AResult := TTopazXObject(NewInteger(AVM, Normalized));
   Result := True;
 end;
 
@@ -7203,8 +7293,8 @@ begin
   AResult := TTopazXObject.New(VM, Typ);
   with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do
     TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, [
-      TTopazXObject(VM.CreateObjectUnicode('X')), TTopazXObject(VM.CreateObjectLongInteger(MousePosition.X)),
-      TTopazXObject(VM.CreateObjectUnicode('Y')), TTopazXObject(VM.CreateObjectLongInteger(MousePosition.Y))
+      TTopazXObject(VM.CreateObjectUnicode('X')), TTopazXObject(NewInteger(VM, MousePosition.X)),
+      TTopazXObject(VM.CreateObjectUnicode('Y')), TTopazXObject(NewInteger(VM, MousePosition.Y))
     ]);
   TTopazXTypeMapData(AResult.TypData).Frozen := True;
 end;
@@ -7213,7 +7303,7 @@ function GUIWindow_GetTitle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXOb
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Titlebar.Title));
+  AResult := NewText(AVM, PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Titlebar.Title);
 end;
 
 function GUIWindow_SetTitle(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -7291,7 +7381,7 @@ begin
   I := 0;
 
   for Effect := Low(TTopazUIWindowEffect) to High(TTopazUIWindowEffect) do begin
-    Items[I] := TTopazXObject(VM.CreateObjectUnicode(Names[Ord(Effect)]));
+    Items[I] := TTopazXObject(NewText(VM, Names[Ord(Effect)]));
     Items[I + 1] := TTopazXObject(VM.CreateObjectBoolean(Effect in Wnd^.Effects));
     Inc(I, 2);
   end;
@@ -7428,7 +7518,7 @@ begin
   TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, TTopazXObjectArray.Create(
     TTopazXObject(VM.CreateObjectUnicode('Visible')), TTopazXObject(VM.CreateObjectBoolean(Wnd^.Titlebar.Visible)),
     TTopazXObject(VM.CreateObjectUnicode('Color')), NewColor(Wnd^.Titlebar.Color),
-    TTopazXObject(VM.CreateObjectUnicode('Buttons')), TTopazXObject(VM.CreateObjectUnicode(ButtonsToStr))
+    TTopazXObject(VM.CreateObjectUnicode('Buttons')), TTopazXObject(NewText(VM, ButtonsToStr))
   ));
   TTopazXTypeMapData(AResult.TypData).Frozen := True;
 end;
@@ -7542,7 +7632,7 @@ begin
   TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, TTopazXObjectArray.Create(
     TTopazXObject(VM.CreateObjectUnicode('Visible')), TTopazXObject(VM.CreateObjectBoolean(Wnd^.Border.Visible)),
     TTopazXObject(VM.CreateObjectUnicode('Color')), NewColor(Wnd^.Border.Color),
-    TTopazXObject(VM.CreateObjectUnicode('Style')), TTopazXObject(VM.CreateObjectUnicode(StyleToStr))
+    TTopazXObject(VM.CreateObjectUnicode('Style')), TTopazXObject(NewText(VM, StyleToStr))
   ));
   TTopazXTypeMapData(AResult.TypData).Frozen := True;
 end;
@@ -7639,7 +7729,7 @@ begin
   if W^.IconImage = nil then
     AResult := TTopazXObject(AVM.CreateObjectUnicode(''))
   else
-    AResult := TTopazXObject(AVM.CreateObjectUnicode(W^.IconImage.FileName));
+    AResult := NewText(AVM, W^.IconImage.FileName);
   Result := True;
 end;
 
@@ -7957,6 +8047,7 @@ begin
     [VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64),
      VM.BasicTypeByKind(okInt64), VM.BasicTypeByKind(okInt64)], 3);
   NativeMethod(Self, 'ADDELEMENT', @GUIWindow_AddElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
+  NativeMethod(Self, 'DISPOSE', @GUIWindow_Dispose, nil, [], []);
   NativeMethod(Self, 'BEGINUPDATE', @GUIWindow_BeginUpdate, nil, [], []);
   NativeMethod(Self, 'ENDUPDATE', @GUIWindow_EndUpdate, nil, [], []);
   NativeMethod(Self, 'REMOVEELEMENT', @GUIWindow_RemoveElement, nil, ['ELEMENT'], [VM.BasicTypeByKind(okAuto)]);
@@ -8039,7 +8130,7 @@ begin
       CloseClipboard;
     end;
   {$endif}
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  AResult := NewText(TTopazXVirtualMachine(AVM), Text);
   Result := True;
 end;
 
@@ -8105,7 +8196,7 @@ begin
       CloseClipboard;
     end;
   {$endif}
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Text));
+  AResult := NewText(TTopazXVirtualMachine(AVM), Text);
   Result := True;
 end;
 

@@ -337,8 +337,8 @@ var
 
 function CocoaCreateFont(const AFont: TTopazUIElementFont): NSFont;
 const
-  FeatureType: array[TTopazUIElementFontVariant] of Integer = (37, 1, 21, 6, 11, 1);
-  FeatureSelector: array[TTopazUIElementFontVariant] of Integer = (1, 2, 0, 0, 2, 4);
+  FeatureType: array[TTopazUIElementFontVariant] of Integer = (37, 1, 21, 6, 11, 1, 36);
+  FeatureSelector: array[TTopazUIElementFontVariant] of Integer = (1, 2, 0, 0, 2, 4, 1);
 var
   Size: CGFloat;
   Traits, Attributes, Feature: NSMutableDictionary;

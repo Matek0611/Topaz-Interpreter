@@ -294,6 +294,7 @@ type
     ScrollbarOverlay: NSView;
     procedure animateScrollbars; message 'topazAnimateScrollbars';
     procedure animationFrame; message 'topazAnimationFrame';
+    procedure delayedFrame; message 'topazDelayedFrame';
     function acceptsFirstResponder: Boolean; message 'acceptsFirstResponder'; override;
     function acceptsTouchEvents: ObjCBOOL; message'acceptsTouchEvents'; override;
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
@@ -450,6 +451,15 @@ end;
 function TTopazCocoaWindowContentView.acceptsFirstResponder: Boolean;
 begin
   Result := True;
+end;
+
+procedure TTopazCocoaWindowContentView.delayedFrame;
+var
+  Wnd: PTopazUIWindow;
+begin
+  if window = nil then exit;
+  Wnd := TTopazCocoaWindowHelper.GetTopazWindow(window);
+  if Assigned(Wnd) then Wnd^.DispatchAnimationFrame;
 end;
 
 procedure TTopazCocoaWindowContentView.animationFrame;
@@ -1375,6 +1385,22 @@ begin
     PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := False;
   PassivePopup := False;
   PassiveClickable := False;
+end;
+
+procedure TTopazUIWindow.RequestDelayedFrame(ADelay: Integer);
+var
+  View: TTopazCocoaWindowContentView;
+begin
+  if (pthread_main_np = 0) or not Base.Initialized then begin
+    RequestAnimationFrame;
+    exit;
+  end;
+  View := TTopazCocoaWindowContentView(NSWindow(Base.Handle).contentView);
+  NSObject.cancelPreviousPerformRequestsWithTarget_selector_object(View,
+    objcselector('topazDelayedFrame'), nil);
+  View.performSelector_withObject_afterDelay_inModes(
+    objcselector('topazDelayedFrame'), nil, ADelay / 1000,
+    NSArray.arrayWithObject(NSRunLoopCommonModes));
 end;
 
 procedure TTopazUIWindow.RequestAnimationFrame;

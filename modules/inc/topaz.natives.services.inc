@@ -531,7 +531,7 @@ end;
 function RandomGeneratorNext(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongNatural(
+  AResult := TTopazXObject(NewNatural(AVM, 
     TopazNextRandom(TTopazRandomGeneratorData(AArguments[0].TypData))));
   Result := True;
 end;
@@ -580,7 +580,7 @@ var
 begin
   Value := Double(TopazNextRandom(TTopazRandomGeneratorData(AArguments[0].TypData)) shr 11) *
     (1.0 / 9007199254740992.0);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Value));
+  AResult := TTopazXObject(NewDouble(AVM, Value));
   Result := True;
 end;
 
@@ -599,7 +599,7 @@ begin
   Value := MinValue * (1.0 - Value) + MaxValue * Value;
   if (Value >= MaxValue) and (MinValue < MaxValue) then
     Value := MinValue;
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Value));
+  AResult := TTopazXObject(NewDouble(AVM, Value));
   Result := True;
 end;
 

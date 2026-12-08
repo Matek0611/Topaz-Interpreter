@@ -1143,6 +1143,8 @@ end;
 
 var
   FirstFactoryElement: PTopazUIElement;
+  AbandonedElements: array of PTopazUIElement;
+  AbandonedCount: SizeInt = 0;
 
 constructor TTopazUIGraphic.Create;
 begin
@@ -1882,6 +1884,9 @@ begin
   FFactoryOwned := False;
   FFactoryPrevious := nil;
   FFactoryNext := nil;
+  FAbandoned := False;
+  Owner := nil;
+  OwnerGone := nil;
   FMaxContentWidthValid := False;
   FMaxContentWidth := 0;
   FLayoutValid := False;
@@ -1908,6 +1913,10 @@ procedure TTopazUIElement.Done;
 var
   I: SizeInt;
 begin
+  if Assigned(OwnerGone) then
+    OwnerGone(Owner);
+  OwnerGone := nil;
+  Owner := nil;
   TopazUIStopElementAnimations(@Self);
   {$ifdef windows}
   Win32FreeScrollbarOverlay(@Self);
@@ -3858,6 +3867,8 @@ var
   Element: PTopazUIElement;
 begin
   // Factory-created trees without a window are owned until application reset.
+  AbandonedElements := nil;
+  AbandonedCount := 0;
   Element := FirstFactoryElement;
   while Assigned(Element) do begin
     if (Element^.ParentType = eptNone) and not Assigned(Element^.Window) then begin
@@ -3866,6 +3877,56 @@ begin
       Element := FirstFactoryElement;
     end else
       Element := Element^.FFactoryNext;
+  end;
+end;
+
+procedure ReleaseOwnedChildren(AElement: PTopazUIElement);
+var
+  I: SizeInt;
+  Child: PTopazUIElement;
+begin
+  for I := High(AElement^.Children) downto 0 do begin
+    Child := AElement^.Children[I];
+    if Assigned(Child^.OwnerGone) then
+      AElement^.RemoveChild(Child, False)
+    else begin
+      ReleaseOwnedChildren(Child);
+      if Child^.FAbandoned then begin
+        AElement^.RemoveChild(Child, False);
+        Child^.Done;
+        Dispose(Child);
+      end;
+    end;
+  end;
+end;
+
+class procedure TTopazUIElementFactory.Abandon(AElement: PTopazUIElement);
+begin
+  AElement^.Owner := nil;
+  AElement^.OwnerGone := nil;
+  AElement^.FAbandoned := True;
+
+  if (AElement^.ParentType <> eptNone) or Assigned(AElement^.Window) then
+    exit;
+
+  if AbandonedCount = Length(AbandonedElements) then
+    SetLength(AbandonedElements, AbandonedCount * 2 + 16);
+  AbandonedElements[AbandonedCount] := AElement;
+  Inc(AbandonedCount);
+end;
+
+class procedure TTopazUIElementFactory.Collect;
+var
+  Element: PTopazUIElement;
+begin
+  while AbandonedCount > 0 do begin
+    Dec(AbandonedCount);
+    Element := AbandonedElements[AbandonedCount];
+    if (Element^.ParentType <> eptNone) or Assigned(Element^.Window) then
+      continue;
+    ReleaseOwnedChildren(Element);
+    Element^.Done;
+    Dispose(Element);
   end;
 end;
 

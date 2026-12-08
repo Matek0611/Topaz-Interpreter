@@ -21,13 +21,13 @@ end;
 
 function TextResult(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject; inline;
 begin
-  Result := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(AValue));
+  Result := NewText(AVM, AValue);
 end;
 
 function TextLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(Length(TextArg(AArguments, 0))));
+  AResult := TTopazXObject(NewInteger(AVM, Length(TextArg(AArguments, 0))));
   Result := True;
 end;
 
@@ -74,7 +74,7 @@ var
   Start: SizeInt;
 begin
   Start := Math.Max(0, TextInt(AArguments, 2));
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(
+  AResult := TTopazXObject(NewInteger(AVM, 
     Pos(TextArg(AArguments, 1), TextArg(AArguments, 0), Start + 1) - 1));
   Result := True;
 end;
@@ -111,7 +111,7 @@ begin
   Index := TextInt(AArguments, 1);
   Code := -1;
   if (Index >= 0) and (Index < Length(S)) then Code := Ord(S[Index + 1]);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(Code));
+  AResult := TTopazXObject(NewInteger(AVM, Code));
   Result := True;
 end;
 
@@ -364,7 +364,7 @@ begin
     Size := Length(Cleaned);
     for I := 1 to Size + 1 do
       if (I > Size) or (Cleaned[I] = #10) then begin
-        Data.Add(TTopazXObject(VM.CreateObjectUnicode(Copy(Cleaned, Start, I - Start))));
+        Data.Add(NewText(VM, Copy(Cleaned, Start, I - Start)));
         Start := I + 1;
       end;
   finally
@@ -472,7 +472,7 @@ begin
   N := 0;
   while (N < Length(Text)) and (Text[N + 1] = ' ') do Inc(N);
   if N = Length(Text) then N := -1;
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(N));
+  AResult := TTopazXObject(NewInteger(AVM, N));
   Result := True;
 end;
 

@@ -187,14 +187,31 @@ end;
 
 var SharedStore: array of RibbonTheme := [];
 var ThemedControls: array of auto := [];
+var ThemedKeys: array of Integer := [];
+var ThemedNext: array of Integer := [0];
 
 function SharedTheme(): RibbonTheme;
   if SharedStore.Size() = 0 then SharedStore.Add(RibbonTheme());
   Result := SharedStore[0];
 end;
 
-function RegisterThemed(AControl: auto);
+function RegisterThemed(AControl: auto): Integer;
+  ThemedNext[0] := ThemedNext[0] + 1;
   ThemedControls.Add(AControl);
+  ThemedKeys.Add(ThemedNext[0]);
+  Result := ThemedNext[0];
+end;
+
+{** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed. }
+function UnregisterThemed(AKey: Integer);
+  var I := ThemedKeys.Size() - 1;
+  while I >= 0 do begin
+    if ThemedKeys[I] = AKey then begin
+      ThemedKeys.Remove(I);
+      ThemedControls.Remove(I);
+    end;
+    I -= 1;
+  end;
 end;
 
 {** Switches between the light and dark palettes. A non-zero AAccent replaces the accent and active caption colours. }

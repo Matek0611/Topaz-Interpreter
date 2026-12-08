@@ -9,7 +9,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Sin(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Sin(N)));
 end;
 
 function MathCos(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -20,7 +20,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Cos(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Cos(N)));
 end;
 
 function MathTan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -31,7 +31,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Tan(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Tan(N)));
 end;
 
 function MathCot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -42,7 +42,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Cotan(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Cotan(N)));
 end;
 
 function MathSec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -53,7 +53,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Sec(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Sec(N)));
 end;
 
 function MathCsc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -64,7 +64,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Csc(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Csc(N)));
 end;
 
 function MathCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -75,7 +75,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * Sin(N * 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, 2 * Sin(N * 0.5)));
 end;
 
 function MathVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -86,7 +86,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - Cos(N)));
+  AResult := TTopazXObject(NewDouble(AVM, 1 - Cos(N)));
 end;
 
 function MathHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -97,7 +97,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Sin(N * 0.5) ** 2));
+  AResult := TTopazXObject(NewDouble(AVM, Sin(N * 0.5) ** 2));
 end;
 
 function MathCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -108,7 +108,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - Sin(N)));
+  AResult := TTopazXObject(NewDouble(AVM, 1 - Sin(N)));
 end;
 
 function MathExsec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -119,7 +119,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Sec(N) - 1));
+  AResult := TTopazXObject(NewDouble(AVM, Sec(N) - 1));
 end;
 
 function MathSinc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -130,7 +130,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, Sin(N) / N)));
+  AResult := TTopazXObject(NewDouble(AVM, IfThen(N = 0, 1, Sin(N) / N)));
 end;
 
 function MathSinh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -141,7 +141,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(SinH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, SinH(N)));
 end;
 
 function MathCosh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -152,7 +152,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(CosH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, CosH(N)));
 end;
 
 function MathTanh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -163,7 +163,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(TanH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, TanH(N)));
 end;
 
 function MathCoth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -174,7 +174,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(1 / TanH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, 1 / TanH(N)));
 end;
 
 function MathSech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -185,7 +185,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(1 / CosH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, 1 / CosH(N)));
 end;
 
 function MathCsch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -196,7 +196,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Csc(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Csc(N)));
 end;
 
 function MathHCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -207,7 +207,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * Sin(N * 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, 2 * Sin(N * 0.5)));
 end;
 
 function MathHVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -218,7 +218,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(CosH(N) - 1));
+  AResult := TTopazXObject(NewDouble(AVM, CosH(N) - 1));
 end;
 
 function MathHHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -229,7 +229,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(SinH(N * 0.5) ** 2));
+  AResult := TTopazXObject(NewDouble(AVM, SinH(N * 0.5) ** 2));
 end;
 
 function MathHCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -240,7 +240,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(1 - SinH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, 1 - SinH(N)));
 end;
 
 function MathExsech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -251,7 +251,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat((1 / CosH(N)) - 1));
+  AResult := TTopazXObject(NewDouble(AVM, (1 / CosH(N)) - 1));
 end;
 
 function MathSinhc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -262,7 +262,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, SinH(N) / N)));
+  AResult := TTopazXObject(NewDouble(AVM, IfThen(N = 0, 1, SinH(N) / N)));
 end;
 
 function MathArcSin(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -273,7 +273,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcSin(N)));
 end;
 
 function MathArcCos(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -284,7 +284,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcCos(N)));
 end;
 
 function MathArcTan(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -295,7 +295,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcTan(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcTan(N)));
 end;
 
 function MathArcCot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -306,7 +306,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Pi / 2 - ArcTan(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Pi / 2 - ArcTan(N)));
 end;
 
 function MathArcSec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -317,7 +317,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 / N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcCos(1 / N)));
 end;
 
 function MathArcCsc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -328,7 +328,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(1 / N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcSin(1 / N)));
 end;
 
 function MathArcCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -339,7 +339,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArcSin(N * 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, 2 * ArcSin(N * 0.5)));
 end;
 
 function MathArcVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -350,7 +350,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 - N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcCos(1 - N)));
 end;
 
 function MathArcHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -361,7 +361,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArcSin(N ** 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, 2 * ArcSin(N ** 0.5)));
 end;
 
 function MathArcCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -372,7 +372,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcSin(1 - N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArcSin(1 - N)));
 end;
 
 function MathArcExsec(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -383,7 +383,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArcCos(1 / (1 + N))));
+  AResult := TTopazXObject(NewDouble(AVM, ArcCos(1 / (1 + N))));
 end;
 
 function MathArcSinc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -394,7 +394,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, ArcSin(N) / N)));
+  AResult := TTopazXObject(NewDouble(AVM, IfThen(N = 0, 1, ArcSin(N) / N)));
 end;
 
 function MathArSinh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -405,7 +405,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArSinH(N)));
 end;
 
 function MathArCosh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -416,7 +416,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArCosH(N)));
 end;
 
 function MathArTanh(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -427,7 +427,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArTanH(N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArTanH(N)));
 end;
 
 function MathArCoth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -438,7 +438,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArTanH(1 / N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArTanH(1 / N)));
 end;
 
 function MathArSech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -449,7 +449,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(1 / N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArCosH(1 / N)));
 end;
 
 function MathArCsch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -460,7 +460,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(1 / N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArSinH(1 / N)));
 end;
 
 function MathArHCrd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -471,7 +471,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(2 * ArSinH(N * 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, 2 * ArSinH(N * 0.5)));
 end;
 
 function MathArHVers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -482,7 +482,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArCosH(N + 1)));
+  AResult := TTopazXObject(NewDouble(AVM, ArCosH(N + 1)));
 end;
 
 function MathArHHav(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -493,7 +493,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(N ** 0.5)));
+  AResult := TTopazXObject(NewDouble(AVM, ArSinH(N ** 0.5)));
 end;
 
 function MathArHCovers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -504,7 +504,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(ArSinH(1 - N)));
+  AResult := TTopazXObject(NewDouble(AVM, ArSinH(1 - N)));
 end;
 
 function MathArExsech(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -515,7 +515,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat((ArCosH(1 / (1 + N)))));
+  AResult := TTopazXObject(NewDouble(AVM, (ArCosH(1 / (1 + N)))));
 end;
 
 function MathArSinhc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -526,7 +526,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(IfThen(N = 0, 1, ArSinH(N) / N)));
+  AResult := TTopazXObject(NewDouble(AVM, IfThen(N = 0, 1, ArSinH(N) / N)));
 end;
 
 function MathSign(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -537,7 +537,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectInteger(Sign(N)));
+  AResult := TTopazXObject(NewNormal(AVM, Sign(N)));
 end;
 
 function MathIsNaN(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -581,7 +581,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Exp(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Exp(N)));
 end;
 
 function MathLn(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -592,7 +592,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Ln(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Ln(N)));
 end;
 
 function MathLog(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -603,7 +603,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Log10(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Log10(N)));
 end;
 
 function MathLog2(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -614,7 +614,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Log2(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Log2(N)));
 end;
 
 function MathLogN(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -626,7 +626,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   X := PDouble(AArguments[1].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(LogN(N, X)));
+  AResult := TTopazXObject(NewDouble(AVM, LogN(N, X)));
 end;
 
 function MathHypot(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -638,7 +638,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   K := PDouble(AArguments[1].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Hypot(N, K)));
+  AResult := TTopazXObject(NewDouble(AVM, Hypot(N, K)));
 end;
 
 function MathCeiling(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -649,7 +649,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Ceil64(N)));
+  AResult := TTopazXObject(NewInteger(AVM, Ceil64(N)));
 end;
 
 function MathFloor(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -660,7 +660,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Floor64(N)));
+  AResult := TTopazXObject(NewInteger(AVM, Floor64(N)));
 end;
 
 function MathTruncate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -671,7 +671,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(trunc(N)));
+  AResult := TTopazXObject(NewInteger(AVM, trunc(N)));
 end;
 
 function MathAbs(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -682,7 +682,7 @@ begin
   Result := True;
 
   N := PInt64(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectLongInteger(Abs(N)));
+  AResult := TTopazXObject(NewInteger(AVM, Abs(N)));
 end;
 
 function MathFAbs(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -693,7 +693,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Abs(N)));
+  AResult := TTopazXObject(NewDouble(AVM, Abs(N)));
 end;
 
 function MathDegToRad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -704,7 +704,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(DegToRad(N)));
+  AResult := TTopazXObject(NewDouble(AVM, DegToRad(N)));
 end;
 
 function MathRadToDeg(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -715,7 +715,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(RadToDeg(N)));
+  AResult := TTopazXObject(NewDouble(AVM, RadToDeg(N)));
 end;
 
 function MathGradToRad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -726,7 +726,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(GradToRad(N)));
+  AResult := TTopazXObject(NewDouble(AVM, GradToRad(N)));
 end;
 
 function MathRadToGrad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -737,7 +737,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(RadToGrad(N)));
+  AResult := TTopazXObject(NewDouble(AVM, RadToGrad(N)));
 end;
 
 function MathDegToGrad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -748,7 +748,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(DegToGrad(N)));
+  AResult := TTopazXObject(NewDouble(AVM, DegToGrad(N)));
 end;
 
 function MathGradToDeg(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -759,7 +759,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(GradToDeg(N)));
+  AResult := TTopazXObject(NewDouble(AVM, GradToDeg(N)));
 end;
 
 function MathNormalizeDegrees(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -770,7 +770,7 @@ begin
   Result := True;
 
   N := PDouble(AArguments[0].Data)^;
-  AResult := TTopazXObject(AVM.CreateObjectFloat(DegNormalize(N)));
+  AResult := TTopazXObject(NewDouble(AVM, DegNormalize(N)));
 end;
 
 function MathFactorial(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -810,7 +810,7 @@ begin
   if N < 21 then
     Res := FACTORIALS[N];
 
-  AResult := TTopazXObject(AVM.CreateObjectLongNatural(Res));
+  AResult := TTopazXObject(NewNatural(AVM, Res));
 end;
 
 function _Gamma(AX: Double): Double; inline;
@@ -853,7 +853,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   Res := _Gamma(N);
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+  AResult := TTopazXObject(NewDouble(AVM, Res));
 end;
 
 function MathLnGamma(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -866,7 +866,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   Res := Ln(_Gamma(N));
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+  AResult := TTopazXObject(NewDouble(AVM, Res));
 end;
 
 function _Binomial(N, K: UInt32): Double; inline;
@@ -890,7 +890,7 @@ begin
   N := PUInt32(AArguments[0].Data)^;
   K := PUInt32(AArguments[1].Data)^;
   Res := _Binomial(N, K);
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+  AResult := TTopazXObject(NewDouble(AVM, Res));
 end;
 
 function _Erf(AX: Double): Double; inline;
@@ -939,7 +939,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   Res := _Erf(N);
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+  AResult := TTopazXObject(NewDouble(AVM, Res));
 end;
 
 function MathErfc(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -952,7 +952,7 @@ begin
 
   N := PDouble(AArguments[0].Data)^;
   Res := 1.0 - _Erf(N);
-  AResult := TTopazXObject(AVM.CreateObjectFloat(Res));
+  AResult := TTopazXObject(NewDouble(AVM, Res));
 end;
 
 function _GCD(A, B: UInt64): UInt64; inline;
@@ -1028,7 +1028,7 @@ begin
   Result := True;
 
   N := TTopazXObjectArray(AArguments[0].Data^);
-  AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiGCD(N)));
+  AResult := TTopazXObject(NewNatural(AVM, _MultiGCD(N)));
 end;
 
 function MathLCM(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -1039,7 +1039,7 @@ begin
   Result := True;
 
   N := TTopazXObjectArray(AArguments[0].Data^);
-  AResult := TTopazXObject(AVM.CreateObjectLongNatural(_MultiLCM(N)));
+  AResult := TTopazXObject(NewNatural(AVM, _MultiLCM(N)));
 end;
 
 function MathMin(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;

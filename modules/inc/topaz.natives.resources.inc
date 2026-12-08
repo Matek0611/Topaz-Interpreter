@@ -326,7 +326,7 @@ begin
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if Node.JSONType <> jtNumber then
     RaiseAssertionFailure(AVM, 'Json.Node.AsFloat: expected a number.');
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectDouble(Node.AsFloat));
+  AResult := TTopazXObject(NewDouble(AVM, Node.AsFloat));
   Result := True;
 end;
 

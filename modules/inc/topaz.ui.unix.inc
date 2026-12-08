@@ -26,6 +26,7 @@ type
     MenuMeta: Pointer;
     Context: TTopazGtkContext;
     Popup, FramePending, Closing: Boolean;
+    DelayedFrameDue: QWord;
     ClientWidth, ClientHeight: Integer;
     FadeStart: QWord;
     FadeDuration: Integer;
@@ -1648,6 +1649,18 @@ begin
   PassiveClickable := False;
 end;
 
+procedure TTopazUIWindow.RequestDelayedFrame(ADelay: Integer);
+var
+  Meta: PTopazGtkWindow;
+  Due: QWord;
+begin
+  if not Base.Initialized then exit;
+  Meta := PTopazGtkWindow(Base.Metadata);
+  Due := GetTickCount64 + QWord(ADelay);
+  if (Meta^.DelayedFrameDue = 0) or (Due < Meta^.DelayedFrameDue) then
+    Meta^.DelayedFrameDue := Due;
+end;
+
 procedure TTopazUIWindow.RequestAnimationFrame;
 begin
   if Base.Initialized then
@@ -1837,6 +1850,10 @@ begin
       gtk_widget_set_opacity(Meta^.Window, Progress);
       if Progress >= 1 then
         Meta^.FadeDuration := 0;
+    end;
+    if (Meta^.DelayedFrameDue <> 0) and (GetTickCount64 >= Meta^.DelayedFrameDue) then begin
+      Meta^.DelayedFrameDue := 0;
+      Meta^.FramePending := True;
     end;
     if Meta^.FramePending then begin
       Meta^.FramePending := False;

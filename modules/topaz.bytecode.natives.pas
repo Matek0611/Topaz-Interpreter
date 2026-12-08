@@ -56,6 +56,31 @@ uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topa
   Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
   Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer;
 
+function NewText(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject;
+begin
+  Result := TTopazXTypeString(TTopazXVirtualMachine(AVM).BasicTypeByKind(okUnicodeString)).CreateObjectUnicode(AValue);
+end;
+
+function NewInteger(AVM: TTopazVirtualMachineBase; AValue: Int64): TTopazXObject;
+begin
+  Result := TTopazXTypeInteger(TTopazXVirtualMachine(AVM).BasicTypeByKind(okInt64)).CreateObjectLong(AValue);
+end;
+
+function NewNormal(AVM: TTopazVirtualMachineBase; AValue: LongInt): TTopazXObject;
+begin
+  Result := TTopazXTypeInteger(TTopazXVirtualMachine(AVM).BasicTypeByKind(okLongInt)).CreateObjectNormal(AValue);
+end;
+
+function NewNatural(AVM: TTopazVirtualMachineBase; AValue: QWord): TTopazXObject;
+begin
+  Result := TTopazXTypeNatural(TTopazXVirtualMachine(AVM).BasicTypeByKind(okQWord)).CreateObjectLong(AValue);
+end;
+
+function NewDouble(AVM: TTopazVirtualMachineBase; AValue: Double): TTopazXObject;
+begin
+  Result := TTopazXTypeFloat(TTopazXVirtualMachine(AVM).BasicTypeByKind(okDouble)).CreateObjectDouble(AValue);
+end;
+
 {$i inc/topaz.natives.components.inc}
 {$i inc/topaz.natives.diagnostics.inc}
 {$i inc/topaz.natives.text.inc}
@@ -103,5 +128,7 @@ finalization
   for LocI := 0 to High(LocCatalogs) do LocCatalogs[LocI].Free;
   LocCatalogs := nil;
   FreeAndNil(LangNatives);
+  FreeAndNil(LangNativeSeen);
+  ReleaseLangFiles;
 
 end.

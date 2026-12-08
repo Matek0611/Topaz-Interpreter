@@ -1252,7 +1252,7 @@ begin
     raise;
   end;
 
-  AResult := TTopazXObject(AVM.CreateObjectUnicode(Txt));
+  AResult := NewText(AVM, Txt);
 end;
 
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);

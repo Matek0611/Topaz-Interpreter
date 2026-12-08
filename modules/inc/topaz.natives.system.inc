@@ -52,7 +52,7 @@ begin
   try
     Data := TTopazXTypeArrayData(Result.TypData);
     for I := 0 to High(AItems) do
-      Data.Add(TTopazXObject(VM.CreateObjectUnicode(AItems[I])));
+      Data.Add(NewText(VM, AItems[I]));
   finally
     VM.GC.RemoveRoot(Result);
   end;
@@ -65,12 +65,12 @@ end;
 
 function SysInt(AVM: TTopazVirtualMachineBase; AValue: Int64): TTopazXObject; inline;
 begin
-  Result := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectLongInteger(AValue));
+  Result := TTopazXObject(NewInteger(AVM, AValue));
 end;
 
 function SysStr(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject; inline;
 begin
-  Result := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(AValue));
+  Result := NewText(AVM, AValue);
 end;
 
 function SysPath(const AArgs: TTopazXObjectArray; AIndex: SizeInt): String;

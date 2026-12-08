@@ -7120,7 +7120,8 @@ const
     DWRITE_FONT_FEATURE_TAG_OLD_STYLE_FIGURES,
     DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES,
     DWRITE_FONT_FEATURE_TAG_FRACTIONS,
-    DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES
+    DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES,
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_ALTERNATES
   );
 var
   Typography: IDWriteTypography;
@@ -7130,9 +7131,17 @@ begin
   if not Assigned(AFactory) or Failed(AFactory.CreateTypography(Typography)) then
     exit;
 
-  for Variant in TTopazUIElementFontVariants do begin
+  for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do begin
+    if Variant = fvNoLigatures then continue;
     Feature.nameTag := VARIANTS_CONV[Variant];
     Feature.parameter := Ord(Variant in AVariants);
+    Typography.AddFontFeature(Feature);
+  end;
+  if [fvLigatures, fvNoLigatures] * AVariants <> [] then begin
+    Feature.parameter := Ord(not (fvNoLigatures in AVariants));
+    Feature.nameTag := DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_ALTERNATES;
+    Typography.AddFontFeature(Feature);
+    Feature.nameTag := DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_LIGATURES;
     Typography.AddFontFeature(Feature);
   end;
 
@@ -7140,7 +7149,7 @@ begin
 end;
 
 const
-  WIN32_TEXT_CACHE_BUCKETS = 1024;
+  WIN32_TEXT_CACHE_BUCKETS = 256;
   WIN32_TEXT_CACHE_WAYS = 4;
   WIN32_TEXT_CACHE_SIZE = WIN32_TEXT_CACHE_BUCKETS * WIN32_TEXT_CACHE_WAYS;
 
@@ -7964,6 +7973,7 @@ const
   WIN_POPUP_FADE_TIMER_ID = $CC0CC0CF;
   WIN_POPUP_WATCH_TIMER_ID = $CC0CC0D1;
   WIN_ANIMATION_FRAME_TIMER_ID = $CC0CC0D0;
+  WIN_DELAYED_FRAME_TIMER_ID = $CC0CC0D2;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -8112,6 +8122,7 @@ type
     CompositionPending: Boolean;
     PaintInProgress: Boolean;
     AnimationFramePending: Boolean;
+    DelayedFrameDue: QWord;
     FadeStarted: QWord;
     FadeDuration: Integer;
     FadeEffect: IDCompositionEffectGroup;
@@ -8146,6 +8157,7 @@ begin
   CompositionPending := False;
   PaintInProgress := False;
   AnimationFramePending := False;
+  DelayedFrameDue := 0;
   FadeStarted := 0;
   FadeDuration := 0;
   FadeEffect := nil;
@@ -9347,6 +9359,12 @@ begin
 
     end;
     WM_TIMER: begin
+      if (AWParam = WIN_DELAYED_FRAME_TIMER_ID) and Assigned(Self) then begin
+        KillTimer(AHandle, WIN_DELAYED_FRAME_TIMER_ID);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DelayedFrameDue := 0;
+        Self^.DispatchAnimationFrame;
+        exit(0);
+      end;
       if (AWParam = WIN_ANIMATION_FRAME_TIMER_ID) and Assigned(Self) then begin
         KillTimer(AHandle, WIN_ANIMATION_FRAME_TIMER_ID);
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending := False;
@@ -9356,6 +9374,7 @@ begin
       if (AWParam = WIN_POPUP_WATCH_TIMER_ID) and Assigned(Self) then begin
         if Assigned(Self^.Parent) and Self^.PassivePopup then begin
           if not GetWindowRect(Self^.Parent^.Base.Handle, WRect) or IsIconic(Self^.Parent^.Base.Handle) or
+             not IsWindowVisible(Self^.Parent^.Base.Handle) or
              not CompareMem(@WRect, @PTopazWin32WindowMetadata(Self^.Base.Metadata)^.WatchRect, SizeOf(TRect)) then
             Self^.Hide;
         end else
@@ -10476,6 +10495,21 @@ begin
   PassivePopup := False;
   PassiveClickable := False;
   if WasPassive then Update([wupEffects]);
+end;
+
+procedure TTopazUIWindow.RequestDelayedFrame(ADelay: Integer);
+var
+  Meta: PTopazWin32WindowMetadata;
+  Due: QWord;
+begin
+  if not Base.Initialized then exit;
+  Meta := PTopazWin32WindowMetadata(Base.Metadata);
+  Due := GetTickCount64 + QWord(ADelay);
+  if (Meta^.DelayedFrameDue <> 0) and (Meta^.DelayedFrameDue <= Due) and
+    (Meta^.DelayedFrameDue > GetTickCount64) then exit;
+  if SetTimer(Base.Handle, WIN_DELAYED_FRAME_TIMER_ID, ADelay, nil) = 0 then
+    RaiseLastOSError;
+  Meta^.DelayedFrameDue := Due;
 end;
 
 procedure TTopazUIWindow.RequestAnimationFrame;

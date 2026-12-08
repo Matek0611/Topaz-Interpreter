@@ -171,7 +171,8 @@ begin
     ReturnType := LangNativeResolveType(AVM, AText,
       Trim(Copy(AExpression, 10, MaxInt)), ASyms, ALine, ADepth + 1);
     if ReturnType <> nil then begin
-      AVM.AddArrayType('', ReturnType.NameHash);
+      if not AVM.HasGlobalType(Hash('ARRAY(' + ReturnType.Name + ')')) then
+        AVM.AddArrayType('', ReturnType.NameHash);
       Result := TTopazXType(AVM.GetGlobalType(
         Hash('ARRAY(' + ReturnType.Name + ')')));
     end;
@@ -194,8 +195,8 @@ begin
   end else begin
     Sym := LangResolve(ASyms, UTF8Decode(Parts[0]), ALine);
     if (Sym <> nil) and not Sym.IsType and
-      not SameText(Sym.TypeName, AExpression) then
-      Result := LangNativeResolveType(AVM, AText, Sym.TypeName,
+      not SameText(LangResolvable(ASyms, Sym), AExpression) then
+      Result := LangNativeResolveType(AVM, AText, LangResolvable(ASyms, Sym),
         ASyms, ALine, ADepth + 1);
     if Result = nil then
       Result := LangNativeImportedType(AVM, AText, UTF8Decode(Parts[0]));

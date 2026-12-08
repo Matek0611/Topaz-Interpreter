@@ -265,7 +265,7 @@ type
 
   TTopazUIElementFontVariant = (
     fvSmallCaps, fvLigatures, fvOldstyleFigures, fvTabularFigures, fvFractions,
-    fvDiscretionaryLigatures
+    fvDiscretionaryLigatures, fvNoLigatures
   );
 
   TTopazUIElementFontVariants = set of TTopazUIElementFontVariant;
@@ -765,10 +765,13 @@ type
     eptNone, eptWindow, eptElement, eptMenuItem
   );
 
+  TTopazUIOwnerGone = procedure(AOwner: Pointer);
+
   { TTopazUIElement }
 
   TTopazUIElement = packed record
   private
+    FAbandoned: Boolean;
     FMaxContentWidthValid: Boolean;
     FMaxContentWidth: Double;
     FLayoutValid, FLayoutAutoHeight: Boolean;
@@ -776,6 +779,9 @@ type
     FFactoryOwned: Boolean;
     FFactoryPrevious, FFactoryNext: PTopazUIElement;
   public
+    Owner: Pointer;
+    OwnerGone: TTopazUIOwnerGone;
+
     procedure Init(AControl: TTopazUIControlKind = ckContainer);
     procedure Done;
 
@@ -827,6 +833,8 @@ type
   public
     class function New(AControl: TTopazUIControlKind; const AText: UnicodeString = ''): PTopazUIElement; static;
     class procedure FreeDetached; static;
+    class procedure Abandon(AElement: PTopazUIElement); static;
+    class procedure Collect; static;
     class function NewContainer: PTopazUIElement; static;
     class function NewLabel(const AText: UnicodeString): PTopazUIElement; static;
     class function NewButton(const AText: UnicodeString): PTopazUIElement; static;
@@ -1020,6 +1028,7 @@ type
     procedure SetAnimationOpacity(AOpacity: Byte);
     procedure Hide;
     procedure RequestAnimationFrame;
+    procedure RequestDelayedFrame(ADelay: Integer);
     procedure DispatchAnimationFrame;
 
     function SendNativeMessage(AMessage: UInt64; AParam1: Int64 = 0;
@@ -1326,6 +1335,7 @@ type
   function TopazUIHandleTaskCommandLine: Boolean;
   {$endif}
   function TopazUIText(AText: TTopazUIText; const ALanguage: UnicodeString): UnicodeString;
+  function TopazEditorText(const AKey, ALanguage: UnicodeString; out AText: UnicodeString): Boolean;
   function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
     AMaxWidth: Double): TPointF;
   function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
@@ -2077,6 +2087,133 @@ begin
     Result := English[AText];
 end;
 
+const
+  TopazEditorTexts: array[0..108, 0..2] of UnicodeString = (
+    ('editor.diag.unknown', 'Unknown identifier "{0}"', 'Nieznany identyfikator "{0}"'),
+    ('editor.diag.unknownMember', 'Unknown identifier "{0}" (did you mean "Self.{0}"?)', 'Nieznany identyfikator "{0}" (czy chodziło o "Self.{0}"?)'),
+    ('editor.diag.argType', 'Type mismatch: parameter "{0}" expects {1}, got {2}', 'Niezgodność typów: parametr "{0}" wymaga {1}, a otrzymuje {2}'),
+    ('editor.diag.assignType', 'Type mismatch: "{0}" is {1}, but the value is {2}', 'Niezgodność typów: "{0}" to {1}, a wartość to {2}'),
+    ('editor.diag.unusedParam', 'Parameter "{0}" is never used', 'Parametr "{0}" nie jest używany'),
+    ('editor.diag.unusedVar', 'Variable "{0}" is never used', 'Zmienna "{0}" nie jest używana'),
+    ('editor.diag.neverRead', 'Value assigned to "{0}" is never read', 'Wartość przypisana do "{0}" nie jest odczytywana'),
+    ('editor.diag.unusedField', 'Private field "{0}" is never used', 'Prywatne pole "{0}" nie jest używane'),
+    ('editor.diag.unusedMethod', 'Private method "{0}" is never used', 'Prywatna metoda "{0}" nie jest używana'),
+    ('editor.diag.unusedImport', 'Unused import "{0}"', 'Nieużywany import "{0}"'),
+    ('editor.diag.unreachable', 'Unreachable code after "{0}"', 'Nieosiągalny kod po "{0}"'),
+    ('editor.diag.selfAssign', '"{0}" is assigned to itself', '"{0}" jest przypisywane do samego siebie'),
+    ('editor.diag.boolCompare', 'Comparison with a boolean constant can be simplified', 'Porównanie ze stałą logiczną można uprościć'),
+    ('editor.action.more', 'More actions...', 'Więcej akcji...'),
+    ('editor.action.commentLine', 'Comment out this line', 'Zakomentuj tę linię'),
+    ('editor.action.goToDeclaration', 'Go to declaration', 'Przejdź do deklaracji'),
+    ('editor.action.findUsages', 'Find usages', 'Znajdź użycia'),
+    ('editor.action.rename', 'Rename...', 'Zmień nazwę...'),
+    ('editor.action.reformat', 'Reformat document', 'Sformatuj dokument'),
+    ('editor.action.toggleComment', 'Toggle line comment', 'Przełącz komentarz linii'),
+    ('editor.action.removeBreakpoint', 'Remove breakpoint', 'Usuń pułapkę'),
+    ('editor.action.addBreakpoint', 'Add breakpoint', 'Dodaj pułapkę'),
+    ('editor.hint.insert', 'Press Enter or Tab to insert', 'Enter lub Tab wstawia'),
+    ('editor.hint.usage', 'Press Enter to go to the usage', 'Enter przechodzi do użycia'),
+    ('editor.hint.apply', 'Press Enter to apply', 'Enter zatwierdza'),
+    ('editor.hint.rename', 'Enter to rename, Esc to cancel', 'Enter zmienia nazwę, Esc anuluje'),
+    ('editor.doc.params', 'Params:', 'Parametry:'),
+    ('editor.doc.returns', 'Returns:', 'Zwraca:'),
+    ('editor.link.usages', 'Usages', 'Użycia'),
+    ('editor.link.rename', 'Rename', 'Zmień nazwę'),
+    ('editor.usages.none', 'no usages', 'brak użyć'),
+    ('editor.usages.one', '1 usage', '1 użycie'),
+    ('editor.usages.few', '{0} usages', '{0} użycia'),
+    ('editor.usages.many', '{0} usages', '{0} użyć'),
+    ('editor.footer.line', 'line', 'linia'),
+    ('editor.doc.parameters', 'Parameters', 'Parametry'),
+    ('editor.link.declaration', 'Declaration', 'Deklaracja'),
+    ('editor.doc.throws', 'Throws', 'Zgłasza'),
+    ('editor.doc.see', 'See', 'Zobacz'),
+    ('editor.doc.note', 'Note', 'Uwaga'),
+    ('editor.doc.example', 'Example', 'Przykład'),
+    ('editor.detail.keyword', 'keyword', 'słowo kluczowe'),
+    ('editor.detail.namespace', 'standard library namespace', 'przestrzeń nazw biblioteki standardowej'),
+    ('editor.doc.builtinModule', 'Built-in module **{0}**.', 'Wbudowany moduł **{0}**.'),
+    ('editor.doc.functionCount', '- {0} functions', '- Funkcje: {0}'),
+    ('editor.doc.componentType', 'Built-in component type.', 'Wbudowany typ komponentu.'),
+    ('editor.doc.builtinType', 'Built-in type.', 'Wbudowany typ.'),
+    ('editor.footer.builtinType', 'Built-in type', 'Typ wbudowany'),
+    ('editor.doc.builtinFunction', 'Built-in function.', 'Wbudowana funkcja.'),
+    ('editor.doc.importedFrom', 'Imported from **{0}**.', 'Zaimportowane z **{0}**.'),
+    ('editor.doc.nativeFunction', '{0} native function', 'Funkcja natywna {0}'),
+    ('editor.doc.returnValue', 'Return value of **{0}**.', 'Wartość zwracana przez **{0}**.'),
+    ('editor.doc.dependency', 'Field dependency of feature **{0}**: the component that uses the feature must declare `{1}`.', 'Zależność od pola cechy **{0}**: komponent używający tej cechy musi zadeklarować `{1}`.'),
+    ('editor.type.tinyinteger', '8-bit signed integer. Range -128 to 127.', '8-bitowa liczba całkowita ze znakiem. Zakres od -128 do 127.'),
+    ('editor.type.tinynatural', '8-bit unsigned integer. Range 0 to 255.', '8-bitowa liczba całkowita bez znaku. Zakres od 0 do 255.'),
+    ('editor.type.smallinteger', '16-bit signed integer. Range -32768 to 32767.', '16-bitowa liczba całkowita ze znakiem. Zakres od -32768 do 32767.'),
+    ('editor.type.smallnatural', '16-bit unsigned integer. Range 0 to 65535.', '16-bitowa liczba całkowita bez znaku. Zakres od 0 do 65535.'),
+    ('editor.type.integer', '32-bit signed integer. Range -2147483648 to 2147483647. Use `LongInteger` for larger values.', '32-bitowa liczba całkowita ze znakiem. Zakres od -2147483648 do 2147483647. Dla większych wartości użyj `LongInteger`.'),
+    ('editor.type.natural', '32-bit unsigned integer. Range 0 to 4294967295.', '32-bitowa liczba całkowita bez znaku. Zakres od 0 do 4294967295.'),
+    ('editor.type.longinteger', '64-bit signed integer. Range -9223372036854775808 to 9223372036854775807. Colours (`$RRGGBBAA`) are `LongInteger` values.', '64-bitowa liczba całkowita ze znakiem. Zakres od -9223372036854775808 do 9223372036854775807. Kolory (`$RRGGBBAA`) są wartościami `LongInteger`.'),
+    ('editor.type.longnatural', '64-bit unsigned integer. Range 0 to 18446744073709551615.', '64-bitowa liczba całkowita bez znaku. Zakres od 0 do 18446744073709551615.'),
+    ('editor.type.single', '32-bit IEEE 754 floating point number, about 7 significant digits.', '32-bitowa liczba zmiennoprzecinkowa IEEE 754, około 7 cyfr znaczących.'),
+    ('editor.type.double', '64-bit IEEE 754 floating point number, about 15 significant digits.', '64-bitowa liczba zmiennoprzecinkowa IEEE 754, około 15 cyfr znaczących.'),
+    ('editor.type.currency', 'Fixed-point number with four decimal places, for exact money arithmetic.', 'Liczba stałoprzecinkowa z czterema miejscami po przecinku, do dokładnych obliczeń pieniężnych.'),
+    ('editor.type.boolean', 'Truth value: `True` or `False`. `and` / `or` evaluate both operands.', 'Wartość logiczna: `True` lub `False`. `and` / `or` obliczają oba argumenty.'),
+    ('editor.type.char', 'Single 8-bit character.', 'Pojedynczy znak 8-bitowy.'),
+    ('editor.type.widechar', 'Single 16-bit (UTF-16) character.', 'Pojedynczy znak 16-bitowy (UTF-16).'),
+    ('editor.type.string', 'Unicode text, an alias of `UnicodeString`. Characters are indexed from 0; use `Length`, `Copy` and `Find` to work with it.', 'Tekst Unicode, alias `UnicodeString`. Znaki są indeksowane od 0; użyj `Length`, `Copy` i `Find`.'),
+    ('editor.type.unicodestring', 'UTF-16 text. Characters are indexed from 0.', 'Tekst UTF-16. Znaki są indeksowane od 0.'),
+    ('editor.type.ansistring', '8-bit code page text.', 'Tekst w 8-bitowej stronie kodowej.'),
+    ('editor.type.widestring', 'UTF-16 text managed by the system allocator, used by COM-style interfaces.', 'Tekst UTF-16 zarządzany przez alokator systemowy, używany przez interfejsy w stylu COM.'),
+    ('editor.type.rawbytestring', 'Text stored as raw bytes with no code page conversion.', 'Tekst przechowywany jako surowe bajty, bez konwersji stron kodowych.'),
+    ('editor.type.cstring', 'Pointer to a null-terminated 8-bit C string, used when calling native libraries.', 'Wskaźnik na 8-bitowy napis C zakończony zerem, używany przy wywoływaniu bibliotek natywnych.'),
+    ('editor.type.cwidestring', 'Pointer to a null-terminated UTF-16 C string, used when calling native libraries.', 'Wskaźnik na napis C w UTF-16 zakończony zerem, używany przy wywoływaniu bibliotek natywnych.'),
+    ('editor.type.pointer', 'Untyped memory address, used when calling native libraries.', 'Nietypowany adres pamięci, używany przy wywoływaniu bibliotek natywnych.'),
+    ('editor.type.auto', 'Dynamic type: a variable keeps whatever type of value it was assigned.', 'Typ dynamiczny: zmienna przechowuje wartość dowolnego przypisanego typu.'),
+    ('editor.type.array', 'Resizable list. Declare as `array of Type`; use `Add`, `Insert`, `Remove`, `Size()` and `Resize`. Indexed from 0.', 'Lista o zmiennym rozmiarze. Deklaracja: `array of Typ`; dostępne `Add`, `Insert`, `Remove`, `Size()` i `Resize`. Indeksowana od 0.'),
+    ('editor.type.bytes', 'Array of raw bytes.', 'Tablica surowych bajtów.'),
+    ('editor.type.map', 'Key/value dictionary. A literal is written `#[key: value]`.', 'Słownik klucz/wartość. Literał zapisuje się jako `#[klucz: wartość]`.'),
+    ('editor.type.attribute', 'Base type of declaration attributes such as `[Inspectable]`.', 'Typ bazowy atrybutów deklaracji, takich jak `[Inspectable]`.'),
+    ('editor.type.exception', 'Base feature of every exception type. Raise one and catch it with `except of Type`.', 'Cecha bazowa każdego typu wyjątku. Zgłoś go i przechwyć przez `except of Typ`.'),
+    ('editor.type.generator', 'Lazy sequence produced by a function that yields its values one at a time.', 'Leniwa sekwencja tworzona przez funkcję, która zwraca wartości po jednej.'),
+    ('editor.type.task', 'Handle to an asynchronous operation; reports its status and result.', 'Uchwyt operacji asynchronicznej; udostępnia jej stan i wynik.'),
+    ('editor.type.object', 'Base type of component instances.', 'Typ bazowy instancji komponentów.'),
+    ('editor.type.unicodechar', 'A single Unicode character.', 'Pojedynczy znak Unicode.'),
+    ('editor.array.add', 'Appends a value to the end.', 'Dodaje wartość na końcu.'),
+    ('editor.array.insert', 'Inserts a value before the element at `Index`.', 'Wstawia wartość przed elementem o indeksie `Index`.'),
+    ('editor.array.remove', 'Removes the element at `Index`.', 'Usuwa element o indeksie `Index`.'),
+    ('editor.array.delete', 'Removes the elements from `Start` to `End`.', 'Usuwa elementy od `Start` do `End`.'),
+    ('editor.array.size', 'Number of elements.', 'Liczba elementów.'),
+    ('editor.array.resize', 'Grows or shrinks the array to `Size` elements.', 'Zwiększa lub zmniejsza tablicę do `Size` elementów.'),
+    ('editor.array.clear', 'Removes all elements.', 'Usuwa wszystkie elementy.'),
+    ('editor.array.fill', 'Sets elements to `Value`; an optional start and end limit the range.', 'Ustawia elementy na `Value`; opcjonalny początek i koniec ograniczają zakres.'),
+    ('editor.array.get', 'Element at `Index`; an optional second argument is the default.', 'Element o indeksie `Index`; opcjonalny drugi argument to wartość domyślna.'),
+    ('editor.kind.function', 'Function', 'Funkcja'),
+    ('editor.kind.method', 'Method', 'Metoda'),
+    ('editor.kind.constructor', 'Constructor', 'Konstruktor'),
+    ('editor.kind.type', 'Type', 'Typ'),
+    ('editor.kind.var', 'Variable', 'Zmienna'),
+    ('editor.kind.const', 'Constant', 'Stała'),
+    ('editor.kind.param', 'Parameter', 'Parametr'),
+    ('editor.kind.property', 'Property', 'Właściwość'),
+    ('editor.kind.module', 'Module', 'Moduł'),
+    ('editor.kind.enummember', 'Enum member', 'Element wyliczenia'),
+    ('editor.kind.keyword', 'Keyword', 'Słowo kluczowe'),
+    ('editor.diag.unknownField', 'Attribute "{0}" has no field "{1}"', 'Atrybut "{0}" nie ma pola "{1}"'),
+    ('editor.doc.attributeField', 'Field of attribute **{0}**.', 'Pole atrybutu **{0}**.'),
+    ('editor.diag.moduleNotFound', 'Module "{0}" was not found', 'Nie znaleziono modułu "{0}"'),
+    ('editor.diag.importName', 'Module "{0}" has no "{1}"', 'Moduł "{0}" nie zawiera "{1}"')
+  );
+
+function TopazEditorText(const AKey, ALanguage: UnicodeString; out AText: UnicodeString): Boolean;
+var
+  I, Column: Integer;
+begin
+  Result := False;
+  AText := '';
+  if (ALanguage = 'pl') or (Copy(ALanguage, 1, 3) = 'pl-') then Column := 2 else Column := 1;
+  for I := 0 to High(TopazEditorTexts) do
+    if TopazEditorTexts[I, 0] = AKey then begin
+      AText := TopazEditorTexts[I, Column];
+      exit(True);
+    end;
+end;
+
 procedure TTopazUIApplication.SetLanguage(const AValue: UnicodeString);
 var
   Value, OldTitle: UnicodeString;
@@ -2190,6 +2327,8 @@ begin
   for Text := Low(TTopazUIText) to High(TTopazUIText) do
     if TopazUITextKeys[Text] = AKey then
       exit(TopazUIText(Text, FLanguage));
+  if TopazEditorText(AKey, FLanguage, Result) then
+    exit;
   if ADefault <> '' then
     Result := ADefault
   else

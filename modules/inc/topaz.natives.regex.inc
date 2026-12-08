@@ -45,7 +45,7 @@ begin
         CurrObj := TTopazXObject.New(TTopazXVirtualMachine(AVM), TopazStrMap);
       end;
 
-      TTopazXTypeMapData(CurrObj.TypData).Element[TTopazXObject(AVM.CreateObjectUnicode(Subs[I].Name))] := TTopazXObject(AVM.CreateObjectUnicode(Subs[I].Value));
+      TTopazXTypeMapData(CurrObj.TypData).Element[TTopazXObject(NewText(AVM, Subs[I].Name))] := TTopazXObject(NewText(AVM, Subs[I].Value));
     end;
 
     if Assigned(CurrObj) then

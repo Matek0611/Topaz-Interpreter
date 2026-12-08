@@ -813,14 +813,14 @@ begin
       exit(True);
 
     case AMode of
-      ptCount: AResult := TTopazXObject(VM.CreateObjectLongInteger(Count));
+      ptCount: AResult := TTopazXObject(NewInteger(VM, Count));
       ptArray: AResult := Output;
       ptAny, ptAll, ptNone: AResult := TTopazXObject(VM.CreateObjectBoolean(Answer));
       ptSum:
         if Element.Kind in [okShortInt, okSmallInt, okLongInt, okInt64] then
-          AResult := TTopazXObject(VM.CreateObjectLongInteger(IntegerSum))
+          AResult := TTopazXObject(NewInteger(VM, IntegerSum))
         else if Element.Kind in [okByte, okWord, okLongWord, okQWord] then
-          AResult := TTopazXObject(VM.CreateObjectLongNatural(NaturalSum))
+          AResult := TTopazXObject(NewNatural(VM, NaturalSum))
         else if Element.Kind = okCurrency then begin
           AResult := TTopazXObject.New(VM, Element);
           PInt64(AResult.Data)^ := IntegerSum;
@@ -829,13 +829,13 @@ begin
           Total := FloatSum + Compensation;
           if IsNan(Total) or IsInfinite(Total) then
             raise ERangeError.Create('Floating array sum overflow.');
-          AResult := TTopazXObject(VM.CreateObjectDouble(Total));
+          AResult := TTopazXObject(NewDouble(VM, Total));
         end;
       ptReduce: AResult := Accumulator;
       ptFirst, ptMin, ptMax, ptTryReduce, ptAverage: begin
         if Found then begin
           if AMode = ptAverage then
-            SetAccumulator(TTopazXObject(VM.CreateObjectDouble(Mean)));
+            SetAccumulator(TTopazXObject(NewDouble(VM, Mean)));
           TTopazXVariable(AArguments[High(AArguments)].Data).Assign(Accumulator);
         end;
         AResult := TTopazXObject(VM.CreateObjectBoolean(Found));
@@ -1168,7 +1168,7 @@ begin
         Inc(I);
       end;
       if VM.NativeExecutionActive then
-        AResult := TTopazXObject(VM.CreateObjectLongInteger(IntegerSum));
+        AResult := TTopazXObject(NewInteger(VM, IntegerSum));
       Result := True;
     finally
       VM.GC.RemoveRoot(Roots);

@@ -301,7 +301,7 @@ begin
       if (Component.Fields.Elements[I].XType.Kind = okProperty) and
         Component.Fields.Elements[I].IsPublic then
         TTopazXTypeArrayData(AResult.TypData).Add(
-          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].SourceName))));
+          TTopazXObject(NewText(VM, UnicodeString(Component.Fields.Elements[I].SourceName))));
   finally
     VM.GC.RemoveRoot(AResult);
   end;
@@ -325,7 +325,7 @@ begin
         (Component.Fields.Elements[I].XType.WithoutAlias.Kind = okEvent) and
         Component.Fields.Elements[I].IsPublic then
         TTopazXTypeArrayData(AResult.TypData).Add(
-          TTopazXObject(VM.CreateObjectUnicode(UnicodeString(Component.Fields.Elements[I].SourceName))));
+          TTopazXObject(NewText(VM, UnicodeString(Component.Fields.Elements[I].SourceName))));
   finally
     VM.GC.RemoveRoot(AResult);
   end;
@@ -349,7 +349,7 @@ begin
     if Typ is TTopazXTypeEnum then
       for I := 0 to TTopazXTypeEnum(Typ).NameCount - 1 do
         TTopazXTypeArrayData(AResult.TypData).Add(
-          TTopazXObject(VM.CreateObjectUnicode(TTopazXTypeEnum(Typ).NameAt(I))));
+          TTopazXObject(NewText(VM, TTopazXTypeEnum(Typ).NameAt(I))));
   finally
     VM.GC.RemoveRoot(AResult);
   end;
@@ -389,7 +389,7 @@ begin
     if Name <> '' then
       Name[1] := UpCase(Name[1]);
   end;
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Name));
+  AResult := NewText(TTopazXVirtualMachine(AVM), Name);
   Result := True;
 end;
 
@@ -433,7 +433,7 @@ begin
   if Assigned(Component.Fields.Elements[I].Getter) and
     Assigned(Component.Fields.Elements[I].Getter.Prototype.ReturnXType) then
     Name := UnicodeString(TTopazXType(Component.Fields.Elements[I].Getter.Prototype.ReturnXType).Name);
-  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectUnicode(Name));
+  AResult := NewText(TTopazXVirtualMachine(AVM), Name);
   Result := True;
 end;
 
