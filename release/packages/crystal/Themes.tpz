@@ -99,7 +99,7 @@ type of
     public var Border, Separator, Accent: Color;
     public var PopupBackground, PopupBorder, PopupHover, PopupPressed: Color;
     public var Surface, SurfaceBorder, ScrollTrack, ScrollThumb: Color;
-    {** Docking tokens used by Crystal.Docking. }
+    {** Docking tokens used by Crystal.Docking. *}
     public var Workspace, CaptionActive, CaptionActiveText, CaptionInactive, CaptionInactiveText: Color;
     public var TabActive, TabInactive, TabHover, TabText, TabActiveText, Sash, SashHover, DropHint, DropGuide, Rail: Color;
 
@@ -202,7 +202,7 @@ function RegisterThemed(AControl: auto): Integer;
   Result := ThemedNext[0];
 end;
 
-{** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed. }
+{** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed. *}
 function UnregisterThemed(AKey: Integer);
   var I := ThemedKeys.Size() - 1;
   while I >= 0 do begin
@@ -214,7 +214,7 @@ function UnregisterThemed(AKey: Integer);
   end;
 end;
 
-{** Switches between the light and dark palettes. A non-zero AAccent replaces the accent and active caption colours. }
+{** Switches between the light and dark palettes. A non-zero AAccent replaces the accent and active caption colours. *}
 function ApplyTheme(AName: String, AAccent: LongInteger := 0);
   var Shared := SharedTheme();
   if AName = 'dark' then Shared.Dark() else Shared.Reset();

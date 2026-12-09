@@ -2,6 +2,8 @@ package matek0611.structure;
 
 import com.intellij.ide.structureView.StructureViewBuilder;
 import com.intellij.ide.structureView.TreeBasedStructureViewBuilder;
+import com.intellij.lang.Language;
+import com.intellij.lang.LanguageStructureViewBuilder;
 import com.intellij.lang.PsiStructureViewFactory;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -15,6 +17,13 @@ public class TopazStructureViewFactory implements PsiStructureViewFactory {
         VirtualFile file = psiFile.getVirtualFile();
         if (file == null || !file.getName().endsWith(".tpz")) {
             return null;
+        }
+
+        for (PsiStructureViewFactory factory : LanguageStructureViewBuilder.getInstance().allForLanguage(Language.ANY)) {
+            StructureViewBuilder builder = factory == this ? null : factory.getStructureViewBuilder(psiFile);
+            if (builder != null) {
+                return builder;
+            }
         }
 
         return new TreeBasedStructureViewBuilder() {

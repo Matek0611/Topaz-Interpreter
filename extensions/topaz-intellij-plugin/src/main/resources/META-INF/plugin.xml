@@ -13,14 +13,22 @@
     <!-- Description of the plugin displayed on the Plugin Page and IDE Plugin Manager.
          Guidelines: https://plugins.jetbrains.com/docs/marketplace/best-practices-for-listing.html#plugin-description -->
     <description><![CDATA[
-        This extension provides <b>Topaz language</b> support for IntelliJ.
-        It includes syntax highlighting, code executing and more.
+        <p><b>Topaz language</b> support for IntelliJ based IDEs.</p>
+        <ul>
+          <li>Syntax highlighting, brackets, comments and live templates</li>
+          <li>With the <code>topaz-lsp</code> language server: completion, diagnostics, quick documentation,
+              go to declaration, usages, rename, structure, folding, formatting, semantic highlighting,
+              parameter info and inlay hints</li>
+          <li>Run configurations, gutter run icon, clickable error locations and an interactive console</li>
+          <li>New file templates for scripts, modules, GUI applications and package manifests</li>
+        </ul>
         ]]></description>
 
     <!-- Product and plugin compatibility requirements.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-compatibility.html -->
     <depends>com.intellij.modules.platform</depends>
     <depends>org.jetbrains.plugins.textmate</depends>
+    <depends optional="true" config-file="lsp.xml">com.intellij.modules.lsp</depends>
 
     <!-- Extensions defined by the plugin.
          Read more: https://plugins.jetbrains.com/docs/intellij/plugin-extension-points.html -->
@@ -29,6 +37,31 @@
         <fileIconProvider implementation="matek0611.providers.TopazFileIconProvider"/>
         <lang.foldingBuilder language="textmate" implementationClass="matek0611.builders.TopazFoldingBuilder"/>
         <lang.psiStructureViewFactory language="textmate" implementationClass="matek0611.structure.TopazStructureViewFactory"/>
+
+        <applicationConfigurable parentId="language" id="matek0611.topaz.settings" displayName="Topaz"
+                                 instance="matek0611.settings.TopazConfigurable"/>
+        <notificationGroup id="Topaz" displayType="BALLOON"/>
+
+        <configurationType implementation="matek0611.run.TopazRunConfigurationType"/>
+        <runConfigurationProducer implementation="matek0611.run.TopazRunConfigurationProducer"/>
+        <runLineMarkerContributor language="textmate" implementationClass="matek0611.run.TopazRunLineMarkerContributor"/>
+
+        <internalFileTemplate name="Topaz Script"/>
+        <internalFileTemplate name="Topaz Module"/>
+        <internalFileTemplate name="Topaz Application"/>
+        <internalFileTemplate name="Topaz Package"/>
+        <defaultLiveTemplates file="liveTemplates/Topaz.xml"/>
+        <liveTemplateContext contextId="TOPAZ" implementation="matek0611.templates.TopazTemplateContext"/>
     </extensions>
+
+    <actions>
+        <action id="matek0611.topaz.NewFile" class="matek0611.actions.TopazNewFileAction">
+            <add-to-group group-id="NewGroup" anchor="first"/>
+        </action>
+        <action id="matek0611.topaz.Repl" class="matek0611.actions.TopazReplAction"
+                text="Topaz Interactive Console" description="Start the Topaz interpreter in interactive mode">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
 
 </idea-plugin>

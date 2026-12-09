@@ -54,7 +54,7 @@ implementation
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topaz.NativesAPI,
   Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure,
   Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
-  Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer;
+  Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer, Topaz.Packages;
 
 function NewText(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject;
 begin
@@ -117,6 +117,7 @@ initialization
   TopazGUIHashRoot := Hash('ROOT');
 
   Randomize;
+  TopazVMShutdown := @LangVMShutdown;
 
   {$if defined(Windows)}
   QueryPerformanceFrequency(OSTimeFrequency);
@@ -129,6 +130,6 @@ finalization
   LocCatalogs := nil;
   FreeAndNil(LangNatives);
   FreeAndNil(LangNativeSeen);
-  ReleaseLangFiles;
+  LangThreadRelease;
 
 end.

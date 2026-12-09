@@ -6,7 +6,7 @@ use Core.Dialogs;
 use Core.IO;
 
 {** Code editor demo: semantic colours, colour folding, rendered doc blocks, hover cards, parameter hints, usage lens,
-    completion window, diagnostics, breakpoints, go to declaration, find usages, rename, quick fixes, breadcrumbs and sticky scroll. }
+    completion window, diagnostics, breakpoints, go to declaration, find usages, rename, quick fixes, breadcrumbs and sticky scroll. *}
 
 App.Events['error'] := ^@VarArgs function(): Boolean;
   var Details := VarArgs[1];
@@ -89,7 +89,7 @@ Code.OnAction := ^function();
   Status.Caption := 'Custom action: ' + Code.ActionId;
 end;
 
-{** Loads a source file into the editor, picking the language from its extension, and reports its size and load time. }
+{** Loads a source file into the editor, picking the language from its extension, and reports its size and load time. *}
 function Load(APath: String);
   var Started := Integer(System.Ticks());
   var Source := Core.IO.ReadText(APath);

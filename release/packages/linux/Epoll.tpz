@@ -27,7 +27,7 @@ function epoll_ctl(epollFd: Integer, operation: Integer, fd: Integer, event_: Po
 @External(|value LIB_LINUX_EPOLL|)
 function epoll_wait(epollFd: Integer, events: Pointer, maximum: Integer, timeout: Integer): Integer;
 
-{** The C struct epoll_event. It is packed on x86_64, so data is split into two halves there. }
+{** The C struct epoll_event. It is packed on x86_64, so data is split into two halves there. *}
 |if TARGET_CPU = 'x86_64'|
 type epoll_event = record(
   (events, data_low, data_high): Natural;
@@ -39,7 +39,7 @@ type epoll_event = record(
 );
 |end|
 
-{** Room for the events of one epoll_wait call. }
+{** Room for the events of one epoll_wait call. *}
 type epoll_events = record(
   items: epoll_event[64];
 );

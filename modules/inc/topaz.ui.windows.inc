@@ -8122,6 +8122,7 @@ type
     CompositionPending: Boolean;
     PaintInProgress: Boolean;
     AnimationFramePending: Boolean;
+    ScrollFramePending: Boolean;
     DelayedFrameDue: QWord;
     FadeStarted: QWord;
     FadeDuration: Integer;
@@ -8157,6 +8158,7 @@ begin
   CompositionPending := False;
   PaintInProgress := False;
   AnimationFramePending := False;
+  ScrollFramePending := False;
   DelayedFrameDue := 0;
   FadeStarted := 0;
   FadeDuration := 0;
@@ -8269,6 +8271,9 @@ begin
 end;
 
 function Win32RequestFrame(AHandle: HWND): Boolean;
+var
+  I: SizeInt;
+  Queued: Boolean;
 begin
   if Win32FrameThread = 0 then begin
     InitCriticalSection(Win32FrameLock);
@@ -8288,7 +8293,11 @@ begin
   end;
   EnterCriticalSection(Win32FrameLock);
   try
-    Insert(AHandle, Win32FrameWindows, Length(Win32FrameWindows));
+    Queued := False;
+    for I := 0 to High(Win32FrameWindows) do
+      if Win32FrameWindows[I] = AHandle then Queued := True;
+    if not Queued then
+      Insert(AHandle, Win32FrameWindows, Length(Win32FrameWindows));
   finally
     LeaveCriticalSection(Win32FrameLock);
   end;
@@ -8751,6 +8760,18 @@ begin
     QWord((Counter mod Frequency) * 1000000 div Frequency);
 end;
 
+procedure Win32RequestScrollFrame(AWindow: PTopazUIWindow);
+var
+  Meta: PTopazWin32WindowMetadata;
+begin
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  if Meta^.ScrollFramePending then exit;
+  if Win32RequestFrame(AWindow^.Base.Handle) then
+    Meta^.ScrollFramePending := True
+  else if SetTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID, 15, nil) = 0 then
+    RaiseLastOSError;
+end;
+
 procedure Win32AnimateScroll(AElement: PTopazUIElement; ADeltaX, ADeltaY: Double);
 var
   TargetX, TargetY, MaxX, MaxY: Double;
@@ -8779,8 +8800,7 @@ begin
     TargetX := Math.Max(0, Math.Min(MaxX, TargetX - ADeltaX));
     TargetY := Math.Max(0, Math.Min(MaxY, TargetY - ADeltaY));
 
-    if SetTimer(AElement^.Window^.Base.Handle, WIN_SCROLL_TIMER_ID, 15, nil) = 0 then
-      RaiseLastOSError;
+    Win32RequestScrollFrame(AElement^.Window);
 
     ScrollStartX := ScrollX;
     ScrollStartY := ScrollY;
@@ -8843,8 +8863,8 @@ begin
     Walk(List^[I]);
     if not List^[I]^.Properties.ScrollAnimating then Delete(List^, I, 1);
   end;
-  if not Active then
-    KillTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID);
+  if Active then
+    Win32RequestScrollFrame(AWindow);
 end;
 
 function Win32SignedWord(AValue: Word): Integer; inline;
@@ -8901,6 +8921,10 @@ begin
 
   if (AMessage = TOPAZ_ANIMATION_FRAME_MESSAGE) and Assigned(Self) and
     Assigned(Self^.Base.Metadata) then begin
+    if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollFramePending then begin
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollFramePending := False;
+      Win32AdvanceScroll(Self);
+    end;
     if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.AnimationFramePending := False;
       Self^.DispatchAnimationFrame;
@@ -9401,6 +9425,7 @@ begin
         exit(0);
       end;
       if (AWParam = WIN_SCROLL_TIMER_ID) and Assigned(Self) then begin
+        KillTimer(AHandle, WIN_SCROLL_TIMER_ID);
         Win32AdvanceScroll(Self);
         exit(0);
       end;
@@ -10834,6 +10859,9 @@ end;
 procedure TTopazUIApplication.Run;
 var
   Message: TMSG;
+  NoHandle: THandle = 0;
+  LastBusy: QWord = 0;
+  Quiet: QWord;
 
   function HasVisibleWindows: Boolean;
   var
@@ -10855,8 +10883,17 @@ begin
   Terminated := False;
   Running := True;
   try
-    while not Terminated and HasVisibleWindows and
-      GetMessageW(Message{%H-}, 0, 0, 0) and (Length(Windows) > 0) do begin
+    while not Terminated and HasVisibleWindows do begin
+      if Assigned(TopazUIIdle) then begin
+        Quiet := GetTickCount64 - LastBusy;
+        if Quiet > 30 then Quiet := 30;
+        if MsgWaitForMultipleObjectsEx(0, NoHandle, DWORD(30 - Quiet), QS_ALLINPUT, $0004) = WAIT_TIMEOUT then
+          TopazUIIdle();
+      end;
+      if not GetMessageW(Message{%H-}, 0, 0, 0) or (Length(Windows) = 0) then
+        break;
+      if (Message.message <> WM_TIMER) and (Message.message <> WM_PAINT) then
+        LastBusy := GetTickCount64;
       TranslateMessage(Message);
       if not Win32DispatchPopupKey(@Self, Message) then
         DispatchMessageW(Message);

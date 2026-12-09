@@ -23,6 +23,7 @@ var
   I: SizeInt;
   ModuleName, Name, AliasName: UnicodeString;
   Module: TTopazXModule;
+  Found: TTopazXAnyVariable;
 begin
   Result := nil;
   Tokens := LangLex(AText);
@@ -33,7 +34,7 @@ begin
       continue;
     end;
 
-    Inc(I);
+    I := LangUseStart(Tokens, I);
     ModuleName := '';
     while (I < Length(Tokens)) and
       ((Tokens[I].Kind = 'i') or (Tokens[I].Text = '.')) do begin
@@ -70,6 +71,8 @@ begin
         Result := Module.Types.Find(Hash(TopazUpperCase(Name)));
         if Result <> nil then
           exit;
+        if Module.Globals.FindOnly(Hash(TopazUpperCase(Name)), Found) and (Found is TTopazXVariable) then
+          exit(TTopazXVariable(Found).Typ);
       end;
     end;
   end;
@@ -130,6 +133,8 @@ begin
     MemberName := LangPretty(Component.Methods[Index].Name);
     if Overload is TTopazXFunctionInbuiltOverload then
       MemberName := TTopazXFunctionInbuiltOverload(Overload).Name;
+    if MemberName = TopazUpperCase(MemberName) then
+      MemberName := AName;
     if fpfConstructor in Proto.Flags then begin
       AReturn := AType;
       ASignature := 'constructor ';

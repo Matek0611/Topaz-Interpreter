@@ -8,6 +8,7 @@ import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
+import matek0611.lsp.TopazLsp;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -25,7 +26,8 @@ public class TopazFoldingBuilder extends FoldingBuilderEx implements DumbAware {
     @Override
     public FoldingDescriptor @NotNull [] buildFoldRegions(@NotNull PsiElement psiElement, @NotNull Document document, boolean b) {
         VirtualFile file = psiElement.getContainingFile().getVirtualFile();
-        if (file == null || (!file.getName().endsWith(".tpz") && !file.getName().endsWith(".tpk"))) {
+        if (file == null || (!file.getName().endsWith(".tpz") && !file.getName().endsWith(".tpk"))
+                || TopazLsp.isActive(psiElement.getProject())) {
             return FoldingDescriptor.EMPTY_ARRAY;
         }
 

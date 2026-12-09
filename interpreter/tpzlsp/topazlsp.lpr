@@ -7,26 +7,26 @@ uses
   cthreads,
   {$ENDIF}
   Classes, SysUtils, CustApp,
-  Topaz.LSP, Topaz.NativesAPI;
+  Topaz.LSP, Topaz.NativesAPI, Topaz.ErrorCodes;
 
 type
 
   { TTopazLSP }
 
   TTopazLSP = class(TCustomApplication)
-  private
-    Server: TTopazLSPServer;
   protected
     procedure DoRun; override;
   public
     constructor Create(TheOwner: TComponent); override;
-    destructor Destroy; override;
     procedure WriteHelp; virtual;
   end;
 
 { TTopazLSP }
 
 procedure TTopazLSP.DoRun;
+var
+  Server: TTopazLSPServer;
+  Value: String;
 begin
   if HasOption('h', 'help') then begin
     WriteHelp;
@@ -34,8 +34,28 @@ begin
     exit;
   end;
 
-  Server.Run;
-  ExitCode := Server.ExitCode;
+  if HasOption('w', 'version') then begin
+    writeln('topaz-lsp ', TOPAZ_MAJOR, '.', TOPAZ_MINOR);
+    Terminate;
+    exit;
+  end;
+
+  Value := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
+  if (Value <> '') and DirectoryExists(Value) then
+    TOPAZ_DEFAULT_PACKAGES_PATH := UTF8Decode(IncludeTrailingPathDelimiter(ExpandFileName(Value)));
+
+  Value := Trim(GetOptionValue('l', 'language')).DeQuotedString;
+  if Value = '' then
+    Value := 'en';
+  TranslateErrorsRes(UTF8Decode(Value));
+
+  Server := TTopazLSPServer.Create;
+  try
+    Server.Run;
+    ExitCode := Server.ExitCode;
+  finally
+    Server.Free;
+  end;
   Terminate;
 end;
 
@@ -44,19 +64,12 @@ begin
   inherited Create(TheOwner);
 
   StopOnException := True;
-  Server := TTopazLSPServer.Create;
-end;
-
-destructor TTopazLSP.Destroy;
-begin
-  Server.Free;
-
-  inherited Destroy;
 end;
 
 procedure TTopazLSP.WriteHelp;
 begin
-  writeln('Usage: ', ExeName, ' -h');
+  writeln('Usage: ', ExeName, ' [--packages=<directory>] [--language=en|pl|auto]');
+  writeln('The server speaks the Language Server Protocol over standard input and output.');
 end;
 
 var
@@ -70,4 +83,3 @@ begin
   Application.Run;
   Application.Free;
 end.
-

@@ -38,7 +38,7 @@ tasks.prepareSandbox {
     }
 
     from("../shared/topaz.tmLanguage.json") {
-        into("$pluginName/textmate/topaz.tmbundle/Syntaxes")
+        into("$pluginName/textmate/topaz/syntaxes")
     }
 }
 

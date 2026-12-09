@@ -19,7 +19,7 @@ use StdC.Text(FromPointer);
   |define LIB_UNIX_DIRENT := '/usr/lib/libSystem.B.dylib'|
 |end|
 
-{** The C struct dirent. d_name is a zero-terminated UTF-8 byte array. }
+{** The C struct dirent. d_name is a zero-terminated UTF-8 byte array. *}
 |if def(MACOS)|
 type dirent = record(
   (d_ino, d_seekoff): LongNatural;
@@ -58,7 +58,7 @@ function closedir(directory: Pointer): Integer;
 @External(|value LIB_UNIX_DIRENT|)
 function rewinddir(directory: Pointer);
 
-{** The file name of an entry returned by readdir. }
+{** The file name of an entry returned by readdir. *}
 function EntryName(Entry: Pointer): String;
   Result := FromPointer(Offset(Entry, D_NAME_OFFSET));
 end;

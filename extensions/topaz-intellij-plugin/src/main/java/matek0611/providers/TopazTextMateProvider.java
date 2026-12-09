@@ -20,7 +20,7 @@ public class TopazTextMateProvider implements TextMateBundleProvider {
         IdeaPluginDescriptor plugin = PluginManagerCore.getPlugin(pluginId);
 
         if (plugin != null) {
-            Path absoluteBundlePath = plugin.getPluginPath().resolve("textmate/topaz.tmbundle");
+            Path absoluteBundlePath = plugin.getPluginPath().resolve("textmate/topaz");
             return List.of(new PluginBundle("topaz", absoluteBundlePath));
         }
 

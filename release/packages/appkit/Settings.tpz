@@ -5,7 +5,7 @@ use Core.Text(Length, Copy, Find);
 
 var APP_NAME: String := 'app';
 
-{** Chooses the application whose settings file is used. }
+{** Chooses the application whose settings file is used. *}
 function Configure(AName: String);
   APP_NAME := AName;
 end;
@@ -18,7 +18,7 @@ function SetText(AKey: String, AValue: String): Boolean;
   Result := Core.Storage.Write(APP_NAME, AKey, AValue);
 end;
 
-{** True for an optionally negative run of 1 to 18 decimal digits. }
+{** True for an optionally negative run of 1 to 18 decimal digits. *}
 function IsNumber(AText: String): Boolean;
   var Start := 0;
   if Copy(AText, 0, 1) = '-' then Start := 1;
@@ -32,7 +32,7 @@ function IsNumber(AText: String): Boolean;
   end;
 end;
 
-{** ADefault is returned for missing, malformed and out-of-range values. }
+{** ADefault is returned for missing, malformed and out-of-range values. *}
 function GetInt(AKey: String, ADefault: Integer): Integer;
   var Text := GetText(AKey, '');
   Result := ADefault;
@@ -75,7 +75,7 @@ function Decode(AItem: String): String;
   Result := Substitute(Substitute(AItem, '%7C', '|'), '%25', '%');
 end;
 
-{** Reads a list stored as one value with a '|' separator. Empty items are skipped. }
+{** Reads a list stored as one value with a '|' separator. Empty items are skipped. *}
 function GetList(AKey: String): array of String;
   Result := [];
   var Rest := GetText(AKey, '');
@@ -91,7 +91,7 @@ function GetList(AKey: String): array of String;
   end;
 end;
 
-{** Items may contain '|'; it is stored percent-encoded. }
+{** Items may contain '|'; it is stored percent-encoded. *}
 function SetList(AKey: String, AItems: array of String): Boolean;
   var Text := '';
   for var Item in AItems do begin

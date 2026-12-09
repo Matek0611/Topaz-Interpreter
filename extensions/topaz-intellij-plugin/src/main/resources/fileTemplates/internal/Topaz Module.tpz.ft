@@ -1,0 +1,6 @@
+module ${NAME};
+
+{** Returns a greeting from ${NAME}. *}
+function Hello(): String;
+  Result := 'Hello from ${NAME}!';
+end;

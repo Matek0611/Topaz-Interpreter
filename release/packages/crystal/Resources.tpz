@@ -47,12 +47,12 @@ var ResourceData: array of String := [];
 var ResourceImages: array of Graphic := [];
 var ResourceLoaded: array of Boolean := [];
 
-{** Number of resources currently registered. }
+{** Number of resources currently registered. *}
 function ResourceCount(): Integer;
   Result := ResourceNames.Size();
 end;
 
-{** Index of a resource by name, or -1. }
+{** Index of a resource by name, or -1. *}
 function ResourceIndex(AName: String): Integer;
   Result := -1;
   var I := 0;
@@ -78,7 +78,7 @@ function ResourceText(AName: String): String;
   if Index >= 0 then Result := ResourceData[Index];
 end;
 
-{** Adds or replaces a resource. Kind is 'image' (Base64 image data) or 'text' (any text); other kinds hold arbitrary Base64 data. }
+{** Adds or replaces a resource. Kind is 'image' (Base64 image data) or 'text' (any text); other kinds hold arbitrary Base64 data. *}
 function AddResource(AName: String, AKind: String, AData: String);
   var Index := ResourceIndex(AName);
   if Index >= 0 then begin
@@ -128,7 +128,7 @@ function ResourceRefName(ARef: String): String;
   if IsResourceRef(ARef) then Result := Copy(ARef, 4, Length(ARef));
 end;
 
-{** The image stored under the given resource name, decoded once and cached. An empty graphic is returned when the resource is missing or is not an image. }
+{** The image stored under the given resource name, decoded once and cached. An empty graphic is returned when the resource is missing or is not an image. *}
 function ResourceGraphic(AName: String): Graphic;
   var Index := ResourceIndex(AName);
   if (Index < 0) or (ResourceKinds[Index] <> 'image') then exit Graphic();
@@ -144,7 +144,7 @@ function ResourceGraphic(AName: String): Graphic;
   Result := Loaded;
 end;
 
-{** Loads a graphic from either a resource reference ('res:Name') or a file path. Raises when the file cannot be read. }
+{** Loads a graphic from either a resource reference ('res:Name') or a file path. Raises when the file cannot be read. *}
 function LoadGraphicRef(ARef: String): Graphic;
   if IsResourceRef(ARef) then exit ResourceGraphic(ResourceRefName(ARef));
   var Loaded := Graphic();
@@ -189,7 +189,7 @@ function UniqueResourceName(ABase: String): String;
   Result := Candidate;
 end;
 
-{** Reads an image file and stores it as an image resource; returns the reference ('res:Name') to use in properties. }
+{** Reads an image file and stores it as an image resource; returns the reference ('res:Name') to use in properties. *}
 function ImportResourceFile(APath: String): String;
   var Picture := Graphic();
   Picture.Load(APath);
@@ -244,7 +244,7 @@ function QuoteLiteral(AText: String): String;
   Result := Result + Q;
 end;
 
-{** Source code that registers every resource, followed by its use clause; embed it at the top of a generated form. }
+{** Source code that registers every resource, followed by its use clause; embed it at the top of a generated form. *}
 function ResourcesCode(): String;
   Result := '';
   if ResourceNames.Size() = 0 then exit;

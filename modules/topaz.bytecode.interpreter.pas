@@ -2513,6 +2513,8 @@ type
 
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
+    procedure CollectWhenIdle;
+
     property Modules: TTopazXModules read FModules;
     property Namespaces: TTopazXNamespaces read FNamespaces;
     property Preprocessor: TTopazSourceLexerData read FPreprocessor;
@@ -2545,6 +2547,9 @@ type
 const
   SOURCE_FILE_READ_ERROR = '!FileRead';
   E_INVALIDARG = HRESULT($80070057);
+
+var
+  TopazVMShutdown: procedure(AVM: TObject) = nil;
 
 implementation
 
@@ -20662,6 +20667,9 @@ destructor TTopazXVirtualMachine.Destroy;
 var
   I: SizeInt;
 begin
+  if Assigned(TopazVMShutdown) then
+    TopazVMShutdown(Self);
+
   DestructLiveRecords;
 
   for I := HostCallbacks.Count - 1 downto 0 do
@@ -21461,6 +21469,16 @@ begin
   end;
 end;
 
+procedure TTopazXVirtualMachine.CollectWhenIdle;
+begin
+  EnterInstructionLock;
+  try
+    FGC.CollectWhenIdle;
+  finally
+    LeaveInstructionLock;
+  end;
+end;
+
 procedure TTopazXVirtualMachine.PauseExecution;
 begin
   FExecutionControlLock.Acquire;
@@ -21603,7 +21621,7 @@ begin
   FileName := Nsp + '.tpz';
 
   if not DirectoryExists(APath) then
-    APath := ConcatPaths([FModules[AModuleID].Location, APath]);
+    APath := ConcatPaths([ExtractFilePath(ExpandFileName(FModules[AModuleID].Location)), APath]);
 
   FileName := ConcatPaths([APath, FileName]);
   Result := FileExists(FileName);

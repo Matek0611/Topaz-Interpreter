@@ -35,6 +35,7 @@ type
   end;
 
   TTopazLSPStrings = array of UnicodeString;
+  TTopazLSPLengths = array of Integer;
 
   TTopazLSPLanguageQuery = function(const AName: String; const AText: UnicodeString;
     ALine, AColumn: Integer): TTopazLSPStrings;
@@ -50,6 +51,7 @@ type
     FState: TTopazLSPState;
     FExitCode: Integer;
     FDocumentGeneration: Int64;
+    FIndentWidth: Integer;
 
     function FindDocument(const AURI: UnicodeString): TTopazLSPDocument;
     procedure Initialize(const ARequest, AResponse: TJSONObject);
@@ -70,6 +72,8 @@ type
     procedure DocumentSymbols(const ARequest, AResponse: TJSONObject);
     procedure Formatting(const ARequest, AResponse: TJSONObject);
     procedure Folding(const ARequest, AResponse: TJSONObject);
+    procedure PrepareRename(const ARequest, AResponse: TJSONObject);
+    procedure InlayHints(const ARequest, AResponse: TJSONObject);
     procedure LanguageTokens(const ADoc: TTopazLSPDocument; AData: TJSONArray);
     procedure LogError(const AMessage: String);
     procedure InitializeStructure;
@@ -90,12 +94,13 @@ type
 
 var
   TopazLSPLanguageQuery: TTopazLSPLanguageQuery = nil;
+  TopazLSPDocumentPath: UnicodeString = '';
 
 implementation
 
 uses
   {$ifdef Windows}Windows,{$else}BaseUnix,{$endif}
-  Topaz.SourceUtils;
+  URIParser, Topaz.SourceUtils, Topaz.Lexer;
 
 const
   ParseError = -32700;
@@ -190,11 +195,90 @@ begin
     raise ETopazLSPRequestError.Create(InvalidParams, 'Source position splits a surrogate pair.');
 end;
 
+function NormalizeLines(const AText: UnicodeString): UnicodeString;
+begin
+  Result := AText;
+  if Pos(UnicodeString(#13), Result) = 0 then exit;
+  Result := UnicodeStringReplace(Result, #13#10, #10, [rfReplaceAll]);
+  Result := UnicodeStringReplace(Result, #13, #10, [rfReplaceAll]);
+end;
+
 function LanguageQuery(const AName: String; const ADoc: TTopazLSPDocument; ALine, AColumn: Integer): TTopazLSPStrings;
+var
+  Text: UnicodeString;
 begin
   Result := nil;
-  if Assigned(TopazLSPLanguageQuery) then
-    Result := TopazLSPLanguageQuery(AName, ADoc.Content, ALine, AColumn);
+  if not Assigned(TopazLSPLanguageQuery) then exit;
+  if LowerCase(Copy(ADoc.URI, 1, 5)) = 'file:' then TopazLSPDocumentPath := URIToPath(ADoc.URI)
+  else TopazLSPDocumentPath := '';
+  if AName = 'format' then Text := ADoc.Content
+  else Text := NormalizeLines(ADoc.Content);
+  try
+    Result := TopazLSPLanguageQuery(AName, Text, ALine, AColumn);
+  finally
+    TopazLSPDocumentPath := '';
+  end;
+end;
+
+function LineLengths(const AText: UnicodeString): TTopazLSPLengths;
+var
+  I, Current: Integer;
+begin
+  Result := nil;
+  SetLength(Result, 1);
+  Current := 0;
+  I := 1;
+  while I <= Length(AText) do begin
+    if AText[I] in [#10, #13] then begin
+      Result[High(Result)] := Current;
+      SetLength(Result, Length(Result) + 1);
+      Current := 0;
+      if (AText[I] = #13) and (I < Length(AText)) and (AText[I + 1] = #10) then Inc(I);
+    end else
+      Inc(Current);
+    Inc(I);
+  end;
+  Result[High(Result)] := Current;
+end;
+
+function LineText(const AText: UnicodeString; ALine: Integer): UnicodeString;
+var
+  Normal: UnicodeString;
+  I, L, Start: Integer;
+begin
+  Result := '';
+  Normal := NormalizeLines(AText);
+  L := 0;
+  Start := 1;
+  for I := 1 to Length(Normal) + 1 do
+    if (I > Length(Normal)) or (Normal[I] = #10) then begin
+      if L = ALine then exit(Copy(Normal, Start, I - Start));
+      Inc(L);
+      Start := I + 1;
+    end;
+end;
+
+function IsKeyword(const AWord: UnicodeString): Boolean;
+var
+  I: Integer;
+  Upper: UnicodeString;
+begin
+  Upper := UnicodeUpperCase(AWord);
+  for I := 0 to High(TOPAZSOURCELEXER_KEYWORDS) do
+    if UnicodeString(TOPAZSOURCELEXER_KEYWORDS[I]) = Upper then exit(True);
+  Result := False;
+end;
+
+function IsIdentifierName(const AName: UnicodeString): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if AName = '' then exit;
+  for I := 1 to Length(AName) do
+    if not ((AName[I] in ['A'..'Z', 'a'..'z', '_']) or (Ord(AName[I]) > 191) or
+      ((I > 1) and (AName[I] in ['0'..'9'])) or ((I = 1) and (AName[I] = '&'))) then exit;
+  Result := not IsKeyword(AName);
 end;
 
 function FieldOf(const AText: UnicodeString; AIndex: Integer): UnicodeString;
@@ -255,6 +339,8 @@ end;
 function CompletionKind(const AKind: UnicodeString): Integer;
 begin
   if AKind = 'function' then Result := 3
+  else if AKind = 'generator' then Result := 3
+  else if AKind = 'type' then Result := 7
   else if AKind = 'method' then Result := 2
   else if AKind = 'constructor' then Result := 4
   else if AKind = 'keyword' then Result := 14
@@ -270,23 +356,26 @@ begin
   else Result := 6;
 end;
 
-function SymbolKindOf(const AKind: UnicodeString): Integer;
+function SymbolKindOf(const AKind, ATypeName: UnicodeString): Integer;
 begin
-  if AKind = 'function' then Result := 12
+  if (AKind = 'function') or (AKind = 'generator') then Result := 12
   else if AKind = 'method' then Result := 6
   else if AKind = 'constructor' then Result := 9
   else if AKind = 'property' then Result := 7
-  else if (AKind = 'record') or (AKind = 'union') then Result := 23
-  else if AKind = 'enum' then Result := 10
+  else if AKind = 'enummember' then Result := 22
+  else if AKind = 'var' then Result := 13
+  else if AKind = 'const' then Result := 14
   else if AKind = 'event' then Result := 24
+  else if (ATypeName = 'record') or (ATypeName = 'union') then Result := 23
+  else if ATypeName = 'enum' then Result := 10
+  else if ATypeName = 'feature' then Result := 11
   else Result := 5;
 end;
 
 function IsOutlineKind(const AKind: UnicodeString): Boolean;
 begin
-  Result := (AKind = 'function') or (AKind = 'method') or (AKind = 'constructor') or (AKind = 'property') or
-    (AKind = 'component') or (AKind = 'feature') or (AKind = 'enum') or (AKind = 'record') or (AKind = 'class') or
-    (AKind = 'union') or (AKind = 'event') or (AKind = 'attribute') or (AKind = 'task');
+  Result := (AKind = 'function') or (AKind = 'generator') or (AKind = 'method') or (AKind = 'constructor') or
+    (AKind = 'property') or (AKind = 'type') or (AKind = 'enummember') or (AKind = 'var') or (AKind = 'const');
 end;
 
 procedure TTopazLSPServer.PositionOf(const ARequest: TJSONObject; out ADoc: TTopazLSPDocument;
@@ -382,11 +471,6 @@ var
   Target: UnicodeString;
 begin
   PositionOf(ARequest, Doc, Line, Column);
-  Raw := LanguageQuery('definition', Doc, Line, Column);
-  if Length(Raw) < 2 then begin
-    AResponse.Add('result', TJSONNull.Create);
-    exit;
-  end;
   Word := LanguageQuery('wordat', Doc, Line, Column);
   Size := 1;
   Target := '';
@@ -394,8 +478,22 @@ begin
     Size := Length(Word[0]);
     Target := Word[0];
   end;
+  Raw := LanguageQuery('definitionfile', Doc, Line, Column);
+  if Length(Raw) = 3 then begin
+    DefLine := StrToIntDef(UTF8Encode(Raw[1]), 0);
+    DefColumn := StrToIntDef(UTF8Encode(Raw[2]), 0);
+    AResponse.Add('result', TJSONObject.Create([
+      'uri', UTF8Decode(FilenameToURI(UTF8Encode(Raw[0]))),
+      'range', MakeRange(DefLine, DefColumn, DefLine, DefColumn)]));
+    exit;
+  end;
+  Raw := LanguageQuery('definition', Doc, Line, Column);
+  if Length(Raw) < 2 then begin
+    AResponse.Add('result', TJSONNull.Create);
+    exit;
+  end;
   DefLine := StrToIntDef(UTF8Encode(Raw[0]), 0);
-  DefColumn := NameColumn(Doc.Content, DefLine, StrToIntDef(UTF8Encode(Raw[1]), 0), Target);
+  DefColumn := NameColumn(NormalizeLines(Doc.Content), DefLine, StrToIntDef(UTF8Encode(Raw[1]), 0), Target);
   AResponse.Add('result', TJSONObject.Create(['uri', Doc.URI,
     'range', MakeRange(DefLine, DefColumn, DefLine, DefColumn + Size)]));
 end;
@@ -458,6 +556,8 @@ var
 begin
   PositionOf(ARequest, Doc, Line, Column);
   NewName := RequireString(Params(ARequest), 'newName');
+  if not IsIdentifierName(NewName) then
+    raise ETopazLSPRequestError.Create(InvalidParams, 'The new name is not a valid Topaz identifier.');
   Raw := LanguageQuery('references', Doc, Line, Column);
   Edits := TJSONArray.Create;
   try
@@ -474,28 +574,92 @@ begin
   end;
 end;
 
+procedure TTopazLSPServer.PrepareRename(const ARequest, AResponse: TJSONObject);
+var
+  Doc: TTopazLSPDocument;
+  Line, Column, I, L, C, N: Integer;
+  Raw, Word: TTopazLSPStrings;
+begin
+  PositionOf(ARequest, Doc, Line, Column);
+  Word := LanguageQuery('wordat', Doc, Line, Column);
+  if (Length(Word) > 0) and IsIdentifierName(Word[0]) then begin
+    Raw := LanguageQuery('references', Doc, Line, Column);
+    for I := 0 to High(Raw) do begin
+      L := FieldInt(Raw[I], 0);
+      C := FieldInt(Raw[I], 1);
+      N := FieldInt(Raw[I], 2);
+      if (L = Line) and (Column >= C) and (Column <= C + N) then begin
+        AResponse.Add('result', TJSONObject.Create(['range', MakeRange(L, C, L, C + N), 'placeholder', Word[0]]));
+        exit;
+      end;
+    end;
+  end;
+  AResponse.Add('result', TJSONNull.Create);
+end;
+
+procedure TTopazLSPServer.InlayHints(const ARequest, AResponse: TJSONObject);
+var
+  Doc: TTopazLSPDocument;
+  Range: TJSONObject;
+  Raw: TTopazLSPStrings;
+  Items: TJSONArray;
+  From, Upto, I, J, Start: Integer;
+  Entry: UnicodeString;
+begin
+  Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
+  Range := RequireObject(Params(ARequest).Find('range'), 'range');
+  From := RequireInteger(RequireObject(Range.Find('start'), 'range.start'), 'line');
+  Upto := RequireInteger(RequireObject(Range.Find('end'), 'range.end'), 'line');
+  if From < 0 then From := 0;
+  I := High(LineLengths(Doc.Content));
+  if Upto > I then Upto := I;
+  Items := TJSONArray.Create;
+  try
+    if Upto >= From then begin
+      Raw := LanguageQuery('paramhints', Doc, From, Upto);
+      for I := 0 to High(Raw) do begin
+        Start := 1;
+        for J := 1 to Length(Raw[I]) + 1 do
+          if (J > Length(Raw[I])) or (Raw[I][J] = #1) then begin
+            Entry := Copy(Raw[I], Start, J - Start);
+            if Length(Entry) > 1 then
+              Items.Add(TJSONObject.Create(['position', MakePosition(From + I, Ord(Entry[1]) - 1),
+                'label', Copy(Entry, 2, MaxInt) + ':', 'kind', 2, 'paddingRight', True]));
+            Start := J + 1;
+          end;
+      end;
+    end;
+    AResponse.Add('result', Items);
+    Items := nil;
+  finally
+    Items.Free;
+  end;
+end;
+
 procedure TTopazLSPServer.DocumentSymbols(const ARequest, AResponse: TJSONObject);
 var
   Doc: TTopazLSPDocument;
   Raw: TTopazLSPStrings;
   Roots: TJSONArray;
   Nodes: array of TJSONObject;
-  Names: array of UnicodeString;
-  I, J, L, C, E, Count, LastLine: Integer;
-  Kind, Name, Parent: UnicodeString;
-  Node: TJSONObject;
-  Owner: TJSONObject;
+  Names, Kinds: array of UnicodeString;
+  Ends: array of Integer;
+  Lengths: TTopazLSPLengths;
+  I, J, L, C, E, Count, OwnerIndex: Integer;
+  Kind, Name, Parent, Source, Line: UnicodeString;
+  Node, Position: TJSONObject;
   Children: TJSONArray;
 begin
   Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
   Raw := LanguageQuery('symbols', Doc, 0, 0);
-  LastLine := 0;
-  for I := 1 to Length(Doc.Content) do
-    if Doc.Content[I] = #10 then Inc(LastLine);
+  Source := NormalizeLines(Doc.Content);
+  Lengths := LineLengths(Source);
   Roots := TJSONArray.Create;
   try
     SetLength(Nodes, Length(Raw));
     SetLength(Names, Length(Raw));
+    SetLength(Kinds, Length(Raw));
+    SetLength(Ends, Length(Raw));
     Count := 0;
     for I := 0 to High(Raw) do begin
       Kind := FieldOf(Raw[I], 0);
@@ -503,36 +667,49 @@ begin
       Name := FieldOf(Raw[I], 1);
       Parent := FieldOf(Raw[I], 6);
       L := FieldInt(Raw[I], 2);
+      if (Name = '') or (L < 0) or (L > High(Lengths)) then continue;
       C := FieldInt(Raw[I], 3);
       E := FieldInt(Raw[I], 8);
-      if E > LastLine then E := LastLine;
-      if E < L then E := L;
-      C := NameColumn(Doc.Content, L, C, Name);
-      Node := TJSONObject.Create(['name', Name, 'detail', FieldOf(Raw[I], 4), 'kind', SymbolKindOf(Kind),
-        'range', MakeRange(L, 0, E, 0), 'selectionRange', MakeRange(L, C, L, C + Length(Name))]);
-      Owner := nil;
-      if Parent <> '' then
+      if (Kind = 'var') or (Kind = 'const') or (Kind = 'property') or (Kind = 'enummember') or
+        (FieldOf(Raw[I], 7) = 'enum') or (E < L) then E := L;
+      if E > High(Lengths) then E := High(Lengths);
+      OwnerIndex := -1;
+      if Parent <> '' then begin
         for J := Count - 1 downto 0 do
-          if Names[J] = Parent then begin
-            Owner := Nodes[J];
+          if (Names[J] = Parent) and (Kinds[J] <> 'var') and (Kinds[J] <> 'const') then begin
+            OwnerIndex := J;
             break;
           end;
-      if (Parent <> '') and (Owner = nil) then begin
-        Node.Free;
-        continue;
+        if OwnerIndex < 0 then continue;
+        if ((Kind = 'var') or (Kind = 'const')) and (Kinds[OwnerIndex] <> 'type') then continue;
+      end else if (Kind = 'var') or (Kind = 'const') then begin
+        Line := LineText(Source, L);
+        if (Line = '') or (Line[1] <= ' ') then continue;
       end;
+      C := NameColumn(Source, L, C, Name);
+      Node := TJSONObject.Create(['name', Name, 'detail', FieldOf(Raw[I], 4),
+        'kind', SymbolKindOf(Kind, FieldOf(Raw[I], 7)), 'deprecated', False,
+        'range', MakeRange(L, 0, E, Lengths[E]), 'selectionRange', MakeRange(L, C, L, C + Length(Name))]);
       Nodes[Count] := Node;
       Names[Count] := Name;
-      Inc(Count);
-      if Owner = nil then Roots.Add(Node)
+      Kinds[Count] := Kind;
+      Ends[Count] := E;
+      if OwnerIndex < 0 then Roots.Add(Node)
       else begin
-        Children := TJSONArray(Owner.Find('children'));
+        if E > Ends[OwnerIndex] then begin
+          Ends[OwnerIndex] := E;
+          Position := TJSONObject(TJSONObject(Nodes[OwnerIndex].Find('range')).Find('end'));
+          Position.Integers['line'] := E;
+          Position.Integers['character'] := Lengths[E];
+        end;
+        Children := TJSONArray(Nodes[OwnerIndex].Find('children'));
         if Children = nil then begin
           Children := TJSONArray.Create;
-          Owner.Add('children', Children);
+          Nodes[OwnerIndex].Add('children', Children);
         end;
         Children.Add(Node);
       end;
+      Inc(Count);
     end;
     AResponse.Add('result', Roots);
     Roots := nil;
@@ -545,19 +722,24 @@ procedure TTopazLSPServer.Formatting(const ARequest, AResponse: TJSONObject);
 var
   Doc: TTopazLSPDocument;
   Raw: TTopazLSPStrings;
-  Lines, I: Integer;
+  Lengths: TTopazLSPLengths;
+  Options: TJSONData;
+  Width: Integer;
 begin
   Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
-  Raw := LanguageQuery('format', Doc, 100, 0);
+  Width := 2;
+  Options := Params(ARequest).Find('options');
+  if (Options is TJSONObject) and (TJSONObject(Options).Find('tabSize') is TJSONNumber) then
+    Width := TJSONObject(Options).Integers['tabSize'];
+  if FIndentWidth > 0 then Width := FIndentWidth;
+  Raw := LanguageQuery('format', Doc, Width, 0);
   if (Length(Raw) = 0) or (Raw[0] = Doc.Content) then begin
     AResponse.Add('result', TJSONArray.Create);
     exit;
   end;
-  Lines := 0;
-  for I := 1 to Length(Doc.Content) do
-    if Doc.Content[I] = #10 then Inc(Lines);
+  Lengths := LineLengths(Doc.Content);
   AResponse.Add('result', TJSONArray.Create([TJSONObject.Create([
-    'range', MakeRange(0, 0, Lines + 1, 0), 'newText', Raw[0]])]));
+    'range', MakeRange(0, 0, High(Lengths), Lengths[High(Lengths)]), 'newText', Raw[0]])]));
 end;
 
 procedure TTopazLSPServer.Folding(const ARequest, AResponse: TJSONObject);
@@ -737,8 +919,11 @@ end;
 procedure TTopazLSPServer.Initialize(const ARequest, AResponse: TJSONObject);
 var
   Capabilities: TJSONObject;
+  Options: TJSONData;
 begin
-  Params(ARequest);
+  Options := Params(ARequest).Find('initializationOptions');
+  if (Options is TJSONObject) and (TJSONObject(Options).Find('indentWidth') is TJSONNumber) then
+    FIndentWidth := TJSONObject(Options).Integers['indentWidth'];
   if FState <> lsCreated then
     raise ETopazLSPRequestError.Create(InvalidRequest, 'Server was already initialized.');
   Capabilities := TJSONObject.Create([
@@ -748,14 +933,15 @@ begin
     'diagnosticProvider', TJSONObject.Create([
       'interFileDependencies', False, 'workspaceDiagnostics', False]),
     'completionProvider', TJSONObject.Create([
-      'triggerCharacters', TJSONArray.Create(['.']), 'resolveProvider', False]),
+      'triggerCharacters', TJSONArray.Create(['.', '@']), 'resolveProvider', False]),
     'hoverProvider', True,
     'signatureHelpProvider', TJSONObject.Create([
       'triggerCharacters', TJSONArray.Create(['(', ','])]),
     'definitionProvider', True,
     'referencesProvider', True,
     'documentHighlightProvider', True,
-    'renameProvider', True,
+    'renameProvider', TJSONObject.Create(['prepareProvider', True]),
+    'inlayHintProvider', True,
     'documentSymbolProvider', True,
     'documentFormattingProvider', True,
     'foldingRangeProvider', True,
@@ -786,7 +972,7 @@ begin
   Version := RequireInteger(P, 'version');
   if (URI = '') or (FDocuments.IndexOf(UTF8Encode(URI)) >= 0) then
     raise ETopazLSPRequestError.Create(InvalidParams, 'Document URI is empty or already open.');
-  if FProjectStructure.Modules.FindModule(URIToPath(URI)) <> nil then
+  if (not Assigned(TopazLSPLanguageQuery)) and (FProjectStructure.Modules.FindModule(URIToPath(URI)) <> nil) then
     raise ETopazLSPRequestError.Create(InvalidParams, 'Document path is already open under another URI.');
   Doc := TTopazLSPDocument.Create;
   try
@@ -795,8 +981,10 @@ begin
     Doc.Version := Version;
     Inc(FDocumentGeneration);
     Doc.Generation := FDocumentGeneration;
-    FProjectStructure.LoadModule(URIToPath(URI), Content);
-    Doc.Module := FProjectStructure.Modules.FindModule(URIToPath(URI));
+    if not Assigned(TopazLSPLanguageQuery) then begin
+      FProjectStructure.LoadModule(URIToPath(URI), Content);
+      Doc.Module := FProjectStructure.Modules.FindModule(URIToPath(URI));
+    end;
     FDocuments.AddObject(UTF8Encode(URI), Doc);
   except
     Doc.Free;
@@ -836,7 +1024,7 @@ begin
       Insert(Replacement, Text, StartOffset);
     end;
   end;
-  Doc.Module.Update(Text);
+  if Doc.Module <> nil then Doc.Module.Update(Text);
   Doc.Content := Text;
   Doc.Version := Version;
 end;
@@ -848,7 +1036,7 @@ var
 begin
   Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
   I := FDocuments.IndexOf(UTF8Encode(Doc.URI));
-  FProjectStructure.RemoveModule(URIToPath(Doc.URI));
+  if Doc.Module <> nil then FProjectStructure.RemoveModule(URIToPath(Doc.URI));
   FDocuments.Delete(I);
   Doc.Free;
 end;
@@ -871,7 +1059,8 @@ begin
       Data := nil;
       exit;
     end;
-    Tokens := Doc.Module.TokenSnapshot;
+    Tokens := nil;
+    if Doc.Module <> nil then Tokens := Doc.Module.TokenSnapshot;
     PreviousLine := 0;
     PreviousColumn := 0;
     PreviousEnd := 0;
@@ -935,6 +1124,8 @@ var
   Items: TJSONArray;
   PreviousResult: TJSONData;
   ResultID: String;
+  Raw: TTopazLSPStrings;
+  Severity: Integer;
   I, StartLine, StartColumn, EndLine, EndColumn: SizeInt;
 begin
   Doc := FindDocument(RequireString(DocumentParams(ARequest), 'uri'));
@@ -948,9 +1139,29 @@ begin
       exit;
     end;
   end;
-  Snapshot := Doc.Module.DiagnosticSnapshot;
   Items := TJSONArray.Create;
   try
+    Snapshot := nil;
+    if Assigned(TopazLSPLanguageQuery) then begin
+      Raw := nil;
+      if LowerCase(Copy(Doc.URI, Length(Doc.URI) - 3, 4)) <> '.tpk' then
+        Raw := LanguageQuery('diagnostics', Doc, 0, 0);
+      for I := 0 to High(Raw) do begin
+        StartLine := FieldInt(Raw[I], 0);
+        StartColumn := FieldInt(Raw[I], 1);
+        EndColumn := FieldInt(Raw[I], 2);
+        if EndColumn < 1 then EndColumn := 1;
+        if StartLine < 0 then StartLine := 0;
+        if StartColumn < 0 then StartColumn := 0;
+        Severity := 1;
+        if FieldOf(Raw[I], 3) = 'warning' then Severity := 2
+        else if FieldOf(Raw[I], 3) = 'hint' then Severity := 4;
+        Items.Add(TJSONObject.Create([
+          'range', MakeRange(StartLine, StartColumn, StartLine, StartColumn + EndColumn),
+          'severity', Severity, 'source', 'Topaz', 'message', FieldOf(Raw[I], 4)]));
+      end;
+    end else if Doc.Module <> nil then
+      Snapshot := Doc.Module.DiagnosticSnapshot;
     for I := 0 to High(Snapshot) do begin
       Diagnostic := Snapshot[I];
       StartLine := Diagnostic.Range.Start.Line - 1;
@@ -1057,7 +1268,8 @@ begin
           (Method = 'textDocument/signatureHelp') or (Method = 'textDocument/definition') or
           (Method = 'textDocument/references') or (Method = 'textDocument/documentHighlight') or
           (Method = 'textDocument/rename') or (Method = 'textDocument/documentSymbol') or
-          (Method = 'textDocument/formatting') or (Method = 'textDocument/foldingRange') then begin
+          (Method = 'textDocument/formatting') or (Method = 'textDocument/foldingRange') or
+          (Method = 'textDocument/prepareRename') or (Method = 'textDocument/inlayHint') then begin
           if IsNotification then
             raise ETopazLSPRequestError.Create(InvalidRequest, UTF8Encode(Method) + ' must be a request.');
           if Method = 'textDocument/completion' then Completion(AData, Response)
@@ -1069,6 +1281,8 @@ begin
           else if Method = 'textDocument/rename' then Rename(AData, Response)
           else if Method = 'textDocument/documentSymbol' then DocumentSymbols(AData, Response)
           else if Method = 'textDocument/formatting' then Formatting(AData, Response)
+          else if Method = 'textDocument/prepareRename' then PrepareRename(AData, Response)
+          else if Method = 'textDocument/inlayHint' then InlayHints(AData, Response)
           else Folding(AData, Response);
         end else if IsNotification then
           exit

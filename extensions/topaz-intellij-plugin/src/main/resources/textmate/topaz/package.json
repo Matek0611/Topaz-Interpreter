@@ -1,0 +1,21 @@
+{
+  "name": "topaz",
+  "version": "1.0.0",
+  "contributes": {
+    "languages": [
+      {
+        "id": "topaz",
+        "aliases": ["Topaz"],
+        "extensions": [".tpz", ".tpk"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "topaz",
+        "scopeName": "source.tpz",
+        "path": "./syntaxes/topaz.tmLanguage.json"
+      }
+    ]
+  }
+}

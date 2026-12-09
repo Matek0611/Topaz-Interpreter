@@ -148,7 +148,7 @@ function CFRunLoopStop(runLoop: Pointer);
 function CFURLCreateWithFileSystemPath(allocator: CFAllocatorRef, path: Pointer,
   style: LongInteger, isDirectory: Boolean): Pointer;
 
-{** Copies a CFString into a Topaz String; nil gives an empty String. Does not release Value. }
+{** Copies a CFString into a Topaz String; nil gives an empty String. Does not release Value. *}
 function ToText(Value: Pointer): String;
   Result := '';
   if Value = nil then exit;

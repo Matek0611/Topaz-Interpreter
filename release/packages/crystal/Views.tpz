@@ -5650,7 +5650,7 @@ type of
       Result := Self.FAll[AIndex];
     end;
 
-    {** Index of the control that contains control AIndex, or -1 when it sits directly on the form. }
+    {** Index of the control that contains control AIndex, or -1 when it sits directly on the form. *}
     public method OwnerIndexAt(AIndex: Integer): Integer;
       Result := -1;
       var Owner: auto := Self.FOwners[AIndex];
@@ -5661,13 +5661,13 @@ type of
       end;
     end;
 
-    {** Adds a control inside another control (AOwnerIndex) or on the form (-1). Used when a saved form is loaded. }
+    {** Adds a control inside another control (AOwnerIndex) or on the form (-1). Used when a saved form is loaded. *}
     public method AddElementTo(AKind: String, AOwnerIndex: Integer, (X, Y): Double): auto;
       if AOwnerIndex < 0 then Result := Self.AddInto(AKind, Self.FForm, X, Y)
       else Result := Self.AddInto(AKind, Self.FAll[AOwnerIndex], X, Y);
     end;
 
-    {** Removes every control so a saved form can be loaded. }
+    {** Removes every control so a saved form can be loaded. *}
     public method ClearForm();
       Self.SelectAll();
       Self.DeleteSelected();

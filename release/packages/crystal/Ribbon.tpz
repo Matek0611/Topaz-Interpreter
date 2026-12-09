@@ -1329,7 +1329,7 @@ type of
     private var FArrowAnimating: Boolean;
     public var InsideRibbon: Boolean;
     public var OnClick: RibbonItemClick;
-    {** Runs just before the attached popup is shown, so its entries can be filled on demand. }
+    {** Runs just before the attached popup is shown, so its entries can be filled on demand. *}
     public var OnPopup: RibbonItemClick;
     public var OnChange: RibbonItemClick;
     public var OnDraw: RibbonItemDraw;
@@ -2809,7 +2809,7 @@ type of
       Result := AItem;
     end;
 
-    {** Closes the native popup windows of the group; call before the group is thrown away. }
+    {** Closes the native popup windows of the group; call before the group is thrown away. *}
     public method Dispose();
       for var Popup in Self.FPopup do begin
         try

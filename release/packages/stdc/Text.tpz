@@ -9,7 +9,7 @@ use StdC.Strings(memcpy, strlen, Blank);
 use StdC.Memory(Alloc, ReadUInt8);
 
 {** Decodes up to ABytes bytes of UTF-8 data; stops at the first zero byte.
-    Malformed sequences become U+FFFD. }
+    Malformed sequences become U+FFFD. *}
 function FromBytes(Source: Pointer, ABytes: Integer): String;
   Result := '';
   if (Source = nil) or (ABytes <= 0) then exit;
@@ -53,7 +53,7 @@ function FromBytes(Source: Pointer, ABytes: Integer): String;
   end;
 end;
 
-{** Copies a null-terminated UTF-8 C string; nil gives an empty String. }
+{** Copies a null-terminated UTF-8 C string; nil gives an empty String. *}
 function FromPointer(Source: Pointer): String;
   Result := '';
   if Source = nil then exit;
@@ -61,7 +61,7 @@ function FromPointer(Source: Pointer): String;
 end;
 
 {** Copies a null-terminated string in the system ANSI code page, as returned by
-    narrow Windows CRT calls. nil gives an empty String. }
+    narrow Windows CRT calls. nil gives an empty String. *}
 function FromSystemPointer(Source: Pointer): String;
   Result := '';
   if Source = nil then exit;
@@ -72,7 +72,7 @@ function FromSystemPointer(Source: Pointer): String;
   Result := String(Buffer);
 end;
 
-{** Allocates a null-terminated UTF-8 copy. Release it with free. }
+{** Allocates a null-terminated UTF-8 copy. Release it with free. *}
 function ToPointer(Text: String): Pointer;
   var Source := CString(Text);
   var Size := Integer(strlen(Source)) + 1;

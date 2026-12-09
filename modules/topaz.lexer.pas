@@ -1578,6 +1578,9 @@ begin
 
   Tok.EndPos := FPosition;
 
+  if IsDoc and (DocC <> '') and (DocC[Length(DocC)] = '*') then
+    Delete(DocC, Length(DocC), 1);
+
   if IsDoc then
     FTokens.Add(TTopazSourceToken.Create(stkDocComment, Trim(DocC), SP, FPosition))
   else if Assigned(FOnUnusedCodeAnalysis) then

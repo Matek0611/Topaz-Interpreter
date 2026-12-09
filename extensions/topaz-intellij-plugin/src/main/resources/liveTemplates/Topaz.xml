@@ -1,0 +1,59 @@
+<templateSet group="Topaz">
+    <template name="fun" value="function $NAME$($PARAMS$): $TYPE$;&#10;  $END$&#10;end;" description="Function" toReformat="false" toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;Name&quot;" alwaysStopAt="true"/>
+        <variable name="PARAMS" expression="" defaultValue="" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;Integer&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="comp" value="type&#10;  $NAME$ = component&#10;    public var $FIELD$: $TYPE$;&#10;&#10;    constructor New(A$FIELD$: $TYPE$);&#10;      Self.$FIELD$ := A$FIELD$;&#10;    end;&#10;&#10;    $END$&#10;  end;" description="Component type" toReformat="false" toShortenFQNames="false">
+        <variable name="NAME" expression="" defaultValue="&quot;TItem&quot;" alwaysStopAt="true"/>
+        <variable name="FIELD" expression="" defaultValue="&quot;Value&quot;" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;Integer&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="ife" value="if $CONDITION$ then begin&#10;  $END$&#10;end else begin&#10;end;" description="If with else" toReformat="false" toShortenFQNames="false">
+        <variable name="CONDITION" expression="" defaultValue="&quot;True&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="fori" value="for var $INDEX$ := $FROM$..$TO$ do begin&#10;  $END$&#10;end;" description="Counted loop" toReformat="false" toShortenFQNames="false">
+        <variable name="INDEX" expression="" defaultValue="&quot;I&quot;" alwaysStopAt="true"/>
+        <variable name="FROM" expression="" defaultValue="&quot;0&quot;" alwaysStopAt="true"/>
+        <variable name="TO" expression="" defaultValue="&quot;10&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="forin" value="for var $ITEM$ in $ITEMS$ do begin&#10;  $END$&#10;end;" description="Loop over a collection" toReformat="false" toShortenFQNames="false">
+        <variable name="ITEM" expression="" defaultValue="&quot;Item&quot;" alwaysStopAt="true"/>
+        <variable name="ITEMS" expression="" defaultValue="&quot;Items&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="wh" value="while $CONDITION$ do begin&#10;  $END$&#10;end;" description="While loop" toReformat="false" toShortenFQNames="false">
+        <variable name="CONDITION" expression="" defaultValue="&quot;True&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="rep" value="repeat&#10;  $END$&#10;until $CONDITION$;" description="Repeat loop" toReformat="false" toShortenFQNames="false">
+        <variable name="CONDITION" expression="" defaultValue="&quot;True&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="case" value="case $VALUE$ of&#10;  $LABEL$: $END$;&#10;  else ;&#10;end;" description="Case statement" toReformat="false" toShortenFQNames="false">
+        <variable name="VALUE" expression="" defaultValue="&quot;Value&quot;" alwaysStopAt="true"/>
+        <variable name="LABEL" expression="" defaultValue="&quot;0&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="trye" value="try&#10;  $END$&#10;except of $KIND$:&#10;  $FALLBACK$;&#10;end;" description="Try with exception handler" toReformat="false" toShortenFQNames="false">
+        <variable name="KIND" expression="" defaultValue="&quot;ERuntimeException&quot;" alwaysStopAt="true"/>
+        <variable name="FALLBACK" expression="" defaultValue="&quot;PrintLine(0)&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="tryf" value="try&#10;  $END$&#10;finally&#10;end;" description="Try with finally block" toReformat="false" toShortenFQNames="false">
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="ext" value="extension $TYPE$.method $NAME$(): $RESULT$;&#10;  $END$&#10;end;" description="Extension method" toReformat="false" toShortenFQNames="false">
+        <variable name="TYPE" expression="" defaultValue="&quot;Integer&quot;" alwaysStopAt="true"/>
+        <variable name="NAME" expression="" defaultValue="&quot;Doubled&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;Integer&quot;" alwaysStopAt="true"/>
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+    <template name="pl" value="PrintLine($END$);" description="Print a line" toReformat="false" toShortenFQNames="false">
+        <context><option name="TOPAZ" value="true"/></context>
+    </template>
+</templateSet>

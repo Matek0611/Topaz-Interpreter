@@ -32,11 +32,32 @@ begin
   inherited Destroy;
 end;
 
+var
+  GUIIdleVM: TTopazXVirtualMachine = nil;
+
+procedure GUIIdle;
+begin
+  if Assigned(GUIIdleVM) then
+    GUIIdleVM.CollectWhenIdle;
+end;
+
 function GUIAPP_Run(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  TopazApplication^.Run;
+  TopazGCFloor := 262144;
+  if Assigned(GUIIdleVM) then begin
+    TopazApplication^.Run;
+    exit;
+  end;
+  GUIIdleVM := TTopazXVirtualMachine(AVM);
+  TopazUIIdle := @GUIIdle;
+  try
+    TopazApplication^.Run;
+  finally
+    TopazUIIdle := nil;
+    GUIIdleVM := nil;
+  end;
 end;
 
 function GUIAPP_Terminate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -3075,7 +3096,7 @@ var
   Cv: PGUICanvas;
   Parts: TTopazXTypeArrayData;
   Map: TTopazXTypeMapData;
-  Text: TTopazUIElementText;
+  Text: ^TTopazUIElementText;
   Block: TTopazUIElementTextBlock;
   I, J: SizeInt;
   Key, S: UnicodeString;
@@ -3090,11 +3111,12 @@ begin
   VM := TTopazXVirtualMachine(AVM);
   Parts := TTopazXTypeArrayData(AArguments[1].TypData);
   Block.Init;
+  SetLength(Block.Parts, Parts.Size);
   for I := 0 to Parts.Size - 1 do begin
     if not Assigned(Parts[I]) or not (Parts[I].TypData is TTopazXTypeMapData) then
       raise EArgumentException.Create('Each rich text part must be a dictionary.');
     Map := TTopazXTypeMapData(Parts[I].TypData);
-    Text.Init;
+    Text := @Block.Parts[I];
     Decoration := nil;
     for J := Low(Map.Entries) to High(Map.Entries) do begin
       if not Assigned(Map.Entries[J].Key) or not Assigned(Map.Entries[J].Value) then continue;
@@ -3104,20 +3126,20 @@ begin
       Obj := Map.Entries[J].Value;
       case Key of
         'text':
-          if not ObjStr(VM, Obj, Text.Content) then
+          if not ObjStr(VM, Obj, Text^.Content) then
             raise EArgumentException.Create('Rich text content must be text.');
-        'font': Text.Font := GUIFontData(Obj).Font;
+        'font': Text^.Font := GUIFontData(Obj).Font;
         'decoration': Decoration := Obj;
-        'outlinecolor': Text.Outline.Color := CanvasOptionColor(VM, Obj);
+        'outlinecolor': Text^.Outline.Color := CanvasOptionColor(VM, Obj);
         'outlinesize':
           begin
-            Text.Outline.Size := CanvasOptionNumber(VM, Obj);
-            if Text.Outline.Size < 0 then
+            Text^.Outline.Size := CanvasOptionNumber(VM, Obj);
+            if Text^.Outline.Size < 0 then
               raise EArgumentOutOfRangeException.Create('Outline size cannot be negative.');
           end;
         'ruby':
           begin
-            if not ObjStr(VM, Obj, Text.Ruby.Content) then
+            if not ObjStr(VM, Obj, Text^.Ruby.Content) then
               raise EArgumentException.Create('Ruby must be text.');
           end;
         'rubyalign', 'rubyposition':
@@ -3127,45 +3149,45 @@ begin
             S := CanvasLower(S);
             if Key = 'rubyalign' then
               case S of
-                'start': Text.Ruby.Align := raStart;
-                'center': Text.Ruby.Align := raCenter;
-                'space-between': Text.Ruby.Align := raSpaceBetween;
-                'space-around': Text.Ruby.Align := raSpaceAround;
+                'start': Text^.Ruby.Align := raStart;
+                'center': Text^.Ruby.Align := raCenter;
+                'space-between': Text^.Ruby.Align := raSpaceBetween;
+                'space-around': Text^.Ruby.Align := raSpaceAround;
               else raise EArgumentException.Create('Invalid ruby alignment.');
               end
             else
               case S of
-                'over': Text.Ruby.Position := rpOver;
-                'under': Text.Ruby.Position := rpUnder;
-                'inter-character': Text.Ruby.Position := rpInterCharacter;
+                'over': Text^.Ruby.Position := rpOver;
+                'under': Text^.Ruby.Position := rpUnder;
+                'inter-character': Text^.Ruby.Position := rpInterCharacter;
               else raise EArgumentException.Create('Invalid ruby position.');
               end;
           end;
         'visible':
-          if ObjBool(VM, Obj, B) then Text.Visible := B
+          if ObjBool(VM, Obj, B) then Text^.Visible := B
           else raise EArgumentException.Create('Rich text visible must be boolean.');
         'color':
           if ObjDbl(VM, Obj, D) and not IsNan(D) and not IsInfinite(D) and
             (D >= 0) and (D <= High(LongWord)) and (Frac(D) = 0) then
-            Text.Color := TTopazUIColor(Round(D))
+            Text^.Color := TTopazUIColor(Round(D))
           else raise EArgumentException.Create('Invalid rich text color.');
         'align', 'valign', 'wrap', 'overflow':
           begin
             if not ObjStr(VM, Obj, S) then
               raise EArgumentException.Create('Rich text option must be text.');
             case Key of
-              'align': Text.HorizontalPosition := CanvasTextPosition(S, False);
-              'valign': Text.VerticalPosition := CanvasTextPosition(S, True);
+              'align': Text^.HorizontalPosition := CanvasTextPosition(S, False);
+              'valign': Text^.VerticalPosition := CanvasTextPosition(S, True);
               'overflow': begin
                 if CanvasLower(S) = 'ellipsis' then S := #$2026;
-                Text.Overflow := S;
+                Text^.Overflow := S;
               end;
               'wrap':
                 case CanvasLower(S) of
-                  'none': Text.Wrap := twNone;
-                  'stable': Text.Wrap := twStable;
-                  'balance': Text.Wrap := twBalance;
-                  'pretty': Text.Wrap := twPretty;
+                  'none': Text^.Wrap := twNone;
+                  'stable': Text^.Wrap := twStable;
+                  'balance': Text^.Wrap := twBalance;
+                  'pretty': Text^.Wrap := twPretty;
                 else
                   raise EArgumentException.Create('Unsupported rich text wrapping.');
                 end;
@@ -3176,24 +3198,23 @@ begin
             if not ObjDbl(VM, Obj, D) or IsNan(D) or IsInfinite(D) then
               raise EArgumentException.Create('Rich text option must be a finite number.');
             case Key of
-              'letterspacing': Text.LetterSpacing := D;
+              'letterspacing': Text^.LetterSpacing := D;
               'lineheight':
                 begin
                   if D < 0 then raise EArgumentOutOfRangeException.Create('Line height cannot be negative.');
-                  Text.LineHeight := D;
+                  Text^.LineHeight := D;
                 end;
-              'indent': Text.Indent := D;
-              'offsetx': Text.Offset.X := D;
-              'offsety': Text.Offset.Y := D;
-              'angle': Text.Angle := D;
+              'indent': Text^.Indent := D;
+              'offsetx': Text^.Offset.X := D;
+              'offsety': Text^.Offset.Y := D;
+              'angle': Text^.Angle := D;
             end;
           end;
       else
         raise EArgumentException.Create('Unknown rich text option: ' + Key);
       end;
     end;
-    if Assigned(Decoration) then CanvasParseDecoration(VM, Decoration, Text);
-    Block.AddText(Text);
+    if Assigned(Decoration) then CanvasParseDecoration(VM, Decoration, Text^);
   end;
   CanvasParseSelection(VM, AArguments[6], Block);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3),

@@ -20,22 +20,22 @@ const GUIDE_SIZE := 34;
 
 type of
 
-  {** Placeholder type used as the shared "nothing" reference. }
+  {** Placeholder type used as the shared "nothing" reference. *}
   DockNull = component
     public var Marker: Integer;
   end;
 
   DockPanel = component
-    {** Identifier used to find the panel and to save layouts. }
+    {** Identifier used to find the panel and to save layouts. *}
     public var Id, Title, Kind, Icon: String;
     public var Content: Panel;
     public var Closable, Floatable, Dirty, Preview, Pinned, Visible: Boolean;
     public var OnClose, OnActivate, CloseGuard: ControlEvent;
-    {** Set by CloseGuard to cancel the close. }
+    {** Set by CloseGuard to cancel the close. *}
     public var CloseBlocked: Boolean;
-    {** Group that currently holds the panel (nil while floating, auto-hidden or closed). }
+    {** Group that currently holds the panel (nil while floating, auto-hidden or closed). *}
     public var Group: auto;
-    {** Side rail while auto-hidden: left, right or bottom. Empty otherwise. }
+    {** Side rail while auto-hidden: left, right or bottom. Empty otherwise. *}
     public var Side: String;
     public var PeekSize: Double;
     public var Floating, FloatHost: auto;
@@ -66,7 +66,7 @@ type of
   end;
 
   DockNode = component
-    {** True for a splitter node holding Children, False for a tab group holding Panels. }
+    {** True for a splitter node holding Children, False for a tab group holding Panels. *}
     public var Split, Horizontal, IsDocument, IsMain: Boolean;
     public var Children, Panels: array of auto;
     public var Weights: array of Double;
@@ -109,7 +109,7 @@ type of
   end;
 
   DockHit = component
-    {** Kind: tab, caption, close, pin, menu, sash, rail, overflow, tabclose. }
+    {** Kind: tab, caption, close, pin, menu, sash, rail, overflow, tabclose. *}
     public var Kind: String;
     public var Node, Panel: auto;
     public var X, Y, W, H: Double;
@@ -162,7 +162,7 @@ type of
   DockManager = component(CustomControl, Designable, ElementProps, EventSource)
     public var Root: Panel;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
-    {** Raised when the active panel changes, a panel is closed or the arrangement changes. Read LastPanel for the subject. }
+    {** Raised when the active panel changes, a panel is closed or the arrangement changes. Read LastPanel for the subject. *}
     public var OnActivePanelChanged, OnPanelClosed, OnLayoutChanged, OnIdle: ControlEvent;
     private var FKeepAlive: Boolean;
     private var FDLeft, FDTop: Double;
@@ -260,7 +260,7 @@ type of
     property LastPanel: auto get Self.FLast;
     property ActivePanel: auto get Self.FActive;
 
-    {** Marks the current arrangement as the one ResetLayout restores. }
+    {** Marks the current arrangement as the one ResetLayout restores. *}
     public method MarkDefaultLayout();
       Self.FDefaultLayout := Self.SaveLayout();
     end;
@@ -280,14 +280,14 @@ type of
       if Self.OnLayoutChanged then Self.OnLayoutChanged();
     end;
 
-    {** True when APanel is a panel registered with this manager (not the "no panel" placeholder). }
+    {** True when APanel is a panel registered with this manager (not the "no panel" placeholder). *}
     public method Owns(APanel: auto): Boolean;
       Result := False;
       for var P in Self.FPanels do
         if P = APanel then Result := True;
     end;
 
-    {** Finds a registered panel by id. }
+    {** Finds a registered panel by id. *}
     public method Find(AId: String): auto;
       Result := NoRef();
       for var P in Self.FPanels do
@@ -301,7 +301,7 @@ type of
       Self.FOverlay.Root.Update(#['ZIndex': 1000]);
     end;
 
-    {** Adds a document window to the main document group. }
+    {** Adds a document window to the main document group. *}
     public method AddDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
       Result := DockPanel.New(AId, ATitle, 'document', AContent);
       Self.Register(Result);
@@ -310,7 +310,7 @@ type of
       Self.Changed();
     end;
 
-    {** Adds or replaces the preview document (italic tab replaced by the next preview). }
+    {** Adds or replaces the preview document (italic tab replaced by the next preview). *}
     public method AddPreviewDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
       var Old: auto := NoRef();
       for var P in Self.FPanels do
@@ -329,7 +329,7 @@ type of
     end;
 
     {** Adds a tool window docked to an edge: left, right, top or bottom. The first tool on a side creates a new group,
-      later ones join it as tabs. ASize is the width (left/right) or height (top/bottom). }
+      later ones join it as tabs. ASize is the width (left/right) or height (top/bottom). *}
     public method AddTool(AId: String, ATitle: String, AContent: Panel, ASide: String, ASize: Double): DockPanel;
       Result := DockPanel.New(AId, ATitle, 'tool', AContent);
       Result.LastSide := ASide;
@@ -468,7 +468,7 @@ type of
       end;
     end;
 
-    {** Closes a panel; it can be shown again with ShowPanel. }
+    {** Closes a panel; it can be shown again with ShowPanel. *}
     public method ClosePanel(APanel: auto);
       APanel.CloseBlocked := False;
       if APanel.CloseGuard then APanel.CloseGuard();
@@ -488,7 +488,7 @@ type of
       Self.Changed();
     end;
 
-    {** Brings a closed or hidden panel back to its last position. }
+    {** Brings a closed or hidden panel back to its last position. *}
     public method ShowPanel(APanel: auto);
       if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then begin
         if APanel.Group <> NoRef() then Self.Activate(APanel);
@@ -516,7 +516,7 @@ type of
       Self.Changed();
     end;
 
-    {** Shows or hides (closes) a panel. }
+    {** Shows or hides (closes) a panel. *}
     public method TogglePanel(APanel: auto);
       if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then Self.ClosePanel(APanel)
       else Self.ShowPanel(APanel);
@@ -531,7 +531,7 @@ type of
       if Self.FPeek = APanel then Self.FPeek := NoRef();
     end;
 
-    {** Auto-hides a tool panel on the nearest side rail, or docks it again. }
+    {** Auto-hides a tool panel on the nearest side rail, or docks it again. *}
     public method AutoHide(APanel: auto, AOn: Boolean);
       if APanel.IsDocument() then exit;
       if AOn then begin
@@ -564,7 +564,7 @@ type of
       Self.Changed();
     end;
 
-    {** Moves a panel into its own window. }
+    {** Moves a panel into its own window. *}
     public method Float(APanel: auto);
       if (APanel.Floating <> NoRef()) or not APanel.Floatable then exit;
       Self.DetachPanel(APanel);
@@ -616,7 +616,7 @@ type of
       APanel.Content.Update(#['Position': 'absolute', 'Width': 100, 'Height': 100, 'FlexGrow': 0, 'Visible': False]);
     end;
 
-    {** Docks a floating panel back, next to where it was. }
+    {** Docks a floating panel back, next to where it was. *}
     public method DockBack(APanel: auto);
       if APanel.Floating = NoRef() then exit;
       Self.RemoveFloat(APanel);
@@ -624,7 +624,7 @@ type of
       Self.ShowPanel(APanel);
     end;
 
-    {** Moves a panel to a drop target: zone is center, left, right, top or bottom. }
+    {** Moves a panel to a drop target: zone is center, left, right, top or bottom. *}
     public method MovePanel(APanel: auto, ATarget: auto, AZone: String);
       if ATarget = NoRef() then exit;
       if (ATarget.Panels.Size() = 1) and (ATarget.Panels[0] = APanel) and (AZone = 'center') then exit;
@@ -651,7 +651,7 @@ type of
       Self.Changed();
     end;
 
-    {** Docks a panel to a window edge: left, right, top or bottom. }
+    {** Docks a panel to a window edge: left, right, top or bottom. *}
     public method MoveToEdge(APanel: auto, ASide: String);
       if APanel.Floating <> NoRef() then Self.RemoveFloat(APanel);
       Self.RemoveRail(APanel);
@@ -678,7 +678,7 @@ type of
       Result := Self.FMain.ActivePanel();
     end;
 
-    {** Marks a preview tab as permanent. }
+    {** Marks a preview tab as permanent. *}
     public method Keep(APanel: auto);
       APanel.Preview := False;
       Self.Invalidate();
@@ -1289,7 +1289,7 @@ type of
       Self.FPeekLeftAt := Integer(System.Ticks());
     end;
 
-    {** Sets the mouse cursor of the manager (and of the overlay) only when it really changes. }
+    {** Sets the mouse cursor of the manager (and of the overlay) only when it really changes. *}
     private method SetCursorName(AName: String);
       if AName = Self.FCursorName then exit;
       Self.FCursorName := AName;
@@ -1308,7 +1308,7 @@ type of
       Self.SetCursorName(Name);
     end;
 
-    {** Replaces the weights of a split by the pixel sizes the children have right now, so a sash drag works in pixels. }
+    {** Replaces the weights of a split by the pixel sizes the children have right now, so a sash drag works in pixels. *}
     private method NormalizeWeights(ANode: auto);
       var I := 0;
       while I < ANode.Children.Size() do begin
@@ -1399,7 +1399,7 @@ type of
       Self.Invalidate();
     end;
 
-    {** Double click on a tool caption toggles float and dock; a middle click on a tab closes it. }
+    {** Double click on a tool caption toggles float and dock; a middle click on a tab closes it. *}
     public method Click((X, Y): Integer, ClickCount: Integer);
       if ClickCount < 2 then exit;
       var Index := Self.HitAt(X, Y);
@@ -1440,7 +1440,7 @@ type of
       Self.Invalidate();
     end;
 
-    {** While on, OnIdle is called on every animation frame (used to poll background work). }
+    {** While on, OnIdle is called on every animation frame (used to poll background work). *}
     public method KeepAlive(AOn: Boolean);
       Self.FKeepAlive := AOn;
       if AOn then Self.Root.RequestAnimationFrame();
@@ -1559,7 +1559,7 @@ type of
       end;
     end;
 
-    {** Serializes sizes, groups, rails and floating panels as text. }
+    {** Serializes sizes, groups, rails and floating panels as text. *}
     public method SaveLayout(): String;
       var NL := FromCharCode(10);
       Result := Self.SaveNode(Self.FRoot, -1, 100);
@@ -1586,7 +1586,7 @@ type of
       end;
     end;
 
-    {** Rebuilds the arrangement from SaveLayout text. Panels must already be registered. }
+    {** Rebuilds the arrangement from SaveLayout text. Panels must already be registered. *}
     public method LoadLayout(AText: String);
       for var P in Self.FPanels do begin
         if P.Floating <> NoRef() then Self.RemoveFloat(P);
@@ -1694,7 +1694,7 @@ end;
 
 var NoRefStore: array of auto := [];
 
-{** Shared sentinel meaning "no node / no panel". Compare with = because auto values cannot be compared with nil. }
+{** Shared sentinel meaning "no node / no panel". Compare with = because auto values cannot be compared with nil. *}
 function NoRef(): auto;
   if NoRefStore.Size() = 0 then NoRefStore.Add(DockNull());
   Result := NoRefStore[0];

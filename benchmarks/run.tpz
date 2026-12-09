@@ -1,5 +1,5 @@
 {** Compares Topaz with Python and writes results/summary.md.
-    Usage: topaz benchmarks/run.tpz [runs] }
+    Usage: topaz benchmarks/run.tpz [runs] *}
 use Core.IO(ReadText, WriteText, ListFiles, CreateDir, Join, DirName, FileName);
 use Core.OS;
 use Core.OS(Execute, SetEnv, ScriptPath, ExePath, Arguments, OsName, Arch);
@@ -25,7 +25,7 @@ var Total: Integer := 0;
 var NumbaWins: Integer := 0;
 var NumbaTotal: Integer := 0;
 
-{** Two decimals of Numerator / Denominator. }
+{** Two decimals of Numerator / Denominator. *}
 function Fixed(Numerator: LongInteger, Denominator: LongInteger): String;
   if Denominator <= 0 then begin
     Result := '-';
@@ -37,7 +37,7 @@ function Fixed(Numerator: LongInteger, Denominator: LongInteger): String;
   Result := String(Hundredths div 100) + '.' + Fraction;
 end;
 
-{** Runs a program once and keeps its trimmed output in Output. }
+{** Runs a program once and keeps its trimmed output in Output. *}
 function RunOnce(Exe: String, Script: String): LongInteger;
   var Started := System.MonoTime();
   var Answer := Execute(Exe, [Script], Root);
@@ -46,7 +46,7 @@ function RunOnce(Exe: String, Script: String): LongInteger;
   if Answer[0] <> '0' then Output := 'exit ' + Answer[0] + ': ' + Output;
 end;
 
-{** Fastest of Runs executions, in nanoseconds. }
+{** Fastest of Runs executions, in nanoseconds. *}
 function Best(Exe: String, Script: String): LongInteger;
   Result := RunOnce(Exe, Script);
   var I := 1;
@@ -57,7 +57,7 @@ function Best(Exe: String, Script: String): LongInteger;
   end;
 end;
 
-{** Fastest of Runs executions of an empty program, in nanoseconds. }
+{** Fastest of Runs executions of an empty program, in nanoseconds. *}
 function Startup(Exe: String, Code: String): LongInteger;
   Result := 0;
   var I := 0;
@@ -82,7 +82,7 @@ function Names(Folder: String): array of String;
   Result := Found;
 end;
 
-{** Field of the 'tag|result|nanoseconds' line that starts with Tag. }
+{** Field of the 'tag|result|nanoseconds' line that starts with Tag. *}
 function Field(Text: String, Tag: String, Index: Integer): String;
   Result := '';
   for var Line in SplitLines(Text) do begin
@@ -109,7 +109,7 @@ function Milliseconds(Nanoseconds: LongInteger): String;
 end;
 
 {** How much faster or slower Mine is than Other, judged by speed:
-    "200% faster" is three times the speed, "100% slower" takes twice the time. }
+    "200% faster" is three times the speed, "100% slower" takes twice the time. *}
 function Versus(Mine: LongInteger, Other: LongInteger): String;
   if (Mine <= 0) or (Other <= 0) then begin
     Result := '-';
@@ -127,18 +127,18 @@ function Versus(Mine: LongInteger, Other: LongInteger): String;
   else Result := String(Percent) + '% ' + Word;
 end;
 
-{** True when two printed numbers agree to nine significant characters. }
+{** True when two printed numbers agree to nine significant characters. *}
 function SameResult(Left: String, Right: String): Boolean;
   Result := (Left = Right) or ((Length(Left) > 9) and (Copy(Left, 0, 9) = Copy(Right, 0, 9)));
 end;
 
-{** Nanoseconds of the line that starts with Tag, or 0 when there is none. }
+{** Nanoseconds of the line that starts with Tag, or 0 when there is none. *}
 function Time(Text: String, Tag: String): LongInteger;
   Result := 0;
   if Field(Text, Tag, 1) <> '' then Result := LongInteger(Field(Text, Tag, 1));
 end;
 
-{** False when the line that starts with Tag exists and prints another result. }
+{** False when the line that starts with Tag exists and prints another result. *}
 function Agrees(Text: String, Tag: String, Wanted: String): Boolean;
   var Answer := Field(Text, Tag, 0);
   Result := (Answer = '') or (Answer = 'unsupported') or SameResult(Answer, Wanted);

@@ -3,6 +3,7 @@ library topaz.lib;
 {$mode objfpc}{$H+}
 
 uses
+  {$ifdef unix}cthreads,{$endif}
   Classes, topaz.lib.elements;
 
 {$R *.res}
@@ -12,7 +13,9 @@ exports
   TopazIsKeyboardInterrupted,
   TopazIsValidInterpreterHandle,
   TopazCreateInterpreter, TopazFreeInterpreter,
-  TopazSetInterpreterEvent;
+  TopazSetInterpreterEvent,
+  TopazSetPackagesPath, TopazRunCode, TopazRunFile, TopazStopExecution,
+  TopazGetExitCode, TopazGetLastError;
 
 begin
 end.

@@ -17,7 +17,7 @@ use Unix.Types(mode_t, timespec);
   |define LIB_UNIX_STAT := '/usr/lib/libSystem.B.dylib'|
 |end|
 
-{** The C struct stat of the current target; named stat_t because stat is the function. }
+{** The C struct stat of the current target; named stat_t because stat is the function. *}
 |if def(MACOS)|
 type stat_t = record(
   st_dev: Integer;

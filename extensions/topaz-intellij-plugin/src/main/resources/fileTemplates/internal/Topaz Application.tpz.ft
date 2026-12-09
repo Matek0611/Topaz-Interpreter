@@ -1,0 +1,6 @@
+use Core.GUI(Window, Application as App);
+
+var W := Window();
+W.Title := '${NAME}';
+W.Show();
+App.Run();

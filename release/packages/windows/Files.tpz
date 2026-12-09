@@ -26,7 +26,7 @@ function IsDirectory(Path: String): Boolean;
     Result := ((Attributes div FILE_ATTRIBUTE_DIRECTORY) mod Natural(2)) = Natural(1);
 end;
 
-{** Owns a Win32 file handle. Call Close in a finally block; closing twice is allowed. }
+{** Owns a Win32 file handle. Call Close in a finally block; closing twice is allowed. *}
 type FileStream = component
   private var FHandle: Pointer;
   private var FOpen: Boolean;
@@ -41,7 +41,7 @@ type FileStream = component
     Result := Self.FHandle;
   end;
 
-  {** Writes the UTF-8 bytes of Text and returns how many were written. }
+  {** Writes the UTF-8 bytes of Text and returns how many were written. *}
   public method WriteText(Text: String): Integer;
     Result := 0;
     var Size := Integer(strlen(CString(Text)));
@@ -57,7 +57,7 @@ type FileStream = component
     end;
   end;
 
-  {** Reads up to ABytes bytes as UTF-8 text; the result ends at the first zero byte. }
+  {** Reads up to ABytes bytes as UTF-8 text; the result ends at the first zero byte. *}
   public method ReadText(ABytes: Integer): String;
     Result := '';
     if ABytes <= 0 then exit;
@@ -105,12 +105,12 @@ function OpenWith(Path: String, Access: Natural, Creation: Natural): FileStream;
   Result.Attach(Opened);
 end;
 
-{** Opens an existing file for reading. Raises on failure. }
+{** Opens an existing file for reading. Raises on failure. *}
 function OpenRead(Path: String): FileStream;
   Result := OpenWith(Path, GENERIC_READ, OPEN_EXISTING);
 end;
 
-{** Creates or truncates a file for reading and writing. Raises on failure. }
+{** Creates or truncates a file for reading and writing. Raises on failure. *}
 function OpenWrite(Path: String): FileStream;
   Result := OpenWith(Path, GENERIC_READ + GENERIC_WRITE, CREATE_ALWAYS);
 end;

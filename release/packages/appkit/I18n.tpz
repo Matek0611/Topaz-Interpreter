@@ -14,12 +14,12 @@ var Catalog: Integer := -1;
 var CustomFile: String := '';
 var CustomLabel: String := '';
 
-{** Folder holding the "<code>.po" catalogs of the application's own languages. }
+{** Folder holding the "<code>.po" catalogs of the application's own languages. *}
 function Configure(ADir: String);
   CatalogDir := ADir;
 end;
 
-{** Replaces every occurrence of AOld with ANew. }
+{** Replaces every occurrence of AOld with ANew. *}
 function Replace(AText: String, AOld: String, ANew: String): String;
   Result := '';
   var Rest := AText;
@@ -35,7 +35,7 @@ function Replace(AText: String, AOld: String, ANew: String): String;
   end;
 end;
 
-{** Substitutes {0}, {1}, {2} in a translated text. }
+{** Substitutes {0}, {1}, {2} in a translated text. *}
 function Fmt(AText: String, A0: String := '', A1: String := '', A2: String := ''): String;
   Result := Replace(Replace(Replace(AText, '{0}', A0), '{1}', A1), '{2}', A2);
 end;
@@ -57,7 +57,7 @@ function LoadFile(APath: String): Integer;
   end;
 end;
 
-{** Current language code: en, custom or the code of a catalog file. }
+{** Current language code: en, custom or the code of a catalog file. *}
 function Language(): String;
   Result := Code;
 end;
@@ -66,12 +66,12 @@ function CustomPath(): String;
   Result := CustomFile;
 end;
 
-{** Display name of the loaded custom catalog (from its header), or its file name. }
+{** Display name of the loaded custom catalog (from its header), or its file name. *}
 function CustomName(): String;
   Result := CustomLabel;
 end;
 
-{** Switches the language. Raises the "language" event so every panel can rebuild its captions. }
+{** Switches the language. Raises the "language" event so every panel can rebuild its captions. *}
 function SetLanguage(ACode: String): Boolean;
   Result := True;
   if ACode = 'en' then begin
@@ -100,7 +100,7 @@ function SetLanguage(ACode: String): Boolean;
   Publish('language', Code);
 end;
 
-{** Loads a custom .po or .json translation and activates it. }
+{** Loads a custom .po or .json translation and activates it. *}
 function LoadCustom(APath: String): Boolean;
   Result := False;
   var Loaded := LoadFile(APath);
@@ -117,13 +117,13 @@ function LoadCustom(APath: String): Boolean;
   end;
 end;
 
-{** Number of strings and of those still untranslated for the active catalog. }
+{** Number of strings and of those still untranslated for the active catalog. *}
 function CatalogSize(): Integer;
   Result := 0;
   if Catalog >= 0 then Result := Core.Localization.Count(Catalog);
 end;
 
-{** Picks the language saved last time, or the operating system language on the first start. }
+{** Picks the language saved last time, or the operating system language on the first start. *}
 function Init();
   CustomFile := GetText('language.custom', '');
   var Saved := GetText('language', '');
@@ -138,7 +138,7 @@ function Init();
     SetLanguage('en');
 end;
 
-{** Translates an interface string. AId is namespaced (ide.file.open); ADefault is the English text. }
+{** Translates an interface string. AId is namespaced (ide.file.open); ADefault is the English text. *}
 function T(AId: String, ADefault: String): String;
   Result := ADefault;
   if Catalog < 0 then exit;
@@ -146,7 +146,7 @@ function T(AId: String, ADefault: String): String;
   if (Text <> '') and Core.Localization.PlaceholdersMatch(ADefault, Text) then Result := Text;
 end;
 
-{** Plural-aware translation. English uses ASingular for 1 and APlural otherwise. }
+{** Plural-aware translation. English uses ASingular for 1 and APlural otherwise. *}
 function TN(AId: String, ASingular: String, APlural: String, ACount: Integer): String;
   if ACount = 1 then Result := ASingular else Result := APlural;
   if Catalog < 0 then exit;

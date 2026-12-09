@@ -1,0 +1,12 @@
+package ${NAME};
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  authors := '${USER}';
+  description := '${NAME}';
+  readme := '';
+  category := '';
+  keywords := '${NAME}';
+
+  contains := '.';
+end.

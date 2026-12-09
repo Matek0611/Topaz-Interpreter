@@ -114,6 +114,9 @@ type
   private
     FLiterals: array[TTopazObjectKind] of array of TTopazXManagedObject;
     FCollecting: Boolean;
+    FStale: Boolean;
+    FForeign: array of TTopazXManagedObject;
+    FForeignCount: SizeInt;
     FObjects: TTopazXManagedObject;
     FRoot: TTopazXManagedObject;
     FRootCount, FRootCapacity: SizeInt;
@@ -135,6 +138,9 @@ type
     procedure ScanObject(AObject: TTopazXManagedObject);
 
     procedure Sweep;
+    procedure Mark;
+    procedure RememberForeign(AObject: TTopazXManagedObject);
+    procedure ResetForeign;
     procedure EnsureRootCapacity;
     procedure DetachObjectFromParents(AObject: TTopazXManagedObject);
 
@@ -150,6 +156,7 @@ type
     procedure Step;
     procedure Collect;
     procedure AutoCollect;
+    procedure CollectWhenIdle;
     procedure ListObjects(out AObjects: TTopazXManagedObjectArray);
     procedure Clear;
 
@@ -174,6 +181,9 @@ type
 
 const
   MAX_UNUSED_OBJECTS = 2 << 10;
+
+var
+  TopazGCFloor: SizeInt = 16384;
 
 implementation
 
@@ -834,6 +844,26 @@ begin
 
   AObject.FMarkState := gmsDiscoveredNotScanned;
   PushGray(AObject);
+  if AObject.FCollector <> Self then
+    RememberForeign(AObject);
+end;
+
+procedure TTopazXGarbageCollector.RememberForeign(AObject: TTopazXManagedObject);
+begin
+  if FForeignCount >= Length(FForeign) then
+    SetLength(FForeign, Max(16, Length(FForeign) * 2));
+  FForeign[FForeignCount] := AObject;
+  Inc(FForeignCount);
+end;
+
+procedure TTopazXGarbageCollector.ResetForeign;
+var
+  I: SizeInt;
+begin
+  for I := 0 to FForeignCount - 1 do
+    if not FForeign[I].IsLiteral then
+      FForeign[I].FMarkState := gmsCandidateForCollection;
+  FForeignCount := 0;
 end;
 
 procedure TTopazXGarbageCollector.ScanObject(AObject: TTopazXManagedObject);
@@ -847,6 +877,42 @@ begin
 
   AObject.FMarkState := gmsReachableAndScanned;
   AObject.IsYoung := False;
+end;
+
+procedure TTopazXGarbageCollector.Mark;
+var
+  Current, Child: TTopazXManagedObject;
+  I: SizeInt;
+begin
+  while FGrayStackCount > 0 do begin
+    Dec(FGrayStackCount);
+    Current := FGrayStack[FGrayStackCount];
+    FGrayStack[FGrayStackCount] := nil;
+    if not Assigned(Current) then
+      continue;
+    Current.FGrayIndex := -1;
+
+    for I := 0 to Current.FChildrenCount - 1 do begin
+      Child := Current.FChildren[I];
+      if Assigned(Child) and (Child.FMarkState = gmsCandidateForCollection) then begin
+        if FGrayStackCount >= Length(FGrayStack) then
+          PushGray(Child)
+        else begin
+          FGrayStack[FGrayStackCount] := Child;
+          Child.FGrayIndex := FGrayStackCount;
+          Inc(FGrayStackCount);
+        end;
+        Child.FMarkState := gmsDiscoveredNotScanned;
+        if Child.FCollector <> Self then
+          RememberForeign(Child);
+      end;
+    end;
+
+    Current.ScanExtraChildren(Self);
+
+    Current.FMarkState := gmsReachableAndScanned;
+    Current.FGCMeta := Current.FGCMeta and not Byte(2);
+  end;
 end;
 
 procedure TTopazXGarbageCollector.Sweep;
@@ -1051,6 +1117,7 @@ begin
     while FGrayStackCount > 0 do
       Step;
     Result := AObject.FMarkState <> gmsCandidateForCollection;
+    ResetForeign;
     Cur := FObjects;
     while Assigned(Cur) do begin
       Cur.FMarkState := gmsCandidateForCollection;
@@ -1070,17 +1137,20 @@ begin
   FCS.Enter;
   try
     for i := 0 to FGrayStackCount - 1 do begin
-      if Assigned(FGrayStack[i]) then
+      if Assigned(FGrayStack[i]) then begin
         FGrayStack[i].FGrayIndex := -1;
+        FGrayStack[i].FMarkState := gmsCandidateForCollection;
+      end;
       FGrayStack[i] := nil;
     end;
     FGrayStackCount := 0;
 
-    Cur := FObjects;
-
-    while Assigned(Cur) do begin
-      Cur.FMarkState := gmsCandidateForCollection;
-      Cur := Cur.FNextObject;
+    if FStale then begin
+      Cur := FObjects;
+      while Assigned(Cur) do begin
+        Cur.FMarkState := gmsCandidateForCollection;
+        Cur := Cur.FNextObject;
+      end;
     end;
 
     for i := 0 to FRootCount - 1 do
@@ -1117,11 +1187,12 @@ begin
     FCollecting := True;
     try
       StartIncrementalCollection;
-
-      while FGrayStackCount > 0 do
-        Step;
+      FStale := True;
+      Mark;
+      ResetForeign;
 
       Sweep;
+      FStale := False;
       FAllocationsSinceCollection := 0;
     finally
       FCollecting := False;
@@ -1140,7 +1211,23 @@ begin
   FCS.Enter;
   try
     DoCollect := FAllocationsSinceCollection >=
-      Max(16384, FObjectCount div 2);
+      Max(TopazGCFloor, FObjectCount div 2);
+  finally
+    FCS.Leave;
+  end;
+
+  if DoCollect then
+    Collect;
+end;
+
+procedure TTopazXGarbageCollector.CollectWhenIdle;
+var
+  DoCollect: Boolean;
+begin
+  FCS.Enter;
+  try
+    DoCollect := FAllocationsSinceCollection >=
+      Max(TopazGCFloor, FObjectCount div 2) div 2;
   finally
     FCS.Leave;
   end;
@@ -1220,7 +1307,8 @@ begin
     Inc(FObjectCount);
     if FAllocationsSinceCollection < High(SizeInt) then
       Inc(FAllocationsSinceCollection);
-    DiscoverObject(AObject);
+    if FCollecting then
+      DiscoverObject(AObject);
 
     Done:
   finally

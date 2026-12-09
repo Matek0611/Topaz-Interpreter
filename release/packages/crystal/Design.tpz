@@ -147,7 +147,7 @@ type of
     use FRuleDock: String;
     use FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
 
-    {** Design-time rules read by the form designer. ADock is empty (free), 'top', 'bottom', 'left', 'right' or 'fill'. }
+    {** Design-time rules read by the form designer. ADock is empty (free), 'top', 'bottom', 'left', 'right' or 'fill'. *}
     public method SetDesignRules(ADock: String, (ASingleton, AMovable, AResizable): Boolean);
       Self.FRuleDock := ADock;
       Self.FRuleSingle := ASingleton;

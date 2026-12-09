@@ -135,12 +135,12 @@ function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: Point
 function objc_msgSend(receiver: Pointer, selector: Pointer, a: Double, b: Double,
   c: Double, d: Double): Pointer;
 
-{** The class named ClassName, or nil. }
+{** The class named ClassName, or nil. *}
 function GetClass(ClassName: String): Pointer;
   Result := objc_getClass(CString(ClassName));
 end;
 
-{** The registered selector for a name such as 'setTitle:'. }
+{** The registered selector for a name such as 'setTitle:'. *}
 function Selector(SelectorName: String): Pointer;
   Result := sel_registerName(CString(SelectorName));
 end;

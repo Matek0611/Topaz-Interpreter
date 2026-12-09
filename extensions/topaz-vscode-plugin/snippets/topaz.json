@@ -1,0 +1,73 @@
+{
+  "Function": {
+    "prefix": "fun",
+    "body": ["function ${1:Name}(${2}): ${3:Integer};", "\t$0", "end;"],
+    "description": "Function"
+  },
+  "Component type": {
+    "prefix": "comp",
+    "body": [
+      "type",
+      "\t${1:TItem} = component",
+      "\t\tpublic var ${2:Value}: ${3:Integer};",
+      "",
+      "\t\tconstructor New(A${2:Value}: ${3:Integer});",
+      "\t\t\tSelf.${2:Value} := A${2:Value};",
+      "\t\tend;",
+      "",
+      "\t\t$0",
+      "\tend;"
+    ],
+    "description": "Component type"
+  },
+  "If with else": {
+    "prefix": "ife",
+    "body": ["if ${1:True} then begin", "\t$0", "end else begin", "end;"],
+    "description": "If with else"
+  },
+  "Counted loop": {
+    "prefix": "fori",
+    "body": ["for var ${1:I} := ${2:0}..${3:10} do begin", "\t$0", "end;"],
+    "description": "Counted loop"
+  },
+  "Loop over a collection": {
+    "prefix": "forin",
+    "body": ["for var ${1:Item} in ${2:Items} do begin", "\t$0", "end;"],
+    "description": "Loop over a collection"
+  },
+  "While loop": {
+    "prefix": "wh",
+    "body": ["while ${1:True} do begin", "\t$0", "end;"],
+    "description": "While loop"
+  },
+  "Repeat loop": {
+    "prefix": "rep",
+    "body": ["repeat", "\t$0", "until ${1:True};"],
+    "description": "Repeat loop"
+  },
+  "Case statement": {
+    "prefix": "case",
+    "body": ["case ${1:Value} of", "\t${2:0}: $0;", "\telse ;", "end;"],
+    "description": "Case statement"
+  },
+  "Try with exception handler": {
+    "prefix": "trye",
+    "body": ["try", "\t$0", "except of ${1:ERuntimeException}:", "\t${2:PrintLine(0)};", "end;"],
+    "description": "Try with exception handler"
+  },
+  "Try with finally block": {
+    "prefix": "tryf",
+    "body": ["try", "\t$0", "finally", "end;"],
+    "description": "Try with finally block"
+  },
+  "Extension method": {
+    "prefix": "ext",
+    "body": ["extension ${1:Integer}.method ${2:Doubled}(): ${3:Integer};", "\t$0", "end;"],
+    "description": "Extension method"
+  },
+  "Print a line": {
+    "prefix": "pl",
+    "body": ["PrintLine($0);"],
+    "description": "Print a line"
+  }
+}
