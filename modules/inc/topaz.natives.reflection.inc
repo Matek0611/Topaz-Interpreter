@@ -467,6 +467,380 @@ begin
   Result := True;
 end;
 
+function ReflectionModuleOf(AVM: TTopazXVirtualMachine;
+  AObject: TTopazXObject): TTopazXModule;
+var
+  Name: UnicodeString;
+begin
+  Result := nil;
+  if not Assigned(AObject) or not Assigned(AObject.Data) then
+    raise EArgumentException.Create('A module name is required.');
+  Name := TopazUpperCase(Trim(UnicodeString(AObject.Data)));
+  if not AVM.Modules.FindOnly(Hash(Name), Result) then
+    raise EArgumentException.Create('Unknown module: ' + UTF8Encode(Name));
+end;
+
+function ReflectionTypeKindName(AType: TTopazXType): UnicodeString;
+var
+  Plain: TTopazXType;
+begin
+  Plain := AType;
+  if AType is TTopazXTypeAlias then
+    Result := 'alias'
+  else if Plain is TTopazXTypeEnum then
+    Result := 'enum'
+  else if Plain is TTopazXTypeRecord then
+    Result := 'record'
+  else if Plain is TTopazXTypeComponent then
+    Result := 'component'
+  else
+    Result := 'type';
+end;
+
+function ReflectionTypeLabel(AType: TTopazXType): UnicodeString;
+begin
+  Result := '';
+  if not Assigned(AType) then
+    exit;
+  Result := AType.SourceName;
+  if Result = '' then
+    Result := UnicodeString(AType.Name);
+end;
+
+function ReflectionSignature(const AName: UnicodeString;
+  AOverload: TTopazXFunctionOverload): UnicodeString;
+var
+  I: SizeInt;
+  Proto: PTopazFunctionPrototype;
+begin
+  Proto := @AOverload.Prototype;
+  Result := AName + '(';
+  for I := 0 to High(Proto^.Params.Properties) do begin
+    if I > 0 then
+      Result := Result + ', ';
+    if I <= High(Proto^.Params.Names) then
+      Result := Result + Proto^.Params.Names[I];
+    Result := Result + ': ' +
+      ReflectionTypeLabel(TTopazXType(Proto^.Params.Properties[I].XType));
+  end;
+  Result := Result + ')';
+  if Assigned(Proto^.ReturnXType) then
+    Result := Result + ': ' + ReflectionTypeLabel(TTopazXType(Proto^.ReturnXType));
+end;
+
+function ReflectionCollectMembers(AVM: TTopazXVirtualMachine;
+  AModule: TTopazXModule; const AWanted: UnicodeString;
+  ADetailed: Boolean): TTopazXObject;
+var
+  Seen: array of UInt32;
+
+  procedure Add(const AKind, AName, ADetail: UnicodeString);
+  var
+    Line: UnicodeString;
+  begin
+    if (AWanted <> '') and (AWanted <> AKind) then
+      exit;
+    if ADetailed then
+      Line := AKind + '|' + AName + '|' + ADetail
+    else
+      Line := AName;
+    TTopazXTypeArrayData(Result.TypData).Add(TTopazXObject(NewText(AVM, Line)));
+  end;
+
+  function Fresh(AHash: UInt32): Boolean;
+  var
+    K: SizeInt;
+  begin
+    for K := 0 to High(Seen) do
+      if Seen[K] = AHash then
+        exit(False);
+    SetLength(Seen, Length(Seen) + 1);
+    Seen[High(Seen)] := AHash;
+    Result := True;
+  end;
+
+  procedure AddVariable(AVar: TTopazXAnyVariable);
+  var
+    K: SizeInt;
+    Fn: TTopazXFunction;
+    Title: UnicodeString;
+  begin
+    if not Assigned(AVar) or not Fresh(AVar.NameHash) then
+      exit;
+    Title := UnicodeString(AVar.Name);
+    case AVar.Kind of
+      vkFunction: begin
+        Fn := TTopazXFunction(AVar);
+        if Fn.Overloads.Count = 0 then
+          Add('function', Title, Title + '()')
+        else
+          for K := 0 to Fn.Overloads.Count - 1 do
+            Add('function', Title, ReflectionSignature(Title, Fn.Overloads[K]));
+      end;
+      vkConstant:
+        Add('constant', Title, ReflectionTypeLabel(TTopazXConstant(AVar).Typ));
+      vkVariable:
+        Add('variable', Title, ReflectionTypeLabel(TTopazXVariable(AVar).Typ));
+    end;
+  end;
+
+var
+  GlobalIt: TTopazXVarConstMap.TTopazHashMapIterator;
+  TypeIt: TTopazXTypes.TTopazHashMapIterator;
+  I: SizeInt;
+  Typ: TTopazXType;
+  Name: UnicodeString;
+begin
+  Result := TTopazXObject.New(AVM, TTopazXType(AVM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  AVM.GC.AddRoot(Result);
+  try
+    Seen := nil;
+    GlobalIt := AModule.Globals.First;
+    while GlobalIt.IsPresent do begin
+      AddVariable(GlobalIt.Node^.Value);
+      GlobalIt.Next;
+    end;
+    if Assigned(AModule.MainFrame) and Assigned(AModule.MainFrame.Chunk) then
+      for I := 0 to AModule.MainFrame.Chunk.Locals.LSize - 1 do
+        if not AModule.MainFrame.Chunk.Locals.L[I].Imported then
+          AddVariable(AModule.MainFrame.Chunk.Locals.L[I].Variable);
+    TypeIt := AModule.Types.First;
+    while TypeIt.IsPresent do begin
+      Typ := TypeIt.Node^.Value;
+      if Assigned(Typ) then begin
+        Name := Typ.SourceName;
+        if Name = '' then
+          Name := UnicodeString(Typ.Name);
+        Add(ReflectionTypeKindName(Typ), Name, ReflectionTypeLabel(Typ));
+      end;
+      TypeIt.Next;
+    end;
+  finally
+    AVM.GC.RemoveRoot(Result);
+  end;
+end;
+
+function ReflectionGetModuleMembers(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := ReflectionCollectMembers(TTopazXVirtualMachine(AVM),
+    ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), '', True);
+  Result := True;
+end;
+
+function ReflectionPublicMethod(AComponent: TTopazXTypeComponent;
+  const AName: UnicodeString): TTopazXFunction;
+var
+  Id: SizeInt;
+begin
+  Id := AComponent.Methods.GetMethodIndex(Hash(TopazUpperCase(AName)));
+  if (Id < 0) or (AComponent.Methods[Id].Overloads.Count = 0) or
+    (fpfConstructor in AComponent.Methods[Id].Overloads.First.Prototype.Flags) or
+    not (fpfPublic in AComponent.Methods[Id].Overloads.First.Prototype.Flags) then
+    raise EArgumentException.Create('Public method not found: ' + AName);
+  Result := AComponent.Methods[Id];
+end;
+
+function ReflectionGetMethodNames(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Component := ReflectionComponentOf(AArguments[0]);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  VM.GC.AddRoot(AResult);
+  try
+    for I := 0 to Component.Methods.Count - 1 do
+      if (Component.Methods[I].Overloads.Count > 0) and
+        (fpfPublic in Component.Methods[I].Overloads.First.Prototype.Flags) and
+        not (fpfConstructor in Component.Methods[I].Overloads.First.Prototype.Flags) then
+        TTopazXTypeArrayData(AResult.TypData).Add(
+          TTopazXObject(NewText(VM, UnicodeString(Component.Methods[I].Name))));
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
+function ReflectionGetMethodAttributes(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Method: TTopazXFunction;
+begin
+  Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  if Method.Overloads.Count <> 1 then
+    raise EArgumentException.Create('A single, unambiguous overload is required.');
+  AResult := ReflectionCopyAttributes(TTopazXVirtualMachine(AVM), Method.Overloads.First);
+  Result := True;
+end;
+
+function ReflectionCallMethod(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Method: TTopazXFunction;
+  Args: TTopazXObjectArray;
+  Overload: TTopazXFunctionOverload;
+begin
+  if AArguments[0].TargetType.Kind = okType then
+    raise EArgumentException.Create('A component instance is required.');
+  Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  SetLength(Args, 2);
+  Args[0] := AArguments[0];
+  Args[1] := AArguments[2];
+  if Method.Overloads.Count = 1 then
+    Overload := Method.Overloads.First
+  else
+    Overload := Method.Overloads.Get(Args);
+  if not Assigned(Overload) then
+    raise EArgumentException.Create('No overload accepts the argument.');
+  AResult := TTopazXVirtualMachine(AVM).CallAccessor(Overload, Args);
+  Result := True;
+end;
+
+function ReflectionFindFunction(AModule: TTopazXModule;
+  const AName: UnicodeString): TTopazXFunction;
+var
+  Wanted: UnicodeString;
+  GlobalIt: TTopazXVarConstMap.TTopazHashMapIterator;
+  I: SizeInt;
+
+  function Matches(AVar: TTopazXAnyVariable): Boolean;
+  begin
+    Result := Assigned(AVar) and (AVar.Kind = vkFunction) and
+      (TopazUpperCase(UnicodeString(AVar.Name)) = Wanted);
+  end;
+
+begin
+  Result := nil;
+  Wanted := TopazUpperCase(AName);
+  GlobalIt := AModule.Globals.First;
+  while GlobalIt.IsPresent do begin
+    if Matches(GlobalIt.Node^.Value) then
+      exit(TTopazXFunction(GlobalIt.Node^.Value));
+    GlobalIt.Next;
+  end;
+  if Assigned(AModule.MainFrame) and Assigned(AModule.MainFrame.Chunk) then
+    for I := 0 to AModule.MainFrame.Chunk.Locals.LSize - 1 do
+      if not AModule.MainFrame.Chunk.Locals.L[I].Imported and
+        Matches(AModule.MainFrame.Chunk.Locals.L[I].Variable) then
+        exit(TTopazXFunction(AModule.MainFrame.Chunk.Locals.L[I].Variable));
+end;
+
+function ReflectionGetFunction(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Fn: TTopazXFunction;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Fn := ReflectionFindFunction(ReflectionModuleOf(VM, AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  if not Assigned(Fn) then
+    raise EArgumentException.Create('Function not found: ' + UnicodeString(AArguments[1].Data));
+  AResult := Fn.OverloadsObject(VM);
+  Result := True;
+end;
+
+function ReflectionGetModuleType(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Module: TTopazXModule;
+  TypeIt: TTopazXTypes.TTopazHashMapIterator;
+  Typ: TTopazXType;
+  Wanted, Name: UnicodeString;
+begin
+  Module := ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]);
+  Wanted := TopazUpperCase(UnicodeString(AArguments[1].Data));
+  AResult := nil;
+  TypeIt := Module.Types.First;
+  while TypeIt.IsPresent do begin
+    Typ := TypeIt.Node^.Value;
+    if Assigned(Typ) then begin
+      Name := UnicodeString(Typ.SourceName);
+      if Name = '' then
+        Name := UnicodeString(Typ.Name);
+      if TopazUpperCase(Name) = Wanted then begin
+        AResult := Typ.TypeObject;
+        break;
+      end;
+    end;
+    TypeIt.Next;
+  end;
+  if not Assigned(AResult) then
+    raise EArgumentException.Create('Type not found: ' + UnicodeString(AArguments[1].Data));
+  Result := True;
+end;
+
+function ReflectionCreateInstance(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  if (AArguments[0].TargetType.Kind <> okType) then
+    raise EArgumentException.Create('A component type is required.');
+  AResult := ReflectionComponentOf(AArguments[0]).DefaultValue;
+  Result := True;
+end;
+
+function ReflectionGetModuleFunctions(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := ReflectionCollectMembers(TTopazXVirtualMachine(AVM),
+    ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), 'function', False);
+  Result := True;
+end;
+
+function ReflectionGetModuleVariables(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := ReflectionCollectMembers(TTopazXVirtualMachine(AVM),
+    ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), 'variable', False);
+  Result := True;
+end;
+
+function ReflectionGetModuleConstants(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := ReflectionCollectMembers(TTopazXVirtualMachine(AVM),
+    ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), 'constant', False);
+  Result := True;
+end;
+
+function ReflectionGetModuleTypes(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Members: TTopazXObject;
+  Data, Source: TTopazXTypeArrayData;
+  VM: TTopazXVirtualMachine;
+  Line: UnicodeString;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Members := ReflectionCollectMembers(VM, ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), '', True);
+  VM.GC.AddRoot(Members);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  VM.GC.AddRoot(AResult);
+  try
+    Source := TTopazXTypeArrayData(Members.TypData);
+    Data := TTopazXTypeArrayData(AResult.TypData);
+    for I := 0 to Source.Size - 1 do begin
+      Line := UnicodeString(Source[I].Data);
+      if (Pos('function|', Line) = 1) or (Pos('variable|', Line) = 1) or
+         (Pos('constant|', Line) = 1) then
+        continue;
+      Line := Copy(Line, Pos('|', Line) + 1, Length(Line));
+      Data.Add(TTopazXObject(NewText(VM, Copy(Line, 1, Pos('|', Line) - 1))));
+    end;
+  finally
+    VM.GC.RemoveRoot(AResult);
+    VM.GC.RemoveRoot(Members);
+  end;
+  Result := True;
+end;
+
 procedure RegisterStdReflection(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine;
@@ -617,4 +991,55 @@ begin
   Proto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
   Proto.UpdateHash;
   AddFunction('TYPEDISPLAYNAME', @ReflectionTypeDisplayName);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('MODULE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.ReturnXType := VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'));
+  Proto.UpdateHash;
+  AddFunction('GETMODULEMEMBERS', @ReflectionGetModuleMembers);
+  AddFunction('GETMODULEFUNCTIONS', @ReflectionGetModuleFunctions);
+  AddFunction('GETMODULEVARIABLES', @ReflectionGetModuleVariables);
+  AddFunction('GETMODULECONSTANTS', @ReflectionGetModuleConstants);
+  AddFunction('GETMODULETYPES', @ReflectionGetModuleTypes);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'));
+  Proto.UpdateHash;
+  AddFunction('GETMETHODNAMES', @ReflectionGetMethodNames);
+
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.ReturnXType := VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONATTRIBUTES'));
+  Proto.UpdateHash;
+  AddFunction('GETMETHODATTRIBUTES', @ReflectionGetMethodAttributes);
+
+  Proto.AddParam('ARGUMENT', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('CALLMETHOD', @ReflectionCallMethod);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('MODULE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('GETFUNCTION', @ReflectionGetFunction);
+  AddFunction('GETMODULETYPE', @ReflectionGetModuleType);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TYPE', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('CREATEINSTANCE', @ReflectionCreateInstance);
 end;

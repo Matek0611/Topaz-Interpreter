@@ -1055,7 +1055,7 @@ OwnerCombo.Events['drawitem'] := ^@VarArgs function(): Boolean;
     C.FillRect(0, 0, C.Width, C.Height, $CCE0FFFF)
   else
     C.FillRect(0, 0, C.Width, C.Height, $FFFFFFFF);
-  C.FillEllipse(5, 5, 12, 12, AColsor);
+  C.FillEllipse(5, 5, 12, 12, AColor);
   C.DrawText(String(Info['Text']), 24, 2, C.Width - 28, C.Height - 4, $202020FF, 12);
   Result := true;
 end;

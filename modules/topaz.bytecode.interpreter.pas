@@ -1814,6 +1814,7 @@ type
   private
     FName: TTopazSourceString;
     FCodePtr: TTopazXFunctionOverloadCodePtr;
+    FStrictArity: Boolean;
   public
     constructor Create(ACodePtr: TTopazXFunctionOverloadCodePtr;
       AName: TTopazSourceString = 'INBUILT FUNCTION'); reintroduce;
@@ -1824,6 +1825,7 @@ type
     function Clone: TTopazXFunctionOverload; override;
 
     property CodePtr: TTopazXFunctionOverloadCodePtr read FCodePtr;
+    property StrictArity: Boolean read FStrictArity write FStrictArity;
     property Name: TTopazSourceString read FName write FName;
   end;
 
@@ -2435,6 +2437,8 @@ type
     constructor Create; override;
     destructor Destroy; override;
 
+    function BeginBlocking: SizeInt;
+    procedure EndBlocking(ADepth: SizeInt);
     function Run(const AFileName, ACode: TTopazSourceString): Boolean;
     function RunFromFile(const AFileName: TTopazSourceString): Boolean;
 
@@ -2445,6 +2449,17 @@ type
     function AddAliasType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
+      AModuleID: UInt32 = 0): Boolean; override;
+    function RangeNameFree(const AName: UnicodeString; AModuleID: UInt32): Boolean;
+    procedure RegisterRangeType(AType: TTopazXType; const AName: UnicodeString;
+      AModuleID: UInt32);
+    function AddIntegerRange(AName: UnicodeString; AFrom, ATo: Int64;
+      AModuleID: UInt32 = 0): Boolean; override;
+    function AddFloatRange(AName: UnicodeString; AFrom, ATo: Double;
+      AModuleID: UInt32 = 0): Boolean; override;
+    function AddCharRange(AName: UnicodeString; AFrom, ATo: WideChar;
+      AModuleID: UInt32 = 0): Boolean; override;
+    function AddStringRange(AName: UnicodeString; const AFrom, ATo: UnicodeString;
       AModuleID: UInt32 = 0): Boolean; override;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
@@ -12670,6 +12685,7 @@ end;
 function TTopazXFunctionInbuiltOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionInbuiltOverload.Create(FName, FCodePtr, FPrototype);
+  TTopazXFunctionInbuiltOverload(Result).FStrictArity := FStrictArity;
   Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
@@ -15186,6 +15202,32 @@ var
       Insert(Prototype^.Params.Properties[I].DefaultValue, AArgs, Length(AArgs));
   end;
 
+  procedure CheckArity;
+  var
+    Needed, Provided: SizeInt;
+    FuncLabel: String;
+  begin
+    if Prototype^.Flags * [fpfVariadic, fpfMappedArgs, fpfKernel, fpfGenerator] <> [] then
+      exit;
+    if AOverload is TTopazXFunctionInbuiltOverload then begin
+      if not TTopazXFunctionInbuiltOverload(AOverload).StrictArity then
+        exit;
+      FuncLabel := '"' + TTopazXFunctionInbuiltOverload(AOverload).Name + '"';
+    end else if AOverload is TTopazXFunctionDefaultOverload then
+      FuncLabel := 'this function'
+    else
+      exit;
+    Provided := Length(AArgs);
+    if fpfMethod in Prototype^.Flags then
+      Dec(Provided);
+    Needed := Length(Prototype^.Params.Properties);
+    while (Needed > 0) and Assigned(Prototype^.Params.Properties[Needed - 1].DefaultValue) do
+      Dec(Needed);
+    if Provided < Needed then
+      InternalRaiseTopazException(AState, recMissingArguments,
+        [FuncLabel, IntToStr(Needed), IntToStr(Provided)]);
+  end;
+
   procedure DoCreateCArgs(AOwner: TTopazXObject);
   var
     I: SizeInt;
@@ -15275,6 +15317,9 @@ var
           on E: EInvalidOperation do
             raise ETopazRuntimeError.Create(recFunctionCall,
               [Fn.Name, E.ClassName, E.Message]);
+          on E: EAccessViolation do
+            raise ETopazRuntimeError.Create(recFunctionCall,
+              [Fn.Name, E.ClassName, 'the arguments were missing or invalid']);
         end;
       finally
         TopazInbuiltOverload := PreviousOverload;
@@ -16256,6 +16301,9 @@ begin
 
   Prototype := @AOverload.FPrototype;
   AddDefaultArgs;
+  CheckArity;
+  if AState.PendingException or AState.ControlTransferred then
+    exit;
 
   if fpfKernel in Prototype^.Flags then
     DoCallGPUKernel
@@ -19741,6 +19789,13 @@ begin
   CoreModule.AddVariable(TTopazXConstant.Create('HTTP', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdHTTP(Self);
 
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.TUI');
+  NameHash := Hash('TUI');
+  Modules[Hash('CORE.TUI')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('TUI', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdTUI(Self);
+
   NewModule := TTopazXModule.Create(Self, '', 'CORE.JSON');
   NameHash := Hash('JSON');
   Modules[Hash('CORE.JSON')] := NewModule;
@@ -20949,6 +21004,65 @@ begin
   Result := True;
 end;
 
+function TTopazXVirtualMachine.RangeNameFree(const AName: UnicodeString;
+  AModuleID: UInt32): Boolean;
+var
+  HName: UInt32;
+begin
+  HName := Hash(AName);
+  Result := (AName <> '') and not HasType(AModuleID, HName) and not HasGlobalType(HName);
+end;
+
+procedure TTopazXVirtualMachine.RegisterRangeType(AType: TTopazXType;
+  const AName: UnicodeString; AModuleID: UInt32);
+var
+  TMod: TTopazXModule;
+begin
+  AType.FVM := Self;
+  AType.Setup;
+
+  if FModules.FindOnly(AModuleID, TMod) then
+    TMod.AddType(AType)
+  else
+    FGlobalTypes[Hash(AName)] := AType;
+end;
+
+function TTopazXVirtualMachine.AddIntegerRange(AName: UnicodeString; AFrom,
+  ATo: Int64; AModuleID: UInt32): Boolean;
+begin
+  AName := TopazUpperCase(AName);
+  Result := (AFrom <= ATo) and RangeNameFree(AName, AModuleID);
+  if Result then
+    RegisterRangeType(TTopazXTypeIntegerRange.Create(AFrom, ATo, AName), AName, AModuleID);
+end;
+
+function TTopazXVirtualMachine.AddFloatRange(AName: UnicodeString; AFrom,
+  ATo: Double; AModuleID: UInt32): Boolean;
+begin
+  AName := TopazUpperCase(AName);
+  Result := (AFrom <= ATo) and RangeNameFree(AName, AModuleID);
+  if Result then
+    RegisterRangeType(TTopazXTypeFloatRange.Create(AFrom, ATo, AName), AName, AModuleID);
+end;
+
+function TTopazXVirtualMachine.AddCharRange(AName: UnicodeString; AFrom,
+  ATo: WideChar; AModuleID: UInt32): Boolean;
+begin
+  AName := TopazUpperCase(AName);
+  Result := (AFrom <= ATo) and RangeNameFree(AName, AModuleID);
+  if Result then
+    RegisterRangeType(TTopazXTypeCharRange.Create(AFrom, ATo, AName), AName, AModuleID);
+end;
+
+function TTopazXVirtualMachine.AddStringRange(AName: UnicodeString; const AFrom,
+  ATo: UnicodeString; AModuleID: UInt32): Boolean;
+begin
+  AName := TopazUpperCase(AName);
+  Result := (AFrom <= ATo) and RangeNameFree(AName, AModuleID);
+  if Result then
+    RegisterRangeType(TTopazXTypeStringRange.Create(AFrom, ATo, AName), AName, AModuleID);
+end;
+
 function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 var
@@ -21429,6 +21543,16 @@ begin
   LockState^.Depth := 0;
   for I := 1 to Result do
     FICS.Leave;
+end;
+
+function TTopazXVirtualMachine.BeginBlocking: SizeInt;
+begin
+  Result := SuspendInstructionLock;
+end;
+
+procedure TTopazXVirtualMachine.EndBlocking(ADepth: SizeInt);
+begin
+  ResumeInstructionLock(ADepth);
 end;
 
 procedure TTopazXVirtualMachine.ResumeInstructionLock(ALockDepth: SizeInt);

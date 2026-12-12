@@ -650,7 +650,7 @@ begin
     Result := False;
 end;
 
-function AnimSplit(const AText: UnicodeString; ASeparator: WideChar): TUnicodeStringArray;
+function AnimSplit(const AText: UnicodeString; ASeparator: System.WideChar): TUnicodeStringArray;
 var
   I, Start: SizeInt;
 begin

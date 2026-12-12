@@ -288,6 +288,9 @@ type
       const AParams: array of Pointer): Boolean;
     procedure HandleDuplicatedTypes(AStmt: TTopazStatement;
       ATypeID, AModuleID: UInt32; AName: TTopazSourceString); inline;
+    function DeclareRange(const AName: UnicodeString;
+      ARange: TTopazTypeDeclRangeExpression; AModuleID: UInt32): UnicodeString;
+    function ParamDefault(AExpr: TTopazExpression; AElement: TTopazAbstractElement): Pointer;
     function GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32): UInt32; inline;
     function GetInternalType(ATypeExpr: TTopazExpression; AModuleID: UInt32): Pointer; inline;
     function GetStringLiteral(AValue: TTopazSourceString): PtrUInt; inline;
@@ -821,7 +824,7 @@ begin
       ETyp := ElmtTypeDecl;
 
       if Match([stkAssign]) then begin
-        PDefv := ElmtBasic;
+        PDefv := ElmtUnary;
 
         if not Assigned(PDefv) then
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
@@ -1220,7 +1223,7 @@ begin
       ETyp := ElmtTypeDecl;
 
       if Match([stkAssign]) then begin
-        PDefv := ElmtBasic;
+        PDefv := ElmtUnary;
 
         if not Assigned(PDefv) then
           raise ETopazSyntaxError.Create(FPrevious.StartPos, FPrevious.EndPos, secIllegalExpression, []);
@@ -4217,6 +4220,174 @@ begin
     raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secDuplicateIdentifier, [AName]);
 end;
 
+function TTopazXEmitter.ParamDefault(AExpr: TTopazExpression;
+  AElement: TTopazAbstractElement): Pointer;
+var
+  Operand: TTopazExpression;
+  Obj: TTopazXObject;
+  Wrapper: TTopazXLiteralExpression;
+  IntValue: Int64;
+  FloatValue: Double;
+  Negate: Boolean;
+begin
+  Result := nil;
+  if not Assigned(AExpr) then
+    exit;
+  if AExpr.Kind = ekLiteral then
+    exit(FVM.GetLiteralEx(AExpr));
+  if (AExpr.Kind = ekUnary) and
+     (TTopazUnaryExpression(AExpr).Operand.Kind = ekLiteral) and
+     ((TTopazUnaryExpression(AExpr).Operation.Kind = stkMinus) or
+      (TTopazUnaryExpression(AExpr).Operation.Kind = stkPlus)) then begin
+    Operand := TTopazUnaryExpression(AExpr).Operand;
+    Negate := TTopazUnaryExpression(AExpr).Operation.Kind = stkMinus;
+    if not Negate then
+      exit(FVM.GetLiteralEx(Operand));
+    Obj := TTopazXObject(TTopazXLiteralExpression(Operand).ObjectPtr);
+    if Assigned(Obj) and (Obj.TargetType is TTopazXTypeInteger) then begin
+      IntValue := -TTopazXTypeInteger(Obj.TargetType).AsLongInteger(Obj);
+      if (IntValue >= Low(LongInt)) and (IntValue <= High(LongInt)) then
+        Obj := TTopazXObject(FVM.CreateObjectInteger(LongInt(IntValue)))
+      else
+        Obj := TTopazXObject(FVM.CreateObjectLongInteger(IntValue));
+    end else if Assigned(Obj) and (Obj.TargetType.Kind = okDouble) then begin
+      FloatValue := -PDouble(Obj.Data)^;
+      Obj := TTopazXObject(FVM.CreateObjectDouble(FloatValue));
+    end else
+      Obj := nil;
+    if Assigned(Obj) then begin
+      Wrapper := TTopazXLiteralExpression.Create(TTopazXLiteralExpression(Operand).Identifier, Obj);
+      Result := FVM.GetLiteralEx(Wrapper);
+      exit;
+    end;
+  end;
+  raise ETopazSyntaxError.Create(AElement.StartPos, AElement.EndPos, secCustom,
+    ['A default parameter value must be a number, string or other literal.']);
+end;
+
+type
+  TTopazRangeBoundKind = (rbkInteger, rbkFloat, rbkChar, rbkString);
+
+  TTopazRangeBound = record
+    Kind: TTopazRangeBoundKind;
+    IntValue: Int64;
+    FloatValue: Double;
+    CharValue: WideChar;
+    TextValue: UnicodeString;
+  end;
+
+function TTopazXEmitter.DeclareRange(const AName: UnicodeString;
+  ARange: TTopazTypeDeclRangeExpression; AModuleID: UInt32): UnicodeString;
+
+  procedure Fail(AExpr: TTopazExpression);
+  begin
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secInvalidTypeDeclaration, []);
+  end;
+
+  function ReadBound(AExpr: TTopazExpression): TTopazRangeBound;
+  var
+    Obj: TTopazXObject;
+    Seen: TTopazXObjectArray;
+  begin
+    Result := Default(TTopazRangeBound);
+    case AExpr.Kind of
+      ekLiteral: begin
+        Obj := TTopazXObject(TTopazXLiteralExpression(AExpr).ObjectPtr);
+        if not Assigned(Obj) then
+          Fail(AExpr);
+        if Obj.TargetType is TTopazXTypeFloat then begin
+          Result.Kind := rbkFloat;
+          Result.FloatValue := TTopazXTypeFloat(Obj.TargetType).AsDouble(Obj);
+        end else if Obj.TargetType is TTopazXTypeChar then begin
+          Result.Kind := rbkChar;
+          Result.CharValue := TTopazXTypeChar(Obj.TargetType).AsChar(Obj);
+        end else if Obj.TargetType is TTopazXTypeString then begin
+          Seen := nil;
+          Result.Kind := rbkString;
+          Result.TextValue := Obj.TargetType.AsString(Obj, Seen);
+        end else if Obj.TargetType is TTopazXTypeInteger then begin
+          Result.Kind := rbkInteger;
+          Result.IntValue := TTopazXTypeInteger(Obj.TargetType).AsLongInteger(Obj);
+        end else if Obj.TargetType is TTopazXTypeNatural then begin
+          Result.Kind := rbkInteger;
+          Result.IntValue := Int64(TTopazXTypeNatural(Obj.TargetType).AsLongNatural(Obj));
+        end else
+          Fail(AExpr);
+      end;
+      ekUnary: begin
+        if TTopazUnaryExpression(AExpr).Operation.Kind <> stkMinus then
+          Fail(AExpr);
+        Result := ReadBound(TTopazUnaryExpression(AExpr).Operand);
+        case Result.Kind of
+          rbkInteger: Result.IntValue := -Result.IntValue;
+          rbkFloat: Result.FloatValue := -Result.FloatValue;
+          else Fail(AExpr);
+        end;
+      end;
+      else
+        Fail(AExpr);
+    end;
+  end;
+
+  function BoundText(const ABound: TTopazRangeBound): UnicodeString;
+  var
+    I: SizeInt;
+  begin
+    case ABound.Kind of
+      rbkInteger: Result := IntToStr(ABound.IntValue);
+      rbkFloat: Result := FloatToStr(ABound.FloatValue, TopazConvertFormatSettings);
+      rbkChar: Result := '#' + IntToStr(Ord(ABound.CharValue));
+      else begin
+        Result := '"';
+        for I := 1 to Length(ABound.TextValue) do
+          Result := Result + IntToHex(Ord(ABound.TextValue[I]), 4);
+        Result := Result + '"';
+      end;
+    end;
+  end;
+
+var
+  Low, High: TTopazRangeBound;
+  Expr: TTopazExpression;
+begin
+  Expr := ARange;
+  Low := ReadBound(ARange.FromValue);
+  High := ReadBound(ARange.ToValue);
+
+  if (Low.Kind = rbkInteger) and (High.Kind = rbkFloat) then begin
+    Low.Kind := rbkFloat;
+    Low.FloatValue := Low.IntValue;
+  end else if (Low.Kind = rbkFloat) and (High.Kind = rbkInteger) then begin
+    High.Kind := rbkFloat;
+    High.FloatValue := High.IntValue;
+  end;
+  if Low.Kind <> High.Kind then
+    Fail(Expr);
+
+  Result := AName;
+  if Result = '' then
+    Result := 'RANGE(' + BoundText(Low) + '..' + BoundText(High) + ')';
+
+  case Low.Kind of
+    rbkInteger: begin
+      if Low.IntValue > High.IntValue then Fail(Expr);
+      FVM.AddIntegerRange(Result, Low.IntValue, High.IntValue, AModuleID);
+    end;
+    rbkFloat: begin
+      if Low.FloatValue > High.FloatValue then Fail(Expr);
+      FVM.AddFloatRange(Result, Low.FloatValue, High.FloatValue, AModuleID);
+    end;
+    rbkChar: begin
+      if Low.CharValue > High.CharValue then Fail(Expr);
+      FVM.AddCharRange(Result, Low.CharValue, High.CharValue, AModuleID);
+    end;
+    else begin
+      if Low.TextValue > High.TextValue then Fail(Expr);
+      FVM.AddStringRange(Result, Low.TextValue, High.TextValue, AModuleID);
+    end;
+  end;
+end;
+
 function TTopazXEmitter.GetType(ATypeExpr: TTopazExpression; AModuleID: UInt32)
   : UInt32;
 var
@@ -4269,7 +4440,8 @@ begin
       Result := Hash(TName);
     end;
     ekTypeDeclRange: begin
-
+      TName := DeclareRange('', TTopazTypeDeclRangeExpression(ATypeExpr), AModuleID);
+      Result := Hash(TopazUpperCase(TName));
     end;
     ekTypeDeclEvent: begin
 
@@ -4453,7 +4625,7 @@ begin
       TTopazFunctionPrototypeParamProperty.Create(
         FVM.GetType(AModuleID, GetType(AProto.Params[I].ParamXType, AModuleID)),
         AProto.Params[I].ParamRefType,
-        FVM.GetLiteralEx(AProto.Params[I].DefaultValue)
+        ParamDefault(AProto.Params[I].DefaultValue, AElement)
       )
     );
   end;
@@ -7453,7 +7625,7 @@ begin
       TTopazFunctionPrototypeParamProperty.Create(
         FVM.GetType(AState.ModuleID, GetType(S.Prototype.Params[i].ParamXType, AState.ModuleID)),
         S.Prototype.Params[i].ParamRefType,
-        FVM.GetLiteralEx(S.Prototype.Params[i].DefaultValue)
+        ParamDefault(S.Prototype.Params[i].DefaultValue, S)
       )
     );
   end;
@@ -7592,6 +7764,8 @@ begin
         Hash(TopazUpperCase(TTopazTypeDeclExpression(TTopazTypeDeclMapExpression(S.BaseType).ValueType).Identifier.Term)),
         AState.ModuleID
       );
+    ekTypeDeclRange:
+      DeclareRange(Name, TTopazTypeDeclRangeExpression(S.BaseType), AState.ModuleID);
     ekTypeDeclEvent:
       FVM.AddEventType(
         Name,

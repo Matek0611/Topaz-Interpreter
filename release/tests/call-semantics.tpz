@@ -97,7 +97,8 @@ while i < 2000 do begin
 end;
 PrintLine('loop ', total);
 
-@async function AsyncDouble(v: Integer): Integer;
+@Async
+function AsyncDouble(v: Integer): Integer;
   exit v * 2 + Add3(v, 0, 0);
 end;
 
@@ -120,7 +121,8 @@ end;
 PrintLine('generator ', gsum, ' ', Fib(9));
 PrintLine('after ', Add3(1, 1, 1), ' ', Depth(100));
 
-@async function Work(n: Integer): Integer;
+@Async
+function Work(n: Integer): Integer;
   exit Fib(n) + Add3(n, 1, 2);
 end;
 

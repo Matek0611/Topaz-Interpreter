@@ -1,0 +1,12 @@
+package REST;
+  version := '0.1.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'REST API framework: attribute routing, typed path parameters, JSON results, async handlers and a socketless test entry point';
+  readme := '';
+  category := 'Tools';
+  keywords := 'rest', 'http', 'api', 'json', 'router', 'async';
+
+  contains := '.';
+end.

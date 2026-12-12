@@ -1,0 +1,40 @@
+module Attributes;
+
+type of
+
+  Route = attribute(function, method, repeatable)
+    Path: String;
+    Verb: String := 'GET';
+    Timeout: Integer := 0;
+  end;
+
+  HttpGet = attribute(function, method)
+    Path: String;
+    Timeout: Integer := 0;
+  end;
+
+  HttpPost = attribute(function, method)
+    Path: String;
+    Timeout: Integer := 0;
+  end;
+
+  HttpPut = attribute(function, method)
+    Path: String;
+    Timeout: Integer := 0;
+  end;
+
+  HttpPatch = attribute(function, method)
+    Path: String;
+    Timeout: Integer := 0;
+  end;
+
+  HttpDelete = attribute(function, method)
+    Path: String;
+    Timeout: Integer := 0;
+  end;
+
+  Controller = attribute(component)
+    Prefix: String;
+  end;
+
+end;

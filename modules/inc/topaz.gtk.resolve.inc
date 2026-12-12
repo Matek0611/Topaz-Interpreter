@@ -212,6 +212,12 @@ begin
   Resolve(gtk_menu_item_set_submenu, 'gtk_menu_item_set_submenu');
   Resolve(gtk_menu_shell_append, 'gtk_menu_shell_append');
   Resolve(gtk_menu_popup_at_rect, 'gtk_menu_popup_at_rect');
+  Resolve(gdk_screen_get_monitor_workarea, 'gdk_screen_get_monitor_workarea');
+  Resolve(gtk_menu_popup_at_pointer, 'gtk_menu_popup_at_pointer');
+  Resolve(gtk_status_icon_new_from_pixbuf, 'gtk_status_icon_new_from_pixbuf');
+  Resolve(gtk_status_icon_set_from_pixbuf, 'gtk_status_icon_set_from_pixbuf');
+  Resolve(gtk_status_icon_set_tooltip_text, 'gtk_status_icon_set_tooltip_text');
+  Resolve(gtk_status_icon_set_visible, 'gtk_status_icon_set_visible');
   Resolve(gtk_dialog_new, 'gtk_dialog_new');
   Resolve(gtk_dialog_add_button, 'gtk_dialog_add_button');
   Resolve(gtk_dialog_set_default_response, 'gtk_dialog_set_default_response');

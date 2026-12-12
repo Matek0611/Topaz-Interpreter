@@ -457,6 +457,50 @@ type
     procedure FinalizeObject(AObject: TTopazXObject); override;
   end;
 
+  { TTopazGUITrayData }
+
+  TTopazGUITrayData = class(TTopazXObjectTypData)
+  public
+    Tray: PTopazUITray;
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  { TTopazXTypeGUITray }
+
+  TTopazXTypeGUITray = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
+  { TTopazGUINativeToastData }
+
+  TTopazGUINativeToastData = class(TTopazXObjectTypData)
+  public
+    Toast: PTopazUIToast;
+    destructor Destroy; override;
+    function Clone(ANewHost: TTopazXObject): TTopazXObjectTypData; override;
+  end;
+
+  { TTopazXTypeGUINativeToast }
+
+  TTopazXTypeGUINativeToast = class(TTopazXTypeComponent)
+  public
+    constructor Create(AVM: TTopazXVirtualMachine); reintroduce;
+
+    procedure Setup; override;
+
+    function DefaultValue: TTopazXObject; override;
+    procedure InitializeObject(AObject: TTopazXObject); override;
+    procedure FinalizeObject(AObject: TTopazXObject); override;
+  end;
+
   { TTopazXTypeGUIContextMenu }
 
   TTopazXTypeGUIContextMenu = class(TTopazXTypeComponent)
@@ -800,7 +844,7 @@ var
   Bytes: TBytes;
   I, Count, Hi, Lo: SizeInt;
 
-  function Nibble(AChar: WideChar): SizeInt;
+  function Nibble(AChar: System.WideChar): SizeInt;
   begin
     case AChar of
       '0'..'9': Result := Ord(AChar) - 48;
@@ -1662,6 +1706,36 @@ begin
   if Assigned(Menu) then
     Menu^.AddReference;
   Result := Data;
+end;
+
+destructor TTopazGUINativeToastData.Destroy;
+begin
+  if Assigned(Toast) then begin
+    Toast^.Done;
+    Dispose(Toast);
+    Toast := nil;
+  end;
+  inherited Destroy;
+end;
+
+function TTopazGUINativeToastData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+begin
+  raise EInvalidOperation.Create('A native toast cannot be copied.');
+end;
+
+destructor TTopazGUITrayData.Destroy;
+begin
+  if Assigned(Tray) then begin
+    Tray^.Done;
+    Dispose(Tray);
+    Tray := nil;
+  end;
+  inherited Destroy;
+end;
+
+function TTopazGUITrayData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
+begin
+  raise EInvalidOperation.Create('A tray icon cannot be copied.');
 end;
 
 destructor TTopazGUIMenuItemData.Destroy;
@@ -5718,8 +5792,266 @@ begin
     El^.Properties.ContextMenu := Menu;
     if Assigned(Old) then
       Old^.ReleaseReference;
-  end else
+  end else if AArguments[1].Typ.WithoutAlias is TTopazXTypeGUITray then
+    PTopazUITray(PTopazXObject(AArguments[1].Data)[0].Data)^.SetMenu(Menu)
+  else
     PTopazUIWindow(PTopazXObject(AArguments[1].Data)[0].Data)^.SetContextMenu(Menu);
+end;
+
+function GUITrayOf(AObject: TTopazXObject): PTopazUITray;
+begin
+  Result := PTopazUITray(PTopazXObject(AObject.Data)[0].Data);
+  if Result = nil then
+    raise EInvalidOperation.Create('The tray icon is no longer available.');
+end;
+
+function GUITray_GetTooltip(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := NewText(AVM, GUITrayOf(AArguments[0])^.Tooltip);
+  Result := True;
+end;
+
+function GUITray_SetTooltip(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Tray: PTopazUITray;
+begin
+  Tray := GUITrayOf(AArguments[0]);
+  Tray^.Tooltip := UnicodeString(AArguments[1].Data);
+  Tray^.Update;
+  Result := True;
+end;
+
+function GUITray_GetVisible(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(GUITrayOf(AArguments[0])^.Visible));
+  Result := True;
+end;
+
+function GUITray_SetVisible(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Tray: PTopazUITray;
+begin
+  Tray := GUITrayOf(AArguments[0]);
+  Tray^.Visible := Boolean(AArguments[1].Data^);
+  Tray^.Update;
+  Result := True;
+end;
+
+function GUIOptionalImage(AObject: TTopazXObject): TTopazUIGraphic;
+begin
+  Result := nil;
+  if Assigned(AObject) and (AObject.TypData is TTopazGUIImageData) then
+    Result := TTopazGUIImageData(AObject.TypData).Image;
+end;
+
+function GUITray_GetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := GUIImageObject(TTopazXVirtualMachine(AVM), GUITrayOf(AArguments[0])^.Icon);
+  Result := True;
+end;
+
+function GUITray_SetIcon(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  GUITrayOf(AArguments[0])^.SetIcon(GUIOptionalImage(AArguments[1]));
+  Result := True;
+end;
+
+function GUITray_GetEvents(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := NewEventsProxy(TTopazXVirtualMachine(AVM),
+    @GUITrayOf(AArguments[0])^.Handlers, AArguments[0]);
+  Result := True;
+end;
+
+function GUITray_Notify(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Kind, Timeout: Int64;
+begin
+  Kind := 0;
+  Timeout := 0;
+  if Assigned(AArguments[3]) and Assigned(AArguments[3].Data) then
+    Kind := PInt64(AArguments[3].Data)^;
+  if Assigned(AArguments[4]) and Assigned(AArguments[4].Data) then
+    Timeout := PInt64(AArguments[4].Data)^;
+  if Timeout <= 0 then
+    Timeout := 5000;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(GUITrayOf(AArguments[0])^.Notify(
+    UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data),
+    Integer(Kind), Integer(Timeout), GUIOptionalImage(AArguments[5]))));
+  Result := True;
+end;
+
+function GUIToastOf(AObject: TTopazXObject): PTopazUIToast;
+begin
+  Result := PTopazUIToast(PTopazXObject(AObject.Data)[0].Data);
+  if Result = nil then
+    raise EInvalidOperation.Create('The native toast is no longer available.');
+end;
+
+function GUINativeToast_Show(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(GUIToastOf(AArguments[0])^.Show(
+    UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data),
+    UnicodeString(AArguments[3].Data), UnicodeString(AArguments[4].Data),
+    UnicodeString(AArguments[5].Data))));
+  Result := True;
+end;
+
+function GUINativeToast_Update(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(GUIToastOf(AArguments[0])^.Update(
+    UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data),
+    UnicodeString(AArguments[3].Data))));
+  Result := True;
+end;
+
+function GUINativeToast_Hide(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  GUIToastOf(AArguments[0])^.Hide;
+  Result := True;
+end;
+
+function GUINativeToast_GetEvents(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := NewEventsProxy(TTopazXVirtualMachine(AVM),
+    @GUIToastOf(AArguments[0])^.Handlers, AArguments[0]);
+  Result := True;
+end;
+
+function GUINativeToastSupported(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(TopazUIToastSupported));
+  Result := True;
+end;
+
+constructor TTopazXTypeGUINativeToast.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'NATIVETOAST';
+end;
+
+procedure TTopazXTypeGUINativeToast.Setup;
+var
+  GUIM: TTopazXModule;
+  StrType, BoolType: TTopazXType;
+begin
+  inherited Setup;
+
+  GUIM := VM.Modules[TopazGUIHashModule];
+  StrType := VM.BasicTypeByKind(okUnicodeString);
+  BoolType := VM.BasicTypeByKind(okBoolean);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]),
+    @GUINativeToast_GetEvents, nil);
+  NativeMethod(Self, 'SHOW', @GUINativeToast_Show, BoolType,
+    ['XML', 'TAG', 'GROUP', 'DATA', 'INPUTS'], [StrType, StrType, StrType, StrType, StrType], 4);
+  NativeMethod(Self, 'UPDATE', @GUINativeToast_Update, BoolType,
+    ['DATA', 'TAG', 'GROUP'], [StrType, StrType, StrType]);
+  NativeMethod(Self, 'HIDE', @GUINativeToast_Hide, nil, [], []);
+end;
+
+function TTopazXTypeGUINativeToast.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUINativeToast.InitializeObject(AObject: TTopazXObject);
+var
+  Toast: PTopazUIToast;
+  Data: TTopazGUINativeToastData;
+begin
+  inherited InitializeObject(AObject);
+
+  Data := TTopazGUINativeToastData.Create(AObject);
+  AObject.TypData := Data;
+  New(Toast);
+  FillChar(Toast^, SizeOf(Toast^), 0);
+  Toast^.Init;
+  Data.Toast := Toast;
+  SetSlot(AObject, 0, Toast);
+end;
+
+procedure TTopazXTypeGUINativeToast.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
+  inherited FinalizeObject(AObject);
+end;
+
+constructor TTopazXTypeGUITray.Create(AVM: TTopazXVirtualMachine);
+begin
+  inherited Create;
+
+  FVM := AVM;
+  FCustomName := 'TRAYICON';
+end;
+
+procedure TTopazXTypeGUITray.Setup;
+var
+  GUIM: TTopazXModule;
+  StrType, GraphicType, IntType, BoolType: TTopazXType;
+begin
+  inherited Setup;
+
+  GUIM := VM.Modules[TopazGUIHashModule];
+  StrType := VM.BasicTypeByKind(okUnicodeString);
+  IntType := VM.BasicTypeByKind(okInt64);
+  BoolType := VM.BasicTypeByKind(okBoolean);
+  GraphicType := TTopazXType(GUIM.Types[Hash('GRAPHIC')]);
+
+  Fields.AddField(TTopazXTypeComponentField.Create('DATA', VM.BasicTypeByKind(okPointer), False, nil, nil));
+  NativeProperty(VM, Self, 'TOOLTIP', StrType, @GUITray_GetTooltip, @GUITray_SetTooltip);
+  NativeProperty(VM, Self, 'VISIBLE', BoolType, @GUITray_GetVisible, @GUITray_SetVisible);
+  NativeProperty(VM, Self, 'ICON', GraphicType, @GUITray_GetIcon, @GUITray_SetIcon);
+  NativeProperty(VM, Self, 'EVENTS', TTopazXType(GUIM.Types[TopazGUIHashEvents]),
+    @GUITray_GetEvents, nil);
+  NativeMethod(Self, 'NOTIFY', @GUITray_Notify, BoolType,
+    ['TITLE', 'TEXT', 'KIND', 'TIMEOUT', 'ICON'],
+    [StrType, StrType, IntType, IntType, GraphicType], 3);
+end;
+
+function TTopazXTypeGUITray.DefaultValue: TTopazXObject;
+begin
+  Result := TTopazXObject.New(VM, Self);
+end;
+
+procedure TTopazXTypeGUITray.InitializeObject(AObject: TTopazXObject);
+var
+  Tray: PTopazUITray;
+  Data: TTopazGUITrayData;
+begin
+  inherited InitializeObject(AObject);
+
+  Data := TTopazGUITrayData.Create(AObject);
+  AObject.TypData := Data;
+  New(Tray);
+  FillChar(Tray^, SizeOf(Tray^), 0);
+  Tray^.Init;
+  Data.Tray := Tray;
+  SetSlot(AObject, 0, Tray);
+end;
+
+procedure TTopazXTypeGUITray.FinalizeObject(AObject: TTopazXObject);
+begin
+  AObject.TypData.Free;
+  AObject.TypData := nil;
+  inherited FinalizeObject(AObject);
 end;
 
 { TTopazXTypeGUIContextMenu }
@@ -8288,6 +8620,23 @@ begin
   Result := True;
 end;
 
+function GUIGetWorkArea(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine absolute AVM;
+  Area: TRect;
+begin
+  Area := TopazUIWorkArea;
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)));
+  TTopazXTypeMap(AResult.Typ).SetObjectItems(AResult, [
+    TTopazXObject(VM.CreateObjectUnicode('Left')), TTopazXObject(NewInteger(VM, Area.Left)),
+    TTopazXObject(VM.CreateObjectUnicode('Top')), TTopazXObject(NewInteger(VM, Area.Top)),
+    TTopazXObject(VM.CreateObjectUnicode('Right')), TTopazXObject(NewInteger(VM, Area.Right)),
+    TTopazXObject(VM.CreateObjectUnicode('Bottom')), TTopazXObject(NewInteger(VM, Area.Bottom))
+  ]);
+  Result := True;
+end;
+
 function GUIOpenUrl(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -8471,6 +8820,24 @@ var
     GUIM.AddType(Typ);
   end;
 
+  procedure AddGUITray;
+  var
+    Typ: TTopazXTypeGUITray;
+  begin
+    Typ := TTopazXTypeGUITray.Create(VM);
+    Typ.Setup;
+    GUIM.AddType(Typ);
+  end;
+
+  procedure AddGUINativeToast;
+  var
+    Typ: TTopazXTypeGUINativeToast;
+  begin
+    Typ := TTopazXTypeGUINativeToast.Create(VM);
+    Typ.Setup;
+    GUIM.AddType(Typ);
+  end;
+
   procedure AddGUIMenuItem;
   var
     Typ: TTopazXTypeGUIMenuItem;
@@ -8587,6 +8954,8 @@ begin
   AddGUIMenu;
   AddGUIWindow;
   AddGUIContextMenu;
+  AddGUITray;
+  AddGUINativeToast;
   AddGUIActions;
   AddGUIControls;
   AddGUIEnums;
@@ -8594,6 +8963,8 @@ begin
   AddGUIFunction('SETCLIPBOARDTEXT', @GUISetClipboardText, ['TEXT'], [VM.BasicTypeByKind(okUnicodeString)], nil);
   AddGUIFunction('GETCLIPBOARDRTF', @GUIGetClipboardRtf, [], [], VM.BasicTypeByKind(okUnicodeString));
   AddGUIFunction('SETCLIPBOARDRICH', @GUISetClipboardRich, ['TEXT', 'RTF'], [VM.BasicTypeByKind(okUnicodeString), VM.BasicTypeByKind(okUnicodeString)], nil);
+  AddGUIFunction('GETWORKAREA', @GUIGetWorkArea, [], [], PropMapType);
+  AddGUIFunction('NATIVETOASTSUPPORTED', @GUINativeToastSupported, [], [], VM.BasicTypeByKind(okBoolean));
   AddGUIFunction('OPENURL', @GUIOpenUrl, ['URL'], [VM.BasicTypeByKind(okUnicodeString)], nil);
   AddGUIFunction('KEYPRESSED', @GUIKeyPressed, ['KEY'], [VM.BasicTypeByKind(okInt64)], VM.BasicTypeByKind(okBoolean));
 end;

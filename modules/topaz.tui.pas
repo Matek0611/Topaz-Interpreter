@@ -1503,6 +1503,12 @@ type
     procedure Start;
     procedure Stop;
 
+    procedure BeginSession;
+    procedure EndSession;
+    function WaitEvent(ATimeoutMs: Integer; out AEvent: TTUIEvent): Boolean;
+    procedure Present;
+
+    property Surface: TTUISurface read FSurface;
     property Running: Boolean read FRunning;
     property Screen: TTUIScreen read FScreen;
     property CursorPosition: TPoint read FCursorPosition write SetCursorPosition;
@@ -12795,6 +12801,89 @@ end;
 procedure TTUITerminal.Stop;
 begin
   FRunning := False;
+end;
+
+procedure TTUITerminal.BeginSession;
+begin
+  FRunning := True;
+  FRawMode.Enabled := True;
+  FQueueHead := 0;
+  FQueueTail := 0;
+  FScreen.FitTerminalSize;
+  ConsoleWrite(AEC_RESET);
+  ConsoleWrite(CSI + '2J');
+  FSurface.Clear;
+end;
+
+procedure TTUITerminal.EndSession;
+begin
+  if not FRunning then
+    exit;
+  FRunning := False;
+  ConsoleWrite(AEC_RESET);
+  ConsoleWrite(AEC_SHOW_CURSOR);
+  ConsoleWrite(CSI + '2J');
+  ConsoleWrite(CSI + '1;1H');
+  FRawMode.Enabled := False;
+end;
+
+function TTUITerminal.WaitEvent(ATimeoutMs: Integer; out AEvent: TTUIEvent): Boolean;
+var
+  Waited, OldWidth, OldHeight: Integer;
+{$ifdef Windows}
+  InputHandle: THandle;
+  InputRecord: TInputRecord;
+  EventsRead: DWORD;
+{$endif}
+begin
+  Waited := 0;
+  AEvent.Kind := teNone;
+  {$ifdef Windows}
+  InputHandle := GetStdHandle(STD_INPUT_HANDLE);
+  {$endif}
+  repeat
+    OldWidth := FSurface.Bounds.Width;
+    OldHeight := FSurface.Bounds.Height;
+    FScreen.FitTerminalSize;
+    if (OldWidth <> FSurface.Bounds.Width) or (OldHeight <> FSurface.Bounds.Height) then begin
+      AEvent.Kind := teResized;
+      AEvent.Width := FSurface.Bounds.Width;
+      AEvent.Height := FSurface.Bounds.Height;
+      exit(True);
+    end;
+    if PopEvent(AEvent) then
+      exit(True);
+    {$ifdef Windows}
+    if WaitForSingleObject(InputHandle, 10) = WAIT_OBJECT_0 then begin
+      EventsRead := 0;
+      if PeekConsoleInput(InputHandle, InputRecord, 1, EventsRead) and
+        (EventsRead > 0) and
+        (InputRecord.EventType = WINDOW_BUFFER_SIZE_EVENT) then begin
+        EventsRead := 0;
+        ReadConsoleInput(InputHandle, InputRecord, 1, EventsRead);
+      end else if ConsoleReadBuffer(FBuffer) then
+        Update;
+    end;
+    {$else}
+    if ConsoleReadBuffer(FBuffer) then
+      Update
+    else
+      Sleep(10);
+    {$endif}
+    if PopEvent(AEvent) then
+      exit(True);
+    Inc(Waited, 10);
+  until (ATimeoutMs >= 0) and (Waited >= ATimeoutMs);
+  Result := False;
+end;
+
+procedure TTUITerminal.Present;
+begin
+  ConsoleWrite(AEC_HIDE_CURSOR);
+  FSurface.Flush;
+  ConsoleWrite(AEC_RESET);
+  UpdateCursor;
+  ConsoleWrite(AEC_SHOW_CURSOR);
 end;
 
 procedure TTUITerminal.SetClipboard(const AValue: UnicodeString);

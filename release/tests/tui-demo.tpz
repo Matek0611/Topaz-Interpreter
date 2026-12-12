@@ -1,0 +1,26 @@
+use TUI.Screen(Open, Close, Width, Height, Clear, Put, Box, Present, Poll, Rgb, Indexed, EVENT_KEY, EVENT_RESIZE, STYLE_BOLD);
+
+var keys := 0;
+var lastKey := 0;
+var running := True;
+Open();
+try
+  while running do begin
+    Clear(Indexed(4));
+    Box(2, 1, Width() - 4, Height() - 2, 6, Rgb(255, 255, 255), Indexed(4));
+    Put(4, 2, 'Topaz TUI demo - press q to quit', Rgb(255, 220, 0), Indexed(4), STYLE_BOLD);
+    Put(4, 4, 'Size: ' + String(Width()) + 'x' + String(Height()), Rgb(255, 255, 255), Indexed(4));
+    Put(4, 5, 'Keys pressed: ' + String(keys) + ', last code: ' + String(lastKey), Rgb(255, 255, 255), Indexed(4));
+    Present();
+    const input := Poll(-1);
+    if input.Size() > 0 then begin
+      if input[0] = EVENT_KEY then begin
+        keys += 1;
+        lastKey := input[1];
+        if (lastKey = 113) or (lastKey = 27) then running := False;
+      end;
+    end;
+  end;
+finally
+  Close();
+end;

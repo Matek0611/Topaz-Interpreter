@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="89">
+    <Files Count="98">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -393,6 +393,44 @@
         <AddToUsesPkgSection Value="False"/>
         <UnitName Value="Topaz.Gtk"/>
       </Item89>
+      <Item90>
+        <Filename Value="..\modules\inc\topaz.natives.tui.inc"/>
+        <Type Value="Include"/>
+      </Item90>
+      <Item91>
+        <Filename Value="..\modules\inc\topaz.tls.openssl.inc"/>
+        <Type Value="Include"/>
+      </Item91>
+      <Item92>
+        <Filename Value="..\modules\inc\topaz.tls.windows.inc"/>
+        <Type Value="Include"/>
+      </Item92>
+      <Item93>
+        <Filename Value="..\modules\inc\topaz.ui.macos.tray.inc"/>
+        <Type Value="Include"/>
+      </Item93>
+      <Item94>
+        <Filename Value="..\modules\inc\topaz.ui.unix.tray.inc"/>
+        <Type Value="Include"/>
+      </Item94>
+      <Item95>
+        <Filename Value="..\modules\inc\topaz.ui.windows.toast.inc"/>
+        <Type Value="Include"/>
+      </Item95>
+      <Item96>
+        <Filename Value="..\modules\inc\topaz.ui.windows.tray.inc"/>
+        <Type Value="Include"/>
+      </Item96>
+      <Item97>
+        <Filename Value="..\modules\topaz.http.pas"/>
+        <AddToUsesPkgSection Value="False"/>
+        <UnitName Value="Topaz.HTTP"/>
+      </Item97>
+      <Item98>
+        <Filename Value="..\modules\topaz.tls.pas"/>
+        <AddToUsesPkgSection Value="False"/>
+        <UnitName Value="Topaz.TLS"/>
+      </Item98>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

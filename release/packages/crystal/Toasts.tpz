@@ -1,0 +1,1106 @@
+module Toasts;
+
+use Core.IO;
+use Core.OS(TempDir);
+use Core.Reflection(TypeName);
+use Core.Text(Length, Copy, Find, FromCharCode);
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Window, Font, TextBox, ComboBox, TrayIcon, GetWorkArea, NativeToast, NativeToastSupported);
+
+const TOAST_WIDTH := 364;
+const TOAST_MARGIN := 16;
+const TOAST_GAP := 8;
+const TOAST_CLOSE := 100;
+
+function NoToastAction(AValue: auto := '');
+end;
+
+function ToastUri(APath: String): String;
+  Result := APath;
+  if (Copy(APath, 0, 5) = 'http:') or (Copy(APath, 0, 6) = 'https:') or (Copy(APath, 0, 5) = 'file:') then exit;
+  Result := ToastReplace(ToastReplace(Core.IO.Absolute(APath), FromCharCode(92), '/'), ' ', '%20');
+  if Copy(Result, 0, 1) = '/' then Result := 'file://' + Result
+  else Result := 'file:///' + Result;
+end;
+
+var ToastCounter: Integer := 0;
+
+function ToastNumber(AValue: auto): String;
+  Result := '' + AValue;
+end;
+
+function ToastReplace(AText: String, AOld: String, ANew: String): String;
+  Result := '';
+  var Rest := AText;
+  while Rest <> '' do begin
+    var Cut := Find(Rest, AOld, 0);
+    if Cut < 0 then begin
+      Result := Result + Rest;
+      Rest := '';
+    end else begin
+      Result := Result + Copy(Rest, 0, Cut) + ANew;
+      Rest := Copy(Rest, Cut + Length(AOld), Length(Rest));
+    end;
+  end;
+end;
+
+type of
+
+  ToastKind = enum (Plain, Info, Warning, Error);
+
+  {** A toast card drawn by Topaz in the Windows 11 notification style. It looks and behaves the same on every platform, and supports a logo, action buttons, a progress bar, a dismiss button and a persistent reminder mode. *}
+  ToastNotification = component(CustomControl)
+    public var Window: Window;
+    public var Root: Panel;
+    private var FTitle, FText, FSource, FProgressLabel, FReason: String;
+    private var FKind: ToastKind;
+    private var FDark, FShown, FHover: Boolean;
+    private var FTimeout, FShownAt, FSlot, FHot, FPressed: Integer;
+    private var FProgress: Double;
+    private var FTitleFont, FTextFont, FSourceFont, FButtonFont: Font;
+    private var FOnClick, FOnClose, FOnAction, FOnManage: auto;
+    private var FHasClick, FHasClose, FHasAction, FHasManage: Boolean;
+    private var FBtnId, FBtnText: array of String;
+    private var FBtnPrimary: array of Boolean;
+    private var FLogo, FHero, FInline: array of Graphic;
+    private var FHeroH, FInlineH: Double;
+    private var FBtnIcon: array of Graphic;
+    private var FBtnHasIcon: array of Boolean;
+    private var FInIds: array of String;
+    private var FInKinds: array of Integer;
+    private var FInCtl: array of auto;
+
+    constructor();
+      Self.Window.Focusable := False;
+      Self.Window.Resizeable := False;
+      Self.Window.Color := $00000000;
+      Self.Window.Border := #['Style': 'plain', 'Visible': false];
+      Self.Window.Titlebar := #['Visible': false];
+      Self.Window.Effects := #['Shadow': true, 'TaskbarInvisible': true];
+      Self.Root.Update(#['Width': '100%', 'Height': '100%', 'Background': $00000000, 'CustomPaint': true]);
+      Self.Initialize();
+      Self.Window.AddElement(Self.Root);
+      Self.FTitleFont.Size := 14;
+      Self.FTitleFont.Weight := 600;
+      Self.FTextFont.Size := 12;
+      Self.FSourceFont.Size := 11;
+      Self.FButtonFont.Size := 12;
+      Self.FBtnId := [];
+      Self.FBtnText := [];
+      Self.FBtnPrimary := [];
+      Self.FLogo := [];
+      Self.FHero := [];
+      Self.FInline := [];
+      Self.FBtnIcon := [];
+      Self.FBtnHasIcon := [];
+      Self.FInIds := [];
+      Self.FInKinds := [];
+      Self.FInCtl := [];
+      Self.FHeroH := 0.0;
+      Self.FInlineH := 0.0;
+      Self.FDark := True;
+      Self.FTimeout := 5000;
+      Self.FSource := 'Topaz';
+      Self.FKind := ToastKind.Plain;
+      Self.FProgress := -1.0;
+      Self.FHot := -1;
+      Self.FPressed := -1;
+      Self.FReason := '';
+    end;
+
+    property Title: String get Self.FTitle set begin Self.FTitle := value; Self.Invalidate(); end;
+    property Text: String get Self.FText set begin Self.FText := value; Self.Invalidate(); end;
+    property Source: String get Self.FSource set Self.FSource := value;
+    property Kind: ToastKind get Self.FKind set Self.FKind := value;
+    property Dark: Boolean get Self.FDark set Self.FDark := value;
+    property Timeout: Integer get Self.FTimeout set Self.FTimeout := value;
+    property Shown: Boolean get Self.FShown;
+    property Progress: Double get Self.FProgress;
+    property Reason: String get Self.FReason;
+
+    {** Sets the app logo drawn at the left of the toast. *}
+    public method SetLogo(AGraphic: Graphic);
+      Self.FLogo.Clear();
+      Self.FLogo.Add(AGraphic);
+    end;
+
+    {** Adds an action button. The id is passed to the action handler when the button is pressed. *}
+    public method AddButton(AId: String, ACaption: String, APrimary: Boolean);
+      Self.FBtnId.Add(AId);
+      Self.FBtnText.Add(ACaption);
+      Self.FBtnPrimary.Add(APrimary);
+      Self.FBtnIcon.Add(Graphic());
+      Self.FBtnHasIcon.Add(False);
+    end;
+
+    {** Sets a small icon drawn left of the caption of the last added button. *}
+    public method SetLastButtonIcon(APath: String);
+      var Last := Self.FBtnIcon.Size() - 1;
+      if Last < 0 then exit;
+      var Icon := Graphic();
+      Icon.Load(APath);
+      Self.FBtnIcon[Last] := Icon;
+      Self.FBtnHasIcon[Last] := True;
+    end;
+
+    {** Sets the full-width image drawn above the toast content. *}
+    public method SetHero(APath: String);
+      var Pic := Graphic();
+      Pic.Load(APath);
+      Self.FHero.Clear();
+      Self.FHero.Add(Pic);
+      Self.FHeroH := 180.0;
+    end;
+
+    {** Sets the image drawn inside the body below the text. *}
+    public method SetInline(APath: String);
+      var Pic := Graphic();
+      Pic.Load(APath);
+      Self.FInline.Clear();
+      Self.FInline.Add(Pic);
+      Self.FInlineH := 120.0;
+    end;
+
+    {** Adds a combobox. Items are separated by |. *}
+    public method AddSelection(AId: String, AItems: String, ADefault: Integer);
+      var Box := ComboBox();
+      Box.Update(#['Items': AItems, 'SelectedIndex': ADefault]);
+      Self.Root.AddChild(Box);
+      Self.FInIds.Add(AId);
+      Self.FInKinds.Add(1);
+      Self.FInCtl.Add(Box);
+    end;
+
+    {** Adds a single-line text box. *}
+    public method AddText(AId: String, APlaceholder: String);
+      var Edit := TextBox();
+      Edit.Update(#['Placeholder': APlaceholder]);
+      Self.Root.AddChild(Edit);
+      Self.FInIds.Add(AId);
+      Self.FInKinds.Add(0);
+      Self.FInCtl.Add(Edit);
+    end;
+
+    {** The value of an input: the selected index of a combobox, or the typed text. *}
+    public method InputValue(AId: String): String;
+      Result := '';
+      var I := 0;
+      while I < Self.FInIds.Size() do begin
+        if Self.FInIds[I] = AId then begin
+          if Self.FInKinds[I] = 1 then Result := '' + Self.FInCtl[I].SelectedIndex
+          else Result := Self.FInCtl[I].Text;
+        end;
+        I += 1;
+      end;
+    end;
+
+    {** Shows a progress bar. A value from 0 to 1 fills the bar; a negative value removes it. *}
+    public method SetProgress(AValue: Double, ALabel: String);
+      Self.FProgress := AValue;
+      if AValue > 1 then Self.FProgress := 1.0;
+      Self.FProgressLabel := ALabel;
+      Self.Invalidate();
+    end;
+
+    public method SetOnClick(AHandler: auto);
+      Self.FOnClick := AHandler;
+      Self.FHasClick := True;
+    end;
+
+    {** The close handler receives why the toast ended: timeout, user, action or click. *}
+    public method SetOnClose(AHandler: auto);
+      Self.FOnClose := AHandler;
+      Self.FHasClose := True;
+    end;
+
+    {** The action handler receives the id of the pressed button. *}
+    public method SetOnAction(AHandler: auto);
+      Self.FOnAction := AHandler;
+      Self.FHasAction := True;
+    end;
+
+    public method SetManager(AHandler: auto);
+      Self.FOnManage := AHandler;
+      Self.FHasManage := True;
+    end;
+
+    public method RaiseClick();
+      if Self.FHasClick then Self.FOnClick();
+    end;
+
+    {** True when the toast needs nothing a platform notification cannot show. *}
+    public method IsSimple(): Boolean;
+      Result := (Self.FBtnId.Size() = 0) and (Self.FProgress < 0) and (Self.FLogo.Size() = 0) and (Self.FHero.Size() = 0) and (Self.FInline.Size() = 0) and (Self.FInIds.Size() = 0) and (Self.FTimeout > 0);
+    end;
+
+    private method ContentX(): Double;
+      Result := 16.0;
+      if Self.FLogo.Size() > 0 then Result := 72.0;
+    end;
+
+    private method Lines(): Integer;
+      Result := 0;
+      if Self.FText = '' then exit;
+      var Available := TOAST_WIDTH - 16.0 - Self.ContentX();
+      var BodyWidth := Self.Window.MeasureTextWidth(Self.FText, 12) + 4;
+      Result := Integer(BodyWidth / Available + 0.999);
+      if Result < 1 then Result := 1;
+      if Result > 4 then Result := 4;
+    end;
+
+    private method ButtonRowY(AHeight: Double): Double;
+      Result := AHeight - 44.0;
+    end;
+
+    private method Measure(): array of Double;
+      var Height := 58.0;
+      var Count := Self.Lines();
+      if Count > 0 then Height += Count * 17 + 4;
+      if Self.FProgress >= 0 then begin
+        Height += 22;
+        if Self.FProgressLabel <> '' then Height += 14;
+      end;
+      Height += Self.FHeroH + Self.FInlineH + Self.FInIds.Size() * 36;
+      if Self.FBtnId.Size() > 0 then Height += 44 else Height += 8;
+      if (Self.FLogo.Size() > 0) and (Height < 92) then Height := 92;
+      Result := [TOAST_WIDTH, Height];
+    end;
+
+    private method Scale(): Double;
+      Result := 1.0;
+      if Self.Window.PPI > 0 then Result := Self.Window.PPI / 96.0;
+    end;
+
+    private method PlaceWindow();
+      var Size := Self.Measure();
+      var Area := GetWorkArea();
+      var S := Self.Scale();
+      var Left := Integer(Area['Right']) - Integer((TOAST_WIDTH + TOAST_MARGIN) * S);
+      var Top := Integer(Area['Bottom']) - Integer((Size[1] + TOAST_MARGIN) * S) - Self.FSlot;
+      Self.Window.ShowAtScreen(Left, Top, False);
+    end;
+
+    public method Show();
+      var Size := Self.Measure();
+      Self.Window.Resize(TOAST_WIDTH, Integer(Size[1]));
+      var Bottom := Size[1] - 8.0;
+      if Self.FBtnId.Size() > 0 then Bottom := Size[1] - 44.0;
+      var N := 0;
+      while N < Self.FInIds.Size() do begin
+        Self.FInCtl[N].Update(#['Position': 'absolute', 'Left': 16, 'Top': Bottom - (Self.FInIds.Size() - N) * 36 + 4, 'Width': TOAST_WIDTH - 32, 'Height': 28]);
+        N += 1;
+      end;
+      Self.FShown := True;
+      Self.FReason := '';
+      Self.FShownAt := Integer(System.Ticks());
+      Self.PlaceWindow();
+      Self.Invalidate();
+      if Self.FTimeout > 0 then Self.Root.RequestAnimationFrame();
+    end;
+
+    {** Height of the toast in screen pixels, including display scaling. *}
+    public method Height(): Integer;
+      Result := Integer(Self.Measure()[1] * Self.Scale());
+    end;
+
+    {** Offset above the bottom edge of the work area, in screen pixels. *}
+    public method Place(ASlot: Integer);
+      Self.FSlot := ASlot;
+    end;
+
+    public method Reposition(ASlot: Integer);
+      Self.FSlot := ASlot;
+      if Self.FShown then Self.PlaceWindow();
+    end;
+
+    public method AnimationFrame();
+      if (not Self.FShown) or (Self.FTimeout <= 0) then exit;
+      if Self.FHover then begin
+        Self.FShownAt := Integer(System.Ticks());
+        Self.Root.RequestAnimationFrame();
+        exit;
+      end;
+      if Integer(System.Ticks()) - Self.FShownAt >= Self.FTimeout then Self.Finish('timeout')
+      else Self.Root.RequestAnimationFrame();
+    end;
+
+    private method Finish(AReason: String);
+      if not Self.FShown then exit;
+      Self.FShown := False;
+      Self.FReason := AReason;
+      Self.Window.Hide();
+      if Self.FHasClose then Self.FOnClose(AReason);
+      if Self.FHasManage then Self.FOnManage();
+    end;
+
+    {** Closes the toast as if the user had dismissed it. *}
+    public method Close();
+      Self.Finish('user');
+    end;
+
+    private method HitTest((X, Y): Integer): Integer;
+      Result := -1;
+      var W := TOAST_WIDTH * 1.0;
+      var H := Self.Measure()[1] - Self.FHeroH;
+      var Yy := Y - Self.FHeroH;
+      if (X >= W - 38) and (X < W - 6) and (Yy >= 4) and (Yy < 34) then exit TOAST_CLOSE;
+      var Count := Self.FBtnId.Size();
+      if Count = 0 then exit;
+      var Top := Self.ButtonRowY(H);
+      if (Yy < Top) or (Yy >= Top + 32) then exit;
+      var Each := (W - 32 - (Count - 1) * 8) / Count;
+      var I := 0;
+      while I < Count do begin
+        var Left := 16 + I * (Each + 8);
+        if (X >= Left) and (X < Left + Each) then exit I;
+        I += 1;
+      end;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      Self.FHover := True;
+      var Hit := Self.HitTest(X, Y);
+      if Hit <> Self.FHot then begin
+        Self.FHot := Hit;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.FHot := -1;
+      Self.FPressed := -1;
+      Self.FShownAt := Integer(System.Ticks());
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FPressed := Self.HitTest(X, Y);
+      Self.Invalidate();
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FPressed := -1;
+      Self.Invalidate();
+    end;
+
+    public method Click((X, Y): Integer, ClickCount: Integer);
+      var Hit := Self.HitTest(X, Y);
+      if Hit = TOAST_CLOSE then begin
+        Self.Finish('user');
+        exit;
+      end;
+      if Hit >= 0 then begin
+        var Id := Self.FBtnId[Hit];
+        if Self.FHasAction then Self.FOnAction(Id);
+        Self.Finish('action');
+        exit;
+      end;
+      Self.RaiseClick();
+      Self.Finish('click');
+    end;
+
+    private method KindColor(): LongInteger;
+      Result := $0078D4FF;
+      if Self.FKind = ToastKind.Warning then Result := $FCE100FF;
+      if Self.FKind = ToastKind.Error then Result := $FF99A4FF;
+      if Self.FKind = ToastKind.Plain then Result := $60CDFFFF;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Back: LongInteger := $FFFFFFFF;
+      var Edge: LongInteger := $00000020;
+      var Ink: LongInteger := $1B1B1BFF;
+      var Dim: LongInteger := $5B5B5BFF;
+      var Accent: LongInteger := $0067C0FF;
+      var OnAccent: LongInteger := $FFFFFFFF;
+      var Fill: LongInteger := $0000000A;
+      var FillHot: LongInteger := $00000014;
+      var FillDown: LongInteger := $00000008;
+      var Track: LongInteger := $00000024;
+      if Self.FDark then begin
+        Back := $2C2C2CFF;
+        Edge := $FFFFFF18;
+        Ink := $FFFFFFFF;
+        Dim := $C5C5C5FF;
+        Accent := $60CDFFFF;
+        OnAccent := $000000FF;
+        Fill := $FFFFFF15;
+        FillHot := $FFFFFF21;
+        FillDown := $FFFFFF0D;
+        Track := $FFFFFF3A;
+      end;
+      if Self.FHover then begin
+        if Self.FDark then Back := $323232FF else Back := $F6F6F6FF;
+      end;
+      ACanvas.FillRect(0, 0, W, H, Back, 8);
+      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Edge, 1, 8);
+
+      if Self.FHero.Size() > 0 then begin
+        ACanvas.Save();
+        ACanvas.ClipRect(0, 0, W, Self.FHeroH, 8);
+        ACanvas.DrawImage(Self.FHero[0], 0, 0, W, Self.FHeroH, 1);
+        ACanvas.Restore();
+        ACanvas.Translate(0, Self.FHeroH);
+        H := H - Self.FHeroH;
+      end;
+      var X := Self.ContentX();
+      if Self.FLogo.Size() > 0 then ACanvas.DrawImage(Self.FLogo[0], 16, 34, 40, 40, 1)
+      else ACanvas.FillEllipse(16, 15, 10, 10, Self.KindColor());
+      ACanvas.DrawText(Self.FSource, 34, 10, W - 90, 20, Dim, 11, 'start', 'center', Self.FSourceFont);
+      ACanvas.DrawText(Self.FTitle, X, 32, W - X - 16, 22, Ink, 14, 'start', 'center', Self.FTitleFont);
+
+      var Y := 56.0;
+      var Count := Self.Lines();
+      if Count > 0 then begin
+        ACanvas.DrawText(Self.FText, X, Y, W - X - 16, Count * 17, Dim, 12, 'start', 'top', Self.FTextFont);
+        Y += Count * 17 + 4;
+      end;
+      if Self.FInline.Size() > 0 then begin
+        ACanvas.DrawImage(Self.FInline[0], 16, Y + 4, W - 32, Self.FInlineH - 8, 1);
+        Y += Self.FInlineH;
+      end;
+
+      if Self.FProgress >= 0 then begin
+        ACanvas.FillRect(X, Y + 8, W - X - 16, 4, Track, 2);
+        var Done := (W - X - 16) * Self.FProgress;
+        if Done > 3 then ACanvas.FillRect(X, Y + 8, Done, 4, Accent, 2);
+        if Self.FProgressLabel <> '' then
+          ACanvas.DrawText(Self.FProgressLabel, X, Y + 12, W - X - 16, 16, Dim, 11, 'start', 'center', Self.FSourceFont);
+      end;
+
+      if Self.FHover then begin
+        if Self.FHot = TOAST_CLOSE then ACanvas.FillRect(W - 38, 4, 32, 30, Fill, 4);
+        ACanvas.DrawLine(W - 28, 14, W - 16, 26, Dim, 1);
+        ACanvas.DrawLine(W - 16, 14, W - 28, 26, Dim, 1);
+      end;
+
+      var Total := Self.FBtnId.Size();
+      if Total > 0 then begin
+        var Top := Self.ButtonRowY(H);
+        var Each := (W - 32 - (Total - 1) * 8) / Total;
+        var I := 0;
+        while I < Total do begin
+          var Left := 16 + I * (Each + 8);
+          var Shade := Fill;
+          if Self.FHot = I then Shade := FillHot;
+          if Self.FPressed = I then Shade := FillDown;
+          var Label := Ink;
+          if Self.FBtnPrimary[I] then begin
+            Shade := Accent;
+            if Self.FPressed = I then Shade := Accent - 48
+            else if Self.FHot = I then Shade := Accent - 24;
+            Label := OnAccent;
+          end else
+            ACanvas.StrokeRect(Left + 0.5, Top + 0.5, Each - 1, 31, Edge, 1, 4);
+          ACanvas.FillRect(Left, Top, Each, 32, Shade, 4);
+          if Self.FBtnHasIcon[I] then begin
+            ACanvas.DrawImage(Self.FBtnIcon[I], Left + 10, Top + 8, 16, 16, 1);
+            ACanvas.DrawText(Self.FBtnText[I], Left + 26, Top, Each - 26, 32, Label, 12, 'center', 'center', Self.FButtonFont);
+          end else
+            ACanvas.DrawText(Self.FBtnText[I], Left, Top, Each, 32, Label, 12, 'center', 'center', Self.FButtonFont);
+          I += 1;
+        end;
+      end;
+    end;
+  end;
+
+
+  {** Raised when a toast breaks one of the limits of the Windows toast API. The same limits apply on every platform. *}
+  ToastError = component(Exception)
+    public var &Message: String;
+
+    public constructor New(AText: String);
+      Self.&Message := AText;
+    end;
+  end;
+
+  ToastScenario = enum (Default, Reminder, Alarm, IncomingCall);
+
+  ToastDuration = enum (Short, Long);
+
+  {** The buttons of a toast. Windows allows at most five. *}
+  ToastButtons = component
+    private var FCaptions, FIds: array of String;
+    private var FPrimary: array of Boolean;
+    private var FInputIds: array of String;
+    private var FIcons: array of auto;
+
+    constructor();
+      Self.FIcons := [];
+      Self.FInputIds := [];
+      Self.FCaptions := [];
+      Self.FIds := [];
+      Self.FPrimary := [];
+    end;
+
+    property Count: Integer get Self.FCaptions.Size();
+
+    {** Adds a button. The id is reported to the OnAction handler. The first button added with APrimary set is highlighted by Windows. *}
+    public method Add(ACaption: String, AId: String := '', APrimary: Boolean := False, AIcon: auto := '', AInputId: String := '');
+      if Self.FCaptions.Size() >= 5 then raise ToastError.New('A toast can have at most 5 buttons.');
+      if ACaption = '' then raise ToastError.New('A toast button needs a caption.');
+      var Id := AId;
+      if Id = '' then Id := ACaption;
+      Self.FCaptions.Add(ACaption);
+      Self.FIds.Add(Id);
+      Self.FPrimary.Add(APrimary);
+      Self.FIcons.Add(AIcon);
+      Self.FInputIds.Add(AInputId);
+    end;
+
+    public method Clear();
+      Self.FCaptions.Clear();
+      Self.FIds.Clear();
+      Self.FPrimary.Clear();
+      Self.FIcons.Clear();
+      Self.FInputIds.Clear();
+    end;
+
+    public method Caption(AIndex: Integer): String;
+      Result := Self.FCaptions[AIndex];
+    end;
+
+    public method Id(AIndex: Integer): String;
+      Result := Self.FIds[AIndex];
+    end;
+
+    public method Primary(AIndex: Integer): Boolean;
+      Result := Self.FPrimary[AIndex];
+    end;
+
+    public method Icon(AIndex: Integer): auto;
+      Result := Self.FIcons[AIndex];
+    end;
+
+    public method InputId(AIndex: Integer): String;
+      Result := Self.FInputIds[AIndex];
+    end;
+  end;
+
+  {** The inputs of a toast: comboboxes and text boxes. Windows allows at most five inputs, and at most five items in a combobox. *}
+  ToastInputs = component
+    private var FIds, FHolders: array of String;
+    private var FKinds, FDefaults: array of Integer;
+
+    constructor();
+      Self.FIds := [];
+      Self.FHolders := [];
+      Self.FKinds := [];
+      Self.FDefaults := [];
+    end;
+
+    property Count: Integer get Self.FIds.Size();
+
+    private method Reserve(AId: String);
+      if Self.FIds.Size() >= 5 then raise ToastError.New('A toast can have at most 5 inputs.');
+      if AId = '' then raise ToastError.New('A toast input needs an id.');
+      var I := 0;
+      while I < Self.FIds.Size() do begin
+        if Self.FIds[I] = AId then raise ToastError.New('Duplicate toast input id: ' + AId);
+        I += 1;
+      end;
+    end;
+
+    {** Adds a combobox. The items are joined with | and there can be one to five of them. ADefault is the initially selected item. *}
+    public method AddSelection(AId: String, AItems: array of String, ADefault: Integer := 0);
+      Self.Reserve(AId);
+      if (AItems.Size() < 1) or (AItems.Size() > 5) then raise ToastError.New('A toast combobox needs 1 to 5 items.');
+      var Joined := '';
+      var I := 0;
+      while I < AItems.Size() do begin
+        if I > 0 then Joined := Joined + '|';
+        Joined := Joined + AItems[I];
+        I += 1;
+      end;
+      Self.FIds.Add(AId);
+      Self.FHolders.Add(Joined);
+      Self.FKinds.Add(1);
+      Self.FDefaults.Add(ADefault);
+    end;
+
+    {** Adds a single-line text box. *}
+    public method AddText(AId: String, APlaceholder: String := '');
+      Self.Reserve(AId);
+      Self.FIds.Add(AId);
+      Self.FHolders.Add(APlaceholder);
+      Self.FKinds.Add(0);
+      Self.FDefaults.Add(0);
+    end;
+
+    public method Clear();
+      Self.FIds.Clear();
+      Self.FHolders.Clear();
+      Self.FKinds.Clear();
+      Self.FDefaults.Clear();
+    end;
+
+    public method Id(AIndex: Integer): String;
+      Result := Self.FIds[AIndex];
+    end;
+
+    {** The items joined with |, or the placeholder of a text box. *}
+    public method Holder(AIndex: Integer): String;
+      Result := Self.FHolders[AIndex];
+    end;
+
+    {** 1 for a combobox, 0 for a text box. *}
+    public method Kind(AIndex: Integer): Integer;
+      Result := Self.FKinds[AIndex];
+    end;
+
+    public method Default(AIndex: Integer): Integer;
+      Result := Self.FDefaults[AIndex];
+    end;
+  end;
+
+  {** The progress bar of a toast. Windows allows one bar per toast; set Active and call Toast.Update to change it while the toast is visible. *}
+  ToastProgress = component
+    public var Active: Boolean;
+    public var Title: String;
+    public var Status: String;
+    public var ValueText: String;
+    public var Value: Double;
+    public var Indeterminate: Boolean;
+  end;
+
+  {** A notification with the same model and limits as the Windows toast API. On Windows it is a real native toast; elsewhere Topaz draws an identical card. *}
+  Toast = component
+    public var Title: String;
+    public var Text: String;
+    public var Detail: String;
+    public var Attribution: String;
+    public var Tag: String;
+    public var Group: String;
+    public var Silent: Boolean;
+    {** Draws the toast with Topaz even where a native toast is available. *}
+    public var PreferDrawn: Boolean;
+    public var Scenario: ToastScenario;
+    public var Duration: ToastDuration;
+    public var Buttons: ToastButtons;
+    public var Inputs: ToastInputs;
+    {** Images accept a file path, an http(s) URL, a Graphic, or base64 text written as base64:... or a data:image/png;base64,... URI. Windows only reads files and URLs, so a Graphic or base64 image is saved to a temporary file that is removed when the toast is hidden or dismissed by the user. *}
+    public var Logo: auto;
+    public var LogoCircle: Boolean;
+    public var Hero: auto;
+    public var Image: auto;
+    private var FTemp: array of String;
+    private var FLogoPath, FHeroPath, FImagePath: String;
+    private var FIconPaths: array of String;
+    private var FValues: auto;
+    public var Progress: ToastProgress;
+    public var OnClick: auto;
+    public var OnAction: auto;
+    public var OnDismissed: auto;
+    public var OnFailed: auto;
+    private var FNative: auto;
+    public var FCard: auto;
+    private var FUsesNative: Boolean;
+    public var FShown: Boolean;
+
+    constructor();
+      Self.Buttons := ToastButtons();
+      Self.Logo := '';
+      Self.Hero := '';
+      Self.Image := '';
+      Self.FTemp := [];
+      Self.FIconPaths := [];
+      Self.Inputs := ToastInputs();
+      Self.FValues := #['' : ''];
+      Self.LogoCircle := True;
+      Self.Progress := ToastProgress();
+      Self.Scenario := ToastScenario.Default;
+      Self.Duration := ToastDuration.Short;
+      Self.Progress.Value := 0.0;
+      Self.OnClick := NoToastAction;
+      Self.OnAction := NoToastAction;
+      Self.OnDismissed := NoToastAction;
+      Self.OnFailed := NoToastAction;
+    end;
+
+    property Shown: Boolean get Self.FShown;
+    property Native: Boolean get Self.FUsesNative;
+
+    {** The value of an input after the user acted: the chosen item of a combobox or the typed text. *}
+    public method Value(AId: String): String;
+      Result := '';
+      if Self.FValues.HasKey(AId) then Result := Self.FValues[AId];
+    end;
+
+    public method Store(AId: String, ARaw: String);
+      var I := 0;
+      while I < Self.Inputs.Count do begin
+        if Self.Inputs.Id(I) = AId then begin
+          if Self.Inputs.Kind(I) = 1 then begin
+            var Items := Self.Inputs.Holder(I);
+            var Pick := Integer(ARaw);
+            var Cut := Find(Items, '|', 0);
+            var Skip := 0;
+            while (Skip < Pick) and (Cut >= 0) do begin
+              Items := Copy(Items, Cut + 1, Length(Items));
+              Cut := Find(Items, '|', 0);
+              Skip += 1;
+            end;
+            if Cut >= 0 then Items := Copy(Items, 0, Cut);
+            Self.FValues[AId] := Items;
+          end else
+            Self.FValues[AId] := ARaw;
+        end;
+        I += 1;
+      end;
+    end;
+
+    private method Dump(APicture: Graphic): String;
+      var Folder := Core.IO.Join(TempDir(), 'topaz-toasts');
+      Core.IO.CreateDir(Folder);
+      ToastCounter += 1;
+      Result := Core.IO.Join(Folder, 'toast-' + ToastNumber(System.Ticks()) + '-' + ToastNumber(ToastCounter) + '.png');
+      APicture.SaveToFile(Result);
+      Self.FTemp.Add(Result);
+    end;
+
+    private method Resolve(AValue: auto): String;
+      Result := '';
+      if TypeName(AValue) <> 'UNICODESTRING' then begin
+        Result := Self.Dump(AValue);
+        exit;
+      end;
+      var Text: String := AValue;
+      if Text = '' then exit;
+      var Encoded := '';
+      if Copy(Text, 0, 7) = 'base64:' then Encoded := Copy(Text, 7, Length(Text))
+      else if Copy(Text, 0, 5) = 'data:' then begin
+        var Comma := Find(Text, ',', 0);
+        if Comma < 0 then raise ToastError.New('Malformed data URI for a toast image.');
+        Encoded := Copy(Text, Comma + 1, Length(Text));
+      end;
+      if Encoded = '' then Result := Text
+      else begin
+        var Picture := Graphic();
+        Picture.LoadFromBase64(Encoded);
+        Result := Self.Dump(Picture);
+      end;
+    end;
+
+    private method Prepare();
+      Self.FLogoPath := Self.Resolve(Self.Logo);
+      Self.FHeroPath := Self.Resolve(Self.Hero);
+      Self.FImagePath := Self.Resolve(Self.Image);
+      Self.FIconPaths := [];
+      var I := 0;
+      while I < Self.Buttons.Count do begin
+        Self.FIconPaths.Add(Self.Resolve(Self.Buttons.Icon(I)));
+        I += 1;
+      end;
+    end;
+
+    public method Cleanup();
+      var I := 0;
+      while I < Self.FTemp.Size() do begin
+        Core.IO.Remove(Self.FTemp[I]);
+        I += 1;
+      end;
+      Self.FTemp.Clear();
+    end;
+
+    private method Escape(AText: String): String;
+      Result := ToastReplace(ToastReplace(ToastReplace(ToastReplace(ToastReplace(AText, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;'), "'", '&apos;');
+    end;
+
+    private method Validate();
+      if Self.Title = '' then raise ToastError.New('A toast needs a title.');
+      if (Self.Inputs.Count > 0) and (Self.Buttons.Count = 0) then raise ToastError.New('A toast with inputs needs at least one button to submit them.');
+      var B := 0;
+      while B < Self.Buttons.Count do begin
+        var Link := Self.Buttons.InputId(B);
+        if Link <> '' then begin
+          var Found := False;
+          var J := 0;
+          while J < Self.Inputs.Count do begin
+            if Self.Inputs.Id(J) = Link then Found := True;
+            J += 1;
+          end;
+          if not Found then raise ToastError.New('Button refers to an unknown input: ' + Link);
+        end;
+        B += 1;
+      end;
+      if (Self.Scenario <> ToastScenario.Default) and (Self.Buttons.Count = 0) then
+        raise ToastError.New('Reminder, alarm and incoming call toasts need at least one button.');
+    end;
+
+    private method Data(): String;
+      Result := 'progressTitle^|^' + Self.Progress.Title + '~|~progressStatus^|^' + Self.Progress.Status + '~|~progressValue^|^';
+      if Self.Progress.Indeterminate then Result := Result + 'indeterminate'
+      else Result := Result + ToastNumber(Self.Progress.Value);
+      Result := Result + '~|~progressValueString^|^' + Self.Progress.ValueText;
+    end;
+
+    private method BuildXml(): String;
+      var Scenario := '';
+      if Self.Scenario = ToastScenario.Reminder then Scenario := ' scenario="reminder"';
+      if Self.Scenario = ToastScenario.Alarm then Scenario := ' scenario="alarm"';
+      if Self.Scenario = ToastScenario.IncomingCall then Scenario := ' scenario="incomingCall"';
+      var Duration := '';
+      if Self.Duration = ToastDuration.Long then Duration := ' duration="long"';
+      var Xml := '<toast launch="body"' + Scenario + Duration + '><visual><binding template="ToastGeneric">';
+      if Self.FLogoPath <> '' then begin
+        Xml := Xml + '<image placement="appLogoOverride" src="' + Self.Escape(ToastUri(Self.FLogoPath)) + '"';
+        if Self.LogoCircle then Xml := Xml + ' hint-crop="circle"';
+        Xml := Xml + '/>';
+      end;
+      if Self.FHeroPath <> '' then Xml := Xml + '<image placement="hero" src="' + Self.Escape(ToastUri(Self.FHeroPath)) + '"/>';
+      Xml := Xml + '<text>' + Self.Escape(Self.Title) + '</text>';
+      if Self.Text <> '' then Xml := Xml + '<text>' + Self.Escape(Self.Text) + '</text>';
+      if Self.Detail <> '' then Xml := Xml + '<text>' + Self.Escape(Self.Detail) + '</text>';
+      if Self.FImagePath <> '' then Xml := Xml + '<image src="' + Self.Escape(ToastUri(Self.FImagePath)) + '"/>';
+      if Self.Progress.Active then
+        Xml := Xml + '<progress title="{progressTitle}" status="{progressStatus}" value="{progressValue}" valueStringOverride="{progressValueString}"/>';
+      if Self.Attribution <> '' then
+        Xml := Xml + '<text placement="attribution">' + Self.Escape(Self.Attribution) + '</text>';
+      Xml := Xml + '</binding></visual>';
+      if (Self.Buttons.Count > 0) or (Self.Inputs.Count > 0) then begin
+        Xml := Xml + '<actions>';
+        var K := 0;
+        while K < Self.Inputs.Count do begin
+          if Self.Inputs.Kind(K) = 1 then begin
+            Xml := Xml + '<input id="' + Self.Escape(Self.Inputs.Id(K)) + '" type="selection" defaultInput="' + ToastNumber(Self.Inputs.Default(K)) + '">';
+            var Rest := Self.Inputs.Holder(K);
+            var Index := 0;
+            while Rest <> '' do begin
+              var Cut := Find(Rest, '|', 0);
+              var Item := Rest;
+              if Cut >= 0 then begin
+                Item := Copy(Rest, 0, Cut);
+                Rest := Copy(Rest, Cut + 1, Length(Rest));
+              end else
+                Rest := '';
+              Xml := Xml + '<selection id="' + ToastNumber(Index) + '" content="' + Self.Escape(Item) + '"/>';
+              Index += 1;
+            end;
+            Xml := Xml + '</input>';
+          end else
+            Xml := Xml + '<input id="' + Self.Escape(Self.Inputs.Id(K)) + '" type="text" placeHolderContent="' + Self.Escape(Self.Inputs.Holder(K)) + '"/>';
+          K += 1;
+        end;
+        var I := 0;
+        while I < Self.Buttons.Count do begin
+          Xml := Xml + '<action content="' + Self.Escape(Self.Buttons.Caption(I)) + '" arguments="btn:' + Self.Escape(Self.Buttons.Id(I)) + '" activationType="foreground"';
+          if Self.Buttons.Primary(I) then Xml := Xml + ' hint-buttonStyle="Success"';
+          if Self.FIconPaths[I] <> '' then Xml := Xml + ' imageUri="' + Self.Escape(ToastUri(Self.FIconPaths[I])) + '"';
+          if Self.Buttons.InputId(I) <> '' then Xml := Xml + ' hint-inputId="' + Self.Escape(Self.Buttons.InputId(I)) + '"';
+          Xml := Xml + '/>';
+          I += 1;
+        end;
+        Xml := Xml + '</actions>';
+      end;
+      if Self.Silent then Xml := Xml + '<audio silent="true"/>';
+      Result := Xml + '</toast>';
+    end;
+
+    private method Fire(AHandler: auto, AValue: String);
+      AHandler(AValue);
+    end;
+
+    private method ShowNative(): Boolean;
+      Result := False;
+      if not NativeToastSupported() then exit;
+      if Self.Tag = '' then Self.Tag := 'toast' + ToastNumber(System.Ticks());
+      if Self.Group = '' then Self.Group := 'topaz';
+      Self.FNative := NativeToast();
+      var Owner := Self;
+      Self.FNative.Events['activated'] := ^@VarArgs function(): Boolean;
+        var Args: String := VarArgs[1]['Text'];
+        var Tail := '';
+        var Cut := Find(Args, '~|~', 0);
+        if Cut >= 0 then begin
+          Tail := Copy(Args, Cut + 3, Length(Args));
+          Args := Copy(Args, 0, Cut);
+        end;
+        while Tail <> '' do begin
+          var Pair := Tail;
+          var Next := Find(Tail, '~|~', 0);
+          if Next >= 0 then begin
+            Pair := Copy(Tail, 0, Next);
+            Tail := Copy(Tail, Next + 3, Length(Tail));
+          end else
+            Tail := '';
+          var Split := Find(Pair, '^|^', 0);
+          if Split >= 0 then Owner.Store(Copy(Pair, 0, Split), Copy(Pair, Split + 3, Length(Pair)));
+        end;
+        if Copy(Args, 0, 4) = 'btn:' then Owner.OnAction(Copy(Args, 4, Length(Args)))
+        else Owner.OnClick('');
+        Result := true;
+      end;
+      Self.FNative.Events['dismissed'] := ^@VarArgs function(): Boolean;
+        Owner.FShown := False;
+        if VarArgs[1]['Text'] = 'user' then Owner.Cleanup();
+        Owner.OnDismissed(VarArgs[1]['Text']);
+        Result := true;
+      end;
+      Self.FNative.Events['failed'] := ^@VarArgs function(): Boolean;
+        Owner.OnFailed(VarArgs[1]['Text']);
+        Result := true;
+      end;
+      var Ids := '';
+      var N := 0;
+      while N < Self.Inputs.Count do begin
+        if N > 0 then Ids := Ids + ',';
+        Ids := Ids + Self.Inputs.Id(N);
+        N += 1;
+      end;
+      Result := Self.FNative.Show(Self.BuildXml(), Self.Tag, Self.Group, Self.Data(), Ids);
+    end;
+
+    private method ShowCardFallback();
+      var Card := ToastNotification();
+      Card.Title := Self.Title;
+      Card.Text := Self.Text;
+      if Self.Detail <> '' then Card.Text := Self.Text + ' ' + Self.Detail;
+      if Self.Attribution <> '' then Card.Source := Self.Attribution;
+      Card.Dark := True;
+      Card.Timeout := 5000;
+      if Self.Duration = ToastDuration.Long then Card.Timeout := 25000;
+      if Self.Scenario <> ToastScenario.Default then Card.Timeout := 0;
+      var Owner := Self;
+      var I := 0;
+      while I < Self.Buttons.Count do begin
+        Card.AddButton(Self.Buttons.Id(I), Self.Buttons.Caption(I), Self.Buttons.Primary(I));
+        if Self.FIconPaths[I] <> '' then Card.SetLastButtonIcon(Self.FIconPaths[I]);
+        I += 1;
+      end;
+      if Self.FLogoPath <> '' then begin
+        var Pic := Graphic();
+        Pic.Load(Self.FLogoPath);
+        Card.SetLogo(Pic);
+      end;
+      if Self.FHeroPath <> '' then Card.SetHero(Self.FHeroPath);
+      if Self.FImagePath <> '' then Card.SetInline(Self.FImagePath);
+      var K := 0;
+      while K < Self.Inputs.Count do begin
+        if Self.Inputs.Kind(K) = 1 then Card.AddSelection(Self.Inputs.Id(K), Self.Inputs.Holder(K), Self.Inputs.Default(K))
+        else Card.AddText(Self.Inputs.Id(K), Self.Inputs.Holder(K));
+        K += 1;
+      end;
+      if Self.Progress.Active then Card.SetProgress(Self.Progress.Value, Self.Progress.ValueText);
+      Card.SetOnClick(^function();
+        Owner.OnClick('');
+      end);
+      Card.SetOnAction(^function(Id: String);
+        var Q := 0;
+        while Q < Owner.Inputs.Count do begin
+          Owner.Store(Owner.Inputs.Id(Q), Owner.FCard.InputValue(Owner.Inputs.Id(Q)));
+          Q += 1;
+        end;
+        Owner.OnAction(Id);
+      end);
+      Card.SetOnClose(^function(Reason: String);
+        Owner.FShown := False;
+        Owner.Cleanup();
+        Owner.OnDismissed(Reason);
+      end);
+      Self.FCard := Card;
+      ShowCard(Card);
+    end;
+
+    {** Shows the toast. Raises ToastError when it breaks a Windows toast limit. *}
+    public method Show();
+      Self.Validate();
+      Self.Cleanup();
+      Self.Prepare();
+      Self.FUsesNative := False;
+      if (not Self.PreferDrawn) and Self.ShowNative() then Self.FUsesNative := True
+      else Self.ShowCardFallback();
+      Self.FShown := True;
+    end;
+
+    {** Pushes a changed Progress to the visible toast without showing it again. *}
+    public method Update(): Boolean;
+      Result := False;
+      if not Self.FShown then exit;
+      if Self.FUsesNative then Result := Self.FNative.Update(Self.Data(), Self.Tag, Self.Group)
+      else begin
+        Self.FCard.SetProgress(Self.Progress.Value, Self.Progress.ValueText);
+        Result := True;
+      end;
+    end;
+
+    {** Removes the toast from the screen. *}
+    public method Hide();
+      if not Self.FShown then exit;
+      if Self.FUsesNative then Self.FNative.Hide()
+      else Self.FCard.Close();
+      Self.FShown := False;
+      Self.Cleanup();
+    end;
+  end;
+
+end;
+
+var NativeTray: auto;
+var HasNativeTray: Boolean := False;
+var ActiveToasts: array of ToastNotification := [];
+
+function Restack();
+  var Slot := 0;
+  var I := ActiveToasts.Size() - 1;
+  while I >= 0 do begin
+    if ActiveToasts[I].Shown then begin
+      ActiveToasts[I].Reposition(Slot);
+      Slot += ActiveToasts[I].Height() + Integer(TOAST_GAP * 1.5);
+    end;
+    I -= 1;
+  end;
+end;
+
+function StackHeight(): Integer;
+  Result := 0;
+  var I := 0;
+  while I < ActiveToasts.Size() do begin
+    if ActiveToasts[I].Shown then Result += ActiveToasts[I].Height() + Integer(TOAST_GAP * 1.5);
+    I += 1;
+  end;
+end;
+
+{** Shows a toast card stacked above the ones already visible. Cards that use buttons, progress, a logo or stay until dismissed are always drawn by Topaz so they look identical everywhere. *}
+function ShowCard(ACard: ToastNotification): Boolean;
+  Result := False;
+  if ACard.IsSimple() then begin
+    if not HasNativeTray then begin
+      NativeTray := TrayIcon();
+      HasNativeTray := True;
+    end;
+    var Kind: Integer := 0;
+    if ACard.Kind = ToastKind.Info then Kind := 1;
+    if ACard.Kind = ToastKind.Warning then Kind := 2;
+    if ACard.Kind = ToastKind.Error then Kind := 3;
+    NativeTray.Events['toastclick'] := ^@VarArgs function(): Boolean;
+      ACard.RaiseClick();
+      Result := true;
+    end;
+    if NativeTray.Notify(ACard.Title, ACard.Text, Kind, ACard.Timeout) then exit True;
+  end;
+  ACard.SetManager(^function();
+    Restack();
+  end);
+  ACard.Place(StackHeight());
+  ActiveToasts.Add(ACard);
+  ACard.Show();
+end;
+
+function ShowToastWith(ATitle: String, AText: String, AKind: ToastKind, AOnClick: auto): Boolean;
+  var Card := ToastNotification();
+  Card.Title := ATitle;
+  Card.Text := AText;
+  Card.Kind := AKind;
+  Card.SetOnClick(AOnClick);
+  Result := ShowCard(Card);
+end;
+
+function ShowToast(ATitle: String, AText: String, AKind: ToastKind): Boolean;
+  Result := ShowToastWith(ATitle, AText, AKind, NoToastAction);
+end;
+
+function ShowToastPlain(ATitle: String, AText: String): Boolean;
+  Result := ShowToastWith(ATitle, AText, ToastKind.Plain, NoToastAction);
+end;

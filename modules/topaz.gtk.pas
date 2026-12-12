@@ -282,6 +282,12 @@ var
   gtk_menu_item_set_submenu: procedure(item, menu: PGtkWidget); cdecl;
   gtk_menu_shell_append: procedure(shell, item: PGtkWidget); cdecl;
   gtk_menu_popup_at_rect: procedure(menu: PGtkWidget; window: Pointer; rect: PGdkRectangle; rect_anchor, menu_anchor: cint; event: Pointer); cdecl;
+  gdk_screen_get_monitor_workarea: procedure(screen: Pointer; monitor: cint; dest: PGdkRectangle); cdecl;
+  gtk_menu_popup_at_pointer: procedure(menu: PGtkWidget; event: Pointer); cdecl;
+  gtk_status_icon_new_from_pixbuf: function(pixbuf: Pointer): Pointer; cdecl;
+  gtk_status_icon_set_from_pixbuf: procedure(icon, pixbuf: Pointer); cdecl;
+  gtk_status_icon_set_tooltip_text: procedure(icon: Pointer; text: PAnsiChar); cdecl;
+  gtk_status_icon_set_visible: procedure(icon: Pointer; visible: cint); cdecl;
 
   gtk_dialog_new: function: PGtkWidget; cdecl;
   gtk_dialog_add_button: function(dialog: PGtkWidget; text: PAnsiChar; response: cint): PGtkWidget; cdecl;

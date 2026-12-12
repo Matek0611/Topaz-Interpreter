@@ -1,0 +1,39 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.Reflection(GetModuleMembers, GetModuleFunctions, GetModuleTypes, GetModuleVariables, GetModuleConstants);
+use Crystal.Math(Point);
+
+function Has(AList: array of String, AName: String): Boolean;
+  Result := False;
+  for var Item in AList do
+    if Item = AName then Result := True;
+end;
+
+var functions := GetModuleFunctions('Crystal.Math');
+AssertTrue(Has(functions, 'CLAMP'), 'A module function is listed by name.');
+AssertTrue(not Has(functions, 'POINT'), 'A type is not listed among functions.');
+
+var types := GetModuleTypes('Crystal.Math');
+AssertTrue(Has(types, 'Point') and Has(types, 'Rect'), 'Module types are listed.');
+
+var members := GetModuleMembers('Crystal.Math');
+var sawSignature := False;
+var sawType := False;
+for var Line in members do begin
+  if Line = 'component|Point|Point' then sawType := True;
+  if Find(Line, 'function|CLAMP|CLAMP(VALUE: DOUBLE', 0) = 0 then sawSignature := True;
+end;
+AssertTrue(sawSignature, 'Members carry kind, name and signature.');
+AssertTrue(sawType, 'Members describe types with their kind.');
+
+AssertTrue(GetModuleFunctions('core.math').Size() > 10, 'Native modules can be enumerated, ignoring case.');
+AssertTrue(GetModuleVariables('Crystal.Math').Size() = 0, 'A module without variables reports none.');
+AssertTrue(GetModuleConstants('Crystal.Math').Size() = 0, 'A module without constants reports none.');
+
+var rejected := False;
+try
+  GetModuleFunctions('No.Such.Module');
+except of ERuntimeException:
+  rejected := True;
+end;
+AssertTrue(rejected, 'An unknown module raises a catchable error.');

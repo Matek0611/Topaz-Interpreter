@@ -1,0 +1,56 @@
+use Core.Diagnostics(AssertTrue);
+
+type Small = 1..10;
+
+var value: Small := 5;
+AssertTrue(value = 5, 'A range typed variable holds an in-range value.');
+
+value := 10;
+AssertTrue(value = 10, 'The upper bound is accepted.');
+
+value := 11;
+AssertTrue(value = 10, 'Assigning above the range clamps to the upper bound.');
+
+value := -4;
+AssertTrue(value = 1, 'Assigning below the range clamps to the lower bound.');
+
+var signed: -5..5 := -3;
+AssertTrue(signed = -3, 'Inline ranges accept negative bounds.');
+
+var total := 0;
+for var i := 1..5 do total := total + i;
+AssertTrue(total = 15, 'A range for loop visits every bound.');
+
+var empty := nil;
+AssertTrue((empty ?? 3) = 3, 'Nil coalescing falls back on nil.');
+
+type Unit = 0.0..1.0;
+var ratio: Unit := 0.25;
+AssertTrue(ratio = 0.25, 'A double range holds an in-range value.');
+
+type Lower = 'a'..'z';
+var letter: Lower := 'q';
+AssertTrue(letter = 'q', 'A char range holds an in-range value.');
+
+var seen := '';
+for var ch := 'a'..'e' do seen := seen + String(ch);
+AssertTrue(seen = 'abcde', 'A char range for loop visits every character.');
+
+type Word = 'aa'..'zz';
+var token: Word := 'mm';
+AssertTrue(token = 'mm', 'A string range holds an in-range value.');
+
+var inlineDouble: -1.5..1.5 := -0.5;
+AssertTrue(inlineDouble = -0.5, 'Inline double ranges accept negative bounds.');
+
+var mixed := True;
+AssertTrue(mixed, 'Declaring ranges does not disturb later code.');
+
+ratio := 2.5;
+AssertTrue(ratio = 1.0, 'A double range clamps to its upper bound.');
+
+letter := 'A';
+AssertTrue(letter = 'a', 'A char range clamps to its lower bound.');
+
+token := 'zzz';
+AssertTrue(token = 'zz', 'A string range clamps to its upper bound.');

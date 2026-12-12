@@ -955,9 +955,16 @@ end;
 
 function XSleep(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
+var
+  Depth: SizeInt;
 begin
   Result := True;
-  TThread.Sleep(UInt32(AArguments[0].Data^));
+  Depth := TTopazXVirtualMachine(AVM).BeginBlocking;
+  try
+    TThread.Sleep(UInt32(AArguments[0].Data^));
+  finally
+    TTopazXVirtualMachine(AVM).EndBlocking(Depth);
+  end;
 end;
 
 {$if defined(Windows)}

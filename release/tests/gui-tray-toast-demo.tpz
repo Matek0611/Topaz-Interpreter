@@ -1,0 +1,195 @@
+use Core.GUI(Graphic, Window, ContextMenu, TrayIcon, Panel, TextLabel, Button, Application as App);
+use Crystal.Toasts(Toast, ToastScenario, ToastError);
+
+var Host := Window();
+Host.Title := 'Tray and toast demo';
+Host.Resize(420, 440);
+
+var Status := TextLabel();
+Status.Update(#['Text': 'Press a button or use the tray icon.', 'FontSize': 13]);
+
+var Tray := TrayIcon();
+Tray.Tooltip := 'Topaz tray and toast demo';
+Tray.Events['click'] := ^@VarArgs function(): Boolean;
+  Host.Show();
+  Result := true;
+end;
+
+function Report(AText: String);
+  Status.Update(#['Text': AText]);
+  PrintLine(AText);
+end;
+
+function ShowSimple();
+  var Note := Toast();
+  Note.Title := 'Topaz';
+  Note.Text := 'A simple toast.';
+  Note.OnClick := ^function(Arg: String);
+    Report('Simple toast clicked');
+  end;
+  Note.Show();
+end;
+
+function ShowReminder();
+  var Note := Toast();
+  Note.Title := 'Team sync in 5 minutes';
+  Note.Text := 'Room 4B. Bring the release notes.';
+  Note.Attribution := 'Calendar';
+  Note.Scenario := ToastScenario.Reminder;
+  Note.Buttons.Add('Join', 'join', true);
+  Note.Buttons.Add('Snooze', 'snooze');
+  Note.Buttons.Add('Dismiss', 'dismiss');
+  Note.OnAction := ^function(Id: String);
+    Report('Reminder action: ' + Id);
+  end;
+  Note.OnDismissed := ^function(Reason: String);
+    Report('Reminder dismissed: ' + Reason);
+  end;
+  Note.Show();
+end;
+
+function ShowDownload();
+  var Note := Toast();
+  Note.Title := 'Downloading update';
+  Note.Text := 'Topaz 2026.2 installer';
+  Note.Progress.Active := true;
+  Note.Progress.Title := 'topaz-setup.exe';
+  Note.Progress.Status := 'Downloading...';
+  Note.Progress.Value := 0.62;
+  Note.Progress.ValueText := '41 of 66 MB';
+  Note.Buttons.Add('Pause', 'pause');
+  Note.Buttons.Add('Cancel', 'cancel');
+  Note.OnAction := ^function(Id: String);
+    Report('Download action: ' + Id);
+  end;
+  Note.Show();
+  Note.Progress.Value := 0.9;
+  Note.Progress.ValueText := '60 of 66 MB';
+  Note.Update();
+end;
+
+function ShowMessage();
+  var Note := Toast();
+  Note.Title := 'New message from Anna';
+  Note.Text := 'Are we still on for lunch?';
+  Note.Inputs.AddSelection('when', ['In 5 minutes', 'In 10 minutes', 'In 1 hour'], 1);
+  Note.Inputs.AddText('reply', 'Type a reply');
+  Note.Buttons.Add('Reply', 'reply', true, '', 'reply');
+  Note.Buttons.Add('Snooze', 'snooze');
+  Note.OnAction := ^function(Id: String);
+    Report(Id + ': ' + Note.Value('reply') + ' / ' + Note.Value('when'));
+  end;
+  Note.Show();
+end;
+
+function Picture(AWidth: Integer, AHeight: Integer, AColor: LongInteger, ASpot: LongInteger): Graphic;
+  Result := Graphic.New(AWidth, AHeight);
+  Result.Canvas.FillRect(0, 0, AWidth, AHeight, AColor);
+  Result.Canvas.FillEllipse(AWidth * 0.3, AHeight * 0.25, AWidth * 0.4, AHeight * 0.5, ASpot);
+end;
+
+function ShowPictures();
+  var Note := Toast();
+  Note.Title := 'Weekend in the mountains';
+  Note.Text := 'Anna shared 24 photos with you.';
+  Note.Attribution := 'Photos';
+  Note.Logo := Picture(96, 96, $FF8C00FF, $FFFFFFFF);
+  Note.Hero := Picture(728, 360, $3F6FD1FF, $FFFFFFFF);
+  Note.Image := Picture(728, 240, $008080FF, $FFFFFFFF);
+  Note.Scenario := ToastScenario.Reminder;
+  Note.Buttons.Add('Open', 'open', true, Picture(32, 32, $000000FF, $FFFFFFFF));
+  Note.Buttons.Add('Later', 'later');
+  Note.OnAction := ^function(Id: String);
+    Report('Pictures action: ' + Id);
+  end;
+  Note.Show();
+end;
+
+function ShowTooMany();
+  var Note := Toast();
+  Note.Title := 'Too many buttons';
+  try
+    var I := 0;
+    while I < 6 do begin
+      Note.Buttons.Add('Button');
+      I += 1;
+    end;
+  except of ToastError:
+    Report('Rejected: ' + exception.&Message);
+  end;
+end;
+
+var Menu1 := ContextMenu();
+Menu1.Add('Show window', ^@VarArgs function(): Boolean;
+  Host.Show();
+  Result := true;
+end);
+Menu1.Add('Simple toast', ^@VarArgs function(): Boolean;
+  ShowSimple();
+  Result := true;
+end);
+Menu1.Add('-');
+Menu1.Add('Quit', ^@VarArgs function(): Boolean;
+  Tray.Visible := false;
+  App.Terminate();
+  Result := true;
+end);
+Menu1.Attach(Tray);
+
+var Root := Panel();
+Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Gap': 8, 'Padding': '16', 'Width': '100%', 'Height': '100%']);
+Root.AddChild(Status);
+
+var B1 := Button();
+B1.Text := 'Simple toast';
+B1.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowSimple();
+  Result := true;
+end;
+Root.AddChild(B1);
+
+var B2 := Button();
+B2.Text := 'Reminder with buttons';
+B2.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowReminder();
+  Result := true;
+end;
+Root.AddChild(B2);
+
+var B3 := Button();
+B3.Text := 'Download with progress';
+B3.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowDownload();
+  Result := true;
+end;
+Root.AddChild(B3);
+
+var B5 := Button();
+B5.Text := 'Message with combobox and reply';
+B5.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowMessage();
+  Result := true;
+end;
+Root.AddChild(B5);
+
+var B6 := Button();
+B6.Text := 'Toast with images';
+B6.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowPictures();
+  Result := true;
+end;
+Root.AddChild(B6);
+
+var B4 := Button();
+B4.Text := 'Six buttons (rejected)';
+B4.Events['click'] := ^@VarArgs function(): Boolean;
+  ShowTooMany();
+  Result := true;
+end;
+Root.AddChild(B4);
+
+Host.AddElement(Root);
+Tray.Visible := true;
+Host.Show();
+App.Run();
+Tray.Visible := false;

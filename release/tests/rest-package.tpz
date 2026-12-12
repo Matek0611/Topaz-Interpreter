@@ -1,0 +1,141 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.DateTime(Now);
+use REST.Attributes(Route, HttpGet, HttpDelete, Controller);
+use REST.Context(RestContext);
+use REST.Results(RestResult, Ok, Created, NoContent, NotFound, BadRequest, PlainText);
+use REST.Router(AddFunction, AddFunctions, AddModule, AddController, Count, Clear);
+use REST.Health(Check);
+use REST.Meta(MetaRoutes);
+use REST.Server(Handle);
+
+@HttpGet('/ping')
+function Ping(ACtx: RestContext): RestResult;
+  Result := PlainText(200, 'pong');
+end;
+
+@HttpGet('/users/{id:int}')
+function ShowUser(ACtx: RestContext): RestResult;
+  Result := Ok(#['id': ACtx.Param('id'), 'verbose': ACtx.Query('verbose', 'no')]);
+end;
+
+@Route('/users', Verb := 'POST')
+function CreateUser(ACtx: RestContext): RestResult;
+  Result := Created(#['name': ACtx.JsonValue('name')], '/users/7');
+end;
+
+@HttpDelete('/users/{id}')
+function DropUser(ACtx: RestContext): RestResult;
+  Result := NoContent();
+end;
+
+@HttpGet('/slow/{id}')
+@Async
+function SlowOne(ACtx: RestContext): RestResult;
+  System.Sleep(300);
+  Result := Ok(#['slow': ACtx.Param('id')]);
+end;
+
+@HttpGet('/boom')
+function Boom(ACtx: RestContext): RestResult;
+  NoSuchFunction();
+  Result := Ok(1);
+end;
+
+@Controller('/items')
+type Items = component
+  @HttpGet('/{id}')
+  public method Show(ACtx: RestContext): RestResult;
+    Result := Ok(#['item': ACtx.Param('id')]);
+  end;
+
+  @HttpGet('/{id}/parts/{part}')
+  @Async
+  public method Part(ACtx: RestContext): RestResult;
+    System.Sleep(200);
+    Result := Ok(#['item': ACtx.Param('id'), 'part': ACtx.Param('part')]);
+  end;
+end;
+
+AssertTrue(AddFunction(Ping) = 1, 'A @Get function adds one route.');
+AssertTrue(AddFunction(ShowUser) = 1, 'A typed path function adds one route.');
+AssertTrue(AddFunction(CreateUser) = 1, 'A @Route function adds one route.');
+AssertTrue(AddFunction(DropUser) = 1, 'A @Delete function adds one route.');
+AssertTrue(AddFunction(SlowOne) = 1, 'An @Async function can carry route attributes.');
+AssertTrue(AddFunction(Boom) = 1, 'Every attributed function registers.');
+var catalog: Items := Items();
+AssertTrue(AddController(catalog) = 2, 'A controller registers its attributed methods.');
+AssertTrue(Count() = 8, 'The route table holds every route.');
+
+var pong := Handle('GET', '/ping', '', '', '');
+AssertTrue((pong.Status = 200) and (pong.Body = 'pong'), 'A literal route answers.');
+
+var user := Handle('GET', '/users/42', 'verbose=yes', '', '');
+AssertTrue(user.Status = 200, 'A typed path parameter matches digits.');
+AssertTrue(Find(user.Body, '"id":"42"', 0) >= 0, 'The path parameter reaches the handler: ' + user.Body);
+AssertTrue(Find(user.Body, '"verbose":"yes"', 0) >= 0, 'The query string is parsed: ' + user.Body);
+AssertTrue(user.ContentType = 'application/json; charset=utf-8', 'JSON results carry a content type.');
+
+var notNumber := Handle('GET', '/users/abc', '', '', '');
+AssertTrue(notNumber.Status = 405, 'An int constraint rejects non-digits; the unconstrained DELETE route still matches the path.');
+
+var made := Handle('POST', '/users', '', '{"name":"Ada"}', '');
+AssertTrue(made.Status = 201, 'POST routes through @Route(Verb := ...).');
+AssertTrue(Find(made.Body, '"name":"Ada"', 0) >= 0, 'The JSON body is readable: ' + made.Body);
+AssertTrue(Find(made.Headers[0], 'Location: /users/7', 0) = 0, 'Created adds a Location header.');
+
+var dropped := Handle('DELETE', '/users/9', '', '', '');
+AssertTrue(dropped.Status = 204, 'DELETE answers 204.');
+
+var wrongVerb := Handle('PUT', '/users/9', '', '', '');
+AssertTrue(wrongVerb.Status = 405, 'A known path with another verb is 405.');
+AssertTrue(Find(wrongVerb.Headers[0], 'Allow: GET, DELETE', 0) = 0, 'A 405 lists the allowed verbs: ' + wrongVerb.Headers[0]);
+
+var options := Handle('OPTIONS', '/users/9', '', '', '');
+AssertTrue(options.Status = 204, 'OPTIONS answers with the allowed verbs.');
+
+var missing := Handle('GET', '/nowhere', '', '', '');
+AssertTrue(missing.Status = 404, 'An unknown path is 404.');
+AssertTrue(missing.ContentType = 'application/problem+json; charset=utf-8', 'Errors use problem+json.');
+
+var failed := Handle('GET', '/boom', '', '', '');
+AssertTrue(failed.Status = 500, 'A failing handler becomes 500.');
+AssertTrue(Find(failed.Body, 'NoSuchFunction', 0) < 0, 'The 500 body does not leak internals.');
+
+var shown := Handle('GET', '/items/5', '', '', '');
+AssertTrue(Find(shown.Body, '"item":"5"', 0) >= 0, 'A controller method answers under its prefix: ' + shown.Body);
+
+var slow := Handle('GET', '/slow/3', '', '', '');
+AssertTrue(Find(slow.Body, '"slow":"3"', 0) >= 0, 'An @Async function result is awaited: ' + slow.Body);
+
+var part := Handle('GET', '/items/5/parts/a', '', '', '');
+AssertTrue(Find(part.Body, '"part":"a"', 0) >= 0, 'An @Async controller method is awaited: ' + part.Body);
+
+Clear();
+AssertTrue(Count() = 0, 'Clear empties the route table.');
+AssertTrue(AddFunctions([Ping, ShowUser, CreateUser]) = 3, 'AddFunctions registers an array of handlers.');
+AssertTrue(Count() = 3, 'AddFunctions adds one route per handler.');
+
+Clear();
+AssertTrue(AddModule('REST.Health') = 1, 'AddModule registers the attributed functions of a module.');
+var health := Handle('GET', '/health', '', '', '');
+AssertTrue((health.Status = 200) and (Find(health.Body, '"status":"ok"', 0) >= 0), 'A module route answers: ' + health.Body);
+
+Clear();
+AssertTrue(AddModule('REST.Meta') = 1, 'AddModule registers the @Controller components of a module.');
+var listing := Handle('GET', '/meta/routes', '', '', '');
+AssertTrue((listing.Status = 200) and (Find(listing.Body, 'GET /meta/routes', 0) >= 0), 'A module controller answers under its prefix: ' + listing.Body);
+
+Clear();
+AssertTrue(AddModule('REST.Health') + AddModule('REST.Meta') = 2, 'AddModule can be called for several modules.');
+AssertTrue(Count() = 2, 'Routes from several modules share one table.');
+
+var unknownModule := False;
+try
+  AddModule('No.Such.Module');
+except
+  unknownModule := True;
+end;
+AssertTrue(unknownModule, 'AddModule rejects an unknown module.');
+
+PrintLine('REST package unit tests passed.');

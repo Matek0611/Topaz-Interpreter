@@ -61,6 +61,7 @@ function GtkWindowCanvas(AWindow: PTopazUIWindow): PGtkWidget; forward;
 
 {$i inc/topaz.ui.unix.canvas.inc}
 {$i inc/topaz.ui.unix.menus.inc}
+{$i inc/topaz.ui.unix.tray.inc}
 {$i inc/topaz.ui.unix.elements.inc}
 
 function GtkWindowCanvas(AWindow: PTopazUIWindow): PGtkWidget;

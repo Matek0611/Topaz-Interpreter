@@ -35,37 +35,18 @@ end;
 
 procedure TNetJob.Execute;
 var
-  Client: TFPHTTPClient;
-  Answer: TMemoryStream;
-  Codes: array of Integer;
-  I: Integer;
-  Text: RawByteString;
+  Res: THttpClientResult;
 begin
-  Client := TFPHTTPClient.Create(nil);
-  Answer := TMemoryStream.Create;
+  Res.Headers := nil;
   try
     try
-      Client.IOTimeout := 20000;
-      Client.AllowRedirect := True;
-      Client.MaxRedirects := 5;
-      for I := 0 to Headers.Count - 1 do
-        Client.AddHeader(Trim(Copy(Headers[I], 1, Pos(':', Headers[I]) - 1)),
-          Trim(Copy(Headers[I], Pos(':', Headers[I]) + 1, MaxInt)));
-      if Body <> '' then
-        Client.RequestBody := TRawByteStringStream.Create(Body);
-      SetLength(Codes, 500);
-      for I := 0 to 499 do Codes[I] := I + 100;
-      Client.HTTPMethod(Method, Url, Answer, Codes);
-      Status := Client.ResponseStatusCode;
-      SetLength(Text, Answer.Size);
-      if Answer.Size > 0 then begin
-        Answer.Position := 0;
-        Answer.ReadBuffer(Text[1], Answer.Size);
-      end;
-      ResponseBody := Text;
-      ResponseHeaders := RawByteString(Client.ResponseHeaders.Text);
+      Res := HttpRequest(Method, Url, Headers, RawByteString(Body), 20000, 10);
+      Status := Res.Status;
+      ResponseBody := Res.Body;
+      ResponseHeaders := RawByteString('HTTP/1.1 ' + IntToStr(Res.Status) + ' ' + Res.Reason + LineEnding +
+        Res.Headers.Text);
       if (DownloadPath <> '') and (Status >= 200) and (Status < 300) then
-        SysWriteFile(DownloadPath, Text, False);
+        SysWriteFile(DownloadPath, Res.Body, False);
     except
       on E: Exception do begin
         Status := -1;
@@ -73,9 +54,7 @@ begin
       end;
     end;
   finally
-    if Client.RequestBody <> nil then Client.RequestBody.Free;
-    Answer.Free;
-    Client.Free;
+    Res.Headers.Free;
     JobDone := True;
   end;
 end;
@@ -98,6 +77,18 @@ begin
 end;
 
 { Request(Method, Url, Headers, Body) -> [status, body, headers]; blocks. Status -1 = failure. }
+procedure NetWaitJob(AVM: TTopazVirtualMachineBase; AJob: TNetJob);
+var
+  Depth: SizeInt;
+begin
+  Depth := TTopazXVirtualMachine(AVM).BeginBlocking;
+  try
+    AJob.WaitFor;
+  finally
+    TTopazXVirtualMachine(AVM).EndBlocking(Depth);
+  end;
+end;
+
 function NetRequest(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -111,7 +102,7 @@ begin
   Headers.Free;
   try
     Job.Start;
-    Job.WaitFor;
+    NetWaitJob(AVM, Job);
     AResult := NetResultArray(AVM, Job);
   finally
     Job.Free;
@@ -128,7 +119,7 @@ begin
   Job.DownloadPath := SysPath(AArguments, 1);
   try
     Job.Start;
-    Job.WaitFor;
+    NetWaitJob(AVM, Job);
     AResult := SysBool(AVM, (Job.Status >= 200) and (Job.Status < 300));
   finally
     Job.Free;
@@ -203,11 +194,19 @@ begin
   Result := True;
   Job := NetJobAt(AArguments);
   if Job <> nil then begin
-    Job.WaitFor;
+    NetWaitJob(AVM, Job);
     Job.Free;
     NetJobs[TextInt(AArguments, 0)] := nil;
   end;
   AResult := SysBool(AVM, Job <> nil);
+end;
+
+function NetVerifyCertificates(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  HttpVerifyCertificates := TextInt(AArguments, 0) <> 0;
+  AResult := SysBool(AVM, HttpVerifyCertificates);
 end;
 
 procedure RegisterStdNet(AVM: TTopazVirtualMachineBase);
@@ -226,36 +225,37 @@ begin
   SysAddFunc(AVM, 'CORE.NET', 'ISDONE', @NetIsDone, ['HANDLE'], [I], B);
   SysAddFunc(AVM, 'CORE.NET', 'RESPONSE', @NetResult, ['HANDLE'], [I], SA);
   SysAddFunc(AVM, 'CORE.NET', 'RELEASE', @NetRelease, ['HANDLE'], [I], B);
+  SysAddFunc(AVM, 'CORE.NET', 'VERIFY', @NetVerifyCertificates, ['ENABLED'], [I], B);
 end;
 
 type
   THttpPending = class
     Id: Integer;
-    Method, Path, Query, Body: String;
+    Method, Path, Query: String;
+    Body: RawByteString;
+    RequestHeaders: String;
     Done: TEvent;
     Status: Integer;
     ContentType, Content: RawByteString;
+    ExtraHeaders: TStringList;
     constructor Create;
     destructor Destroy; override;
   end;
 
-  THttpHost = class(TThread)
+  THttpHost = class
   public
-    Server: TFPHTTPServer;
+    Server: THttpServer;
     Root: String;
     Lock: TCriticalSection;
     Pend: TList;
     Waiting: TList;
     NextId: Integer;
-    StopRequested: Boolean;
-    constructor Create(APort: Word; const ARoot: String);
+    Arrived: TEvent;
+    constructor Create(const ARoot: String);
     destructor Destroy; override;
-    procedure Execute; override;
-    procedure Handle(Sender: TObject; var ARequest: TFPHTTPConnectionRequest;
-      var AResponse: TFPHTTPConnectionResponse);
+    function Start(APort: Word; ASecure: Boolean; const ACert, AKey, APassword: String): String;
+    procedure Handle(var ARequest: THttpRequestInfo; var AResponse: THttpResponseInfo);
     function MimeOf(const AFile: String): String;
-    procedure IdleCheck(Sender: TObject);
-    procedure AllowLocal(Sender: TObject; ASocket: LongInt; var Allow: Boolean);
   end;
 
 var
@@ -264,31 +264,26 @@ var
 constructor THttpPending.Create;
 begin
   Done := TEvent.Create(nil, True, False, '');
+  ExtraHeaders := TStringList.Create;
   Status := 200;
   ContentType := 'text/plain; charset=utf-8';
 end;
 
 destructor THttpPending.Destroy;
 begin
+  ExtraHeaders.Free;
   Done.Free;
   inherited Destroy;
 end;
 
-constructor THttpHost.Create(APort: Word; const ARoot: String);
+constructor THttpHost.Create(const ARoot: String);
 begin
-  inherited Create(True);
-  FreeOnTerminate := False;
+  inherited Create;
   Lock := TCriticalSection.Create;
   Pend := TList.Create;
   Waiting := TList.Create;
+  Arrived := TEvent.Create(nil, False, False, '');
   Root := ARoot;
-  Server := TFPHTTPServer.Create(nil);
-  Server.OnAllowConnect := @AllowLocal;
-  Server.AcceptIdleTimeout := 200;
-  Server.OnAcceptIdle := @IdleCheck;
-  Server.Port := APort;
-  Server.Threaded := False;
-  Server.OnRequest := @Handle;
 end;
 
 destructor THttpHost.Destroy;
@@ -296,23 +291,33 @@ begin
   Server.Free;
   Pend.Free;
   Waiting.Free;
+  Arrived.Free;
   Lock.Free;
   inherited Destroy;
 end;
 
-procedure THttpHost.IdleCheck(Sender: TObject);
-begin
-  if StopRequested then
-    Server.Active := False;
-end;
-
-procedure THttpHost.AllowLocal(Sender: TObject; ASocket: LongInt; var Allow: Boolean);
+function THttpHost.Start(APort: Word; ASecure: Boolean; const ACert, AKey, APassword: String): String;
 var
-  Addr: TInetSockAddr;
-  Len: TSockLen;
+  Creds: TTopazTlsCredentials;
 begin
-  Len := SizeOf(Addr);
-  Allow := (fpgetpeername(ASocket, @Addr, @Len) = 0) and (Addr.sin_addr.s_addr = HostToNet(LongWord($7F000001)));
+  Result := '';
+  Creds := nil;
+  try
+    if ASecure then
+      Creds := TlsServerCredentials(ACert, AKey, APassword);
+    Server := THttpServer.Create(APort, @Handle, Creds);
+    Creds := nil;
+    Server.Start;
+    if not Server.WaitReady(5000) then
+      Result := 'The server did not start in time'
+    else
+      Result := Server.Failure;
+  except
+    on E: Exception do begin
+      Creds.Free;
+      Result := E.Message;
+    end;
+  end;
 end;
 
 function THttpHost.MimeOf(const AFile: String): String;
@@ -333,24 +338,21 @@ begin
   else Result := 'application/octet-stream';
 end;
 
-procedure THttpHost.Handle(Sender: TObject; var ARequest: TFPHTTPConnectionRequest;
-  var AResponse: TFPHTTPConnectionResponse);
+procedure THttpHost.Handle(var ARequest: THttpRequestInfo; var AResponse: THttpResponseInfo);
 var
   Rel, Full, Base: String;
   Raw: RawByteString;
   Pending: THttpPending;
 begin
-  if Root <> '' then begin
-    Rel := ARequest.PathInfo;
+  if (Root <> '') and ((ARequest.Method = 'GET') or (ARequest.Method = 'HEAD')) then begin
+    Rel := ARequest.Path;
     if (Rel = '') or (Rel[Length(Rel)] = '/') then Rel := Rel + 'index.html';
     Base := IncludeTrailingPathDelimiter(ExpandFileName(Root));
     Full := ExpandFileName(Base + StringReplace(Copy(Rel, 2, MaxInt), '/', DirectorySeparator, [rfReplaceAll]));
-    { refuse anything that escapes Root }
     if (Copy(Full, 1, Length(Base)) = Base) and FileExists(Full) and SysReadFile(Full, Raw) then begin
-      AResponse.Code := 200;
-      AResponse.ContentType := MimeOf(Full);
-      AResponse.Content := Raw;
-      AResponse.ContentLength := Length(Raw);
+      AResponse.Status := 200;
+      AResponse.Headers.Add('Content-Type: ' + MimeOf(Full));
+      AResponse.Body := Raw;
       exit;
     end;
   end;
@@ -361,23 +363,26 @@ begin
       Inc(NextId);
       Pending.Id := NextId;
       Pending.Method := ARequest.Method;
-      Pending.Path := ARequest.PathInfo;
-      Pending.Query := ARequest.QueryString;
-      Pending.Body := ARequest.Content;
+      Pending.Path := ARequest.Path;
+      Pending.Query := ARequest.Query;
+      Pending.Body := ARequest.Body;
+      Pending.RequestHeaders := StringReplace(ARequest.Headers.Text, #13#10, #10, [rfReplaceAll]);
       Pend.Add(Pending);
       Waiting.Add(Pending);
+      Arrived.SetEvent;
     finally
       Lock.Leave;
     end;
-    if Pending.Done.WaitFor(10000) = wrSignaled then begin
-      AResponse.Code := Pending.Status;
-      AResponse.ContentType := Pending.ContentType;
-      AResponse.Content := Pending.Content;
+    if Pending.Done.WaitFor(30000) = wrSignaled then begin
+      AResponse.Status := Pending.Status;
+      if Pending.ContentType <> '' then
+        AResponse.Headers.Add('Content-Type: ' + Pending.ContentType);
+      AResponse.Headers.AddStrings(Pending.ExtraHeaders);
+      AResponse.Body := Pending.Content;
     end else begin
-      AResponse.Code := 504;
-      AResponse.Content := 'No handler answered in time.';
+      AResponse.Status := 504;
+      AResponse.Body := 'No handler answered in time.';
     end;
-    AResponse.ContentLength := Length(AResponse.Content);
   finally
     Lock.Enter;
     try
@@ -387,15 +392,6 @@ begin
       Lock.Leave;
     end;
     Pending.Free;
-  end;
-end;
-
-procedure THttpHost.Execute;
-begin
-  try
-    Server.Active := True;
-  except
-    on E: Exception do ;
   end;
 end;
 
@@ -409,14 +405,15 @@ begin
 end;
 
 { Listen(Port, Root) -> handle; the server only listens on 127.0.0.1. }
-function HttpListen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function HttpStartHost(AVM: TTopazVirtualMachineBase; AHost: THttpHost; APort: Word;
+  ASecure: Boolean; const ACert, AKey, APassword: String): TTopazXObject;
 var
-  Host: THttpHost;
   Slot, I: SizeInt;
 begin
-  Result := True;
-  Host := THttpHost.Create(Word(TextInt(AArguments, 0)), SysPath(AArguments, 1));
+  if AHost.Start(APort, ASecure, ACert, AKey, APassword) <> '' then begin
+    AHost.Free;
+    exit(SysInt(AVM, -1));
+  end;
   Slot := -1;
   for I := 0 to High(HttpHosts) do
     if HttpHosts[I] = nil then begin
@@ -427,68 +424,136 @@ begin
     Slot := Length(HttpHosts);
     SetLength(HttpHosts, Slot + 1);
   end;
-  HttpHosts[Slot] := Host;
-  Host.Start;
-  AResult := SysInt(AVM, Slot);
+  HttpHosts[Slot] := AHost;
+  Result := SysInt(AVM, Slot);
 end;
 
-{ Next(Handle) -> [id, method, path, query, body] or an empty array when nothing waits. }
+function HttpListen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := HttpStartHost(AVM, THttpHost.Create(SysPath(AArguments, 1)), Word(TextInt(AArguments, 0)),
+    False, '', '', '');
+end;
+
+function HttpListenTls(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := HttpStartHost(AVM, THttpHost.Create(SysPath(AArguments, 1)), Word(TextInt(AArguments, 0)),
+    True, SysPath(AArguments, 2), SysPath(AArguments, 3), String(SysUtf8(AArguments, 4)));
+end;
+
+function HttpTake(AVM: TTopazVirtualMachineBase; AHost: THttpHost): TTopazXObject;
+var
+  Pending: THttpPending;
+begin
+  Result := nil;
+  AHost.Lock.Enter;
+  try
+    if AHost.Pend.Count > 0 then begin
+      Pending := THttpPending(AHost.Pend[0]);
+      AHost.Pend.Delete(0);
+      Result := SysStringArray(AVM, [UnicodeString(IntToStr(Pending.Id)), UTF8Decode(Pending.Method),
+        UTF8Decode(Pending.Path), UTF8Decode(Pending.Query), UTF8Decode(String(Pending.Body)),
+        UTF8Decode(Pending.RequestHeaders)]);
+    end;
+  finally
+    AHost.Lock.Leave;
+  end;
+end;
+
 function HttpNext(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
   Host: THttpHost;
-  Pending: THttpPending;
 begin
   Result := True;
-  Host := HttpHostAt(AArguments);
   AResult := nil;
+  Host := HttpHostAt(AArguments);
+  if Host <> nil then
+    AResult := HttpTake(AVM, Host);
+  if AResult = nil then
+    AResult := SysStringArray(AVM, []);
+end;
+
+function HttpNextWait(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Host: THttpHost;
+  Depth: SizeInt;
+  Timeout: SizeInt;
+begin
+  Result := True;
+  AResult := nil;
+  Host := HttpHostAt(AArguments);
   if Host <> nil then begin
-    Host.Lock.Enter;
-    try
-      if Host.Pend.Count > 0 then begin
-        Pending := THttpPending(Host.Pend[0]);
-        Host.Pend.Delete(0);
-        AResult := SysStringArray(AVM, [UnicodeString(IntToStr(Pending.Id)), UTF8Decode(Pending.Method),
-          UTF8Decode(Pending.Path), UTF8Decode(Pending.Query), UTF8Decode(Pending.Body)]);
+    AResult := HttpTake(AVM, Host);
+    Timeout := TextInt(AArguments, 1);
+    if (AResult = nil) and (Timeout > 0) then begin
+      Depth := TTopazXVirtualMachine(AVM).BeginBlocking;
+      try
+        Host.Arrived.WaitFor(Cardinal(Timeout));
+      finally
+        TTopazXVirtualMachine(AVM).EndBlocking(Depth);
       end;
-    finally
-      Host.Lock.Leave;
+      AResult := HttpTake(AVM, Host);
     end;
   end;
   if AResult = nil then
     AResult := SysStringArray(AVM, []);
 end;
 
+function HttpDeliver(AHost: THttpHost; AId, AStatus: Int64; const AContentType: RawByteString;
+  AHeaders: TStrings; const ABody: RawByteString): Boolean;
+var
+  I: SizeInt;
+  Pending: THttpPending;
+begin
+  Result := False;
+  if AHost = nil then
+    exit;
+  AHost.Lock.Enter;
+  try
+    for I := 0 to AHost.Waiting.Count - 1 do begin
+      Pending := THttpPending(AHost.Waiting[I]);
+      if Pending.Id = AId then begin
+        Pending.Status := Integer(AStatus);
+        Pending.ContentType := AContentType;
+        if AHeaders <> nil then
+          Pending.ExtraHeaders.AddStrings(AHeaders);
+        Pending.Content := ABody;
+        Pending.Done.SetEvent;
+        Result := True;
+        break;
+      end;
+    end;
+  finally
+    AHost.Lock.Leave;
+  end;
+end;
+
 function HttpRespond(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
-var
-  Host: THttpHost;
-  Pending: THttpPending;
-  I: SizeInt;
-  Found: Boolean;
 begin
   Result := True;
-  Host := HttpHostAt(AArguments);
-  Found := False;
-  if Host <> nil then begin
-    Host.Lock.Enter;
-    try
-      for I := 0 to Host.Waiting.Count - 1 do begin
-        Pending := THttpPending(Host.Waiting[I]);
-        if Pending.Id = TextInt(AArguments, 1) then begin
-          Pending.Status := Integer(TextInt(AArguments, 2));
-          Pending.ContentType := SysUtf8(AArguments, 3);
-          Pending.Content := SysUtf8(AArguments, 4);
-          Pending.Done.SetEvent;
-          Found := True;
-          break;
-        end;
-      end;
-    finally
-      Host.Lock.Leave;
-    end;
+  AResult := SysBool(AVM, HttpDeliver(HttpHostAt(AArguments), TextInt(AArguments, 1),
+    TextInt(AArguments, 2), SysUtf8(AArguments, 3), nil, SysUtf8(AArguments, 4)));
+end;
+
+function HttpRespondEx(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Headers: TStringList;
+begin
+  Result := True;
+  Headers := NetHeaderList(AArguments[3]);
+  try
+    AResult := SysBool(AVM, HttpDeliver(HttpHostAt(AArguments), TextInt(AArguments, 1),
+      TextInt(AArguments, 2), '', Headers, SysUtf8(AArguments, 4)));
+  finally
+    Headers.Free;
   end;
-  AResult := SysBool(AVM, Found);
 end;
 
 function HttpStop(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -507,8 +572,7 @@ begin
     finally
       Host.Lock.Leave;
     end;
-    Host.StopRequested := True;
-    Host.WaitFor;
+    Host.Server.Shutdown;
     Host.Free;
     HttpHosts[TextInt(AArguments, 0)] := nil;
   end;
@@ -526,7 +590,10 @@ begin
   B := VM.BasicTypeByKind(okBoolean);
   SA := TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)')));
   SysAddFunc(AVM, 'CORE.HTTP', 'LISTEN', @HttpListen, ['PORT', 'ROOT'], [I, S], I);
+  SysAddFunc(AVM, 'CORE.HTTP', 'LISTENTLS', @HttpListenTls, ['PORT', 'ROOT', 'CERTFILE', 'KEYFILE', 'KEYPASSWORD'], [I, S, S, S, S], I);
   SysAddFunc(AVM, 'CORE.HTTP', 'NEXT', @HttpNext, ['HANDLE'], [I], SA);
+  SysAddFunc(AVM, 'CORE.HTTP', 'NEXTWAIT', @HttpNextWait, ['HANDLE', 'TIMEOUT'], [I, I], SA);
   SysAddFunc(AVM, 'CORE.HTTP', 'RESPOND', @HttpRespond, ['HANDLE', 'ID', 'STATUS', 'CONTENTTYPE', 'BODY'], [I, I, I, S, S], B);
+  SysAddFunc(AVM, 'CORE.HTTP', 'RESPONDEX', @HttpRespondEx, ['HANDLE', 'ID', 'STATUS', 'HEADERS', 'BODY'], [I, I, I, SA, S], B);
   SysAddFunc(AVM, 'CORE.HTTP', 'STOP', @HttpStop, ['HANDLE'], [I], B);
 end;

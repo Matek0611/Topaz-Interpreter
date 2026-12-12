@@ -517,7 +517,7 @@ var
   Data: TTopazSourceLexerData;
   Stack: array of TBranch;
   I, N, J, K, Line, LineStart, Count, Depth: SizeInt;
-  Quote: WideChar;
+  Quote: System.WideChar;
   Active: Boolean;
   DefineCount, RefCount: Integer;
 
@@ -706,7 +706,7 @@ var
   var
     Q, From, Stop, Level: SizeInt;
     Name, Key: UnicodeString;
-    Mark: WideChar;
+    Mark: System.WideChar;
     First: Boolean;
     Item: TTopazSourceDefineItem;
     Ref: TLRef;
@@ -776,7 +776,7 @@ var
   function Directive(AFrom: SizeInt; out AStop: SizeInt): Boolean;
   var
     Q, From, Cut: SizeInt;
-    Mark: WideChar;
+    Mark: System.WideChar;
     Word, Rest, Second, Comment, Subject, Params, Condition: UnicodeString;
     Outer, Wanted: Boolean;
     Outcome, Note, NoteLine, OpenLine, Found: Integer;
@@ -5878,7 +5878,7 @@ begin
   else if (ARef.State = 0) and (ARef.Def >= 0) and (Entry.Removed >= 0) then
     Result := Result + ', ' + LangTextArgs('editor.pre.removedOn', [IntToStr(Entry.Removed + 1)]);
   if (ARef.Call <> '') and (ARef.CallValue <> '') then
-    Result := Result + ' ' + WideChar($2192) + ' `' + ARef.Call + '` = `' + ARef.CallValue + '`';
+    Result := Result + ' ' + System.WideChar($2192) + ' `' + ARef.Call + '` = `' + ARef.CallValue + '`';
 end;
 
 function LangSymbolDoc(const ARef: TLRef; AHere: Boolean; out ASignature: UnicodeString): UnicodeString;
@@ -7128,7 +7128,7 @@ var
       At := Extra[R];
       if (At.Line > ALine) or ((At.Line = ALine) and (At.Col >= ACol)) then break;
       if (At.Line >= From) and (At.Line <= Upto) then
-        Buf[At.Line - From] := Buf[At.Line - From] + WideChar(At.Col) + WideChar(At.EndCol) + WideChar(At.Kind);
+        Buf[At.Line - From] := Buf[At.Line - From] + System.WideChar(At.Col) + System.WideChar(At.EndCol) + System.WideChar(At.Kind);
       Inc(R);
     end;
   end;
@@ -7158,7 +7158,7 @@ begin
     if Upto >= LineCount then Upto := LineCount - 1;
     if Upto < From then SetLength(Buf, 0)
     else SetLength(Buf, Upto - From + 1);
-    for L := 0 to High(Buf) do Buf[L] := WideChar(0);
+    for L := 0 to High(Buf) do Buf[L] := System.WideChar(0);
     Marks := nil;
     SetLength(Marks, Length(Toks));
     LangMarkKinds(Toks, Marks);
@@ -7180,7 +7180,7 @@ begin
         if L = Toks[I].EndLine then C1 := Toks[I].EndCol + 1
         else C1 := Lens[L];
         if C1 > Lens[L] then C1 := Lens[L];
-        if C1 > C0 then Buf[L - From] := Buf[L - From] + WideChar(C0) + WideChar(C1) + WideChar(Kind);
+        if C1 > C0 then Buf[L - From] := Buf[L - From] + System.WideChar(C0) + System.WideChar(C1) + System.WideChar(Kind);
       end;
     end;
     Flush(MaxInt, 0);
@@ -7336,7 +7336,7 @@ begin
       Upto := StrToIntDef(Copy(Entry, 1, Cut - 1), -1);
       if (From >= 0) and (From < Lines) and (Upto > From) then begin
         if Upto - From > 65535 then Upto := From + 65535;
-        if Ord(Map[From + 1]) < Upto - From then Map[From + 1] := WideChar(Upto - From);
+        if Ord(Map[From + 1]) < Upto - From then Map[From + 1] := System.WideChar(Upto - From);
       end;
     end;
     AResult := SysStr(AVM, Map);
@@ -7476,7 +7476,7 @@ begin
       else if (Uses_ mod 10 >= 2) and (Uses_ mod 10 <= 4) and ((Uses_ mod 100 < 12) or (Uses_ mod 100 > 14)) then
         Note := LangTextArgs('editor.usages.few', [UnicodeString(IntToStr(Uses_))])
       else Note := LangTextArgs('editor.usages.many', [UnicodeString(IntToStr(Uses_))]);
-      Items[Sym.Line - From] := WideChar(LangNameCol(Toks, Sym) + 1) + Note;
+      Items[Sym.Line - From] := System.WideChar(LangNameCol(Toks, Sym) + 1) + Note;
     end;
     AResult := SysStringArray(AVM, Items);
   finally
@@ -7572,7 +7572,7 @@ begin
                     if Level = 0 then begin
                       Name := Names[ArgIndex];
                       if Length(Name) > 24 then Name := Copy(Name, 1, 24);
-                      Found.Add(Format('%.7d:%.5d:', [Toks[P].Line, Toks[P].Col]) + string(UTF8Encode(WideChar(Toks[P].Col + 1) + Name)));
+                      Found.Add(Format('%.7d:%.5d:', [Toks[P].Line, Toks[P].Col]) + string(UTF8Encode(System.WideChar(Toks[P].Col + 1) + Name)));
                     end;
                   end;
                 end;

@@ -1,0 +1,48 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Http(Listen, ListenTls, Next, RespondEx, Stop);
+use Core.Net(Start, IsDone, Response, Release, Verify);
+use Core.Text(Find);
+
+function Exchange(AServer: Integer, AUrl: String, AMethod: String, ABody: String): array of String;
+  const job := Start(AMethod, AUrl, ['X-Test: yes', 'Content-Type: text/plain'], ABody);
+  var seen: array of String := [];
+  var tries := 0;
+  while (seen.Size() = 0) and (tries < 20000000) do begin
+    const incoming := Next(AServer);
+    if incoming.Size() > 0 then begin
+      seen := incoming;
+      RespondEx(AServer, LongInteger(incoming[0]), 201, ['X-Reply: 1', 'Content-Type: text/plain'], 'echo:' + incoming[4]);
+    end;
+    tries += 1;
+  end;
+  var waits := 0;
+  while (not IsDone(job)) and (waits < 400000000) do waits += 1;
+  const answer := Response(job);
+  Release(job);
+  if seen.Size() = 0 then seen := ['', '', '', '', '', ''];
+  Result := [answer[0], answer[1], answer[2], seen[1], seen[2], seen[3], seen[5]];
+end;
+
+function Check(AScheme: String, AServer: Integer, APort: Integer);
+  const fetched := Exchange(AServer, AScheme + '://127.0.0.1:' + String(APort) + '/hello%20x?a=1&b=2', 'GET', '');
+  AssertTrue(fetched[0] = '201', AScheme + ' GET status: ' + fetched[0] + ' ' + fetched[1]);
+  AssertTrue(fetched[1] = 'echo:', AScheme + ' GET body.');
+  AssertTrue(Find(fetched[2], 'X-Reply: 1', 0) >= 0, AScheme + ' response headers reach the client.');
+  AssertTrue(fetched[3] = 'GET', AScheme + ' method.');
+  AssertTrue(fetched[4] = '/hello x', AScheme + ' path is decoded.');
+  AssertTrue(fetched[5] = 'a=1&b=2', AScheme + ' query is kept raw.');
+  AssertTrue(Find(fetched[6], 'X-Test: yes', 0) >= 0, AScheme + ' request headers reach the script.');
+  const posted := Exchange(AServer, AScheme + '://127.0.0.1:' + String(APort) + '/echo', 'POST', 'payload-123');
+  AssertTrue(posted[1] = 'echo:payload-123', AScheme + ' POST body round-trips: ' + posted[1]);
+end;
+
+Verify(0);
+const plain := Listen(18480, '');
+AssertTrue(plain >= 0, 'Listen returns a handle.');
+Check('http', plain, 18480);
+Stop(plain);
+
+const secure := ListenTls(18443, '', '', '', '');
+AssertTrue(secure >= 0, 'ListenTls returns a handle.');
+Check('https', secure, 18443);
+Stop(secure);

@@ -1132,6 +1132,10 @@ type of
       Result := Self.FListW;
     end;
 
+    public method CardHeight(): Double;
+      Result := Self.FH;
+    end;
+
     private method Clamp();
       var Most := Self.FPage.Height - Self.FView;
       if Self.FScroll > Most then Self.FScroll := Most;
@@ -2611,6 +2615,11 @@ type of
         if (Col >= Self.FCardFrom) and (Col <= Self.FCardTo) then exit True;
         if (Y >= Self.FCardTopY + LH * 0.5) and (X >= Self.FCardL - 4) and (X <= Self.FCardR) then exit True;
       end;
+      if (X < Self.FCardL - 4) or (X > Self.FCardR + 4) then exit;
+      var CardH := Self.FCard.CardHeight();
+      var Below := Self.FCardTopY + LH + 1;
+      if (Y > Below) and (Y <= Below + CardH + 4) then exit True;
+      if (Below + CardH > Self.FHeight) and (Y < Self.FCardTopY - 2) and (Y >= Self.FCardTopY - 3 - CardH - 4) then exit True;
     end;
 
     public method CardLeft();

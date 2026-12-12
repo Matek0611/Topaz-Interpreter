@@ -1,0 +1,18 @@
+module Meta;
+
+use REST.Attributes(HttpGet, Controller);
+use REST.Context(RestContext);
+use REST.Results(RestResult, Ok);
+use REST.Router(Describe);
+
+type of
+
+  @Controller('/meta')
+  MetaRoutes = component
+    @HttpGet('/routes')
+    public method Routes(ACtx: RestContext): RestResult;
+      Result := Ok(Describe());
+    end;
+  end;
+
+end;

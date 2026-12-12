@@ -1,0 +1,219 @@
+use Core.Diagnostics(*);
+use Core.Reflection(GetAttributes, GetModuleFunctions, GetMethodNames, GetMethodAttributes, CallMethod, GetFunction);
+use Core.Http(Listen, Next, NextWait, RespondEx, Stop);
+use Core.Net(Start, IsDone, Response, Release, Verify);
+use Core.DateTime(Now);
+use Core.Text(Upper);
+use Crystal.Math(Point);
+
+type Route = attribute(function, method, repeatable)
+  Path: String;
+  Verb: String := 'GET';
+end;
+
+var Passed := 0;
+var Failed := 0;
+
+function Report(AName: String, AOk: Boolean, ANote: String);
+  if AOk then begin
+    Passed += 1;
+    PrintLine('PASS  ' + AName);
+  end else begin
+    Failed += 1;
+    PrintLine('FAIL  ' + AName + '  ' + ANote);
+  end;
+end;
+
+@Route('/slow/{id}')
+@Async
+function SlowHandler(AId: String): String;
+  System.Sleep(300);
+  Result := 'slow:' + AId;
+end;
+
+@Route('/fast')
+function FastHandler(AId: String): String;
+  Result := 'fast:' + AId;
+end;
+
+{** Risk 3: attribute plus @Async on one function. *}
+try
+  var attrs := GetAttributes(SlowHandler);
+  var count := 0;
+  for var a in attrs do count += 1;
+  Report('attributes survive @Async', (count = 1) and (attrs[0].Path = '/slow/{id}'), 'count=' + String(count));
+except
+  Report('attributes survive @Async', False, 'raised');
+end;
+
+{** Dynamic call through a variable returns a Task. *}
+try
+  var handler := SlowHandler;
+  var pending := handler('7');
+  Report('call via variable returns task', pending.Wait() = 'slow:7', 'wrong result');
+except
+  Report('call via variable returns task', False, 'raised');
+end;
+
+{** Handlers stored in a table (what the router needs). *}
+try
+  var table: array of auto := [];
+  table.Add(SlowHandler);
+  table.Add(FastHandler);
+  var viaTable := table[0]('9');
+  Report('handler table: async entry', viaTable.Wait() = 'slow:9', 'wrong result');
+  Report('handler table: sync entry', table[1]('3') = 'fast:3', 'wrong result');
+except
+  Report('handler table', False, 'raised');
+end;
+
+{** Pool concurrency: two 300ms tasks should overlap. *}
+try
+  var begun := Now();
+  var t1 := SlowHandler('a');
+  var t2 := SlowHandler('b');
+  t1.Wait();
+  t2.Wait();
+  var took := Now() - begun;
+  Report('two tasks overlap (' + String(took) + ' ms)', took < 550, 'serial');
+except
+  Report('two tasks overlap', False, 'raised');
+end;
+
+@Async
+function SpinHandler(AId: String): String;
+  var deadline := Now() + 300;
+  while Now() < deadline do;
+  Result := 'spin:' + AId;
+end;
+
+{** Same overlap check with CPU-bound work, to tell a one-worker pool from a Sleep that blocks the pool. *}
+try
+  var begun := Now();
+  var s1 := SpinHandler('a');
+  var s2 := SpinHandler('b');
+  s1.Wait();
+  s2.Wait();
+  var took := Now() - begun;
+  Report('two spinning tasks overlap (' + String(took) + ' ms)', took < 550, 'serial');
+except
+  Report('two spinning tasks overlap', False, 'raised');
+end;
+
+type Handlers = component
+  @Route('/m/{id}')
+  public method Hello(AId: String): String;
+    Result := 'hi:' + AId;
+  end;
+
+  @Route('/am/{id}')
+  @Async
+  public method Napping(AId: String): String;
+    System.Sleep(300);
+    Result := 'nap:' + AId;
+  end;
+
+  private method Hidden(AId: String): String;
+    Result := 'hidden';
+  end;
+end;
+
+{** New natives: method enumeration, attributes and invocation by name. *}
+try
+  var service: Handlers := Handlers();
+  var names := GetMethodNames(service);
+  var hasHello := False;
+  var hasHidden := False;
+  for var n in names do begin
+    if Upper(n) = 'HELLO' then hasHello := True;
+    if Upper(n) = 'HIDDEN' then hasHidden := True;
+  end;
+  Report('GetMethodNames lists public methods only', hasHello and not hasHidden, String(names.Size()));
+  var attrs := GetMethodAttributes(service, 'Hello');
+  Report('GetMethodAttributes reads route', attrs[0].Path = '/m/{id}', '');
+  Report('CallMethod runs a sync method', CallMethod(service, 'Hello', '42') = 'hi:42', '');
+except
+  Report('method reflection natives', False, 'raised');
+end;
+
+try
+  var service: Handlers := Handlers();
+  var begun := Now();
+  var m1 := CallMethod(service, 'Napping', 'a');
+  var m2 := CallMethod(service, 'Napping', 'b');
+  var r1 := m1.Wait();
+  var r2 := m2.Wait();
+  var took := Now() - begun;
+  Report('CallMethod on @Async method returns a task', (r1 = 'nap:a') and (r2 = 'nap:b'), '');
+  Report('sleeping tasks now overlap (' + String(took) + ' ms)', took < 550, 'serial');
+except
+  Report('CallMethod on @Async method', False, 'raised');
+end;
+
+try
+  var found := GetFunction('Crystal.Math', 'Clamp');
+  var none := GetAttributes(found);
+  Report('GetFunction returns a function value', none.Size() = 0, '');
+except
+  Report('GetFunction returns a function value', False, 'raised');
+end;
+
+{** Reflection gaps: is a function reachable by name? *}
+try
+  var names := GetModuleFunctions('Core.Http');
+  Report('GetModuleFunctions lists names only (informational)', names.Size() > 0, '');
+except
+  Report('GetModuleFunctions', False, 'raised');
+end;
+
+{** Risks 1 and 4: loop thread owns the socket, tasks complete in the pool. *}
+function Pump(AServer: Integer, AClients: array of Integer, ATimeoutMs: Integer): array of String;
+  Result := [];
+  var inflight := [SpinHandler('')];
+  inflight.Clear();
+  var ids: array of LongInteger := [];
+  var begun := Now();
+  var answered := 0;
+  while (answered < AClients.Size()) and (Now() - begun < ATimeoutMs) do begin
+    var incoming := NextWait(AServer, 5);
+    if incoming.Size() > 0 then begin
+      inflight.Add(SpinHandler(incoming[2]));
+      ids.Add(LongInteger(incoming[0]));
+    end;
+    var i := 0;
+    while i < inflight.Size() do begin
+      if inflight[i].IsDone then begin
+        RespondEx(AServer, ids[i], 200, ['Content-Type: text/plain'], inflight[i].&Result);
+        inflight.Remove(i);
+        ids.Remove(i);
+        answered += 1;
+      end else
+        i += 1;
+    end;
+  end;
+end;
+
+Verify(0);
+var server := Listen(18490, '');
+Report('Listen returns handle', server >= 0, '');
+var begun := Now();
+var jobs: array of Integer := [];
+jobs.Add(Start('GET', 'http://127.0.0.1:18490/x', [], ''));
+jobs.Add(Start('GET', 'http://127.0.0.1:18490/y', [], ''));
+Pump(server, jobs, 5000);
+var waits := 0;
+for var job in jobs do begin
+  while (not IsDone(job)) and (waits < 400000000) do waits += 1;
+end;
+var took := Now() - begun;
+var bodies: array of String := [];
+for var job in jobs do begin
+  bodies.Add(Response(job)[1]);
+  Release(job);
+end;
+Report('loop + @Async handlers answer both requests', (bodies[0] = 'spin:/x') and (bodies[1] = 'spin:/y'),
+  bodies[0] + ' | ' + bodies[1]);
+Report('http requests overlap (' + String(took) + ' ms)', took < 550, 'serial');
+Stop(server);
+
+PrintLine('Probe: ' + String(Passed) + ' passed, ' + String(Failed) + ' failed.');

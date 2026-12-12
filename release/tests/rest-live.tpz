@@ -1,0 +1,70 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.DateTime(Now);
+use Core.Net(Start as BeginRequest, IsDone, Response, Release, Verify);
+use REST.Attributes(Route, HttpGet);
+use REST.Context(RestContext);
+use REST.Results(RestResult, Ok);
+use REST.Router(AddFunction);
+use REST.Server(Start, Poll, Shutdown);
+
+@HttpGet('/fast')
+function Fast(ACtx: RestContext): RestResult;
+  Result := Ok(#['route': 'fast']);
+end;
+
+@HttpGet('/slow/{id}')
+@Async
+function Slow(ACtx: RestContext): RestResult;
+  System.Sleep(300);
+  Result := Ok(#['slow': ACtx.Param('id')]);
+end;
+
+@Route('/stuck', Timeout := 100)
+@Async
+function Stuck(ACtx: RestContext): RestResult;
+  System.Sleep(600);
+  Result := Ok(#['late': True]);
+end;
+
+AddFunction(Fast);
+AddFunction(Slow);
+AddFunction(Stuck);
+
+Verify(0);
+AssertTrue(Start(18495), 'The REST server starts listening.');
+
+function Fetch(AUrls: array of String): array of String;
+  Result := [];
+  var Jobs: array of Integer := [];
+  for var Url in AUrls do Jobs.Add(BeginRequest('GET', 'http://127.0.0.1:18495' + Url, [], ''));
+  var Limit := Now() + 8000;
+  var Open := Jobs.Size();
+  while (Open > 0) and (Now() < Limit) do begin
+    Poll(5);
+    Open := 0;
+    for var Job in Jobs do
+      if not IsDone(Job) then Open += 1;
+  end;
+  for var Job in Jobs do begin
+    var Answer := Response(Job);
+    Result.Add(Answer[0] + '|' + Answer[1]);
+    Release(Job);
+  end;
+end;
+
+var begun := Now();
+var answers := Fetch(['/slow/1', '/slow/2', '/slow/3', '/fast']);
+var took := Now() - begun;
+AssertTrue(Find(answers[0], '200|{"slow":"1"}', 0) = 0, 'First async request answered: ' + answers[0]);
+AssertTrue(Find(answers[1], '200|{"slow":"2"}', 0) = 0, 'Second async request answered: ' + answers[1]);
+AssertTrue(Find(answers[2], '200|{"slow":"3"}', 0) = 0, 'Third async request answered: ' + answers[2]);
+AssertTrue(Find(answers[3], '200|{"route":"fast"}', 0) = 0, 'A sync request answers while others run: ' + answers[3]);
+AssertTrue(took < 700, 'Three 300 ms handlers overlap (' + String(took) + ' ms).');
+
+var errors := Fetch(['/nowhere', '/stuck']);
+AssertTrue(Find(errors[0], '404|', 0) = 0, 'An unknown path answers 404 over the wire: ' + errors[0]);
+AssertTrue(Find(errors[1], '504|', 0) = 0, 'A handler over its Timeout answers 504: ' + errors[1]);
+
+Shutdown(200);
+PrintLine('REST live tests passed.');

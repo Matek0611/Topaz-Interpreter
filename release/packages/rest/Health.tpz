@@ -1,0 +1,11 @@
+module Health;
+
+use REST.Attributes(HttpGet);
+use REST.Context(RestContext);
+use REST.Results(RestResult, Ok);
+
+{** Liveness probe: answers 200 with a status document. Register it with AddModule('REST.Health'). *}
+@HttpGet('/health')
+function Check(ACtx: RestContext): RestResult;
+  Result := Ok(#['status': 'ok']);
+end;

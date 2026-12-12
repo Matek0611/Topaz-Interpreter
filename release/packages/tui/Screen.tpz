@@ -1,0 +1,104 @@
+module Screen;
+
+use Core.TUI(Open as NativeOpen, Close as NativeClose, Width as NativeWidth, Height as NativeHeight, Clear as NativeClear, Put as NativePut, Fill as NativeFill, Box as NativeBox, Cursor as NativeCursor, Present as NativePresent, Poll as NativePoll);
+
+const EVENT_NONE := 0;
+const EVENT_KEY := 1;
+const EVENT_SHIFT := 2;
+const EVENT_MOUSE_DOWN := 3;
+const EVENT_MOUSE_UP := 4;
+const EVENT_MOUSE_MOVE := 5;
+const EVENT_MOUSE_WHEEL := 6;
+const EVENT_MOUSE_DOUBLE := 7;
+const EVENT_RESIZE := 8;
+
+const STYLE_BOLD := 1;
+const STYLE_ITALIC := 2;
+const STYLE_FAINT := 4;
+const STYLE_UNDERLINE := 8;
+const STYLE_STRIKE := 16;
+const STYLE_OVERLINE := 32;
+const STYLE_BLINK := 64;
+
+const SHIFT_SHIFT := 1;
+const SHIFT_CTRL := 2;
+const SHIFT_ALT := 4;
+
+const LINE_SIMPLE := 0;
+const LINE_SINGLE := 1;
+const LINE_ROUNDED := 2;
+const LINE_HEAVY := 3;
+const LINE_DASHED := 4;
+const LINE_DASHED_HEAVY := 5;
+const LINE_DOUBLE := 6;
+
+const COLOR_DEFAULT := 0;
+
+{** Packs a true color into the single integer accepted by every drawing call. *}
+function Rgb(ARed: Integer, AGreen: Integer, ABlue: Integer): Integer;
+  Result := 16777216 + ARed * 65536 + AGreen * 256 + ABlue;
+end;
+
+{** Selects an entry of the 256 color palette (0..255); 0 as a color means the terminal default. *}
+function Indexed(AIndex: Integer): Integer;
+  Result := AIndex + 1;
+end;
+
+{** Switches the terminal to raw mode and takes over the screen. *}
+function Open(): Boolean;
+  Result := NativeOpen();
+end;
+
+{** Restores the terminal. Always call it, preferably from a finally block. *}
+function Close(): Boolean;
+  Result := NativeClose();
+end;
+
+{** Current terminal width in cells. *}
+function Width(): Integer;
+  Result := NativeWidth();
+end;
+
+{** Current terminal height in cells. *}
+function Height(): Integer;
+  Result := NativeHeight();
+end;
+
+{** Fills the whole off-screen buffer with one background color. *}
+function Clear(ABackground: Integer := 0): Boolean;
+  Result := NativeClear(ABackground);
+end;
+
+{** Writes text starting at a cell. Nothing is shown until Present. *}
+function Put(AX: Integer, AY: Integer, AText: String, AForeground: Integer := 0, ABackground: Integer := 0, AStyles: Integer := 0): Boolean;
+  Result := NativePut(AX, AY, AText, AForeground, ABackground, AStyles);
+end;
+
+{** Fills a rectangle with one character. *}
+function Fill(AX: Integer, AY: Integer, AWidth: Integer, AHeight: Integer, AChar: String := ' ', AForeground: Integer := 0, ABackground: Integer := 0): Boolean;
+  Result := NativeFill(AX, AY, AWidth, AHeight, AChar, AForeground, ABackground);
+end;
+
+{** Draws a bordered rectangle using one of the LINE_ styles. *}
+function Box(AX: Integer, AY: Integer, AWidth: Integer, AHeight: Integer, ALine: Integer := 1, AForeground: Integer := 0, ABackground: Integer := 0): Boolean;
+  Result := NativeBox(AX, AY, AWidth, AHeight, ALine, AForeground, ABackground);
+end;
+
+{** Places the terminal cursor. *}
+function Cursor(AX: Integer, AY: Integer): Boolean;
+  Result := NativeCursor(AX, AY);
+end;
+
+{** Sends the off-screen buffer to the terminal, writing only changed cells. *}
+function Present(): Boolean;
+  Result := NativePresent();
+end;
+
+{** Waits up to ATimeout milliseconds (-1 waits forever) and returns
+    [kind, key, shift, x, y, buttons, wheel] as integers, or an empty array when
+    nothing happened. For a resize, x and y hold the new width and height. *}
+function Poll(ATimeout: Integer): array of Integer;
+  Result := [];
+  const Raw := NativePoll(ATimeout);
+  for var Item in Raw do Result.Add(LongInteger(Item));
+end;

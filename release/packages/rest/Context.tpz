@@ -1,0 +1,75 @@
+module Context;
+
+use Core.Text(Find, Copy, Length, Upper, Trim, SplitLines);
+use Core.Encoding(UrlDecode);
+use Core.Json(Read);
+use REST.Util(Split);
+
+type of
+
+  RestContext = component
+    public var Verb: String;
+    public var Path: String;
+    public var RawQuery: String;
+    public var Body: String;
+    public var RawHeaders: String;
+    public var ParamNames: array of String;
+    public var ParamValues: array of String;
+    public var QueryNames: array of String;
+    public var QueryValues: array of String;
+
+    constructor New(AVerb: String, APath: String, AQuery: String, ABody: String, AHeaders: String);
+      Self.Verb := AVerb;
+      Self.Path := APath;
+      Self.RawQuery := AQuery;
+      Self.Body := ABody;
+      Self.RawHeaders := AHeaders;
+      Self.ParamNames := [];
+      Self.ParamValues := [];
+      Self.QueryNames := [];
+      Self.QueryValues := [];
+      if AQuery <> '' then
+        for var Pair in Split(AQuery, '&') do begin
+          var Eq := Find(Pair, '=', 0);
+          if Eq < 0 then begin
+            Self.QueryNames.Add(UrlDecode(Pair));
+            Self.QueryValues.Add('');
+          end else begin
+            Self.QueryNames.Add(UrlDecode(Copy(Pair, 0, Eq)));
+            Self.QueryValues.Add(UrlDecode(Copy(Pair, Eq + 1, Length(Pair) - Eq - 1)));
+          end;
+        end;
+    end;
+
+    public method SetParam(AName: String, AValue: String);
+      Self.ParamNames.Add(AName);
+      Self.ParamValues.Add(AValue);
+    end;
+
+    public method Param(AName: String): String;
+      Result := '';
+      for var I := 0..Self.ParamNames.Size() - 1 do
+        if Upper(Self.ParamNames[I]) = Upper(AName) then Result := Self.ParamValues[I];
+    end;
+
+    public method Query(AName: String, ADefault: String): String;
+      Result := ADefault;
+      for var I := 0..Self.QueryNames.Size() - 1 do
+        if Self.QueryNames[I] = AName then Result := Self.QueryValues[I];
+    end;
+
+    public method Header(AName: String): String;
+      Result := '';
+      for var Line in SplitLines(Self.RawHeaders) do begin
+        var Colon := Find(Line, ':', 0);
+        if (Colon > 0) and (Upper(Trim(Copy(Line, 0, Colon))) = Upper(AName)) then
+          Result := Trim(Copy(Line, Colon + 1, Length(Line) - Colon - 1));
+      end;
+    end;
+
+    public method JsonValue(APath: String): String;
+      Result := Read(Self.Body, APath);
+    end;
+  end;
+
+end;

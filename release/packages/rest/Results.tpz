@@ -1,0 +1,65 @@
+module Results;
+
+use REST.Json(ToJson);
+
+type of
+
+  RestResult = component
+    public var Status: Integer;
+    public var Body: String;
+    public var ContentType: String;
+    public var Headers: array of String;
+
+    constructor New(AStatus: Integer, ABody: String, AContentType: String);
+      Self.Status := AStatus;
+      Self.Body := ABody;
+      Self.ContentType := AContentType;
+      Self.Headers := [];
+    end;
+
+    public method AddHeader(AName: String, AValue: String): RestResult;
+      Self.Headers.Add(AName + ': ' + AValue);
+      Result := Self;
+    end;
+  end;
+
+end;
+
+{** A result with an explicit status and a value serialized as JSON. *}
+function JsonResult(AStatus: Integer, AValue: auto): RestResult;
+  Result := RestResult.New(AStatus, ToJson(AValue), 'application/json; charset=utf-8');
+end;
+
+{** 200 with a JSON body. *}
+function Ok(AValue: auto): RestResult;
+  Result := JsonResult(200, AValue);
+end;
+
+{** 201 with a JSON body and an optional Location header. *}
+function Created(AValue: auto, ALocation: String): RestResult;
+  Result := JsonResult(201, AValue);
+  if ALocation <> '' then Result.AddHeader('Location', ALocation);
+end;
+
+{** 204 with no body. *}
+function NoContent(): RestResult;
+  Result := RestResult.New(204, '', '');
+end;
+
+{** A plain text result. *}
+function PlainText(AStatus: Integer, AText: String): RestResult;
+  Result := RestResult.New(AStatus, AText, 'text/plain; charset=utf-8');
+end;
+
+{** An RFC 7807 problem document. *}
+function Problem(AStatus: Integer, ATitle: String, ADetail: String): RestResult;
+  Result := RestResult.New(AStatus, ToJson(#['title': ATitle, 'status': AStatus, 'detail': ADetail]), 'application/problem+json; charset=utf-8');
+end;
+
+function BadRequest(ADetail: String): RestResult;
+  Result := Problem(400, 'Bad Request', ADetail);
+end;
+
+function NotFound(ADetail: String): RestResult;
+  Result := Problem(404, 'Not Found', ADetail);
+end;

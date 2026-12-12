@@ -38,6 +38,7 @@ procedure RegisterStdOS(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdLanguage(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdNet(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdHTTP(AVM: TTopazVirtualMachineBase);
+procedure RegisterStdTUI(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdJSON(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdLocalization(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdEncoding(AVM: TTopazVirtualMachineBase);
@@ -52,7 +53,7 @@ function CreateArrayOperations(AVM: TTopazVirtualMachineBase;
 implementation
 
 uses Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topaz.NativesAPI,
-  Topaz.Parser.Common, Topaz.UI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, fphttpclient, opensslsockets, fphttpserver, httpdefs, syncobjs, sockets, Topaz.Structure,
+  Topaz.Parser.Common, Topaz.UI, Topaz.TUI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, Topaz.HTTP, Topaz.TLS, syncobjs, sockets, Topaz.Structure,
   Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
   Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer, Topaz.Packages;
 
@@ -94,6 +95,7 @@ end;
 {$i inc/topaz.natives.core.inc}
 {$i inc/topaz.natives.data.inc}
 {$i inc/topaz.natives.net.inc}
+{$i inc/topaz.natives.tui.inc}
 {$i inc/topaz.natives.language.inc}
 {$i inc/topaz.natives.resources.inc}
 {$i inc/topaz.natives.systeminfo.inc}

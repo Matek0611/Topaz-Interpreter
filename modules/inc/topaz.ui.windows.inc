@@ -8522,6 +8522,8 @@ procedure Win32TrackAnimation(var AList: TTopazUIElements; AElement: PTopazUIEle
 
 {$i topaz.ui.windows.elements.inc}
 {$i topaz.ui.windows.menus.inc}
+{$i topaz.ui.windows.tray.inc}
+{$i topaz.ui.windows.toast.inc}
 
 function Win32PopupParentAtPoint(AWindow: PTopazUIWindow;
   const APoint: TPoint; AIncludeOwner: Boolean = False): PTopazUIWindow;

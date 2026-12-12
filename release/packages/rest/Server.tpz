@@ -1,0 +1,222 @@
+module Server;
+
+use Core.Http(Listen, ListenTls, NextWait, RespondEx, Stop);
+use Core.Reflection(TypeName, CallMethod);
+use Core.DateTime(Now);
+use REST.Util(StartsWith);
+use REST.Context(RestContext);
+use REST.Results(RestResult, Problem, JsonResult, NoContent);
+use REST.Router(Lookup, TimeoutOf, RouteMatch, IsMethodAt, TargetAt, MethodNameAt, HandlerAt);
+
+type of
+
+  InFlight = component
+    public var Id: LongInteger;
+    public var Started: LongInteger;
+    public var Limit: Integer;
+
+    constructor New(AId: LongInteger, AStarted: LongInteger, ALimit: Integer);
+      Self.Id := AId;
+      Self.Started := AStarted;
+      Self.Limit := ALimit;
+    end;
+  end;
+
+  Completion = component
+    public var Id: LongInteger;
+    public var Reply: RestResult;
+
+    constructor New(AId: LongInteger, AReply: RestResult);
+      Self.Id := AId;
+      Self.Reply := AReply;
+    end;
+  end;
+
+end;
+
+var Listener: Integer := -1;
+var Running: Boolean := False;
+var DefaultTimeout: Integer := 30000;
+var Flying: array of InFlight := [];
+var Completed: array of Completion := [];
+
+{** Sets the time in milliseconds after which an @Async request is answered with 504. Zero disables it. *}
+function SetDefaultTimeout(AMilliseconds: Integer);
+  DefaultTimeout := AMilliseconds;
+end;
+
+function IsTask(AValue: auto): Boolean;
+  Result := StartsWith(TypeName(AValue), 'TASK');
+end;
+
+function Failure(): RestResult;
+  Result := Problem(500, 'Internal Server Error', 'The handler failed.');
+end;
+
+function Reject(AMatch: RouteMatch, AVerb: String): RestResult;
+  if (AVerb = 'OPTIONS') and (AMatch.Allow <> '') then begin
+    Result := NoContent();
+    Result.AddHeader('Allow', AMatch.Allow);
+  end else if AMatch.Status = 405 then begin
+    Result := Problem(405, 'Method Not Allowed', 'Allowed: ' + AMatch.Allow);
+    Result.AddHeader('Allow', AMatch.Allow);
+  end else
+    Result := Problem(404, 'Not Found', 'No route matches this path.');
+end;
+
+function Build(AMatch: RouteMatch, AVerb: String, APath: String, AQuery: String, ABody: String, AHeaders: String): RestContext;
+  Result := RestContext.New(AVerb, APath, AQuery, ABody, AHeaders);
+  for var I := 0..AMatch.ParamNames.Size() - 1 do
+    Result.SetParam(AMatch.ParamNames[I], AMatch.ParamValues[I]);
+end;
+
+function Shape(AValue: auto): RestResult;
+  if TypeName(AValue) = 'RESTRESULT' then
+    Result := AValue
+  else
+    Result := JsonResult(200, AValue);
+end;
+
+function Settle(AValue: auto): RestResult;
+  if IsTask(AValue) then
+    Result := Shape(AValue.Wait())
+  else
+    Result := Shape(AValue);
+end;
+
+{** Runs a request through the router without a socket and waits for async handlers. Useful in tests. *}
+function Handle(AVerb: String, APath: String, AQuery: String, ABody: String, AHeaders: String): RestResult;
+  var Found := Lookup(AVerb, APath);
+  if Found.Status <> 200 then
+    Result := Reject(Found, AVerb)
+  else
+    try
+      var Context := Build(Found, AVerb, APath, AQuery, ABody, AHeaders);
+      if IsMethodAt(Found.Index) then
+        Result := Settle(CallMethod(TargetAt(Found.Index), MethodNameAt(Found.Index), Context))
+      else
+        Result := Settle(HandlerAt(Found.Index)(Context));
+    except
+      Result := Failure();
+    end;
+end;
+
+@Async
+function Watch(AId: LongInteger, ATask: auto);
+  var Answer: RestResult;
+  try
+    Answer := Settle(ATask);
+  except
+    Answer := Failure();
+  end;
+  Completed.Add(Completion.New(AId, Answer));
+end;
+
+function Reply(AId: LongInteger, AResult: RestResult);
+  var Lines: array of String := [];
+  if AResult.ContentType <> '' then Lines.Add('Content-Type: ' + AResult.ContentType);
+  for var Line in AResult.Headers do Lines.Add(Line);
+  RespondEx(Listener, AId, AResult.Status, Lines, AResult.Body);
+end;
+
+function Finish(AId: LongInteger, ALimit: Integer, AValue: auto);
+  if IsTask(AValue) then begin
+    Flying.Add(InFlight.New(AId, Now(), ALimit));
+    Watch(AId, AValue);
+  end else
+    Reply(AId, Settle(AValue));
+end;
+
+function Accept(AIncoming: array of String);
+  var Id := LongInteger(AIncoming[0]);
+  var Verb := AIncoming[1];
+  var Found := Lookup(Verb, AIncoming[2]);
+  if Found.Status <> 200 then begin
+    Reply(Id, Reject(Found, Verb));
+    exit;
+  end;
+  try
+    var Context := Build(Found, Verb, AIncoming[2], AIncoming[3], AIncoming[4], AIncoming[5]);
+    var Limit := TimeoutOf(Found.Index);
+    if Limit = 0 then Limit := DefaultTimeout;
+    if IsMethodAt(Found.Index) then
+      Finish(Id, Limit, CallMethod(TargetAt(Found.Index), MethodNameAt(Found.Index), Context))
+    else
+      Finish(Id, Limit, HandlerAt(Found.Index)(Context));
+  except
+    Reply(Id, Failure());
+  end;
+end;
+
+function FlightIndex(AId: LongInteger): Integer;
+  Result := -1;
+  for var I := 0..Flying.Size() - 1 do
+    if Flying[I].Id = AId then Result := I;
+end;
+
+function Sweep();
+  while Completed.Size() > 0 do begin
+    var Done := Completed[0];
+    Completed.Remove(0);
+    var Slot := FlightIndex(Done.Id);
+    if Slot >= 0 then begin
+      Flying.Remove(Slot);
+      Reply(Done.Id, Done.Reply);
+    end;
+  end;
+  var I := 0;
+  while I < Flying.Size() do begin
+    if (Flying[I].Limit > 0) and (Now() - Flying[I].Started > Flying[I].Limit) then begin
+      Reply(Flying[I].Id, Problem(504, 'Gateway Timeout', 'The handler took too long.'));
+      Flying.Remove(I);
+    end else
+      I += 1;
+  end;
+end;
+
+{** Handles at most one new request and answers finished @Async requests. Waits up to AWaitMs for a request. Returns the number of requests still in flight. *}
+function Poll(AWaitMs: Integer): Integer;
+  var Wait := AWaitMs;
+  if (Flying.Size() > 0) and (Wait > 2) then Wait := 2;
+  var Incoming := NextWait(Listener, Wait);
+  if Incoming.Size() > 0 then Accept(Incoming);
+  Sweep();
+  Result := Flying.Size();
+end;
+
+{** Starts listening on a port over plain HTTP. *}
+function Start(APort: Integer): Boolean;
+  Listener := Listen(APort, '');
+  Running := Listener >= 0;
+  Result := Running;
+end;
+
+{** Starts listening on a port over HTTPS. *}
+function StartTls(APort: Integer, ACertFile: String, AKeyFile: String, APassword: String): Boolean;
+  Listener := ListenTls(APort, '', ACertFile, AKeyFile, APassword);
+  Running := Listener >= 0;
+  Result := Running;
+end;
+
+{** Serves requests until Halt is called. *}
+function Run();
+  while Running do Poll(50);
+end;
+
+{** Makes Run return after the current iteration. *}
+function Halt();
+  Running := False;
+end;
+
+{** Stops accepting requests, lets in-flight handlers finish for up to AGraceMs, then closes the listener. Handlers still running are answered 504 and their late results discarded. *}
+function Shutdown(AGraceMs: Integer);
+  Running := False;
+  var Deadline := Now() + AGraceMs;
+  while (Flying.Size() > 0) and (Now() < Deadline) do Poll(2);
+  for var Item in Flying do
+    Reply(Item.Id, Problem(503, 'Service Unavailable', 'The server is shutting down.'));
+  Flying.Clear();
+  Completed.Clear();
+  Stop(Listener);
+  Listener := -1;
+end;

@@ -1,0 +1,226 @@
+module Router;
+
+use Core.Text(Find, Copy, Length, Upper);
+use Core.Reflection(GetAttributes, GetMethodNames, GetMethodAttributes, CallMethod, TypeName, GetModuleFunctions, GetFunction, GetModuleTypes, GetModuleType, CreateInstance);
+use REST.Util(Split, StartsWith, IsDigits);
+use REST.Context(RestContext);
+
+type of
+
+  RouteMatch = component
+    public var Status: Integer;
+    public var Index: Integer;
+    public var Allow: String;
+    public var ParamNames: array of String;
+    public var ParamValues: array of String;
+
+    constructor New();
+      Self.Status := 404;
+      Self.Index := -1;
+      Self.Allow := '';
+      Self.ParamNames := [];
+      Self.ParamValues := [];
+    end;
+  end;
+
+end;
+
+var Verbs: array of String := [];
+var Patterns: array of String := [];
+var Handlers: array of auto := [];
+var Targets: array of auto := [];
+var MethodNames: array of String := [];
+var IsMethod: array of Boolean := [];
+var Timeouts: array of Integer := [];
+var Capture: String := '';
+
+{** Removes every route. *}
+function Clear();
+  Verbs := [];
+  Patterns := [];
+  Handlers := [];
+  Targets := [];
+  MethodNames := [];
+  IsMethod := [];
+  Timeouts := [];
+end;
+
+{** Number of registered routes. *}
+function Count(): Integer;
+  Result := Verbs.Size();
+end;
+
+function Join(APrefix: String, APath: String): String;
+  Result := APrefix + APath;
+  if (Length(Result) = 0) or (Copy(Result, 0, 1) <> '/') then Result := '/' + Result;
+end;
+
+function AddRoute(AVerb: String, APattern: String, AHandler: auto, ATarget: auto, AMethodName: String, AIsMethod: Boolean, ATimeout: Integer);
+  Verbs.Add(Upper(AVerb));
+  Patterns.Add(APattern);
+  Handlers.Add(AHandler);
+  Targets.Add(ATarget);
+  MethodNames.Add(AMethodName);
+  IsMethod.Add(AIsMethod);
+  Timeouts.Add(ATimeout);
+end;
+
+function Absorb(AAttributes: auto, APrefix: String, AHandler: auto, ATarget: auto, AMethodName: String, AIsMethod: Boolean): Integer;
+  Result := 0;
+  for var Attr in AAttributes do begin
+    var Kind := TypeName(Attr);
+    if Kind = 'ROUTE' then begin
+      AddRoute(Attr.Verb, Join(APrefix, Attr.Path), AHandler, ATarget, AMethodName, AIsMethod, Attr.Timeout);
+      Result += 1;
+    end else if (Kind = 'HTTPGET') or (Kind = 'HTTPPOST') or (Kind = 'HTTPPUT') or (Kind = 'HTTPPATCH') or (Kind = 'HTTPDELETE') then begin
+      AddRoute(Copy(Kind, 4, Length(Kind) - 4), Join(APrefix, Attr.Path), AHandler, ATarget, AMethodName, AIsMethod, Attr.Timeout);
+      Result += 1;
+    end;
+  end;
+end;
+
+{** Registers a function that carries @Route, @Get, @Post, @Put, @Patch or @Delete. Returns the number of routes added. *}
+function AddFunction(AHandler: auto): Integer;
+  Result := Absorb(GetAttributes(AHandler), '', AHandler, 0, '', False);
+end;
+
+{** Registers several functions at once. Returns the number of routes added. *}
+function AddFunctions(AHandlers: array of auto): Integer;
+  Result := 0;
+  for var Handler in AHandlers do
+    Result += AddFunction(Handler);
+end;
+
+{** Registers every attributed public method of a component, honouring its @Controller prefix. *}
+function AddController(AController: auto): Integer;
+  var Prefix := '';
+  for var Attr in GetAttributes(AController) do
+    if TypeName(Attr) = 'CONTROLLER' then Prefix := Attr.Prefix;
+  Result := 0;
+  for var Name in GetMethodNames(AController) do
+    Result += Absorb(GetMethodAttributes(AController, Name), Prefix, 0, AController, Name, True);
+end;
+
+{** Registers every route-attributed function and every @Controller component of an imported module. The module must already be imported with use. Functions with several overloads are skipped, and a controller needs a constructor that takes no arguments. Returns the number of routes added. *}
+function AddModule(AModule: String): Integer;
+  Result := 0;
+  for var Name in GetModuleFunctions(AModule) do begin
+    var Skipped := False;
+    try
+      var Found := GetFunction(AModule, Name);
+      Result += Absorb(GetAttributes(Found), '', Found, 0, '', False);
+    except
+      Skipped := True;
+    end;
+  end;
+  for var TypeLabel in GetModuleTypes(AModule) do begin
+    var Skipped := False;
+    try
+      var TypeValue := GetModuleType(AModule, TypeLabel);
+      var IsController := False;
+      for var Attr in GetAttributes(TypeValue) do
+        if TypeName(Attr) = 'CONTROLLER' then IsController := True;
+      if IsController then Result += AddController(CreateInstance(TypeValue));
+    except
+      Skipped := True;
+    end;
+  end;
+end;
+
+{** One line per route, as VERB pattern, in registration order. *}
+function Describe(): array of String;
+  Result := [];
+  for var I := 0..Verbs.Size() - 1 do
+    Result.Add(Verbs[I] + ' ' + Patterns[I]);
+end;
+
+function SegmentMatches(ASegment: String, AValue: String): Integer;
+  Result := 0;
+  Capture := '';
+  if (Length(ASegment) > 2) and (Copy(ASegment, 0, 1) = '{') then begin
+    var Inner := Copy(ASegment, 1, Length(ASegment) - 2);
+    var Colon := Find(Inner, ':', 0);
+    var Constraint := '';
+    Capture := Inner;
+    if Colon >= 0 then begin
+      Capture := Copy(Inner, 0, Colon);
+      Constraint := Copy(Inner, Colon + 1, Length(Inner) - Colon - 1);
+    end;
+    if (Length(AValue) > 0) and ((Constraint <> 'int') or IsDigits(AValue)) then Result := 1 else Result := -1;
+  end else if ASegment = AValue then
+    Result := 2
+  else
+    Result := -1;
+end;
+
+{** Finds the route for a verb and path. Status is 200 on a match, 405 when only other verbs match, otherwise 404. *}
+function Lookup(AVerb: String, APath: String): RouteMatch;
+  Result := RouteMatch.New();
+  var PathSegments := Split(APath, '/');
+  var Best := -1;
+  var BestScore := -1;
+  for var I := 0..Verbs.Size() - 1 do begin
+    var PatternSegments := Split(Patterns[I], '/');
+    if PatternSegments.Size() = PathSegments.Size() then begin
+      var Score := 0;
+      var Fits := True;
+      var Names: array of String := [];
+      var Values: array of String := [];
+      for var S := 0..PatternSegments.Size() - 1 do begin
+        var Kind := SegmentMatches(PatternSegments[S], PathSegments[S]);
+        if Kind < 0 then Fits := False
+        else begin
+          Score += Kind;
+          if Capture <> '' then begin
+            Names.Add(Capture);
+            Values.Add(PathSegments[S]);
+          end;
+        end;
+      end;
+      if Fits then begin
+        if Result.Allow <> '' then Result.Allow := Result.Allow + ', ';
+        Result.Allow := Result.Allow + Verbs[I];
+        var Wanted := Upper(AVerb);
+        if (Verbs[I] = Wanted) or ((Wanted = 'HEAD') and (Verbs[I] = 'GET')) then
+          if Score > BestScore then begin
+            Best := I;
+            BestScore := Score;
+            Result.ParamNames := Names;
+            Result.ParamValues := Values;
+          end;
+      end;
+    end;
+  end;
+  if Best >= 0 then begin
+    Result.Index := Best;
+    Result.Status := 200;
+  end else if Result.Allow <> '' then
+    Result.Status := 405
+  else
+    Result.Status := 404;
+end;
+
+{** Timeout in milliseconds declared on a route, or 0 for the server default. *}
+function TimeoutOf(AIndex: Integer): Integer;
+  Result := Timeouts[AIndex];
+end;
+
+{** True when the route belongs to a controller method rather than a plain function. *}
+function IsMethodAt(AIndex: Integer): Boolean;
+  Result := IsMethod[AIndex];
+end;
+
+{** The controller instance of a method route. *}
+function TargetAt(AIndex: Integer): auto;
+  Result := Targets[AIndex];
+end;
+
+{** The method name of a controller route. *}
+function MethodNameAt(AIndex: Integer): String;
+  Result := MethodNames[AIndex];
+end;
+
+{** The function of a plain route. *}
+function HandlerAt(AIndex: Integer): auto;
+  Result := Handlers[AIndex];
+end;

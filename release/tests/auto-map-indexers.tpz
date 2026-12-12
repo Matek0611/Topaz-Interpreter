@@ -8,7 +8,8 @@ var ModuleCallMap := #['Ticks': System.Ticks()];
 AssertTrue(ModuleCallMap['Ticks'] >= BeforeModuleCall,
   'Qualified module calls must preserve enclosing map arguments.');
 
-@VarArgs function CheckMap();
+@VarArgs
+function CheckMap();
   var eventInfo := VarArgs[1];
   AssertTrue(eventInfo['Message'] = $8001,
     'A map passed through VarArgs should preserve indexed reads.');

@@ -1531,7 +1531,7 @@ var
     if Instruction.Src1.Typ in [dtSingle, dtDouble] then begin
       LoadFloat(Instruction.Src1, 16);
       LoadFloat(Instruction.Src2, 17);
-      Emit32($1E60201F or (17 shl 16) or (16 shl 5));
+      Emit32($1E602000 or (17 shl 16) or (16 shl 5)); // fcmp d16, d17
       case Instruction.Code of
         opCmpEqual: EmitCSet(0, 9);
         opCmpNotEqual: EmitCSet(1, 9);

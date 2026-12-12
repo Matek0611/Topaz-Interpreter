@@ -1,0 +1,34 @@
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+
+function Needs(A: Integer, B: Integer): Integer;
+  Result := A + B;
+end;
+
+var missingRejected := False;
+try
+  Needs(1);
+except of ERuntimeException:
+  missingRejected := True;
+end;
+AssertTrue(missingRejected, 'A call with too few arguments raises a catchable error.');
+
+function Optional(A: Integer, B: Integer := 7): Integer;
+  Result := A + B;
+end;
+AssertTrue(Optional(1) = 8, 'A trailing default fills a missing argument.');
+AssertTrue(Optional(1, 2) = 3, 'An explicit argument overrides the default.');
+
+function Negative(A: Integer := -5, B: Double := -1.5): Integer;
+  Result := A;
+end;
+AssertTrue(Negative() = -5, 'Negative integer defaults are accepted.');
+AssertTrue(Negative(2) = 2, 'Explicit arguments still win over negative defaults.');
+
+var nativeRejected := False;
+try
+  const position := Find('abc', 'b');
+except of ERuntimeException:
+  nativeRejected := True;
+end;
+AssertTrue(nativeRejected, 'A native called with missing arguments raises a catchable error.');

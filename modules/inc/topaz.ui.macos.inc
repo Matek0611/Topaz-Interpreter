@@ -359,6 +359,7 @@ type
 
 {$i topaz.ui.macos.elements.inc}
 {$i topaz.ui.macos.menus.inc}
+{$i topaz.ui.macos.tray.inc}
 
 { TTopazCocoaWindowMetadata }
 
@@ -1900,6 +1901,17 @@ begin
   end;
 end;
 
+// True when AClicked is the popup itself or a popup it was opened from.
+function CocoaInPopupChain(APopup, AClicked: PTopazUIWindow): Boolean;
+begin
+  Result := APopup = AClicked;
+  if not CocoaOpenPopup(AClicked) then exit;
+  while not Result and CocoaOpenPopup(APopup) do begin
+    APopup := APopup^.Parent;
+    Result := APopup = AClicked;
+  end;
+end;
+
 procedure CocoaBlurPopups(AApp: PTopazUIApplication; AClicked: PTopazUIWindow);
 var
   Targets: TCocoaPopupList;
@@ -1907,7 +1919,7 @@ var
 begin
   Targets := CocoaDeepestPopups(AApp);
   for I := 0 to High(Targets) do
-    if (Targets[I] <> AClicked) and CocoaOpenPopup(Targets[I]) then
+    if not CocoaInPopupChain(Targets[I], AClicked) and CocoaOpenPopup(Targets[I]) then
       Targets[I]^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Targets[I]));
 end;
 

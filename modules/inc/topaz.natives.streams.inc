@@ -23,7 +23,7 @@ type
 
   TTopazNativeDialectData = class(TTopazXObjectTypData)
   public
-    Delimiter, Quote, Escape: WideChar;
+    Delimiter, Quote, Escape: System.WideChar;
     NewLine: UnicodeString;
     HasHeader: Boolean;
     MaxFieldLength, MaxRecordLength: SizeInt;
@@ -36,7 +36,7 @@ type
   public
     Handle: TTopazStreamHandle;
     LeaveOpen: Boolean;
-    Delimiter, Quote, Escape: WideChar;
+    Delimiter, Quote, Escape: System.WideChar;
     NewLine: UnicodeString;
     MaxFieldLength, MaxRecordLength: SizeInt;
     Parser: TTopazCsvReader;
@@ -54,7 +54,7 @@ type
   public
     Handle: TTopazStreamHandle;
     LeaveOpen: Boolean;
-    Delimiter, Quote, Escape: WideChar;
+    Delimiter, Quote, Escape: System.WideChar;
     NewLine: UnicodeString;
     MaxFieldLength, MaxRecordLength: SizeInt;
     Writer: TTopazCsvWriter;
@@ -909,9 +909,9 @@ begin
       Handle.AddReference;
       Reader.Handle := Handle;
       Reader.LeaveOpen := LeaveOpen;
-      Reader.Delimiter := WideChar(Dialect.Delimiter);
-      Reader.Quote := WideChar(Dialect.Quote);
-      Reader.Escape := WideChar(Dialect.Escape);
+      Reader.Delimiter := System.WideChar(Dialect.Delimiter);
+      Reader.Quote := System.WideChar(Dialect.Quote);
+      Reader.Escape := System.WideChar(Dialect.Escape);
       Reader.NewLine := UTF8Decode(Dialect.NewLine);
       Reader.MaxFieldLength := Dialect.MaxFieldLength;
       Reader.MaxRecordLength := Dialect.MaxRecordLength;
@@ -928,9 +928,9 @@ begin
       Handle.AddReference;
       Writer.Handle := Handle;
       Writer.LeaveOpen := LeaveOpen;
-      Writer.Delimiter := WideChar(Dialect.Delimiter);
-      Writer.Quote := WideChar(Dialect.Quote);
-      Writer.Escape := WideChar(Dialect.Escape);
+      Writer.Delimiter := System.WideChar(Dialect.Delimiter);
+      Writer.Quote := System.WideChar(Dialect.Quote);
+      Writer.Escape := System.WideChar(Dialect.Escape);
       Writer.NewLine := UTF8Decode(Dialect.NewLine);
       Writer.MaxFieldLength := Dialect.MaxFieldLength;
       Writer.MaxRecordLength := Dialect.MaxRecordLength;
@@ -1086,9 +1086,9 @@ begin
       Data := TTopazNativeDialectData.Create(AObject);
       AObject.TypData := Data;
       Dialect := TTopazCsvDialect.Standard;
-      Data.Delimiter := WideChar(Dialect.Delimiter);
-      Data.Quote := WideChar(Dialect.Quote);
-      Data.Escape := WideChar(Dialect.Escape);
+      Data.Delimiter := System.WideChar(Dialect.Delimiter);
+      Data.Quote := System.WideChar(Dialect.Quote);
+      Data.Escape := System.WideChar(Dialect.Escape);
       Data.NewLine := UTF8Decode(Dialect.NewLine);
       Data.MaxFieldLength := Dialect.MaxFieldLength;
       Data.MaxRecordLength := Dialect.MaxRecordLength;

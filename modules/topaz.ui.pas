@@ -1056,6 +1056,46 @@ type
     procedure SetIcon(const APath: UnicodeString);
   end;
 
+  PTopazUITray = ^TTopazUITray;
+
+  { TTopazUITray }
+
+  TTopazUITray = packed record
+  public
+    Metadata: Pointer;
+    Tooltip: UnicodeString;
+    Icon: TTopazUIGraphic;
+    Menu: PTopazUIContextMenu;
+    Visible: Boolean;
+    Handlers: TTopazUIEventHandlers;
+  public
+    procedure Init;
+    procedure Done;
+
+    procedure Update;
+    procedure SetIcon(AImage: TTopazUIGraphic);
+    procedure SetMenu(AMenu: PTopazUIContextMenu);
+    function Notify(const ATitle, AText: UnicodeString; AKind, ATimeout: Integer;
+      AImage: TTopazUIGraphic): Boolean;
+  end;
+
+  PTopazUIToast = ^TTopazUIToast;
+
+  { TTopazUIToast }
+
+  TTopazUIToast = packed record
+  public
+    Metadata: Pointer;
+    Handlers: TTopazUIEventHandlers;
+  public
+    procedure Init;
+    procedure Done;
+
+    function Show(const AXml, ATag, AGroup, AData, AInputs: UnicodeString): Boolean;
+    function Update(const AData, ATag, AGroup: UnicodeString): Boolean;
+    procedure Hide;
+  end;
+
   TTopazUIAnimationManager = class;
 
   TTopazUIText = (
@@ -1352,6 +1392,8 @@ type
   procedure TopazUISetClipboard(const AText: UnicodeString);
   procedure TopazUIOpenUrl(const AUrl: UnicodeString);
   {$endif}
+  function TopazUIWorkArea: TRect;
+  function TopazUIToastSupported: Boolean;
   function TopazUIParseEasing(const AText: UnicodeString;
     out AEasing: TTopazUIAnimationCubicBezier): Boolean;
   function TopazUIAnimatableGet(AElement: PTopazUIElement; const AKey: UnicodeString;

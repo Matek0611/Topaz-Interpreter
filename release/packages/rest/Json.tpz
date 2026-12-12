@@ -1,0 +1,53 @@
+module Json;
+
+use Core.Reflection(TypeName, GetPropertyNames, GetPropertyValue);
+use Core.Json(Quote);
+use REST.Util(StartsWith);
+
+function IsNumberKind(AKind: String): Boolean;
+  Result := False;
+  for var Kind in ['INTEGER', 'LONGINTEGER', 'SMALLINT', 'SHORTINT', 'INT64', 'BYTE', 'WORD', 'LONGWORD', 'QWORD', 'NATURAL', 'LONGNATURAL', 'DOUBLE', 'SINGLE', 'CURRENCY'] do
+    if Kind = AKind then Result := True;
+end;
+
+{** Serializes strings, numbers, booleans, nil, arrays, maps and component properties to JSON text. *}
+function ToJson(AValue: auto): String;
+  var Kind := TypeName(AValue);
+  Result := '';
+  if (Kind = 'CHAR') or (Kind = 'STRING') or (Kind = 'UNICODESTRING') or (Kind = 'WIDECHAR') then
+    Result := Quote(String(AValue))
+  else if IsNumberKind(Kind) then
+    Result := String(AValue)
+  else if Kind = 'BOOLEAN' then begin
+    if AValue then Result := 'true' else Result := 'false';
+  end else if Kind = 'POINTER' then
+    Result := 'null'
+  else if StartsWith(Kind, 'ARRAY(') then begin
+    Result := '[';
+    var First := True;
+    for var Item in AValue do begin
+      if not First then Result := Result + ',';
+      First := False;
+      Result := Result + ToJson(Item);
+    end;
+    Result := Result + ']';
+  end else if StartsWith(Kind, 'MAP(') then begin
+    Result := '{';
+    var First := True;
+    for var Key in AValue do begin
+      if not First then Result := Result + ',';
+      First := False;
+      Result := Result + Quote(String(Key)) + ':' + ToJson(AValue[Key]);
+    end;
+    Result := Result + '}';
+  end else begin
+    Result := '{';
+    var First := True;
+    for var Name in GetPropertyNames(AValue) do begin
+      if not First then Result := Result + ',';
+      First := False;
+      Result := Result + Quote(Name) + ':' + ToJson(GetPropertyValue(AValue, Name));
+    end;
+    Result := Result + '}';
+  end;
+end;

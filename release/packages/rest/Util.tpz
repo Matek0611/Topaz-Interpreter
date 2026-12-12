@@ -1,0 +1,32 @@
+module Util;
+
+use Core.Text(Find, Copy, Length, Upper);
+
+{** Splits AText at every occurrence of ASep; an empty text gives one empty item. *}
+function Split(AText: String, ASep: String): array of String;
+  Result := [];
+  var Start := 0;
+  var Index := Find(AText, ASep, 0);
+  while Index >= 0 do begin
+    Result.Add(Copy(AText, Start, Index - Start));
+    Start := Index + Length(ASep);
+    Index := Find(AText, ASep, Start);
+  end;
+  Result.Add(Copy(AText, Start, Length(AText) - Start));
+end;
+
+{** True when AText begins with APrefix, ignoring case. *}
+function StartsWith(AText: String, APrefix: String): Boolean;
+  Result := False;
+  if Length(AText) < Length(APrefix) then exit;
+  Result := Upper(Copy(AText, 0, Length(APrefix))) = Upper(APrefix);
+end;
+
+{** True when AText holds only decimal digits and is not empty. *}
+function IsDigits(AText: String): Boolean;
+  Result := Length(AText) > 0;
+  for var I := 0..Length(AText) - 1 do begin
+    var Piece := Copy(AText, I, 1);
+    if (Piece < '0') or (Piece > '9') then Result := False;
+  end;
+end;

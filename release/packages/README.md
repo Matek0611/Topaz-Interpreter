@@ -14,6 +14,7 @@ parameters and pointer aliases).
 | `Apple` | CoreFoundation, CoreGraphics, Dispatch, Security, libSystem | parses only, never run |
 | `ObjC` | Objective-C runtime and message sends | parses only, never run |
 | `AppKit` | Events, log, settings, localization | tested on Windows x64 (`I18n`: load only) |
+| `REST` | Attribute-routed REST API server: typed path parameters, JSON results, `@Async` handlers, timeouts | tested on Windows x64 (`release/tests/rest-package.tpz`, `rest-live.tpz`) |
 | `Crystal` | GUI toolkit | not covered by this table |
 
 `Windows`, `Unix`-based code and `Apple` use `StdC` helpers, so install it too.

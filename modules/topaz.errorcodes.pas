@@ -43,7 +43,8 @@ type
     recArgumentStackOverflow,
     recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
     recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage,
-    recModuleNotFound, recModuleFileNotFound, recModuleImportFailed, recSourceReadFailed
+    recModuleNotFound, recModuleFileNotFound, recModuleImportFailed, recSourceReadFailed,
+    recValueOutOfRange, recMissingArguments
   );
 
   TTopazWarningCode = (
@@ -241,6 +242,8 @@ begin
   TopazRuntimeErrorNames[recModuleFileNotFound] := 'Module "%s" could not be found at path "%s".';
   TopazRuntimeErrorNames[recModuleImportFailed] := 'Could not import names from module "%s".';
   TopazRuntimeErrorNames[recSourceReadFailed] := 'Could not read source file "%s": %s';
+  TopazRuntimeErrorNames[recValueOutOfRange] := 'Value %s is outside the range %s..%s.';
+  TopazRuntimeErrorNames[recMissingArguments] := 'The call to %s needs at least %s argument(s), but %s were given.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -541,6 +544,8 @@ begin
   TopazRuntimeErrorNames[recModuleFileNotFound] := 'Nie znaleziono modułu „%s” w lokalizacji „%s”.';
   TopazRuntimeErrorNames[recModuleImportFailed] := 'Nie udało się zaimportować nazw z modułu „%s”.';
   TopazRuntimeErrorNames[recSourceReadFailed] := 'Nie udało się odczytać pliku źródłowego „%s”: %s';
+  TopazRuntimeErrorNames[recValueOutOfRange] := 'Wartość %s jest poza zakresem %s..%s.';
+  TopazRuntimeErrorNames[recMissingArguments] := 'Wywołanie %s wymaga co najmniej %s argumentów, a podano %s.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';

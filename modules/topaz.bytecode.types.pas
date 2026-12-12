@@ -261,6 +261,14 @@ type
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddIntegerRange(AName: UnicodeString; AFrom, ATo: Int64;
+      AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddFloatRange(AName: UnicodeString; AFrom, ATo: Double;
+      AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddCharRange(AName: UnicodeString; AFrom, ATo: WideChar;
+      AModuleID: UInt32 = 0): Boolean; virtual;
+    function AddStringRange(AName: UnicodeString; const AFrom, ATo: UnicodeString;
+      AModuleID: UInt32 = 0): Boolean; virtual;
     function AddMapType(AName: UnicodeString; AKeysID, AValuesID: UInt32;
       AModuleID: UInt32 = 0): Boolean; virtual;
     function AddTaskType(AName: UnicodeString; ATypeID: UInt32;
@@ -944,6 +952,30 @@ end;
 
 function TTopazVirtualMachineBase.AddAliasType(AName: UnicodeString; ATypeID:
   UInt32; AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddIntegerRange(AName: UnicodeString; AFrom,
+  ATo: Int64; AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddFloatRange(AName: UnicodeString; AFrom,
+  ATo: Double; AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddCharRange(AName: UnicodeString; AFrom,
+  ATo: WideChar; AModuleID: UInt32): Boolean;
+begin
+  Result := False;
+end;
+
+function TTopazVirtualMachineBase.AddStringRange(AName: UnicodeString; const AFrom,
+  ATo: UnicodeString; AModuleID: UInt32): Boolean;
 begin
   Result := False;
 end;
