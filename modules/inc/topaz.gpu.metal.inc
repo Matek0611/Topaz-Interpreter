@@ -1,5 +1,3 @@
-{ Metal (macOS) }
-
 {$linkframework Metal}
 
 type
@@ -44,7 +42,8 @@ type
     function label_: NSString; message 'label';
     function device: MTLDeviceProtocol; message 'device';
     function commandBuffer: MTLCommandBufferProtocol; message 'commandBuffer';
-    function commandBufferWithUnretainedReferences: MTLCommandBufferProtocol; message 'commandBufferWithUnretainedReferences';
+    function commandBufferWithUnretainedReferences:
+      MTLCommandBufferProtocol; message 'commandBufferWithUnretainedReferences';
     procedure insertDebugCaptureBoundary; message 'insertDebugCaptureBoundary'; deprecated 'in 10_11, 10_13, 8_0, 11_0, "Use MTLCaptureScope instead"';
   end;
 
@@ -61,10 +60,14 @@ type
   MTLDeviceProtocol = objcprotocol external name 'MTLDevice' (NSObjectProtocol)
     function maxThreadsPerThreadgroup: MTLSize; message 'maxThreadsPerThreadgroup';
     function recommendedMaxWorkingSetSize: cuint64; message 'recommendedMaxWorkingSetSize';
-    function newBufferWithLength_options(length: NSUInteger; options: MTLResourceOptions): MTLBufferProtocol; message 'newBufferWithLength:options:';
+    function newBufferWithLength_options(length: NSUInteger; options: MTLResourceOptions):
+      MTLBufferProtocol; message 'newBufferWithLength:options:';
     function newCommandQueue: MTLCommandQueueProtocol; message 'newCommandQueue';
-    function newLibraryWithSource_options_error(source: NSString; options: MTLCompileOptions; error: NSErrorPtr): MTLLibraryProtocol; message 'newLibraryWithSource:options:error:';
-    function newComputePipelineStateWithFunction_error(computeFunction: MTLFunctionProtocol; error: NSErrorPtr): MTLComputePipelineStateProtocol; message 'newComputePipelineStateWithFunction:error:';
+    function newLibraryWithSource_options_error(source: NSString; options: MTLCompileOptions;
+      error: NSErrorPtr): MTLLibraryProtocol; message 'newLibraryWithSource:options:error:';
+    function newComputePipelineStateWithFunction_error(computeFunction: MTLFunctionProtocol;
+      error: NSErrorPtr):
+      MTLComputePipelineStateProtocol; message 'newComputePipelineStateWithFunction:error:';
   end;
 
   MTLResourceProtocol = objcprotocol external name 'MTLResource' (NSObjectProtocol)
@@ -117,7 +120,8 @@ type
     procedure setLabel(newValue: NSString); message 'setLabel:';
     function label_: NSString; message 'label';
     function device: MTLDeviceProtocol; message 'device';
-    function newFunctionWithName (functionName: NSString): MTLFunctionProtocol; message 'newFunctionWithName:';
+    function newFunctionWithName (functionName: NSString):
+      MTLFunctionProtocol; message 'newFunctionWithName:';
     function functionNames: NSArray; message 'functionNames';
   end;
 
@@ -133,38 +137,48 @@ type
     procedure popDebugGroup; message 'popDebugGroup';
   end;
 
-  MTLComputeCommandEncoderProtocol = objcprotocol external name 'MTLComputeCommandEncoder' (MTLCommandEncoderProtocol)
-    procedure setComputePipelineState (state: MTLComputePipelineStateProtocol); message 'setComputePipelineState:';
-    procedure setBytes_length_atIndex (bytes: pointer; length: NSUInteger; index: NSUInteger); message 'setBytes:length:atIndex:';
-    procedure setBuffer_offset_atIndex (buffer: MTLBufferProtocol; offset: NSUInteger; index: NSUInteger); message 'setBuffer:offset:atIndex:';
-    procedure setBufferOffset_atIndex (offset: NSUInteger; index: NSUInteger); message 'setBufferOffset:atIndex:';
-    procedure setBuffers_offsets_withRange (buffers: MTLBufferProtocol; offsets: NSUIntegerPtr; range: NSRange); message 'setBuffers:offsets:withRange:';
-    procedure setThreadgroupMemoryLength_atIndex (length: NSUInteger; index: NSUInteger); message 'setThreadgroupMemoryLength:atIndex:';
-    procedure useResource_usage (resource: MTLResourceProtocol; usage: MTLResourceUsage); message 'useResource:usage:';
-    procedure useResources_count_usage (resources: MTLResourceProtocol; count: NSUInteger; usage: MTLResourceUsage); message 'useResources:count:usage:';
-    procedure dispatchThreadgroups_threadsPerThreadgroup (threadgroupsPerGrid: MTLSize; threadsPerThreadgroup: MTLSize); message 'dispatchThreadgroups:threadsPerThreadgroup:';
+  MTLComputeCommandEncoderProtocol = objcprotocol external name 'MTLComputeCommandEncoder' (
+    MTLCommandEncoderProtocol)
+    procedure setComputePipelineState (
+      state: MTLComputePipelineStateProtocol); message 'setComputePipelineState:';
+    procedure setBytes_length_atIndex (bytes: pointer; length: NSUInteger;
+      index: NSUInteger); message 'setBytes:length:atIndex:';
+    procedure setBuffer_offset_atIndex (buffer: MTLBufferProtocol; offset: NSUInteger;
+      index: NSUInteger); message 'setBuffer:offset:atIndex:';
+    procedure setBufferOffset_atIndex (offset: NSUInteger;
+      index: NSUInteger); message 'setBufferOffset:atIndex:';
+    procedure setBuffers_offsets_withRange (buffers: MTLBufferProtocol; offsets: NSUIntegerPtr;
+      range: NSRange); message 'setBuffers:offsets:withRange:';
+    procedure setThreadgroupMemoryLength_atIndex (length: NSUInteger;
+      index: NSUInteger); message 'setThreadgroupMemoryLength:atIndex:';
+    procedure useResource_usage (resource: MTLResourceProtocol;
+      usage: MTLResourceUsage); message 'useResource:usage:';
+    procedure useResources_count_usage (resources: MTLResourceProtocol; count: NSUInteger;
+      usage: MTLResourceUsage); message 'useResources:count:usage:';
+    procedure dispatchThreadgroups_threadsPerThreadgroup (threadgroupsPerGrid: MTLSize;
+      threadsPerThreadgroup: MTLSize); message 'dispatchThreadgroups:threadsPerThreadgroup:';
   end;
 
 const
-  MTLLanguageVersion1_0 = 1 shl 16 { available in NA, 9_0 };
-  MTLLanguageVersion1_1 = 1 shl 16 { available in 10_11, 9_0 };
-  MTLLanguageVersion1_2 = 1 shl 16 { available in 10_12, 10_0 };
-  MTLLanguageVersion2_0 = 2 shl 16 { available in 10_13, 11_0 };
+  MTLLanguageVersion1_0 = 1 shl 16 ;
+  MTLLanguageVersion1_1 = 1 shl 16 ;
+  MTLLanguageVersion1_2 = 1 shl 16 ;
+  MTLLanguageVersion2_0 = 2 shl 16 ;
 
   MTLStorageModeShared = 0;
-  MTLStorageModeManaged = 1 { available in 10_11, NA };
+  MTLStorageModeManaged = 1 ;
   MTLStorageModePrivate = 2;
-  MTLStorageModeMemoryless = 3 { available in NA, 10_0 };
+  MTLStorageModeMemoryless = 3 ;
 
   MTLResourceCPUCacheModeShift = 0;
   MTLResourceStorageModeShift = 4;
   MTLResourceHazardTrackingModeShift = 8;
 
-  MTLResourceStorageModeShared = MTLStorageModeShared shl MTLResourceStorageModeShift { available in 10_11, 9_0 };
-  MTLResourceStorageModeManaged = MTLStorageModeManaged shl MTLResourceStorageModeShift { available in 10_11, NA };
-  MTLResourceStorageModePrivate = MTLStorageModePrivate shl MTLResourceStorageModeShift { available in 10_11, 9_0 };
-  MTLResourceStorageModeMemoryless = MTLStorageModeMemoryless shl MTLResourceStorageModeShift { available in NA,    10_0 };
-  MTLResourceHazardTrackingModeUntracked = $1 shl MTLResourceHazardTrackingModeShift { available in 10_13, 10_0 };
+  MTLResourceStorageModeShared = MTLStorageModeShared shl MTLResourceStorageModeShift ;
+  MTLResourceStorageModeManaged = MTLStorageModeManaged shl MTLResourceStorageModeShift ;
+  MTLResourceStorageModePrivate = MTLStorageModePrivate shl MTLResourceStorageModeShift ;
+  MTLResourceStorageModeMemoryless = MTLStorageModeMemoryless shl MTLResourceStorageModeShift ;
+  MTLResourceHazardTrackingModeUntracked = $1 shl MTLResourceHazardTrackingModeShift ;
 
   MTLResourceUsageRead = 1 shl 0;
   MTLResourceUsageWrite = 1 shl 1;
@@ -185,6 +199,9 @@ var
 
 type
   PMetalKernelData = ^TMetalKernelData;
+
+  { TMetalKernelData }
+
   TMetalKernelData = record
     Pipeline: MTLComputePipelineStateProtocol;
     SourceCode: String;
@@ -224,16 +241,17 @@ var
   Data: PMetalKernelData;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Metal kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingMetalKernel)]);
   if not Assigned(device) then
-    raise ETopazRuntimeError.Create(recKernel, ['Metal device is unavailable.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMetalDeviceIsUnavailable)]);
   if Assigned(AKernel.CompiledData) then begin
     if PMetalKernelData(AKernel.CompiledData)^.SourceCode <> AKernel.SourceCode then
-      raise ETopazRuntimeError.Create(recKernel, ['Compiled Metal kernel source has changed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmCompiledMetalKernelSourceHasChanged)]);
     exit;
   end;
   if AKernel.SourceCode = '' then
-    raise ETopazRuntimeError.Create(recKernel, ['Metal kernel source is empty.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMetalKernelSourceIsEmpty)]);
 
   Pool := NSAutoreleasePool.alloc.init;
   Library_ := nil;
@@ -249,11 +267,13 @@ begin
         raise ETopazRuntimeError.Create(recKernel,
           [UTF8Decode(Error_.localizedDescription.UTF8String)])
       else
-        raise ETopazRuntimeError.Create(recKernel, ['Metal shader compilation failed.']);
+        raise ETopazRuntimeError.Create(recKernel, [
+            TopazMessage(tmMetalShaderCompilationFailed)]);
     end;
     KernelFunction := Library_.newFunctionWithName(NSStr(TOPAZ_GPU_KERNEL_ENTRYPOINT));
     if not Assigned(KernelFunction) then
-      raise ETopazRuntimeError.Create(recKernel, ['Metal kernel entry point is missing.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmMetalKernelEntryPointIsMissing)]);
     Error_ := nil;
     PipelineState := device.newComputePipelineStateWithFunction_error(KernelFunction, @Error_);
     if not Assigned(PipelineState) then begin
@@ -261,7 +281,8 @@ begin
         raise ETopazRuntimeError.Create(recKernel,
           [UTF8Decode(Error_.localizedDescription.UTF8String)])
       else
-        raise ETopazRuntimeError.Create(recKernel, ['Metal pipeline creation failed.']);
+        raise ETopazRuntimeError.Create(recKernel, [
+            TopazMessage(tmMetalPipelineCreationFailed)]);
     end;
     New(Data);
     try
@@ -274,9 +295,12 @@ begin
       raise;
     end;
   finally
-    if Assigned(PipelineState) then PipelineState.release;
-    if Assigned(KernelFunction) then KernelFunction.release;
-    if Assigned(Library_) then Library_.release;
+    if Assigned(PipelineState) then
+      PipelineState.release;
+    if Assigned(KernelFunction) then
+      KernelFunction.release;
+    if Assigned(Library_) then
+      Library_.release;
     Pool.drain;
   end;
 end;
@@ -296,10 +320,10 @@ var
   InSize, OutSize: SizeUInt;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Metal kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingMetalKernel)]);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid Metal kernel buffer.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmInvalidMetalKernelBuffer)]);
   GroupCountX := KernelDispatchGroupCountX(AKernel);
   if GroupCountX = 0 then
     exit;
@@ -310,7 +334,8 @@ begin
   if (AKernel.NumThreads.Count > PipelineState.maxTotalThreadsPerThreadgroup) or
      (Threads.width > Maximum.width) or (Threads.height > Maximum.height) or
      (Threads.depth > Maximum.depth) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid Metal threadgroup dimensions.']);
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmInvalidMetalThreadgroupDimensions)]);
   Pool := NSAutoreleasePool.alloc.init;
   InBuffer := nil;
   OutBuffer := nil;
@@ -319,25 +344,30 @@ begin
     CommandQueue := device.newCommandQueue;
     InSize := AInputSize;
     OutSize := AOutputSize;
-    if InSize = 0 then InSize := 1;
-    if OutSize = 0 then OutSize := 1;
+    if InSize = 0 then
+      InSize := 1;
+    if OutSize = 0 then
+      OutSize := 1;
     InBuffer := device.newBufferWithLength_options(InSize,
       MTLResourceStorageModeShared);
     OutBuffer := device.newBufferWithLength_options(OutSize,
       MTLResourceStorageModeShared);
     if not Assigned(CommandQueue) or not Assigned(InBuffer) or not Assigned(OutBuffer) or
        not Assigned(InBuffer.contents) or not Assigned(OutBuffer.contents) then
-      raise ETopazRuntimeError.Create(recKernel, ['Metal buffer or queue allocation failed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmMetalBufferOrQueueAllocationFailed)]);
     if AInputSize > 0 then
       Move(AInputBuffer^, InBuffer.contents^, AInputSize);
     if AOutputSize > 0 then
       FillChar(OutBuffer.contents^, AOutputSize, 0);
     CommandBuffer := CommandQueue.commandBuffer;
     if not Assigned(CommandBuffer) then
-      raise ETopazRuntimeError.Create(recKernel, ['Metal command buffer creation failed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmMetalCommandBufferCreationFailed)]);
     CommandEncoder := CommandBuffer.computeCommandEncoder;
     if not Assigned(CommandEncoder) then
-      raise ETopazRuntimeError.Create(recKernel, ['Metal compute encoder creation failed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmMetalComputeEncoderCreationFailed)]);
     CommandEncoder.setComputePipelineState(PipelineState);
     CommandEncoder.setBuffer_offset_atIndex(InBuffer, 0, 0);
     CommandEncoder.setBuffer_offset_atIndex(OutBuffer, 0, 1);
@@ -352,14 +382,18 @@ begin
         raise ETopazRuntimeError.Create(recKernel,
           [UTF8Decode(Error_.localizedDescription.UTF8String)])
       else
-        raise ETopazRuntimeError.Create(recKernel, ['Metal kernel execution failed.']);
+        raise ETopazRuntimeError.Create(recKernel, [
+            TopazMessage(tmMetalKernelExecutionFailed)]);
     end;
     if AOutputSize > 0 then
       Move(OutBuffer.contents^, AOutputBuffer^, AOutputSize);
   finally
-    if Assigned(OutBuffer) then OutBuffer.release;
-    if Assigned(InBuffer) then InBuffer.release;
-    if Assigned(CommandQueue) then CommandQueue.release;
+    if Assigned(OutBuffer) then
+      OutBuffer.release;
+    if Assigned(InBuffer) then
+      InBuffer.release;
+    if Assigned(CommandQueue) then
+      CommandQueue.release;
     Pool.drain;
   end;
 end;
@@ -367,13 +401,14 @@ end;
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 begin
   AKernel := nil;
-  raise ETopazRuntimeError.Create(recKernel, ['Metal kernel translation is not implemented.']);
+  raise ETopazRuntimeError.Create(recKernel, [
+      TopazMessage(tmMetalKernelTranslationIsNotImplemented)]);
 end;
 
 function GPUMemoryLimit: SizeUInt;
 begin
   if not Assigned(device) then
-    raise ETopazRuntimeError.Create(recKernel, ['Metal device is unavailable.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMetalDeviceIsUnavailable)]);
   Result := device.recommendedMaxWorkingSetSize;
 end;
 

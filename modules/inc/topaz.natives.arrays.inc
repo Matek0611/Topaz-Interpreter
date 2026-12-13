@@ -17,12 +17,14 @@ type
   private
     procedure Remember(AValue: TTopazXObject);
     procedure PrepareSorted;
+    function IsSortedBefore(const A, B: TTopazXObject;
+      const AParams: array of Pointer): Boolean;
   public
     Alias, Input, Other, Callback, Current, Child: TTopazXObject;
     Stage: TTopazPipelineStage;
     Initialized, Linked, Closed, Evaluating, Finished, LeaveOpen: Boolean;
     Number, Boundary, Step, Maximum: Int64;
-    Index, ExpectedSize, ItemCount, Ticks: SizeInt;
+    Index, ExpectedSize, ItemCount, Ticks, Comparisons: SizeInt;
     Items: TTopazXObjectArray;
     Buckets: TTopazPipelineBuckets;
     LineHandle: TTopazStreamHandle;
@@ -62,7 +64,7 @@ function PipelineData(AObject: TTopazXObject): TTopazNativePipelineData;
 begin
   if not Assigned(AObject) or
     not (AObject.TypData is TTopazNativePipelineData) then
-    raise EArgumentException.Create('An array stream is required.');
+    raise EArgumentException.Create(TopazMessage(tmAnArrayStreamIsRequired));
 
   Result := TTopazNativePipelineData(AObject.TypData);
   while Assigned(Result.Alias) do
@@ -74,14 +76,15 @@ begin
   Result := PipelineData(AObject);
   if not Result.Initialized or Result.Closed or Result.Linked or
     Result.Evaluating then
-    raise EInvalidOperation.Create('Array stream is uninitialized, linked, consumed, or evaluating.');
+    raise EInvalidOperation.Create(
+        TopazMessage(tmArrayStreamIsUninitializedLinkedConsumedOr));
 end;
 
 function PipelineFunction(AObject: TTopazXObject): TTopazXFunctionOverload;
 begin
   Result := nil;
   if not Assigned(AObject) then
-    raise EArgumentException.Create('A callback function is required.');
+    raise EArgumentException.Create(TopazMessage(tmACallbackFunctionIsRequired));
 
   case AObject.TargetType.Kind of
     okEvent:
@@ -93,7 +96,8 @@ begin
   end;
   if not Assigned(Result) or
     ([fpfAsync, fpfGenerator, fpfMethod] * Result.Prototype.Flags <> []) then
-    raise EArgumentException.Create('Array callbacks require one synchronous, unbound function.');
+    raise EArgumentException.Create(
+        TopazMessage(tmArrayCallbacksRequireOneSynchronousUnboundFunction));
 end;
 
 function PipelineCall(AVM: TTopazXVirtualMachine; ACallback: TTopazXObject;
@@ -111,22 +115,23 @@ var
 begin
   Func := PipelineFunction(ACallback);
   if Length(Func.Prototype.Params.Properties) <> ACount then
-    raise EArgumentException.Create('Array callback has the wrong parameter count.');
+    raise EArgumentException.Create(TopazMessage(tmArrayCallbackHasTheWrongParameterCount));
 
   for I := 0 to ACount - 1 do
     if (Func.Prototype.Params.Properties[I].RefType = prfRef) or
       (not TTopazXType(Func.Prototype.Params.Properties[I].XType).IsAuto and
         (TTopazXType(Func.Prototype.Params.Properties[I].XType).WithoutAlias <>
           AElementType.WithoutAlias)) then
-      raise EArgumentException.CreateFmt('Array callback parameter %d must be %s.',
-        [I + 1, AElementType.Name]);
+      raise EArgumentException.Create(
+          TopazMessage(tmArrayCallbackParameterMustBe, [I + 1, AElementType.Name]));
 
   ReturnType := TTopazXType(Func.Prototype.ReturnXType);
   if Assigned(ReturnType) <> Assigned(AReturnType) then
-    raise EArgumentException.Create('Array callback has the wrong return type.');
+    raise EArgumentException.Create(TopazMessage(tmArrayCallbackHasTheWrongReturnType));
   if Assigned(ReturnType) and
     (ReturnType.WithoutAlias <> AReturnType.WithoutAlias) then
-    raise EArgumentException.CreateFmt('Array callback must return %s.', [AReturnType.Name]);
+    raise EArgumentException.Create(
+        TopazMessage(tmArrayCallbackMustReturn, [AReturnType.Name]));
 end;
 
 function PipelineCopyValue(AValue: TTopazXObject): TTopazXObject;
@@ -170,7 +175,7 @@ function PipelineTypeFor(AVM: TTopazXVirtualMachine;
   AElementType: TTopazXType): TTopazXTypeNativeArrayOperations;
 begin
   if not Assigned(AElementType) or not AElementType.IsDeclarable then
-    raise EArgumentException.Create('A stream callback must declare a value return type.');
+    raise EArgumentException.Create(TopazMessage(tmAStreamCallbackMustDeclareAValue));
 
   Result := ArrayStreamType(AVM,
     TTopazXTypeArray(PipelineArrayType(AVM, AElementType)));
@@ -183,7 +188,7 @@ begin
   else if AObject.TargetType is TTopazXTypeNativeArrayOperations then
     Result := TTopazXTypeNativeArrayOperations(AObject.TargetType).ElementType
   else
-    raise EArgumentException.Create('An array or its lazy Stream() view is required.');
+    raise EArgumentException.Create(TopazMessage(tmAnArrayOrItsLazyStreamView));
 end;
 
 function PipelineFromArray(AVM: TTopazXVirtualMachine;
@@ -192,7 +197,7 @@ var
   Data: TTopazNativePipelineData;
 begin
   if not (AArray.TargetType is TTopazXTypeArray) then
-    raise EArgumentException.Create('An array source is required.');
+    raise EArgumentException.Create(TopazMessage(tmAnArraySourceIsRequired));
 
   Result := TTopazXObject.New(AVM,
     ArrayStreamType(AVM, TTopazXTypeArray(AArray.TargetType)));
@@ -203,6 +208,8 @@ begin
   Data.ExpectedSize := TTopazXTypeArrayData(AArray.TypData).Size;
   Data.Host.AddChild(AArray);
 end;
+
+{ TTopazNativePipelineData }
 
 procedure TTopazNativePipelineData.Remember(AValue: TTopazXObject);
 begin
@@ -274,15 +281,23 @@ begin
   Host.ClearChildren;
 end;
 
+function TTopazNativePipelineData.IsSortedBefore(const A, B: TTopazXObject;
+  const AParams: array of Pointer): Boolean;
+begin
+  if (Comparisons and 1023) = 0 then
+    TTopazXVirtualMachine(Host.Typ.VM).CheckNativeExecution;
+  Inc(Comparisons);
+
+  Result := B.Compare(A) > 0;
+end;
+
 procedure TTopazNativePipelineData.PrepareSorted;
 var
   Value: TTopazXObject;
-  Work: TTopazXObjectArray;
-  Width, Left, Middle, Right, I, J, K: SizeInt;
 begin
   while PipelineData(Input).Pull(Value) do begin
     if ItemCount >= Maximum then
-      raise ERangeError.Create('Sorted exceeded MaxElements.');
+      raise ERangeError.Create(TopazMessage(tmSortedExceededMaxElements));
 
     if ItemCount = Length(Items) then begin
       if ItemCount > (Maximum - 16) div 2 then
@@ -294,39 +309,14 @@ begin
     Host.AddChild(Items[ItemCount]);
     Inc(ItemCount);
   end;
+
   if not TTopazXVirtualMachine(Host.Typ.VM).NativeExecutionActive then
     exit;
 
   PipelineData(Input).Close;
-  SetLength(Work, ItemCount);
-  Width := 1;
-  while Width < ItemCount do begin
-    Left := 0;
-    while Left < ItemCount do begin
-      Middle := Left + Min(Width, ItemCount - Left);
-      Right := Middle + Min(Width, ItemCount - Middle);
-      I := Left;
-      J := Middle;
-      for K := Left to Right - 1 do begin
-        if (K and 1023) = 0 then
-          TTopazXVirtualMachine(Host.Typ.VM).CheckNativeExecution;
-        if (I < Middle) and
-          ((J >= Right) or (Items[I].Compare(Items[J]) <= 0)) then begin
-          Work[K] := Items[I];
-          Inc(I);
-        end else begin
-          Work[K] := Items[J];
-          Inc(J);
-        end;
-      end;
-      Left := Right;
-    end;
-    for I := 0 to ItemCount - 1 do
-      Items[I] := Work[I];
-    if Width > ItemCount div 2 then
-      break;
-    Width := Width * 2;
-  end;
+  SetLength(Items, ItemCount);
+  Comparisons := 0;
+  TTopazArraySorter.specialize Sort<TTopazXObject>(Items, @IsSortedBefore, []);
   Finished := True;
 end;
 
@@ -357,7 +347,8 @@ begin
     psArray: begin
       Source := TTopazXTypeArrayData(Input.TypData);
       if Source.Size <> ExpectedSize then
-        raise EInvalidOperation.Create('Source array changed size during traversal.');
+        raise EInvalidOperation.Create(
+            TopazMessage(tmSourceArrayChangedSizeDuringTraversal));
       if Index >= Source.Size then
         exit;
       Value := Source[Index];
@@ -463,11 +454,12 @@ begin
         if not PipelineCall(VM, Callback, [Value], Mapped) then
           exit;
         if not Assigned(Mapped) or not (Mapped.TargetType is TTopazXTypeArray) then
-          raise EArgumentException.Create('FlatMap must return an array.');
+          raise EArgumentException.Create(TopazMessage(tmFlatMapMustReturnAnArray));
         Child := PipelineFromArray(VM, Mapped);
         Host.AddChild(Child);
         if PipelineElementType(Child) <> PipelineElementType(Host) then
-          raise EArgumentException.Create('FlatMap returned an array with the wrong element type.');
+          raise EArgumentException.Create(
+              TopazMessage(tmFlatMapReturnedAnArrayWithTheWrong));
         OpenPipeline(Child).Linked := True;
       until False;
     end;
@@ -483,7 +475,7 @@ begin
           Seen := Seen or (Bucket[I].Compare(Value) = 0);
         if not Seen then begin
           if ItemCount >= Maximum then
-            raise ERangeError.Create('Distinct exceeded MaxKeys.');
+            raise ERangeError.Create(TopazMessage(tmDistinctExceededMaxKeys));
           Mapped := PipelineCopyValue(Value);
           Host.AddChild(Mapped);
           SetLength(Bucket, Length(Bucket) + 1);
@@ -515,7 +507,7 @@ begin
   if not Assigned(Value) or
     (not PipelineElementType(Host).IsAuto and
       (Value.TargetType.WithoutAlias <> PipelineElementType(Host))) then
-    raise EArgumentException.Create('Array stream produced a value with the wrong element type.');
+    raise EArgumentException.Create(TopazMessage(tmArrayStreamProducedAValueWithThe));
 
   Remember(Value);
   AValue := Value;
@@ -532,7 +524,7 @@ begin
   Data := PipelineData(AArguments[0]);
   Element := PipelineElementType(AArguments[0]);
   if Data.Initialized then
-    raise EInvalidOperation.Create('Array stream is already initialized.');
+    raise EInvalidOperation.Create(TopazMessage(tmArrayStreamIsAlreadyInitialized));
 
   Data.Stage := AStage;
   case AStage of
@@ -548,7 +540,7 @@ begin
       if Length(AArguments) > 3 then
         Data.Step := TTopazXTypeInteger(AArguments[3].TargetType).AsLongInteger(AArguments[3]);
       if Data.Step = 0 then
-        raise EArgumentException.Create('Range Step must not be zero.');
+        raise EArgumentException.Create(TopazMessage(tmRangeStepMustNotBeZero));
     end;
     psGenerate, psIterate: begin
       Data.Callback := AArguments[High(AArguments)];
@@ -592,14 +584,16 @@ begin
       if Length(AArguments) > 1 then
         Amount := TTopazXTypeInteger(AArguments[1].TargetType).AsLongInteger(AArguments[1]);
       if (Amount < 0) or (Amount > High(SizeInt)) then
-        raise EArgumentException.Create('Array count must be nonnegative and addressable.');
+        raise EArgumentException.Create(
+            TopazMessage(tmArrayCountMustBeNonnegativeAndAddressable));
     end;
     psConcat: begin
       OtherData := OpenPipeline(AArguments[1]);
       if PipelineElementType(AArguments[1]) <> Element then
-        raise EArgumentException.Create('Concat requires the same element type.');
+        raise EArgumentException.Create(TopazMessage(tmConcatRequiresTheSameElementType));
       if Source = OtherData then
-        raise EArgumentException.Create('An array stream cannot concatenate itself.');
+        raise EArgumentException.Create(
+            TopazMessage(tmAnArrayStreamCannotConcatenateItself));
     end;
   else
     ReturnType := VM.BasicTypeByKind(okBoolean);
@@ -607,7 +601,7 @@ begin
       psMap: begin
         ReturnType := TTopazXType(PipelineFunction(AArguments[1]).Prototype.ReturnXType);
         if not Assigned(ReturnType) then
-          raise EArgumentException.Create('Map callback must return a value.');
+          raise EArgumentException.Create(TopazMessage(tmMapCallbackMustReturnAValue));
         ReturnType := ReturnType.WithoutAlias;
         if ReturnType <> Element then
           Target := PipelineTypeFor(VM, ReturnType);
@@ -617,7 +611,8 @@ begin
         ReturnType := TTopazXType(PipelineFunction(AArguments[1]).Prototype.ReturnXType);
         if not Assigned(ReturnType) or
           not (ReturnType.WithoutAlias is TTopazXTypeArray) then
-          raise EArgumentException.Create('FlatMap callback must declare an array return type.');
+          raise EArgumentException.Create(
+              TopazMessage(tmFlatMapCallbackMustDeclareAnArrayReturn));
         Target := ArrayStreamType(VM, TTopazXTypeArray(ReturnType.WithoutAlias));
       end;
     end;
@@ -687,12 +682,12 @@ begin
   if AMode in [ptFirst, ptMin, ptMax, ptTryReduce, ptAverage] then begin
     Value := AArguments[High(AArguments)];
     if Value.ObjectKind <> okReference then
-      raise EArgumentException.Create('Try terminal output must use ref Variable.');
+      raise EArgumentException.Create(TopazMessage(tmTryTerminalOutputMustUseRefVariable));
     OutputType := Element;
     if AMode = ptAverage then
       OutputType := VM.BasicTypeByKind(okDouble);
     if TTopazXVariable(Value.Data).Typ.WithoutAlias <> OutputType.WithoutAlias then
-      raise EArgumentException.Create('Try terminal output has the wrong type.');
+      raise EArgumentException.Create(TopazMessage(tmTryTerminalOutputHasTheWrongType));
   end;
   Callback := nil;
   Output := nil;
@@ -778,7 +773,7 @@ begin
             Natural := TTopazXTypeNatural(Element).AsLongNatural(Value);
             if AMode = ptSum then begin
               if Natural > High(QWord) - NaturalSum then
-                raise ERangeError.Create('Unsigned array sum overflow.');
+                raise ERangeError.Create(TopazMessage(tmUnsignedArraySumOverflow));
               Inc(NaturalSum, Natural);
             end;
             Number := Natural;
@@ -788,16 +783,17 @@ begin
           end else
             Number := TTopazXTypeFloat(Element).AsDouble(Value);
           if IsNan(Number) or IsInfinite(Number) then
-            raise EArgumentException.Create('Numeric array aggregates require finite values.');
+            raise EArgumentException.Create(
+                TopazMessage(tmNumericArrayAggregatesRequireFiniteValues));
           if AMode = ptAverage then begin
             Mean := Mean * (1 - 1 / Count) + Number / Count;
             if IsNan(Mean) or IsInfinite(Mean) then
-              raise ERangeError.Create('Floating array average overflow.');
+              raise ERangeError.Create(TopazMessage(tmFloatingArrayAverageOverflow));
           end
           else if Element.Kind in [okSingle, okDouble] then begin
             Total := FloatSum + Number;
             if IsInfinite(Total) then
-              raise ERangeError.Create('Floating array sum overflow.');
+              raise ERangeError.Create(TopazMessage(tmFloatingArraySumOverflow));
             if Abs(FloatSum) >= Abs(Number) then
               Compensation := Compensation + ((FloatSum - Total) + Number)
             else
@@ -828,7 +824,7 @@ begin
         else begin
           Total := FloatSum + Compensation;
           if IsNan(Total) or IsInfinite(Total) then
-            raise ERangeError.Create('Floating array sum overflow.');
+            raise ERangeError.Create(TopazMessage(tmFloatingArraySumOverflow));
           AResult := TTopazXObject(NewDouble(VM, Total));
         end;
       ptReduce: AResult := Accumulator;
@@ -986,12 +982,13 @@ begin
   VM := TTopazXVirtualMachine(AVM);
   Element := TTopazXType(PipelineFunction(AArguments[1]).Prototype.ReturnXType);
   if not Assigned(Element) then
-    raise EArgumentException.Create('Iterate callback must return a value.');
+    raise EArgumentException.Create(TopazMessage(tmIterateCallbackMustReturnAValue));
 
   Seed := AArguments[0];
   if Seed.TargetType.WithoutAlias <> Element.WithoutAlias then
     if not Seed.PerformCast(Element, Seed) then
-      raise EArgumentException.Create('Iterate seed is incompatible with its callback.');
+      raise EArgumentException.Create(
+          TopazMessage(tmIterateSeedIsIncompatibleWithItsCallback));
   VM.GC.AddRoot(Seed);
   try
     Args := Copy(AArguments, 0, Length(AArguments));
@@ -1155,7 +1152,8 @@ begin
         end;
         Data := TTopazXTypeArrayData(Source.TypData);
         if Data.Size <> ExpectedSize then
-          raise EInvalidOperation.Create('Source array changed size during traversal.');
+          raise EInvalidOperation.Create(
+              TopazMessage(tmSourceArrayChangedSizeDuringTraversal));
         if I >= ExpectedSize then
           break;
         Value := Data[I];
@@ -1163,7 +1161,7 @@ begin
            ((Value.Typ <> Element) and
             (Value.TargetType.WithoutAlias <> Element)) then
           raise EArgumentException.Create(
-            'Array stream produced a value with the wrong element type.');
+            TopazMessage(tmArrayStreamProducedAValueWithThe));
         IntegerSum := TopazCheckedAdd(IntegerSum, PLongInt(Value.Data)^);
         Inc(I);
       end;
@@ -1213,6 +1211,8 @@ function PipelineAverage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
 begin
   Result := PipelineEvaluate(AVM, AArguments, AResult, ptAverage);
 end;
+
+{ TTopazXTypeNativeArrayOperations }
 
 constructor TTopazXTypeNativeArrayOperations.Create(AVM: TTopazXVirtualMachine;
   AArrayType: TTopazXTypeArray; ALazy: Boolean);

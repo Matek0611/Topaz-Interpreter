@@ -1,0 +1,95 @@
+use Core.Diagnostics(AssertTrue);
+use Core.GPU(*);
+
+{** Shifts right by a count taken from an argument. *}
+function Shift(Value: Integer, Count: Integer): Integer;
+  Result := Value shr Count;
+end;
+
+{** Compound form of the same shift. *}
+function Half(Value: Integer): Integer;
+  Value >>= 1;
+  Result := Value;
+end;
+
+{** The same shift compiled ahead of time. *}
+@Native
+function NativeShift(Value: Integer, Count: Integer): Integer;
+  Result := Value shr Count;
+end;
+
+@Native
+function NativeHalf(Value: Integer): Integer;
+  Value >>= 1;
+  Result := Value;
+end;
+
+@Native
+function NativeFolded(): Integer;
+  Result := (-13 shr 1) * 100 + (-13 shr 40);
+end;
+
+@Kernel([4, 1, 1])
+function KernelShift(Values: array of Integer, Counts: array of Integer): array of Integer;
+  var I: Integer := GlobalThreadIndex();
+  Result[I] := Values[I] shr Counts[I];
+end;
+
+function LongShift(Value: LongInteger, Count: Integer): LongInteger;
+  Result := Value shr Count;
+end;
+
+@Native
+function NativeLongShift(Value: LongInteger, Count: Integer): LongInteger;
+  Result := Value shr Count;
+end;
+
+@Native
+function NativeLongHalf(Value: LongInteger): LongInteger;
+  Value >>= 1;
+  Result := Value;
+end;
+
+@Native
+function NativeUnsignedHalf(Value: LongNatural): LongNatural;
+  Value >>= 1;
+  Result := Value;
+end;
+
+const Values := [-13, -13, -13, 13, -1, -2147483647, -13];
+const Counts := [1, 31, 32, 1, 5, 4, -1];
+const Expected := [-7, -1, 0, 6, -1, -134217728, 0];
+
+for var Round := 0..2000 do begin
+  var Index := Round mod 7;
+  AssertTrue(Shift(Values[Index], Counts[Index]) = Expected[Index], 'A shift in a function keeps the sign.');
+  AssertTrue(NativeShift(Values[Index], Counts[Index]) = Expected[Index], 'A native shift matches the interpreted one.');
+  AssertTrue(Half(-13) = -7, 'A compound shift keeps the sign.');
+  AssertTrue(NativeHalf(-13) = -7, 'A native compound shift keeps the sign.');
+end;
+
+var Total := 0;
+for var Step := 0..99999 do
+  Total += (Step - 50000) shr 3;
+AssertTrue(Total = -50000, 'A shift in a top level loop keeps the sign.');
+
+AssertTrue(NativeFolded() = -700, 'A folded shift matches the interpreted one.');
+
+var Data: array of Integer;
+var Amounts: array of Integer;
+for var Item := 0..3 do begin
+  Data.Add(Values[Item]);
+  Amounts.Add(Item + 1);
+end;
+var Output := KernelShift(Data, Amounts);
+AssertTrue((Output[0] = -7) and (Output[1] = -4) and (Output[2] = -2) and (Output[3] = 0), 'A kernel shift keeps the sign.');
+
+var Long: LongInteger := -13;
+AssertTrue((Long shr 1 = -7) and (LongShift(Long, 1) = -7) and (NativeLongShift(Long, 1) = -7), 'A 64-bit shift keeps the sign.');
+AssertTrue((NativeLongHalf(Long) = -7) and (-5000000000 shr 1 = -2500000000), 'A 64-bit compound shift keeps the sign.');
+AssertTrue((LongShift(Long, 63) = -1) and (NativeLongShift(Long, 63) = -1) and (NativeLongShift(Long, 64) = 0), 'A 64-bit shift handles large counts.');
+
+var Unsigned: LongNatural := 4294967283;
+AssertTrue((Unsigned shr 1 = 2147483641) and (NativeUnsignedHalf(Unsigned) = 2147483641), 'An unsigned shift fills with zeros.');
+
+PrintLine('Shift tests passed.');

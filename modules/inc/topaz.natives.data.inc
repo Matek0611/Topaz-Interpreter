@@ -1,7 +1,8 @@
 function JsonParse(const AText: String): TJSONData;
 begin
   Result := nil;
-  if Trim(AText) = '' then exit;
+  if Trim(AText) = '' then
+    exit;
   try
     Result := GetJSON(AText);
   except
@@ -9,7 +10,6 @@ begin
   end;
 end;
 
-{ Splits "a.b[2].c" into tokens; array indexes become '#2'. }
 function JsonTokens(const APath: String): TStringArray;
 var
   I: SizeInt;
@@ -54,7 +54,8 @@ var
   Index: LongInt;
 begin
   Result := nil;
-  if AData = nil then exit;
+  if AData = nil then
+    exit;
   if (AToken <> '') and (AToken[1] = '#') then begin
     if (AData is TJSONArray) and TryStrToInt(Copy(AToken, 2, MaxInt), Index) and
        (Index >= 0) and (Index < AData.Count) then
@@ -72,17 +73,22 @@ begin
   Tokens := JsonTokens(APath);
   for I := 0 to High(Tokens) do begin
     Result := JsonStep(Result, Tokens[I]);
-    if Result = nil then exit;
+    if Result = nil then
+      exit;
   end;
 end;
 
 function JsonText(AData: TJSONData): String;
 begin
   Result := '';
-  if AData = nil then exit;
+  if AData = nil then
+    exit;
   case AData.JSONType of
     jtString: Result := AData.AsString;
-    jtBoolean: if AData.AsBoolean then Result := 'true' else Result := 'false';
+    jtBoolean: if AData.AsBoolean then
+      Result := 'true'
+    else
+      Result := 'false';
     jtNull: Result := 'null';
     jtNumber: Result := AData.AsJSON;
   else
@@ -230,9 +236,11 @@ var
 begin
   Result := True;
   Root := JsonParse(String(SysUtf8(AArguments, 0)));
-  if Root = nil then Root := TJSONObject.Create;
+  if Root = nil then
+    Root := TJSONObject.Create;
   Value := JsonParse(String(SysUtf8(AArguments, 2)));
-  if Value = nil then Value := TJSONString.Create(String(SysUtf8(AArguments, 2)));
+  if Value = nil then
+    Value := TJSONString.Create(String(SysUtf8(AArguments, 2)));
   Tokens := JsonTokens(String(SysUtf8(AArguments, 1)));
   Failed := False;
   try
@@ -246,8 +254,10 @@ begin
         Child := JsonStep(Node, Tokens[I]);
         if Child = nil then begin
           if Node is TJSONObject then begin
-            if (Tokens[I + 1] <> '') and (Tokens[I + 1][1] = '#') then Child := TJSONArray.Create
-            else Child := TJSONObject.Create;
+            if (Tokens[I + 1] <> '') and (Tokens[I + 1][1] = '#') then
+              Child := TJSONArray.Create
+            else
+              Child := TJSONObject.Create;
             TJSONObject(Node).Add(Tokens[I], Child);
           end else begin
             Failed := True;
@@ -260,7 +270,8 @@ begin
         Last := Tokens[High(Tokens)];
         if (Last <> '') and (Last[1] = '#') and (Node is TJSONArray) then begin
           if TryStrToInt(Copy(Last, 2, MaxInt), Index) and (Index >= 0) then begin
-            while TJSONArray(Node).Count <= Index do TJSONArray(Node).Add(TJSONNull.Create);
+            while TJSONArray(Node).Count <= Index do
+              TJSONArray(Node).Add(TJSONNull.Create);
             TJSONArray(Node).Items[Index] := Value;
             Value := nil;
           end;
@@ -301,7 +312,8 @@ begin
       Node := Root;
       for Index := 0 to High(Tokens) do begin
         Node := JsonStep(Node, Tokens[Index]);
-        if Node = nil then break;
+        if Node = nil then
+          break;
       end;
       if Node <> nil then
         if (Last <> '') and (Last[1] = '#') and (Node is TJSONArray) then begin
@@ -360,10 +372,13 @@ begin
 end;
 
 type
+
+  { TLocCatalog }
+
   TLocCatalog = class
     Language, Name, PluralExpr: String;
     PluralCount: Integer;
-    Keys: TStringList;       { key = Context + #4 + Id; Objects[i] = TStringList of forms }
+    Keys: TStringList;
     constructor Create;
     destructor Destroy; override;
     procedure Put(const AContext, AId: String; AForms: TStringList);
@@ -373,6 +388,8 @@ type
 var
   LocCatalogs: array of TLocCatalog = nil;
   LocI: SizeInt;
+
+{ TLocCatalog }
 
 constructor TLocCatalog.Create;
 begin
@@ -412,17 +429,18 @@ var
 begin
   Result := nil;
   Index := Keys.IndexOf(AContext + #4 + AId);
-  if Index >= 0 then Result := TStringList(Keys.Objects[Index]);
+  if Index >= 0 then
+    Result := TStringList(Keys.Objects[Index]);
 end;
 
-{ Evaluates a gettext plural expression such as "n==1 ? 0 : n%10>=2 && n%10<=4 ? 1 : 2". }
 function LocEvalPlural(const AExpr: String; AN: Int64): Int64;
 var
   Pos: SizeInt;
 
   procedure Skip;
   begin
-    while (Pos <= Length(AExpr)) and (AExpr[Pos] in [' ', #9]) do Inc(Pos);
+    while (Pos <= Length(AExpr)) and (AExpr[Pos] in [' ', #9]) do
+      Inc(Pos);
   end;
 
   function Peek(const AToken: String): Boolean;
@@ -434,7 +452,8 @@ var
   function Take(const AToken: String): Boolean;
   begin
     Result := Peek(AToken);
-    if Result then Inc(Pos, Length(AToken));
+    if Result then
+      Inc(Pos, Length(AToken));
   end;
 
   function Ternary(): Int64; forward;
@@ -449,7 +468,10 @@ var
       Result := Ternary();
       Take(')');
     end else if Take('!') then begin
-      if Primary = 0 then Result := 1 else Result := 0;
+      if Primary = 0 then
+        Result := 1
+      else
+        Result := 0;
     end else if Take('-') then
       Result := -Primary
     else if (Pos <= Length(AExpr)) and (AExpr[Pos] = 'n') then begin
@@ -457,7 +479,8 @@ var
       Result := AN;
     end else begin
       Start := Pos;
-      while (Pos <= Length(AExpr)) and (AExpr[Pos] in ['0'..'9']) do Inc(Pos);
+      while (Pos <= Length(AExpr)) and (AExpr[Pos] in ['0'..'9']) do
+        Inc(Pos);
       Result := StrToInt64Def(Copy(AExpr, Start, Pos - Start), 0);
     end;
   end;
@@ -468,25 +491,31 @@ var
   begin
     Result := Primary;
     while True do
-      if Take('*') then Result := Result * Primary
+      if Take('*') then
+        Result := Result * Primary
       else if Take('/') then begin
         Right := Primary;
-        if Right <> 0 then Result := Result div Right;
+        if Right <> 0 then
+          Result := Result div Right;
       end else if Take('%') then begin
         Right := Primary;
-        if Right <> 0 then Result := Result mod Right;
-      end else break;
+        if Right <> 0 then
+          Result := Result mod Right;
+      end else
+        break;
   end;
 
   function Additive: Int64;
   begin
     Result := Multiply;
     while True do
-      if Take('+') then Result := Result + Multiply
+      if Take('+') then
+        Result := Result + Multiply
       else if Peek('-') then begin
         Take('-');
         Result := Result - Multiply;
-      end else break;
+      end else
+        break;
   end;
 
   function Relational: Int64;
@@ -495,11 +524,26 @@ var
   begin
     Result := Additive;
     while True do
-      if Take('<=') then begin Right := Additive; Result := Ord(Result <= Right); end
-      else if Take('>=') then begin Right := Additive; Result := Ord(Result >= Right); end
-      else if Peek('<') then begin Take('<'); Right := Additive; Result := Ord(Result < Right); end
-      else if Peek('>') then begin Take('>'); Right := Additive; Result := Ord(Result > Right); end
-      else break;
+      if Take('<=') then begin
+        Right := Additive;
+        Result := Ord(Result <= Right);
+        end
+      else if Take('>=') then begin
+        Right := Additive;
+        Result := Ord(Result >= Right);
+        end
+      else if Peek('<') then begin
+        Take('<');
+        Right := Additive;
+        Result := Ord(Result < Right);
+        end
+      else if Peek('>') then begin
+        Take('>');
+        Right := Additive;
+        Result := Ord(Result > Right);
+        end
+      else
+        break;
   end;
 
   function Equality: Int64;
@@ -508,9 +552,16 @@ var
   begin
     Result := Relational;
     while True do
-      if Take('==') then begin Right := Relational; Result := Ord(Result = Right); end
-      else if Take('!=') then begin Right := Relational; Result := Ord(Result <> Right); end
-      else break;
+      if Take('==') then begin
+        Right := Relational;
+        Result := Ord(Result = Right);
+        end
+      else if Take('!=') then begin
+        Right := Relational;
+        Result := Ord(Result <> Right);
+        end
+      else
+        break;
   end;
 
   function LogicalAnd: Int64;
@@ -544,7 +595,10 @@ var
       Yes := Ternary();
       Take(':');
       No := Ternary();
-      if Result <> 0 then Result := Yes else Result := No;
+      if Result <> 0 then
+        Result := Yes
+      else
+        Result := No;
     end;
   end;
 
@@ -562,8 +616,10 @@ begin
   Inside := False;
   I := 1;
   while I <= Length(AText) do begin
-    if (AText[I] = '"') and not Inside then Inside := True
-    else if (AText[I] = '"') and Inside then Inside := False
+    if (AText[I] = '"') and not Inside then
+      Inside := True
+    else if (AText[I] = '"') and Inside then
+      Inside := False
     else if Inside and (AText[I] = '\') and (I < Length(AText)) then begin
       Inc(I);
       case AText[I] of
@@ -592,7 +648,8 @@ begin
     Lines.Text := AHeader;
     for Line in Lines do begin
       P := Pos(':', Line);
-      if P = 0 then continue;
+      if P = 0 then
+        continue;
       Rest := Trim(Copy(Line, P + 1, MaxInt));
       case LowerCase(Trim(Copy(Line, 1, P - 1))) of
         'language': ACatalog.Language := Rest;
@@ -600,7 +657,8 @@ begin
         'plural-forms': begin
           P := Pos('nplurals=', Rest);
           if P > 0 then
-            ACatalog.PluralCount := StrToIntDef(Trim(Copy(Rest, P + 9, Pos(';', Copy(Rest, P, MaxInt)) - 10)), 2);
+            ACatalog.PluralCount := StrToIntDef(Trim(Copy(Rest, P + 9, Pos(';', Copy(Rest, P, MaxInt)) - 10)),
+              2);
           P := Pos('plural=', Rest);
           if P > 0 then begin
             ACatalog.PluralExpr := Copy(Rest, P + 7, MaxInt);
@@ -621,7 +679,7 @@ var
   Line: String;
   Context, Id, IdPlural: String;
   Forms: array of String;
-  Target: Integer;     { 0 none, 1 ctx, 2 id, 3 plural id, 4 msgstr }
+  Target: Integer;
   FormIndex: Integer;
   HaveEntry: Boolean;
 
@@ -632,10 +690,12 @@ var
   begin
     if HaveEntry then begin
       if (Id = '') and (Context = '') then begin
-        if Length(Forms) > 0 then LocApplyHeader(Result, Forms[0]);
+        if Length(Forms) > 0 then
+          LocApplyHeader(Result, Forms[0]);
       end else begin
         List := TStringList.Create;
-        for I := 0 to High(Forms) do List.Add(Forms[I]);
+        for I := 0 to High(Forms) do
+          List.Add(Forms[I]);
         Result.Put(Context, Id, List);
       end;
     end;
@@ -654,7 +714,8 @@ var
       2: Id := Id + AValue;
       3: IdPlural := IdPlural + AValue;
       4: begin
-        if FormIndex >= Length(Forms) then SetLength(Forms, FormIndex + 1);
+        if FormIndex >= Length(Forms) then
+          SetLength(Forms, FormIndex + 1);
         Forms[FormIndex] := Forms[FormIndex] + AValue;
       end;
     end;
@@ -677,9 +738,11 @@ begin
         Commit;
         continue;
       end;
-      if Line[1] = '#' then continue;
+      if Line[1] = '#' then
+        continue;
       if Copy(Line, 1, 7) = 'msgctxt' then begin
-        if Target = 4 then Commit;
+        if Target = 4 then
+          Commit;
         Target := 1;
         HaveEntry := True;
         Append(LocUnquote(Copy(Line, 8, MaxInt)));
@@ -687,7 +750,8 @@ begin
         Target := 3;
         Append(LocUnquote(Copy(Line, 13, MaxInt)));
       end else if Copy(Line, 1, 5) = 'msgid' then begin
-        if Target = 4 then Commit;
+        if Target = 4 then
+          Commit;
         Target := 2;
         HaveEntry := True;
         Append(LocUnquote(Copy(Line, 6, MaxInt)));
@@ -696,7 +760,8 @@ begin
         FormIndex := 0;
         if Copy(Line, 7, 1) = '[' then
           FormIndex := StrToIntDef(Copy(Line, 8, Pos(']', Line) - 8), 0);
-        if FormIndex >= Length(Forms) then SetLength(Forms, FormIndex + 1);
+        if FormIndex >= Length(Forms) then
+          SetLength(Forms, FormIndex + 1);
         Append(LocUnquote(Copy(Line, Pos(' ', Line) + 1, MaxInt)));
       end else if Line[1] = '"' then
         Append(LocUnquote(Line));
@@ -717,7 +782,8 @@ begin
   Result := TLocCatalog.Create;
   Root := JsonParse(AText);
   try
-    if (Root = nil) or not (Root is TJSONObject) then exit;
+    if (Root = nil) or not (Root is TJSONObject) then
+      exit;
     Strings := Root;
     if TJSONObject(Root).Find('strings') is TJSONObject then begin
       Strings := TJSONObject(Root).Find('strings');
@@ -733,7 +799,8 @@ begin
       Entry := Strings.Items[I];
       Forms := TStringList.Create;
       if Entry is TJSONArray then
-        for J := 0 to Entry.Count - 1 do Forms.Add(Entry.Items[J].AsString)
+        for J := 0 to Entry.Count - 1 do
+          Forms.Add(Entry.Items[J].AsString)
       else if Entry.JSONType = jtString then
         Forms.Add(Entry.AsString)
       else begin
@@ -752,11 +819,12 @@ var
   Handle: Int64;
 begin
   Handle := TextInt(AArgs, 0);
-  if (Handle >= 0) and (Handle <= High(LocCatalogs)) then Result := LocCatalogs[Handle]
-  else Result := nil;
+  if (Handle >= 0) and (Handle <= High(LocCatalogs)) then
+    Result := LocCatalogs[Handle]
+  else
+    Result := nil;
 end;
 
-{ Load(kind, text) with kind 'po' or 'json' -> handle or -1. }
 function LocLoad(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -766,8 +834,10 @@ var
 begin
   Result := True;
   Text := String(SysUtf8(AArguments, 1));
-  if LowerCase(String(SysUtf8(AArguments, 0))) = 'json' then Catalog := LocParseJson(Text)
-  else Catalog := LocParsePo(Text);
+  if LowerCase(String(SysUtf8(AArguments, 0))) = 'json' then
+    Catalog := LocParseJson(Text)
+  else
+    Catalog := LocParsePo(Text);
   Slot := -1;
   for I := 0 to High(LocCatalogs) do
     if LocCatalogs[I] = nil then begin
@@ -794,7 +864,8 @@ begin
   Text := '';
   if Catalog <> nil then begin
     Forms := Catalog.Find(String(SysUtf8(AArguments, 1)), String(SysUtf8(AArguments, 2)));
-    if (Forms <> nil) and (Forms.Count > 0) then Text := Forms[0];
+    if (Forms <> nil) and (Forms.Count > 0) then
+      Text := Forms[0];
   end;
   AResult := SysStr(AVM, UTF8Decode(Text));
 end;
@@ -814,7 +885,8 @@ begin
     Forms := Catalog.Find(String(SysUtf8(AArguments, 1)), String(SysUtf8(AArguments, 2)));
     if (Forms <> nil) and (Forms.Count > 0) then begin
       Index := LocEvalPlural(Catalog.PluralExpr, TextInt(AArguments, 3));
-      if (Index < 0) or (Index >= Forms.Count) then Index := Forms.Count - 1;
+      if (Index < 0) or (Index >= Forms.Count) then
+        Index := Forms.Count - 1;
       Text := Forms[Index];
     end;
   end;
@@ -828,8 +900,10 @@ var
 begin
   Result := True;
   Catalog := LocAt(AArguments);
-  if Catalog = nil then AResult := SysInt(AVM, -1)
-  else AResult := SysInt(AVM, Catalog.Keys.Count);
+  if Catalog = nil then
+    AResult := SysInt(AVM, -1)
+  else
+    AResult := SysInt(AVM, Catalog.Keys.Count);
 end;
 
 function LocLanguage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -839,8 +913,10 @@ var
 begin
   Result := True;
   Catalog := LocAt(AArguments);
-  if Catalog = nil then AResult := SysStr(AVM, '')
-  else AResult := SysStr(AVM, UTF8Decode(Catalog.Language));
+  if Catalog = nil then
+    AResult := SysStr(AVM, '')
+  else
+    AResult := SysStr(AVM, UTF8Decode(Catalog.Language));
 end;
 
 function LocName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -850,8 +926,10 @@ var
 begin
   Result := True;
   Catalog := LocAt(AArguments);
-  if Catalog = nil then AResult := SysStr(AVM, '')
-  else AResult := SysStr(AVM, UTF8Decode(Catalog.Name));
+  if Catalog = nil then
+    AResult := SysStr(AVM, '')
+  else
+    AResult := SysStr(AVM, UTF8Decode(Catalog.Name));
 end;
 
 function LocRelease(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -878,14 +956,17 @@ begin
   while I <= Length(AText) do begin
     if AText[I] = '%' then begin
       J := I + 1;
-      while (J <= Length(AText)) and not (AText[J] in ['s', 'd', 'f', 'x', 'u', 'g', '%']) do Inc(J);
+      while (J <= Length(AText)) and not (AText[J] in ['s', 'd', 'f', 'x', 'u', 'g', '%']) do
+        Inc(J);
       if J <= Length(AText) then begin
-        if AText[J] <> '%' then AList.Add(Copy(AText, I, J - I + 1));
+        if AText[J] <> '%' then
+          AList.Add(Copy(AText, I, J - I + 1));
         I := J;
       end;
     end else if AText[I] = '{' then begin
       J := I + 1;
-      while (J <= Length(AText)) and (AText[J] <> '}') do Inc(J);
+      while (J <= Length(AText)) and (AText[J] <> '}') do
+        Inc(J);
       if J <= Length(AText) then begin
         AList.Add(Copy(AText, I, J - I + 1));
         I := J;
@@ -896,7 +977,6 @@ begin
   AList.Sort;
 end;
 
-{ True when both strings use the same set of %s / %d / {n} placeholders. }
 function LocPlaceholdersMatch(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -933,7 +1013,8 @@ begin
   B := VM.BasicTypeByKind(okBoolean);
   SysAddFunc(AVM, 'CORE.LOCALIZATION', 'LOAD', @LocLoad, ['KIND', 'TEXT'], [S, S], I);
   SysAddFunc(AVM, 'CORE.LOCALIZATION', 'TRANSLATE', @LocTranslate, ['HANDLE', 'CONTEXT', 'ID'], [I, S, S], S);
-  SysAddFunc(AVM, 'CORE.LOCALIZATION', 'PLURAL', @LocPlural, ['HANDLE', 'CONTEXT', 'ID', 'COUNT'], [I, S, S, I], S);
+  SysAddFunc(AVM, 'CORE.LOCALIZATION', 'PLURAL', @LocPlural, ['HANDLE', 'CONTEXT', 'ID', 'COUNT'],
+    [I, S, S, I], S);
   SysAddFunc(AVM, 'CORE.LOCALIZATION', 'COUNT', @LocCount, ['HANDLE'], [I], I);
   SysAddFunc(AVM, 'CORE.LOCALIZATION', 'LANGUAGE', @LocLanguage, ['HANDLE'], [I], S);
   SysAddFunc(AVM, 'CORE.LOCALIZATION', 'NAME', @LocName, ['HANDLE'], [I], S);

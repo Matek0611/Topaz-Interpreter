@@ -19,7 +19,7 @@ uses
   {$if defined(UNIX)}BaseUnix, termio,
   {$elseif defined(Windows)}Windows,
   {$endif}
-  Topaz.NativesAPI;
+  Topaz.NativesAPI, Topaz.ErrorMessages;
 
 type
 
@@ -10813,7 +10813,7 @@ begin
         end else begin
           NewEditor := ScriptEditor.AddScript(ExtractFileName(Candidate));
           if not Assigned(NewEditor) then
-            raise Exception.Create('Unable to open file in a new tab.');
+            raise Exception.Create(TopazMessage(tmUnableToOpenFileInANew));
           try
             if FEditor is TTUISourceCodeEditor then begin
               NewEditor.ShowLineNumbers :=
@@ -12724,13 +12724,7 @@ procedure TTUITerminal.Render;
 begin
   FNeedsRepaint := False;
   FScreen.Draw(FSurface);
-
-  ConsoleWrite(AEC_HIDE_CURSOR);
-  FSurface.Flush;
-  ConsoleWrite(AEC_RESET);
-
-  UpdateCursor;
-  ConsoleWrite(AEC_SHOW_CURSOR);
+  Present;
 end;
 
 procedure TTUITerminal.Start;
@@ -12879,11 +12873,16 @@ end;
 
 procedure TTUITerminal.Present;
 begin
-  ConsoleWrite(AEC_HIDE_CURSOR);
-  FSurface.Flush;
-  ConsoleWrite(AEC_RESET);
-  UpdateCursor;
-  ConsoleWrite(AEC_SHOW_CURSOR);
+  ConsoleWrite(CSI + '?2026h');
+  try
+    ConsoleWrite(AEC_HIDE_CURSOR);
+    FSurface.Flush;
+    ConsoleWrite(AEC_RESET);
+    UpdateCursor;
+    ConsoleWrite(AEC_SHOW_CURSOR);
+  finally
+    ConsoleWrite(CSI + '?2026l');
+  end;
 end;
 
 procedure TTUITerminal.SetClipboard(const AValue: UnicodeString);

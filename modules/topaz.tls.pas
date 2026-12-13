@@ -13,7 +13,7 @@ unit Topaz.TLS;
 interface
 
 uses
-  Classes, SysUtils, sockets;
+  Classes, SysUtils, sockets, Topaz.ErrorMessages;
 
 type
   ETopazTls = class(Exception);

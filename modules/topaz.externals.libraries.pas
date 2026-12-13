@@ -16,7 +16,7 @@ uses
   {$ifdef Windows}
   Windows,
   {$endif}
-  Classes, SysUtils, dynlibs, ctypes, Strings;
+  Classes, SysUtils, dynlibs, ctypes, Strings, Topaz.ErrorMessages;
 
 type
 
@@ -148,7 +148,8 @@ begin
   EnterCriticalSection(FLock);
   try
     if FVMCount <= 0 then
-      raise Exception.Create('External library manager VM reference count underflow');
+      raise Exception.Create(
+          TopazMessage(tmExternalLibraryManagerVMReferenceCountUnderflow));
 
     Dec(FVMCount);
   finally

@@ -2,6 +2,8 @@
 type
   PTopazWin32NotifyIcon = ^TTopazWin32NotifyIcon;
 
+  { TTopazWin32NotifyIcon }
+
   TTopazWin32NotifyIcon = record
     cbSize: DWORD;
     hWnd: HWND;
@@ -21,6 +23,8 @@ type
   end;
 
   PTopazWin32TrayMeta = ^TTopazWin32TrayMeta;
+
+  { TTopazWin32TrayMeta }
 
   TTopazWin32TrayMeta = record
     ID: UINT;
@@ -332,6 +336,8 @@ begin
   if not SystemParametersInfoW(SPI_GETWORKAREA, 0, @Result, 0) then
     Result := TRect.Create(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
 end;
+
+{ TTopazUITray }
 
 procedure TTopazUITray.Init;
 var

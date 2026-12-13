@@ -1,0 +1,68 @@
+use Core.GPU(*);
+
+{** Fixed-point Mandelbrot over a 512 x 384 image, 12 fraction bits. *}
+@Kernel([64, 1, 1])
+function F_gpu(Pixels: array of Integer): array of Integer;
+  var I: Integer := GlobalThreadIndex();
+  var P: Integer := Pixels[I];
+  var CX: Integer := (P mod 512) * 24 - 8192;
+  var CY: Integer := (P div 512) * 24 - 4608;
+  var X: Integer := 0;
+  var Y: Integer := 0;
+  var Count: Integer := 0;
+  var K: Integer;
+  var T: Integer;
+  for K := 0..199 do
+    if X * X + Y * Y <= 67108864 then begin
+      T := (X * X - Y * Y) div 4096 + CX;
+      Y := (X * Y) div 2048 + CY;
+      X := T;
+      Count := Count + 1;
+    end;
+  Result[I] := Count;
+end;
+
+@Native
+function F_native(Pixels: array of Integer): Integer;
+  var I: Integer;
+  var K: Integer;
+  var P: Integer;
+  var CX: Integer;
+  var CY: Integer;
+  var X: Integer;
+  var Y: Integer;
+  var T: Integer;
+  Result := 0;
+  for I := 0..Pixels.Size() - 1 do begin
+    P := Pixels[I];
+    CX := (P mod 512) * 24 - 8192;
+    CY := (P div 512) * 24 - 4608;
+    X := 0;
+    Y := 0;
+    for K := 0..199 do
+      if X * X + Y * Y <= 67108864 then begin
+        T := (X * X - Y * Y) div 4096 + CX;
+        Y := (X * Y) div 2048 + CY;
+        X := T;
+        Result += 1;
+      end;
+  end;
+end;
+
+var Data: array of Integer;
+for var J := 0..196607 do
+  Data.Add(J);
+var Native := F_native(Data);
+var Start := System.MonoTime();
+for var J := 1..5 do
+  Native := F_native(Data);
+PrintLine('native|', Native, '|', (System.MonoTime() - Start) div 5);
+var Items := F_gpu(Data);
+Start := System.MonoTime();
+for var J := 1..5 do
+  Items := F_gpu(Data);
+var Elapsed := (System.MonoTime() - Start) div 5;
+var Total := 0;
+for var J := 0..Items.Size() - 1 do
+  Total += Items[J];
+PrintLine('gpu|', Total, '|', Elapsed);

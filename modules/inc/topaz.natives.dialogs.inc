@@ -14,15 +14,18 @@ var
   begin
     if not Assigned(AValue) or not IsStringKind(AValue.TargetType.Kind) or
        not ObjStr(VM, AValue, Result) then
-      raise EArgumentException.Create('Dialog option ' + UTF8Encode(Key) + ' must be a string.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDialogOptionMustBeAString, [UTF8Encode(Key)]));
     if Pos(#0, Result) <> 0 then
-      raise EArgumentException.Create('Dialog strings must not contain NUL characters.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDialogStringsMustNotContainNULCharacters));
   end;
 
   function Bool: Boolean;
   begin
     if (Value.TargetType.Kind <> okBoolean) or not ObjBool(VM, Value, Result) then
-      raise EArgumentException.Create('Dialog option ' + UTF8Encode(Key) + ' must be Boolean.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDialogOptionMustBeBoolean, [UTF8Encode(Key)]));
   end;
 
   function RealValue: Double;
@@ -34,9 +37,10 @@ var
        (Typ is TTopazXTypeFloat) or (Typ is TTopazXTypeIntegerRange) or
        (Typ is TTopazXTypeFloatRange)) or
        not ObjDbl(VM, Value, Result) then
-      raise EArgumentException.Create('Dialog option ' + UTF8Encode(Key) + ' must be numeric.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDialogOptionMustBeNumeric, [UTF8Encode(Key)]));
     if IsNan(Result) or IsInfinite(Result) then
-      raise EArgumentException.Create('Dialog numbers must be finite.');
+      raise EArgumentException.Create(TopazMessage(tmDialogNumbersMustBeFinite));
   end;
 
   function IntegerValue(AMin, AMax: Int64): Int64;
@@ -45,38 +49,43 @@ var
   begin
     N := RealValue;
     if (N < AMin) or (N > AMax) or (Frac(N) <> 0) then
-      raise EArgumentException.Create('Dialog option ' + UTF8Encode(Key) +
-        ' must be an integer in the supported range.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDialogOptionMustBeAnIntegerIn, [UTF8Encode(Key)]));
     Result := Round(N);
   end;
 
 begin
   Result := TTopazDialogOptions.Defaults;
   OwnerParent := False;
-  if not Assigned(AObject) then exit;
+  if not Assigned(AObject) then
+    exit;
   if not (AObject.TypData is TTopazXTypeMapData) then
-    raise EArgumentException.Create('Dialog options must be a dictionary.');
+    raise EArgumentException.Create(TopazMessage(tmDialogOptionsMustBeADictionary));
   Map := TTopazXTypeMapData(AObject.TypData);
   Seen := nil;
   for I := Low(Map.Entries) to High(Map.Entries) do begin
-    if not Assigned(Map.Entries[I].Key) then continue;
+    if not Assigned(Map.Entries[I].Key) then
+      continue;
     Key := Text(Map.Entries[I].Key);
     Name := TopazLowerCase(Key);
     for J := 0 to High(Seen) do
       if Seen[J] = Name then
-        raise EArgumentException.Create('Duplicate dialog option: ' + UTF8Encode(Key));
+        raise EArgumentException.Create(
+            TopazMessage(tmDuplicateDialogOption, [UTF8Encode(Key)]));
     Insert(Name, Seen, Length(Seen));
     Value := Map.Entries[I].Value;
     if not Assigned(Value) then
-      raise EArgumentException.Create('Missing dialog option value: ' + UTF8Encode(Key));
+      raise EArgumentException.Create(
+          TopazMessage(tmMissingDialogOptionValue, [UTF8Encode(Key)]));
     case Name of
       'owner': begin
         if not (Value.TargetType is TTopazXTypeGUIWindow) or not Assigned(Value.Data) or
            not Assigned(PTopazXObject(Value.Data)[0]) then
-          raise EArgumentException.Create('Owner must be a GUI Window.');
+          raise EArgumentException.Create(TopazMessage(tmOwnerMustBeAGUIWindow));
         Result.Owner := PTopazUIWindow(PTopazXObject(Value.Data)[0].Data);
         if not Assigned(Result.Owner) then
-          raise EArgumentException.Create('Owner is no longer an initialized window.');
+          raise EArgumentException.Create(
+              TopazMessage(tmOwnerIsNoLongerAnInitializedWindow));
       end;
       'ownerparent': OwnerParent := Bool;
       'title': Result.Title := Text(Value);
@@ -97,22 +106,25 @@ begin
       'italic': Result.Italic := Bool;
       'buttons': begin
         if not (Value.TypData is TTopazXTypeArrayData) then
-          raise EArgumentException.Create('Buttons must be an array of strings.');
+          raise EArgumentException.Create(TopazMessage(tmButtonsMustBeAnArrayOfStrings));
         Items := TTopazXTypeArrayData(Value.TypData);
         SetLength(Result.Buttons, Items.Size);
-        for J := 0 to Items.Size - 1 do Result.Buttons[J] := Text(Items[J]);
+        for J := 0 to Items.Size - 1 do
+          Result.Buttons[J] := Text(Items[J]);
       end;
       'defaultbutton': Result.DefaultButton := IntegerValue(0, 31);
       'cancelbutton': Result.CancelButton := IntegerValue(-1, 31);
       'copies': Result.Copies := IntegerValue(1, 9999);
       'frompage': Result.FromPage := IntegerValue(1, 65535);
       'topage': Result.ToPage := IntegerValue(1, 65535);
-      else raise EArgumentException.Create('Unknown dialog option: ' + UTF8Encode(Key));
+      else
+        raise EArgumentException.Create(
+            TopazMessage(tmUnknownDialogOption, [UTF8Encode(Key)]));
     end;
   end;
   if OwnerParent then begin
     if not Assigned(Result.Owner) then
-      raise EArgumentException.Create('OwnerParent requires an Owner window.');
+      raise EArgumentException.Create(TopazMessage(tmOwnerParentRequiresAnOwnerWindow));
     Result.Owner := Result.Owner^.Parent;
     while Assigned(Result.Owner) and not Result.Owner^.Focusable and
       Assigned(Result.Owner^.Parent) do
@@ -189,8 +201,10 @@ var
   Value: TTopazDialogResult;
 begin
   OptionsObject := nil;
-  if Length(AArguments) > 0 then OptionsObject := AArguments[0];
-  if Assigned(OptionsObject) then VM.GC.AddRoot(OptionsObject);
+  if Length(AArguments) > 0 then
+    OptionsObject := AArguments[0];
+  if Assigned(OptionsObject) then
+    VM.GC.AddRoot(OptionsObject);
   try
     try
       Options := DialogOptions(VM, OptionsObject);
@@ -202,7 +216,8 @@ begin
           ['Core.Dialogs.' + AName, E.ClassName, E.Message]);
     end;
   finally
-    if Assigned(OptionsObject) then VM.GC.RemoveRoot(OptionsObject);
+    if Assigned(OptionsObject) then
+      VM.GC.RemoveRoot(OptionsObject);
   end;
   Result := True;
 end;

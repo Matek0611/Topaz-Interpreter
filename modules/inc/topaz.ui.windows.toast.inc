@@ -16,6 +16,8 @@ type
 
   PTopazToastDelegate = ^TTopazToastDelegate;
 
+  { TTopazToastDelegate }
+
   TTopazToastDelegate = record
     Table: PTopazWinRTVTable;
     Refs: LongInt;
@@ -25,6 +27,8 @@ type
 
   PTopazWin32ToastMeta = ^TTopazWin32ToastMeta;
 
+  { TTopazWin32ToastMeta }
+
   TTopazWin32ToastMeta = record
     ID: PtrUInt;
     Toast: Pointer;
@@ -32,6 +36,8 @@ type
     Sequence: UInt32;
     Inputs: UnicodeString;
   end;
+
+  { TTopazToastRaw }
 
   TTopazToastRaw = record
     Kind: LongInt;
@@ -231,10 +237,15 @@ begin
 end;
 
 type
+
+  { TTopazPropKey }
+
   TTopazPropKey = record
     FormatID: TGUID;
     PropertyID: DWORD;
   end;
+
+  { TTopazPropVariant }
 
   TTopazPropVariant = record
     VarType: Word;
@@ -598,6 +609,8 @@ begin
   WinRTCall1(Interface_, 8, Pointer(PtrUInt(ASequence)));
   WinRTRelease(Interface_);
 end;
+
+{ TTopazUIToast }
 
 procedure TTopazUIToast.Init;
 var

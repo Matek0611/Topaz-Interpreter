@@ -77,7 +77,8 @@ end;
 
 destructor TTopazLSPStream.Destroy;
 begin
-  if FHandle <> nil then FHandle.ReleaseReference;
+  if FHandle <> nil then
+    FHandle.ReleaseReference;
   inherited Destroy;
 end;
 
@@ -110,8 +111,10 @@ end;
 destructor TTopazLSPPeerData.Destroy;
 begin
   Client.Free;
-  if Request <> nil then Request.ReleaseReference;
-  if Connection <> nil then Connection.ReleaseReference;
+  if Request <> nil then
+    Request.ReleaseReference;
+  if Connection <> nil then
+    Connection.ReleaseReference;
   inherited Destroy;
 end;
 
@@ -235,11 +238,13 @@ var
   Data: TTopazLSPPeerData;
 begin
   Data := LSPPeerOf(AVM, AArguments[0]);
-  if Data.Client <> nil then RaiseAssertionFailure(AVM, 'Lsp.Client is already initialized.');
+  if Data.Client <> nil then
+    RaiseAssertionFailure(AVM, 'Lsp.Client is already initialized.');
   try
     Data.Client := TTopazLSPClient.Create(LSPConnectionOf(AVM, AArguments[1]));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
   end;
   AResult := AArguments[0];
   Result := True;
@@ -280,8 +285,10 @@ begin
         TextArg(AArguments, 1), LSPJsonOf(AVM, AArguments[2]));
     AResult := LSPRequestResult(AVM, Request);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -293,8 +300,10 @@ begin
     LSPConnectionOf(AVM, AArguments[0]).Notify(
       TextArg(AArguments, 1), LSPJsonOf(AVM, AArguments[2]));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -307,12 +316,16 @@ var
 begin
   Data := LSPPeerOf(AVM, AArguments[0]);
   try
-    if Data.Client <> nil then Pumped := Data.Client.Pump
-    else Pumped := LSPConnectionOf(AVM, AArguments[0]).Pump;
+    if Data.Client <> nil then
+      Pumped := Data.Client.Pump
+    else
+      Pumped := LSPConnectionOf(AVM, AArguments[0]).Pump;
     AResult := SysBool(AVM, Pumped);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -323,7 +336,8 @@ var
   Message: TJSONData;
 begin
   Message := LSPConnectionOf(AVM, AArguments[0]).Receive;
-  if Message = nil then Message := TJSONNull.Create;
+  if Message = nil then
+    Message := TJSONNull.Create;
   AResult := LSPJsonResult(AVM, Message);
   Result := True;
 end;
@@ -340,8 +354,10 @@ begin
     LSPConnectionOf(AVM, AArguments[0]).Respond(
       TJSONObject(Request), LSPJsonOf(AVM, AArguments[2]));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -360,8 +376,10 @@ begin
     LSPConnectionOf(AVM, AArguments[0]).Reject(TJSONObject(Request),
       Integer(Code), TextArg(AArguments, 3));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -402,8 +420,10 @@ begin
   try
     LSPRequestOf(AVM, AArguments[0]).Cancel;
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -414,7 +434,8 @@ begin
   try
     AResult := LSPJsonResult(AVM, LSPRequestOf(AVM, AArguments[0]).Response);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -425,7 +446,8 @@ begin
   try
     AResult := LSPJsonResult(AVM, LSPRequestOf(AVM, AArguments[0]).ResultValue);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -449,8 +471,10 @@ begin
     AResult := LSPRequestResult(AVM,
       LSPClientOf(AVM, AArguments[0]).Initialize(TJSONObject(Params)));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -461,8 +485,10 @@ begin
   try
     AResult := LSPRequestResult(AVM, LSPClientOf(AVM, AArguments[0]).Shutdown);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -473,8 +499,10 @@ begin
   try
     LSPClientOf(AVM, AArguments[0]).Exit;
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -488,8 +516,10 @@ begin
   try
     AResult := SysStr(AVM, Names[LSPClientOf(AVM, AArguments[0]).State]);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -500,8 +530,10 @@ begin
   try
     AResult := LSPJsonResult(AVM, LSPClientOf(AVM, AArguments[0]).Capabilities);
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -518,8 +550,10 @@ begin
     LSPClientOf(AVM, AArguments[0]).OpenDocument(TextArg(AArguments, 1),
       TextArg(AArguments, 2), TextArg(AArguments, 3), Integer(Version));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -538,8 +572,10 @@ begin
     LSPClientOf(AVM, AArguments[0]).ChangeDocument(
       TextArg(AArguments, 1), Integer(Version), TJSONArray(Changes));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -550,8 +586,10 @@ begin
   try
     LSPClientOf(AVM, AArguments[0]).CloseDocument(TextArg(AArguments, 1));
   except
-    on E: ETopazLSPProtocolError do LSPNativeError(AVM, E);
-    on E: EStreamError do LSPNativeError(AVM, E);
+    on E: ETopazLSPProtocolError do
+      LSPNativeError(AVM, E);
+    on E: EStreamError do
+      LSPNativeError(AVM, E);
   end;
   Result := True;
 end;
@@ -667,7 +705,8 @@ begin
   Data := TTopazLSPServerData(AObject.TypData);
   if Data.Disposed then
     RaiseAssertionFailure(AVM, 'Lsp.Server has been disposed.');
-  if Data.Server = nil then Data.Server := TTopazLSPServer.Create;
+  if Data.Server = nil then
+    Data.Server := TTopazLSPServer.Create;
   Result := Data.Server;
 end;
 
@@ -699,8 +738,10 @@ begin
   Response := LSPServerOf(AVM, AArguments[0]).ProcessMessage(UTF8Decode(Request.Root.AsJSON));
   AResult := TTopazXObject.New(VM, VM.Modules[Hash('CORE.JSON')].Types[Hash('DOCUMENT')]);
   Reply := TResourceJsonDocumentData(AResult.TypData);
-  if Response = '' then Reply.Root := TJSONNull.Create
-  else Reply.Root := GetJSON(UTF8Encode(Response));
+  if Response = '' then
+    Reply.Root := TJSONNull.Create
+  else
+    Reply.Root := GetJSON(UTF8Encode(Response));
   Result := True;
 end;
 

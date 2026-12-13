@@ -27,7 +27,7 @@ type of
   end;
 
   Point = component(CustomPoint)
-    private var Data: array of Double;
+    var Data: array of Double;
 
     constructor();
       Self.Data := [0.0, 0.0];

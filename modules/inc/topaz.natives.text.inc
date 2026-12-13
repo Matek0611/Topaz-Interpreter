@@ -110,7 +110,8 @@ begin
   S := TextArg(AArguments, 0);
   Index := TextInt(AArguments, 1);
   Code := -1;
-  if (Index >= 0) and (Index < Length(S)) then Code := Ord(S[Index + 1]);
+  if (Index >= 0) and (Index < Length(S)) then
+    Code := Ord(S[Index + 1]);
   AResult := TTopazXObject(NewInteger(AVM, Code));
   Result := True;
 end;
@@ -123,6 +124,9 @@ begin
 end;
 
 type
+
+  { TTextScanSpec }
+
   TTextScanSpec = record
     Source, Keywords, Types, LineComment, Quotes: UnicodeString;
     HashKind: SizeInt;
@@ -141,7 +145,8 @@ var
   Blocks, Item: UnicodeString;
   Parts: array of UnicodeString;
 
-  procedure Split(const AText: UnicodeString; ASeparator: System.WideChar; out AParts: array of UnicodeString; AMax: SizeInt);
+  procedure Split(const AText: UnicodeString; ASeparator: System.WideChar; out AParts: array of UnicodeString;
+    AMax: SizeInt);
   var
     P, From, N: SizeInt;
   begin
@@ -149,7 +154,8 @@ var
     From := 1;
     for P := 1 to Length(AText) + 1 do
       if (P > Length(AText)) or (AText[P] = ASeparator) then begin
-        if N < AMax then AParts[N] := Copy(AText, From, P - From);
+        if N < AMax then
+          AParts[N] := Copy(AText, From, P - From);
         Inc(N);
         From := P + 1;
       end;
@@ -180,7 +186,8 @@ begin
     if (I > Length(Blocks)) or (Blocks[I] = #29) then begin
       Item := Copy(Blocks, Start, I - Start);
       Start := I + 1;
-      if Item = '' then continue;
+      if Item = '' then
+        continue;
       SetLength(Parts, 3);
       Split(Item, #31, Parts, 3);
       SetLength(TextScanCache.BlockStarts, Length(TextScanCache.BlockStarts) + 1);
@@ -296,34 +303,41 @@ begin
         end else
           Inc(I);
       end;
-      if I > Size then I := Size;
+      if I > Size then
+        I := Size;
       AddSpan(Start, I, 2);
       continue;
     end;
     if (C = '#') and (Cache^.HashKind > 0) then begin
       Start := I;
       Inc(I);
-      while (I < Size) and TextScanWordChar(Line[I + 1]) do Inc(I);
+      while (I < Size) and TextScanWordChar(Line[I + 1]) do
+        Inc(I);
       AddSpan(Start, I, Cache^.HashKind);
       continue;
     end;
     if (C >= '0') and (C <= '9') then begin
       Start := I;
-      while (I < Size) and (TextScanWordChar(Line[I + 1]) or (Line[I + 1] = '.')) do Inc(I);
+      while (I < Size) and (TextScanWordChar(Line[I + 1]) or (Line[I + 1] = '.')) do
+        Inc(I);
       AddSpan(Start, I, 4);
       continue;
     end;
     if TextScanWordChar(C) then begin
       Start := I;
-      while (I < Size) and TextScanWordChar(Line[I + 1]) do Inc(I);
+      while (I < Size) and TextScanWordChar(Line[I + 1]) do
+        Inc(I);
       Word := Copy(Line, Start + 1, I - Start);
       if not Cache^.CaseSensitive then
         Word := UnicodeLowerCase(Word);
       Word := ' ' + Word + ' ';
       Kind := 0;
-      if Pos(Word, Cache^.Keywords) > 0 then Kind := 1
-      else if Pos(Word, Cache^.Types) > 0 then Kind := 5;
-      if Kind > 0 then AddSpan(Start, I, Kind);
+      if Pos(Word, Cache^.Keywords) > 0 then
+        Kind := 1
+      else if Pos(Word, Cache^.Types) > 0 then
+        Kind := 5;
+      if Kind > 0 then
+        AddSpan(Start, I, Kind);
       continue;
     end;
     Inc(I);
@@ -386,7 +400,8 @@ begin
   Data := TTopazXTypeArrayData(AArguments[0].TypData);
   for I := 0 to Data.Size - 1 do begin
     Item := Data[I];
-    if I > 0 then Joined := Joined + Separator;
+    if I > 0 then
+      Joined := Joined + Separator;
     if Assigned(Item) and Assigned(Item.Data) then
       Joined := Joined + UnicodeString(Item.Data);
   end;
@@ -414,14 +429,17 @@ begin
     List.Duplicates := dupIgnore;
     for L := From to Upto do begin
       Item := Data[L];
-      if not Assigned(Item) or not Assigned(Item.Data) then continue;
+      if not Assigned(Item) or not Assigned(Item.Data) then
+        continue;
       Line := UnicodeString(Item.Data);
       I := 1;
       while I <= Length(Line) do begin
         if TextScanWordChar(Line[I]) and not ((Line[I] >= '0') and (Line[I] <= '9')) then begin
           Start := I;
-          while (I <= Length(Line)) and TextScanWordChar(Line[I]) do Inc(I);
-          if (I - Start > 2) and (List.Count < 500) then List.Add(string(Copy(Line, Start, I - Start)));
+          while (I <= Length(Line)) and TextScanWordChar(Line[I]) do
+            Inc(I);
+          if (I - Start > 2) and (List.Count < 500) then
+            List.Add(string(Copy(Line, Start, I - Start)));
         end else
           Inc(I);
       end;
@@ -470,8 +488,10 @@ var
 begin
   Text := TextArg(AArguments, 0);
   N := 0;
-  while (N < Length(Text)) and (Text[N + 1] = ' ') do Inc(N);
-  if N = Length(Text) then N := -1;
+  while (N < Length(Text)) and (Text[N + 1] = ' ') do
+    Inc(N);
+  if N = Length(Text) then
+    N := -1;
   AResult := TTopazXObject(NewInteger(AVM, N));
   Result := True;
 end;
@@ -518,9 +538,13 @@ begin
   Add('CHARCODE', @TextCharCode, ['TEXT', 'INDEX'], [S, I], I);
   Add('FROMCHARCODE', @TextFromCharCode, ['CODE'], [I], S);
   Add('SCANCODE', @TextScanCode, ['LINE', 'STATE', 'SPEC'], [S, I, S], S);
-  Add('SPLITLINES', @TextSplitLines, ['TEXT'], [S], TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))));
+  Add('SPLITLINES', @TextSplitLines, ['TEXT'], [S], TTopazXType(VM.GetGlobalType(
+    Hash('ARRAY(UNICODESTRING)'))));
   Add('INDENT', @TextIndent, ['LINE'], [S], I);
-  Add('JOINRANGE', @TextJoinRange, ['ITEMS', 'FROM', 'COUNT', 'MAXCHARS'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I, I], S);
-  Add('WORDBLOB', @TextWordBlob, ['ITEMS', 'FROM', 'TO'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I], S);
-  Add('JOINLINES', @TextJoinLines, ['ITEMS', 'SEPARATOR'], [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), S], S);
+  Add('JOINRANGE', @TextJoinRange, ['ITEMS', 'FROM', 'COUNT', 'MAXCHARS'],
+    [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I, I], S);
+  Add('WORDBLOB', @TextWordBlob, ['ITEMS', 'FROM', 'TO'], [TTopazXType(
+    VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I], S);
+  Add('JOINLINES', @TextJoinLines, ['ITEMS', 'SEPARATOR'], [TTopazXType(
+    VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), S], S);
 end;

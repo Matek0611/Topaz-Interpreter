@@ -1,10 +1,6 @@
-{ Windows Forms }
-
 {$define D3D12_HEADER_ONLY}
 {$i topaz.gpu.d3d12.inc}
 {$packenum 4}
-
-{ D2D1 }
 
 const
   D2D1_DLL = 'd2d1.dll';
@@ -70,8 +66,10 @@ type
         var phrError: HRESULT): HResult; stdcall;
     function Write(cProperties: ULONG; pPropBag: PPROPBAG2; pvarValue: PVARIANT): HResult; stdcall;
     function CountProperties(out pcProperties: ULONG): HResult; stdcall;
-    function GetPropertyInfo(iProperty: ULONG; cProperties: ULONG; out pPropBag: PPROPBAG2; out pcProperties: ULONG): HResult; stdcall;
-    function LoadObject(pstrName: POleStr; dwHint: DWORD; pUnkObject: IUnknown; pErrLog: IErrorLog): HResult; stdcall;
+    function GetPropertyInfo(iProperty: ULONG; cProperties: ULONG; out pPropBag: PPROPBAG2;
+      out pcProperties: ULONG): HResult; stdcall;
+    function LoadObject(pstrName: POleStr; dwHint: DWORD; pUnkObject: IUnknown; pErrLog: IErrorLog):
+      HResult; stdcall;
   end;
 
   PIPropertyBag2 = ^IPropertyBag2;
@@ -102,6 +100,8 @@ type
     D2D1_ALPHA_MODE_IGNORE = 3,
     D2D1_ALPHA_MODE_FORCE_DWORD = $FFFFFFFF
   );
+
+  { TD2D1_PIXEL_FORMAT }
 
   TD2D1_PIXEL_FORMAT = record
     format: TDXGI_FORMAT;
@@ -291,7 +291,8 @@ type
     procedure SkewY(degreeY: single);
     procedure PerspectiveProjection(depth: single);
     procedure Init; overload;
-    procedure Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43, m44: single); overload;
+    procedure Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43,
+      m44: single); overload;
     function Determinant: single;
     function IsIdentity: longbool;
     procedure SetProduct(a, b: TD2D_MATRIX_4X4_F);
@@ -351,8 +352,10 @@ procedure D2D1SinCos(angle: single; out s: single; out c: single); stdcall; exte
 function D2D1Tan(angle: single): single; stdcall; external D2D1_DLL;
 function D2D1Vec3Length(x: single; y: single; z: single): single; stdcall; external D2D1_DLL;
 
-procedure D2D1MakeRotateMatrix(angle: single; center: TD2D1_POINT_2F; out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
-procedure D2D1MakeSkewMatrix(angleX: single; angleY: single; center: TD2D1_POINT_2F; out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
+procedure D2D1MakeRotateMatrix(angle: single; center: TD2D1_POINT_2F;
+  out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
+procedure D2D1MakeSkewMatrix(angleX: single; angleY: single; center: TD2D1_POINT_2F;
+  out matrix: TD2D1_MATRIX_3X2_F); stdcall; external D2D1_DLL;
 function D2D1IsMatrixInvertible(matrix: PD2D1_MATRIX_3X2_F): longbool; stdcall; external D2D1_DLL;
 function D2D1InvertMatrix(var matrix: TD2D1_MATRIX_3X2_F): longbool; stdcall; external D2D1_DLL;
 
@@ -843,7 +846,8 @@ begin
   _44 := 1;
 end;
 
-procedure TD2D_MATRIX_4X4_F.Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43, m44: single);
+procedure TD2D_MATRIX_4X4_F.Init(m11, m12, m13, m14, m21, m22, m23, m24, m31, m32, m33, m34, m41, m42, m43,
+  m44: single);
 begin
   _11 := m11;
   _12 := m12;
@@ -873,10 +877,14 @@ var
   minor3: single;
   minor4: single;
 begin
-  minor1 := _41 * (_12 * (_23 * _34 - _33 * _24) - _13 * (_22 * _34 - _24 * _32) + _14 * (_22 * _33 - _23 * _32));
-  minor2 := _42 * (_11 * (_21 * _34 - _31 * _24) - _13 * (_21 * _34 - _24 * _31) + _14 * (_21 * _33 - _23 * _31));
-  minor3 := _43 * (_11 * (_22 * _34 - _32 * _24) - _12 * (_21 * _34 - _24 * _31) + _14 * (_21 * _32 - _22 * _31));
-  minor4 := _44 * (_11 * (_22 * _33 - _32 * _23) - _12 * (_21 * _33 - _23 * _31) + _13 * (_21 * _32 - _22 * _31));
+  minor1 := _41 * (_12 * (_23 * _34 - _33 * _24) - _13 * (_22 * _34 - _24 * _32) +
+    _14 * (_22 * _33 - _23 * _32));
+  minor2 := _42 * (_11 * (_21 * _34 - _31 * _24) - _13 * (_21 * _34 - _24 * _31) +
+    _14 * (_21 * _33 - _23 * _31));
+  minor3 := _43 * (_11 * (_22 * _34 - _32 * _24) - _12 * (_21 * _34 - _24 * _31) +
+    _14 * (_21 * _32 - _22 * _31));
+  minor4 := _44 * (_11 * (_22 * _33 - _32 * _23) - _12 * (_21 * _33 - _23 * _31) +
+    _13 * (_21 * _32 - _22 * _31));
 
   Result := minor1 - minor2 + minor3 - minor4;
 end;
@@ -884,8 +892,8 @@ end;
 function TD2D_MATRIX_4X4_F.IsIdentity: longbool;
 begin
   Result := (_11 = 1.0) and (_12 = 0.0) and (_13 = 0.0) and (_14 = 0.0) and (_21 = 0.0) and (_22 = 1.0) and
-    (_23 = 0.0) and (_24 = 0.0) and (_31 = 0.0) and (_32 = 0.0) and (_33 = 1.0) and (_34 = 0.0) and (_41 = 0.0) and
-    (_42 = 0.0) and (_43 = 0.0) and (_44 = 1.0);
+    (_23 = 0.0) and (_24 = 0.0) and (_31 = 0.0) and (_32 = 0.0) and (_33 = 1.0) and (_34 = 0.0) and
+    (_41 = 0.0) and (_42 = 0.0) and (_43 = 0.0) and (_44 = 1.0);
 end;
 
 procedure TD2D_MATRIX_4X4_F.SetProduct(a, b: TD2D_MATRIX_4X4_F);
@@ -921,16 +929,18 @@ end;
 
 class operator TD2D_MATRIX_4X4_F.=(a, b: TD2D_MATRIX_4X4_F): longbool;
 begin
-  Result := (a._11 = b._11) and (a._12 = b._12) and (a._13 = b._13) and (a._14 = b._14) and (a._21 = b._21) and
-    (a._22 = b._22) and (a._23 = b._23) and (a._24 = b._24) and (a._31 = b._31) and (a._32 = b._32) and
-    (a._33 = b._33) and (a._34 = b._34) and (a._41 = b._41) and (a._42 = b._42) and (a._43 = b._43) and (a._44 = b._44);
+  Result := (a._11 = b._11) and (a._12 = b._12) and (a._13 = b._13) and (a._14 = b._14) and
+    (a._21 = b._21) and (a._22 = b._22) and (a._23 = b._23) and (a._24 = b._24) and (a._31 = b._31) and
+    (a._32 = b._32) and (a._33 = b._33) and (a._34 = b._34) and (a._41 = b._41) and (a._42 = b._42) and
+    (a._43 = b._43) and (a._44 = b._44);
 end;
 
 class operator TD2D_MATRIX_4X4_F.<>(a, b: TD2D_MATRIX_4X4_F): longbool;
 begin
-  Result := (a._11 <> b._11) or (a._12 <> b._12) or (a._13 <> b._13) or (a._14 <> b._14) or (a._21 <> b._21) or
-    (a._22 <> b._22) or (a._23 <> b._23) or (a._24 <> b._24) or (a._31 <> b._31) or (a._32 <> b._32) or
-    (a._33 <> b._33) or (a._34 <> b._34) or (a._41 <> b._41) or (a._42 <> b._42) or (a._43 <> b._43) or (a._44 <> b._44);
+  Result := (a._11 <> b._11) or (a._12 <> b._12) or (a._13 <> b._13) or (a._14 <> b._14) or
+    (a._21 <> b._21) or (a._22 <> b._22) or (a._23 <> b._23) or (a._24 <> b._24) or (a._31 <> b._31) or
+    (a._32 <> b._32) or (a._33 <> b._33) or (a._34 <> b._34) or (a._41 <> b._41) or (a._42 <> b._42) or
+    (a._43 <> b._43) or (a._44 <> b._44);
 end;
 
 { TD2D_MATRIX_5X4_F }
@@ -1102,8 +1112,7 @@ type
     DWRITE_INFORMATIONAL_STRING_SUPPORTED_SCRIPT_LANGUAGE_TAG,
 
     DWRITE_INFORMATIONAL_STRING_PREFERRED_FAMILY_NAMES = DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_FAMILY_NAMES{%H-},
-    DWRITE_INFORMATIONAL_STRING_PREFERRED_SUBFAMILY_NAMES = DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES,
-    DWRITE_INFORMATIONAL_STRING_WWS_FAMILY_NAME = DWRITE_INFORMATIONAL_STRING_WEIGHT_STRETCH_STYLE_FAMILY_NAME
+    DWRITE_INFORMATIONAL_STRING_PREFERRED_SUBFAMILY_NAMES = DWRITE_INFORMATIONAL_STRING_TYPOGRAPHIC_SUBFAMILY_NAMES, DWRITE_INFORMATIONAL_STRING_WWS_FAMILY_NAME = DWRITE_INFORMATIONAL_STRING_WEIGHT_STRETCH_STYLE_FAMILY_NAME
   );
 
   { TDWRITE_FONT_METRICS }
@@ -1229,87 +1238,87 @@ type
   );
 
   TDWRITE_FONT_FEATURE_TAG = (
-    DWRITE_FONT_FEATURE_TAG_ALTERNATIVE_FRACTIONS = $63726661, // 'afrc'
-    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS_FROM_CAPITALS = $63703263{%H-}, // 'c2pc'
-    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS_FROM_CAPITALS = $63733263, // 'c2sc'
-    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_ALTERNATES = $746c6163, // 'calt'
-    DWRITE_FONT_FEATURE_TAG_CASE_SENSITIVE_FORMS = $65736163, // 'case'
-    DWRITE_FONT_FEATURE_TAG_GLYPH_COMPOSITION_DECOMPOSITION = $706d6363, // 'ccmp'
-    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_LIGATURES = $67696c63, // 'clig'
-    DWRITE_FONT_FEATURE_TAG_CAPITAL_SPACING = $70737063, // 'cpsp'
-    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_SWASH = $68777363, // 'cswh'
-    DWRITE_FONT_FEATURE_TAG_CURSIVE_POSITIONING = $73727563, // 'curs'
-    DWRITE_FONT_FEATURE_TAG_DEFAULT = $746c6664, // 'dflt'
-    DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES = $67696c64, // 'dlig'
-    DWRITE_FONT_FEATURE_TAG_EXPERT_FORMS = $74707865, // 'expt'
-    DWRITE_FONT_FEATURE_TAG_FRACTIONS = $63617266, // 'frac'
-    DWRITE_FONT_FEATURE_TAG_FULL_WIDTH = $64697766, // 'fwid'
-    DWRITE_FONT_FEATURE_TAG_HALF_FORMS = $666c6168, // 'half'
-    DWRITE_FONT_FEATURE_TAG_HALANT_FORMS = $6e6c6168, // 'haln'
-    DWRITE_FONT_FEATURE_TAG_ALTERNATE_HALF_WIDTH = $746c6168, // 'halt'
-    DWRITE_FONT_FEATURE_TAG_HISTORICAL_FORMS = $74736968, // 'hist'
-    DWRITE_FONT_FEATURE_TAG_HORIZONTAL_KANA_ALTERNATES = $616e6b68, // 'hkna'
-    DWRITE_FONT_FEATURE_TAG_HISTORICAL_LIGATURES = $67696c68, // 'hlig'
-    DWRITE_FONT_FEATURE_TAG_HALF_WIDTH = $64697768, // 'hwid'
-    DWRITE_FONT_FEATURE_TAG_HOJO_KANJI_FORMS = $6f6a6f68, // 'hojo'
-    DWRITE_FONT_FEATURE_TAG_JIS04_FORMS = $3430706a, // 'jp04'
-    DWRITE_FONT_FEATURE_TAG_JIS78_FORMS = $3837706a, // 'jp78'
-    DWRITE_FONT_FEATURE_TAG_JIS83_FORMS = $3338706a, // 'jp83'
-    DWRITE_FONT_FEATURE_TAG_JIS90_FORMS = $3039706a, // 'jp90'
-    DWRITE_FONT_FEATURE_TAG_KERNING = $6e72656b, // 'kern'
-    DWRITE_FONT_FEATURE_TAG_STANDARD_LIGATURES = $6167696c, // 'liga'
-    DWRITE_FONT_FEATURE_TAG_LINING_FIGURES = $6d756e6c, // 'lnum'
-    DWRITE_FONT_FEATURE_TAG_LOCALIZED_FORMS = $6c636f6c, // 'locl'
-    DWRITE_FONT_FEATURE_TAG_MARK_POSITIONING = $6b72616d, // 'mark'
-    DWRITE_FONT_FEATURE_TAG_MATHEMATICAL_GREEK = $6b72676d, // 'mgrk'
-    DWRITE_FONT_FEATURE_TAG_MARK_TO_MARK_POSITIONING = $6b6d6b6d, // 'mkmk'
-    DWRITE_FONT_FEATURE_TAG_ALTERNATE_ANNOTATION_FORMS = $746c616e, // 'nalt'
-    DWRITE_FONT_FEATURE_TAG_NLC_KANJI_FORMS = $6b636c6e, // 'nlck'
-    DWRITE_FONT_FEATURE_TAG_OLD_STYLE_FIGURES = $6d756e6f, // 'onum'
-    DWRITE_FONT_FEATURE_TAG_ORDINALS = $6e64726f, // 'ordn'
-    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_ALTERNATE_WIDTH = $746c6170, // 'palt'
-    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS = $70616370, // 'pcap'
-    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_FIGURES = $6d756e70, // 'pnum'
-    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_WIDTHS = $64697770, // 'pwid'
-    DWRITE_FONT_FEATURE_TAG_QUARTER_WIDTHS = $64697771, // 'qwid'
-    DWRITE_FONT_FEATURE_TAG_REQUIRED_LIGATURES = $67696c72, // 'rlig'
-    DWRITE_FONT_FEATURE_TAG_RUBY_NOTATION_FORMS = $79627572, // 'ruby'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_ALTERNATES = $746c6173, // 'salt'
-    DWRITE_FONT_FEATURE_TAG_SCIENTIFIC_INFERIORS = $666e6973, // 'sinf'
-    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS = $70636d73, // 'smcp'
-    DWRITE_FONT_FEATURE_TAG_SIMPLIFIED_FORMS = $6c706d73, // 'smpl'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_1 = $31307373, // 'ss01'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_2 = $32307373, // 'ss02'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_3 = $33307373, // 'ss03'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_4 = $34307373, // 'ss04'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_5 = $35307373, // 'ss05'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_6 = $36307373, // 'ss06'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_7 = $37307373, // 'ss07'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_8 = $38307373, // 'ss08'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_9 = $39307373, // 'ss09'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_10 = $30317373, // 'ss10'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_11 = $31317373, // 'ss11'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_12 = $32317373, // 'ss12'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_13 = $33317373, // 'ss13'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_14 = $34317373, // 'ss14'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_15 = $35317373, // 'ss15'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_16 = $36317373, // 'ss16'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_17 = $37317373, // 'ss17'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_18 = $38317373, // 'ss18'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_19 = $39317373, // 'ss19'
-    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_20 = $30327373, // 'ss20'
-    DWRITE_FONT_FEATURE_TAG_SUBSCRIPT = $73627573, // 'subs'
-    DWRITE_FONT_FEATURE_TAG_SUPERSCRIPT = $73707573, // 'sups'
-    DWRITE_FONT_FEATURE_TAG_SWASH = $68737773, // 'swsh'
-    DWRITE_FONT_FEATURE_TAG_TITLING = $6c746974, // 'titl'
-    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_NAME_FORMS = $6d616e74, // 'tnam'
-    DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES = $6d756e74, // 'tnum'
-    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_FORMS = $64617274, // 'trad'
-    DWRITE_FONT_FEATURE_TAG_THIRD_WIDTHS = $64697774, // 'twid'
-    DWRITE_FONT_FEATURE_TAG_UNICASE = $63696e75, // 'unic'
-    DWRITE_FONT_FEATURE_TAG_VERTICAL_WRITING = $74726576, // 'vert'
-    DWRITE_FONT_FEATURE_TAG_VERTICAL_ALTERNATES_AND_ROTATION = $32747276, // 'vrt2'
-    DWRITE_FONT_FEATURE_TAG_SLASHED_ZERO = $6f72657a // 'zero'
+    DWRITE_FONT_FEATURE_TAG_ALTERNATIVE_FRACTIONS = $63726661,
+    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS_FROM_CAPITALS = $63703263{%H-},
+    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS_FROM_CAPITALS = $63733263,
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_ALTERNATES = $746c6163,
+    DWRITE_FONT_FEATURE_TAG_CASE_SENSITIVE_FORMS = $65736163,
+    DWRITE_FONT_FEATURE_TAG_GLYPH_COMPOSITION_DECOMPOSITION = $706d6363,
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_LIGATURES = $67696c63,
+    DWRITE_FONT_FEATURE_TAG_CAPITAL_SPACING = $70737063,
+    DWRITE_FONT_FEATURE_TAG_CONTEXTUAL_SWASH = $68777363,
+    DWRITE_FONT_FEATURE_TAG_CURSIVE_POSITIONING = $73727563,
+    DWRITE_FONT_FEATURE_TAG_DEFAULT = $746c6664,
+    DWRITE_FONT_FEATURE_TAG_DISCRETIONARY_LIGATURES = $67696c64,
+    DWRITE_FONT_FEATURE_TAG_EXPERT_FORMS = $74707865,
+    DWRITE_FONT_FEATURE_TAG_FRACTIONS = $63617266,
+    DWRITE_FONT_FEATURE_TAG_FULL_WIDTH = $64697766,
+    DWRITE_FONT_FEATURE_TAG_HALF_FORMS = $666c6168,
+    DWRITE_FONT_FEATURE_TAG_HALANT_FORMS = $6e6c6168,
+    DWRITE_FONT_FEATURE_TAG_ALTERNATE_HALF_WIDTH = $746c6168,
+    DWRITE_FONT_FEATURE_TAG_HISTORICAL_FORMS = $74736968,
+    DWRITE_FONT_FEATURE_TAG_HORIZONTAL_KANA_ALTERNATES = $616e6b68,
+    DWRITE_FONT_FEATURE_TAG_HISTORICAL_LIGATURES = $67696c68,
+    DWRITE_FONT_FEATURE_TAG_HALF_WIDTH = $64697768,
+    DWRITE_FONT_FEATURE_TAG_HOJO_KANJI_FORMS = $6f6a6f68,
+    DWRITE_FONT_FEATURE_TAG_JIS04_FORMS = $3430706a,
+    DWRITE_FONT_FEATURE_TAG_JIS78_FORMS = $3837706a,
+    DWRITE_FONT_FEATURE_TAG_JIS83_FORMS = $3338706a,
+    DWRITE_FONT_FEATURE_TAG_JIS90_FORMS = $3039706a,
+    DWRITE_FONT_FEATURE_TAG_KERNING = $6e72656b,
+    DWRITE_FONT_FEATURE_TAG_STANDARD_LIGATURES = $6167696c,
+    DWRITE_FONT_FEATURE_TAG_LINING_FIGURES = $6d756e6c,
+    DWRITE_FONT_FEATURE_TAG_LOCALIZED_FORMS = $6c636f6c,
+    DWRITE_FONT_FEATURE_TAG_MARK_POSITIONING = $6b72616d,
+    DWRITE_FONT_FEATURE_TAG_MATHEMATICAL_GREEK = $6b72676d,
+    DWRITE_FONT_FEATURE_TAG_MARK_TO_MARK_POSITIONING = $6b6d6b6d,
+    DWRITE_FONT_FEATURE_TAG_ALTERNATE_ANNOTATION_FORMS = $746c616e,
+    DWRITE_FONT_FEATURE_TAG_NLC_KANJI_FORMS = $6b636c6e,
+    DWRITE_FONT_FEATURE_TAG_OLD_STYLE_FIGURES = $6d756e6f,
+    DWRITE_FONT_FEATURE_TAG_ORDINALS = $6e64726f,
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_ALTERNATE_WIDTH = $746c6170,
+    DWRITE_FONT_FEATURE_TAG_PETITE_CAPITALS = $70616370,
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_FIGURES = $6d756e70,
+    DWRITE_FONT_FEATURE_TAG_PROPORTIONAL_WIDTHS = $64697770,
+    DWRITE_FONT_FEATURE_TAG_QUARTER_WIDTHS = $64697771,
+    DWRITE_FONT_FEATURE_TAG_REQUIRED_LIGATURES = $67696c72,
+    DWRITE_FONT_FEATURE_TAG_RUBY_NOTATION_FORMS = $79627572,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_ALTERNATES = $746c6173,
+    DWRITE_FONT_FEATURE_TAG_SCIENTIFIC_INFERIORS = $666e6973,
+    DWRITE_FONT_FEATURE_TAG_SMALL_CAPITALS = $70636d73,
+    DWRITE_FONT_FEATURE_TAG_SIMPLIFIED_FORMS = $6c706d73,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_1 = $31307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_2 = $32307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_3 = $33307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_4 = $34307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_5 = $35307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_6 = $36307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_7 = $37307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_8 = $38307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_9 = $39307373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_10 = $30317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_11 = $31317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_12 = $32317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_13 = $33317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_14 = $34317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_15 = $35317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_16 = $36317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_17 = $37317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_18 = $38317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_19 = $39317373,
+    DWRITE_FONT_FEATURE_TAG_STYLISTIC_SET_20 = $30327373,
+    DWRITE_FONT_FEATURE_TAG_SUBSCRIPT = $73627573,
+    DWRITE_FONT_FEATURE_TAG_SUPERSCRIPT = $73707573,
+    DWRITE_FONT_FEATURE_TAG_SWASH = $68737773,
+    DWRITE_FONT_FEATURE_TAG_TITLING = $6c746974,
+    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_NAME_FORMS = $6d616e74,
+    DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES = $6d756e74,
+    DWRITE_FONT_FEATURE_TAG_TRADITIONAL_FORMS = $64617274,
+    DWRITE_FONT_FEATURE_TAG_THIRD_WIDTHS = $64697774,
+    DWRITE_FONT_FEATURE_TAG_UNICASE = $63696e75,
+    DWRITE_FONT_FEATURE_TAG_VERTICAL_WRITING = $74726576,
+    DWRITE_FONT_FEATURE_TAG_VERTICAL_ALTERNATES_AND_ROTATION = $32747276,
+    DWRITE_FONT_FEATURE_TAG_SLASHED_ZERO = $6f72657a
   );
 
   PDWRITE_FONT_FEATURE_TAG = ^TDWRITE_FONT_FEATURE_TAG;
@@ -1415,7 +1424,8 @@ type
 
   IDWriteFontFile = interface(IUnknown)
     ['{739d886a-cef5-47dc-8769-1a8b41bebbb0}']
-    function GetReferenceKey(out fontFileReferenceKey: pointer; out fontFileReferenceKeySize: UINT32): HResult; stdcall;
+    function GetReferenceKey(out fontFileReferenceKey: pointer; out fontFileReferenceKeySize: UINT32):
+      HResult; stdcall;
     function GetLoader(out fontFileLoader: IDWriteFontFileLoader): HResult; stdcall;
     function Analyze(out isSupportedFontType: longbool; out fontFileType: TDWRITE_FONT_FILE_TYPE;
         out fontFaceType: TDWRITE_FONT_FACE_TYPE; out numberOfFaces: UINT32): HResult; stdcall;
@@ -1445,16 +1455,19 @@ type
     function IsSymbolFont(): longbool; stdcall;
     procedure GetMetrics(out fontFaceMetrics: TDWRITE_FONT_METRICS); stdcall;
     function GetGlyphCount(): UINT16; stdcall;
-    function GetDesignGlyphMetrics(glyphIndices: PUINT16; glyphCount: UINT32; glyphMetrics: PDWRITE_GLYPH_METRICS;
+    function GetDesignGlyphMetrics(glyphIndices: PUINT16; glyphCount: UINT32;
+      glyphMetrics: PDWRITE_GLYPH_METRICS;
         isSideways: longbool = False): HResult; stdcall;
-    function GetGlyphIndices(codePoints: PUINT32; codePointCount: UINT32; out glyphIndices: PUINT16): HResult; stdcall;
+    function GetGlyphIndices(codePoints: PUINT32; codePointCount: UINT32; out glyphIndices: PUINT16):
+      HResult; stdcall;
     function TryGetFontTable(openTypeTableTag: UINT32; out tableData: Pointer; out tableSize: UINT32;
         out tableContext: pointer; out exists: longbool): HResult; stdcall;
     procedure ReleaseFontTable(tableContext: pointer); stdcall;
     function GetGlyphRunOutline(emSize: single; glyphIndices: pUINT16; glyphAdvances: PSingle;
         glyphOffsets: PDWRITE_GLYPH_OFFSET; glyphCount: UINT32; isSideways: longbool; isRightToLeft: longbool;
         geometrySink: {IDWriteGeometrySink} IUnknown): HResult; stdcall;
-    function GetRecommendedRenderingMode(emSize: single; pixelsPerDip: single; measuringMode: TDWRITE_MEASURING_MODE;
+    function GetRecommendedRenderingMode(emSize: single; pixelsPerDip: single;
+      measuringMode: TDWRITE_MEASURING_MODE;
         renderingParams: IDWriteRenderingParams; out renderingMode: TDWRITE_RENDERING_MODE): HResult; stdcall;
     function GetGdiCompatibleMetrics(emSize: single; pixelsPerDip: single; transform: PDWRITE_MATRIX;
         out fontFaceMetrics: TDWRITE_FONT_METRICS): HResult; stdcall;
@@ -1546,7 +1559,8 @@ type
 
   IDWriteFontCollectionLoader = interface(IUnknown)
     ['{cca920e4-52f0-492b-bfa8-29c72ee0a468}']
-    function CreateEnumeratorFromKey(factory: IDWriteFactory; collectionKey: pointer; collectionKeySize: UINT32;
+    function CreateEnumeratorFromKey(factory: IDWriteFactory; collectionKey: pointer;
+      collectionKeySize: UINT32;
         out fontFileEnumerator: IDWriteFontFileEnumerator): HResult; stdcall;
   end;
 
@@ -1587,9 +1601,11 @@ type
   IDWriteFontFamily = interface(IDWriteFontList)
     ['{da20d8ef-812a-4c43-9802-62ec4abd7add}']
     function GetFamilyNames(out names: IDWriteLocalizedStrings): HResult; stdcall;
-    function GetFirstMatchingFont(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH; style: TDWRITE_FONT_STYLE;
+    function GetFirstMatchingFont(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH;
+      style: TDWRITE_FONT_STYLE;
         out matchingFont: IDWriteFont): HResult; stdcall;
-    function GetMatchingFonts(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH; style: TDWRITE_FONT_STYLE;
+    function GetMatchingFonts(weight: TDWRITE_FONT_WEIGHT; stretch: TDWRITE_FONT_STRETCH;
+      style: TDWRITE_FONT_STYLE;
         out matchingFonts: IDWriteFontList): HResult; stdcall;
   end;
 
@@ -1623,15 +1639,18 @@ type
     function SetReadingDirection(readingDirection: TDWRITE_READING_DIRECTION): HResult; stdcall;
     function SetFlowDirection(flowDirection: TDWRITE_FLOW_DIRECTION): HResult; stdcall;
     function SetIncrementalTabStop(incrementalTabStop: single): HResult; stdcall;
-    function SetTrimming(trimmingOptions: PDWRITE_TRIMMING; trimmingSign: IDWriteInlineObject): HResult; stdcall;
-    function SetLineSpacing(lineSpacingMethod: TDWRITE_LINE_SPACING_METHOD; lineSpacing: single; baseline: single): HResult; stdcall;
+    function SetTrimming(trimmingOptions: PDWRITE_TRIMMING; trimmingSign: IDWriteInlineObject):
+      HResult; stdcall;
+    function SetLineSpacing(lineSpacingMethod: TDWRITE_LINE_SPACING_METHOD; lineSpacing: single;
+      baseline: single): HResult; stdcall;
     function GetTextAlignment(): TDWRITE_TEXT_ALIGNMENT; stdcall;
     function GetParagraphAlignment(): TDWRITE_PARAGRAPH_ALIGNMENT; stdcall;
     function GetWordWrapping(): TDWRITE_WORD_WRAPPING; stdcall;
     function GetReadingDirection(): TDWRITE_READING_DIRECTION; stdcall;
     function GetFlowDirection(): TDWRITE_FLOW_DIRECTION; stdcall;
     function GetIncrementalTabStop(): single; stdcall;
-    function GetTrimming(out trimmingOptions: TDWRITE_TRIMMING; out trimmingSign: IDWriteInlineObject): HResult; stdcall;
+    function GetTrimming(out trimmingOptions: TDWRITE_TRIMMING; out trimmingSign: IDWriteInlineObject):
+      HResult; stdcall;
     function GetLineSpacing(out lineSpacingMethod: TDWRITE_LINE_SPACING_METHOD; out lineSpacing: single;
         out baseline: single): HResult; stdcall;
     function GetFontCollection(out fontCollection: IDWriteFontCollection): HResult; stdcall;
@@ -1651,12 +1670,13 @@ type
     ['{55f1112b-1dc2-4b3c-9541-f46894ed85b6}']
     function AddFontFeature(fontFeature: TDWRITE_FONT_FEATURE): HResult; stdcall;
     function GetFontFeatureCount(): UINT32; stdcall;
-    function GetFontFeature(fontFeatureIndex: UINT32; out fontFeature: TDWRITE_FONT_FEATURE): HResult; stdcall;
+    function GetFontFeature(fontFeatureIndex: UINT32; out fontFeature: TDWRITE_FONT_FEATURE):
+      HResult; stdcall;
   end;
 
   { TDWRITE_CLUSTER_METRICS }
 
-  TDWRITE_CLUSTER_METRICS = {bitpacked}record
+  TDWRITE_CLUSTER_METRICS = record
     Width: single;
     length: UINT16;
     canWrapLineAfter: Unsigned_Bits1;
@@ -1730,16 +1750,19 @@ type
     ['{53737037-6d14-410b-9bfe-0b182bb70961}']
     function SetMaxWidth(maxWidth: single): HResult; stdcall;
     function SetMaxHeight(maxHeight: single): HResult; stdcall;
-    function SetFontCollection(fontCollection: IDWriteFontCollection; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontCollection(fontCollection: IDWriteFontCollection; textRange: TDWRITE_TEXT_RANGE):
+      HResult; stdcall;
     function SetFontFamilyName(fontFamilyName: PWideChar; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetFontWeight(fontWeight: TDWRITE_FONT_WEIGHT; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetFontStyle(fontStyle: TDWRITE_FONT_STYLE; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
-    function SetFontStretch(fontStretch: TDWRITE_FONT_STRETCH; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetFontStretch(fontStretch: TDWRITE_FONT_STRETCH; textRange: TDWRITE_TEXT_RANGE):
+      HResult; stdcall;
     function SetFontSize(fontSize: single; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetUnderline(hasUnderline: longbool; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetStrikethrough(hasStrikethrough: longbool; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetDrawingEffect(const drawingEffect: IUnknown; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
-    function SetInlineObject(inlineObject: IDWriteInlineObject; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function SetInlineObject(inlineObject: IDWriteInlineObject; textRange: TDWRITE_TEXT_RANGE):
+      HResult; stdcall;
     function SetTypography(typography: IDWriteTypography; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetLocaleName(localeName: PWideChar; textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function GetMaxWidth(): single; stdcall;
@@ -1756,8 +1779,10 @@ type
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
     function GetFontStretch(currentPosition: UINT32; out fontStretch: TDWRITE_FONT_STRETCH;
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
-    function GetFontSize(currentPosition: UINT32; out fontSize: single; out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
-    function GetUnderline(currentPosition: UINT32; out hasUnderline: longbool; out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
+    function GetFontSize(currentPosition: UINT32; out fontSize: single; out textRange: TDWRITE_TEXT_RANGE):
+      HResult; stdcall; overload;
+    function GetUnderline(currentPosition: UINT32; out hasUnderline: longbool;
+      out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function GetStrikethrough(currentPosition: UINT32; out hasStrikethrough: longbool;
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function GetDrawingEffect(currentPosition: UINT32; out drawingEffect: IUnknown;
@@ -1770,7 +1795,8 @@ type
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
     function GetLocaleName(currentPosition: UINT32; out localeName: PWideChar; nameSize: UINT32;
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall; overload;
-    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single): HResult; stdcall;
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single;
+      originY: single): HResult; stdcall;
     function GetLineMetrics(lineMetrics: PDWRITE_LINE_METRICS; maxLineCount: UINT32;
         out actualLineCount: UINT32): HResult; stdcall;
     function GetMetrics(out textMetrics: TDWRITE_TEXT_METRICS): HResult; stdcall; overload;
@@ -1828,7 +1854,8 @@ type
         out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
     function SetCharacterSpacing(leadingSpacing: single; trailingSpacing: single; minimumAdvanceWidth: single;
         textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
-    function GetCharacterSpacing(currentPosition: UINT32; out leadingSpacing: single; out trailingSpacing: single;
+    function GetCharacterSpacing(currentPosition: UINT32; out leadingSpacing: single;
+      out trailingSpacing: single;
         out minimumAdvanceWidth: single; out textRange: TDWRITE_TEXT_RANGE): HResult; stdcall;
   end;
 
@@ -1866,7 +1893,8 @@ type
   IDWriteTextLayout2 = interface(IDWriteTextLayout1)
     ['{1093C18F-8D5E-43F0-B064-0917311B525E}']
     function GetMetrics(textMetrics: PDWRITE_TEXT_METRICS1): HRESULT; stdcall;
-    function SetVerticalGlyphOrientation(glyphOrientation: TDWRITE_VERTICAL_GLYPH_ORIENTATION): HRESULT; stdcall;
+    function SetVerticalGlyphOrientation(glyphOrientation: TDWRITE_VERTICAL_GLYPH_ORIENTATION):
+      HRESULT; stdcall;
     function GetVerticalGlyphOrientation(): TDWRITE_VERTICAL_GLYPH_ORIENTATION; stdcall;
     function SetLastLineWrapping(isLastLineWrappingEnabled: boolean): HRESULT; stdcall;
     function GetLastLineWrapping(): boolean; stdcall;
@@ -1892,8 +1920,9 @@ type
     DWRITE_FONT_AXIS_TAG_WEIGHT = ((Ord('t') shl 24) or (Ord('h') shl 16) or (Ord('g') shl 8) or Ord('w')),
     DWRITE_FONT_AXIS_TAG_WIDTH = ((Ord('h') shl 24) or (Ord('t') shl 16) or (Ord('d') shl 8) or Ord('w')){%H-},
     DWRITE_FONT_AXIS_TAG_SLANT = ((Ord('t') shl 24) or (Ord('n') shl 16) or (Ord('l') shl 8) or Ord('s')),
-    DWRITE_FONT_AXIS_TAG_OPTICAL_SIZE = ((Ord('z') shl 24) or (Ord('s') shl 16) or (Ord('p') shl 8) or Ord('o')),
-    DWRITE_FONT_AXIS_TAG_ITALIC = ((Ord('l') shl 24) or (Ord('a') shl 16) or (Ord('t') shl 8) or Ord('i'))
+    DWRITE_FONT_AXIS_TAG_OPTICAL_SIZE = ((Ord('z') shl 24) or (Ord('s') shl 16) or (Ord('p') shl 8) or
+    Ord('o')), DWRITE_FONT_AXIS_TAG_ITALIC = ((Ord('l') shl 24) or (Ord('a') shl 16) or (Ord('t') shl 8) or
+    Ord('i'))
   );
 
   PDWRITE_FONT_AXIS_TAG = ^TDWRITE_FONT_AXIS_TAG;
@@ -1918,7 +1947,8 @@ type
 
   IDWriteTextLayout4 = interface(IDWriteTextLayout3)
     ['{05A9BF42-223F-4441-B5FB-8263685F55E9}']
-    function SetFontAxisValues(fontAxisValues: PDWRITE_FONT_AXIS_VALUE; fontAxisValueCount: uint32; textRange: TDWRITE_TEXT_RANGE): HRESULT; stdcall;
+    function SetFontAxisValues(fontAxisValues: PDWRITE_FONT_AXIS_VALUE; fontAxisValueCount: uint32;
+      textRange: TDWRITE_TEXT_RANGE): HRESULT; stdcall;
     function GetFontAxisValueCount(currentPosition: uint32): uint32; stdcall;
     function GetFontAxisValues(currentPosition: uint32;
       fontAxisValues: PDWRITE_FONT_AXIS_VALUE; fontAxisValueCount: uint32;
@@ -1937,10 +1967,13 @@ type
 
   IDWriteTextAnalysisSource = interface(IUnknown)
     ['{688E1A58-5094-47C8-ADC8-FBCEA60AE92B}']
-    function GetTextAtPosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32): HResult; stdcall;
-    function GetTextBeforePosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32): HResult; stdcall;
+    function GetTextAtPosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32):
+      HResult; stdcall;
+    function GetTextBeforePosition(textPosition: UINT32; out textString: PWideChar; out textLength: UINT32):
+      HResult; stdcall;
     function GetParagraphReadingDirection(): TDWRITE_READING_DIRECTION; stdcall;
-    function GetLocaleName(textPosition: UINT32; out textLength: UINT32; out localeName: PWideChar): HResult; stdcall;
+    function GetLocaleName(textPosition: UINT32; out textLength: UINT32; out localeName: PWideChar):
+      HResult; stdcall;
     function GetNumberSubstitution(textPosition: UINT32; out textLength: UINT32;
         out numberSubstitution: IDWriteNumberSubstitution): HResult; stdcall;
   end;
@@ -1949,7 +1982,8 @@ type
 
   IDWriteFontFallback = interface(IUnknown)
     ['{EFA008F9-F7A1-48BF-B05C-F224713CC0FF}']
-    function MapCharacters(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32; textLength: UINT32;
+    function MapCharacters(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32;
+      textLength: UINT32;
         baseFontCollection: IDWriteFontCollection; baseFamilyName: PWideChar; baseWeight: TDWRITE_FONT_WEIGHT;
         baseStyle: TDWRITE_FONT_STYLE; baseStretch: TDWRITE_FONT_STRETCH; out mappedLength: UINT32;
         out mappedFont: IDWriteFont; out scale: single): HResult; stdcall;
@@ -1977,7 +2011,7 @@ type
 
   { TDWRITE_LINE_BREAKPOINT }
 
-  TDWRITE_LINE_BREAKPOINT = {bitpacked} record
+  TDWRITE_LINE_BREAKPOINT = record
     breakConditionBefore: Unsigned_Bits2;
     breakConditionAfter: Unsigned_Bits2;
     isWhitespace: Unsigned_Bits1;
@@ -1987,14 +2021,14 @@ type
 
   { TDWRITE_SHAPING_TEXT_PROPERTIES }
 
-  TDWRITE_SHAPING_TEXT_PROPERTIES = {bitpacked} record
+  TDWRITE_SHAPING_TEXT_PROPERTIES = record
     isShapedAlone: Unsigned_Bits1;
     reserved: Unsigned_Bits15;
   end;
 
   { TDWRITE_SHAPING_GLYPH_PROPERTIES }
 
-  TDWRITE_SHAPING_GLYPH_PROPERTIES = {bitpacked} record
+  TDWRITE_SHAPING_GLYPH_PROPERTIES = record
     justification: Unsigned_Bits4;
     isClusterStart: Unsigned_Bits1;
     isDiacritic: Unsigned_Bits1;
@@ -2010,9 +2044,12 @@ type
 
   IDWriteTextAnalysisSink = interface(IUnknown)
     ['{5810cd44-0ca0-4701-b3fa-bec5182ae4f6}']
-    function SetScriptAnalysis(textPosition: UINT32; textLength: UINT32; scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS): HResult; stdcall;
-    function SetLineBreakpoints(textPosition: UINT32; textLength: UINT32; lineBreakpoints: PDWRITE_LINE_BREAKPOINT): HResult; stdcall;
-    function SetBidiLevel(textPosition: UINT32; textLength: UINT32; explicitLevel: UINT8; resolvedLevel: UINT8): HResult; stdcall;
+    function SetScriptAnalysis(textPosition: UINT32; textLength: UINT32;
+      scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS): HResult; stdcall;
+    function SetLineBreakpoints(textPosition: UINT32; textLength: UINT32;
+      lineBreakpoints: PDWRITE_LINE_BREAKPOINT): HResult; stdcall;
+    function SetBidiLevel(textPosition: UINT32; textLength: UINT32; explicitLevel: UINT8;
+      resolvedLevel: UINT8): HResult; stdcall;
     function SetNumberSubstitution(textPosition: UINT32; textLength: UINT32;
         numberSubstitution: IDWriteNumberSubstitution): HResult; stdcall;
   end;
@@ -2021,7 +2058,8 @@ type
 
   IDWriteTextAnalyzer = interface(IUnknown)
     ['{b7e6163e-7f46-43b4-84b3-e4e6249c365d}']
-    function AnalyzeScript(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32; textLength: UINT32;
+    function AnalyzeScript(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32;
+      textLength: UINT32;
         analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
     function AnalyzeBidi(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32; textLength: UINT32;
         analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
@@ -2029,12 +2067,14 @@ type
         textLength: UINT32; analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
     function AnalyzeLineBreakpoints(analysisSource: IDWriteTextAnalysisSource; textPosition: UINT32;
         textLength: UINT32; analysisSink: IDWriteTextAnalysisSink): HResult; stdcall;
-    function GetGlyphs(textString: PWideChar; textLength: UINT32; fontFace: IDWriteFontFace; isSideways: longbool;
+    function GetGlyphs(textString: PWideChar; textLength: UINT32; fontFace: IDWriteFontFace;
+      isSideways: longbool;
         isRightToLeft: longbool; scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS; localeName: PWideChar;
         numberSubstitution: IDWriteNumberSubstitution; features: PDWRITE_TYPOGRAPHIC_FEATURES; featureRangeLengths: PUINT32;
         featureRanges: UINT32; maxGlyphCount: UINT32; out clusterMap: PUINT16; out textProps: PDWRITE_SHAPING_TEXT_PROPERTIES;
         out glyphIndices: PUINT16; out glyphProps: PDWRITE_SHAPING_GLYPH_PROPERTIES; out actualGlyphCount: UINT32): HResult; stdcall;
-    function GetGlyphPlacements(textString: PWideChar; clusterMap: PUINT16; textProps: PDWRITE_SHAPING_TEXT_PROPERTIES;
+    function GetGlyphPlacements(textString: PWideChar; clusterMap: PUINT16;
+      textProps: PDWRITE_SHAPING_TEXT_PROPERTIES;
         textLength: UINT32; glyphIndices: UINT16; glyphProps: PDWRITE_SHAPING_GLYPH_PROPERTIES; glyphCount: UINT32;
         fontFace: IDWriteFontFace; fontEmSize: single; isSideways: longbool; isRightToLeft: longbool;
         scriptAnalysis: PDWRITE_SCRIPT_ANALYSIS; localeName: PWideChar; features: PDWRITE_TYPOGRAPHIC_FEATURES;
@@ -2053,7 +2093,8 @@ type
 
   IDWriteBitmapRenderTarget = interface(IUnknown)
     ['{5e5a32a3-8dff-4773-9ff6-0696eab77267}']
-    function DrawGlyphRun(baselineOriginX: single; baselineOriginY: single; measuringMode: TDWRITE_MEASURING_MODE;
+    function DrawGlyphRun(baselineOriginX: single; baselineOriginY: single;
+      measuringMode: TDWRITE_MEASURING_MODE;
         glyphRun: PDWRITE_GLYPH_RUN; renderingParams: IDWriteRenderingParams; textColor: TCOLORREF;
         out blackBoxRect: TRECT): HResult; stdcall;
     function GetMemoryDC(): HDC; stdcall;
@@ -2070,7 +2111,8 @@ type
   IDWriteGdiInterop = interface(IUnknown)
     ['{1edd9491-9853-4299-898f-6432983b6f3a}']
     function CreateFontFromLOGFONT(logFont: PLOGFONTW; out font: IDWriteFont): HResult; stdcall;
-    function ConvertFontToLOGFONT(font: IDWriteFont; out logFont: TLOGFONTW; out isSystemFont: longbool): HResult; stdcall;
+    function ConvertFontToLOGFONT(font: IDWriteFont; out logFont: TLOGFONTW; out isSystemFont: longbool):
+      HResult; stdcall;
     function ConvertFontFaceToLOGFONT(font: IDWriteFontFace; out logFont: LOGFONTW): HResult; stdcall;
     function CreateFontFaceFromHdc(hdc: HDC; out fontFace: IDWriteFontFace): HResult; stdcall;
     function CreateBitmapRenderTarget(hdc: HDC; Width: UINT32; Height: UINT32;
@@ -2086,8 +2128,10 @@ type
 
   IDWriteGlyphRunAnalysis = interface(IUnknown)
     ['{7d97dbf7-e085-42d4-81e3-6a883bded118}']
-    function GetAlphaTextureBounds(textureType: TDWRITE_TEXTURE_TYPE; out textureBounds: TRECT): HResult; stdcall;
-    function CreateAlphaTexture(textureType: TDWRITE_TEXTURE_TYPE; textureBounds: PRECT; out alphaValues: PBYTE;
+    function GetAlphaTextureBounds(textureType: TDWRITE_TEXTURE_TYPE; out textureBounds: TRECT):
+      HResult; stdcall;
+    function CreateAlphaTexture(textureType: TDWRITE_TEXTURE_TYPE; textureBounds: PRECT;
+      out alphaValues: PBYTE;
         bufferSize: UINT32): HResult; stdcall;
     function GetAlphaBlendParams(renderingParams: IDWriteRenderingParams; out blendGamma: single;
         out blendEnhancedContrast: single; out blendClearTypeLevel: single): HResult; stdcall;
@@ -2097,18 +2141,24 @@ type
 
   IDWriteFactory = interface(IUnknown)
     ['{b859ee5a-d838-4b5b-a2e8-1adc7d93db48}']
-    function GetSystemFontCollection(out fontCollection: IDWriteFontCollection; checkForUpdates: longbool = False): HResult; stdcall;
+    function GetSystemFontCollection(out fontCollection: IDWriteFontCollection;
+      checkForUpdates: longbool = False): HResult; stdcall;
     function CreateCustomFontCollection(collectionLoader: IDWriteFontCollectionLoader; collectionKey: pointer;
         collectionKeySize: UINT32; out fontCollection: IDWriteFontCollection): HResult; stdcall;
-    function RegisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader): HResult; stdcall;
-    function UnregisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader): HResult; stdcall;
-    function CreateFontFileReference(filePath: PWideChar; lastWriteTime: PFILETIME; out fontFile: IDWriteFontFile): HResult; stdcall;
+    function RegisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader):
+      HResult; stdcall;
+    function UnregisterFontCollectionLoader(fontCollectionLoader: IDWriteFontCollectionLoader):
+      HResult; stdcall;
+    function CreateFontFileReference(filePath: PWideChar; lastWriteTime: PFILETIME;
+      out fontFile: IDWriteFontFile): HResult; stdcall;
     function CreateCustomFontFileReference(fontFileReferenceKey: Pointer; fontFileReferenceKeySize: UINT32;
         fontFileLoader: IDWriteFontFileLoader; out fontFile: IDWriteFontFile): HResult; stdcall;
-    function CreateFontFace(fontFaceType: TDWRITE_FONT_FACE_TYPE; numberOfFiles: UINT32; fontFiles: PIDWriteFontFile;
+    function CreateFontFace(fontFaceType: TDWRITE_FONT_FACE_TYPE; numberOfFiles: UINT32;
+      fontFiles: PIDWriteFontFile;
         faceIndex: UINT32; fontFaceSimulationFlags: TDWRITE_FONT_SIMULATIONS; out fontFace: IDWriteFontFace): HResult; stdcall;
     function CreateRenderingParams(out renderingParams: IDWriteRenderingParams): HResult; stdcall;
-    function CreateMonitorRenderingParams(monitor: HMONITOR; out renderingParams: IDWriteRenderingParams): HResult; stdcall;
+    function CreateMonitorRenderingParams(monitor: HMONITOR; out renderingParams: IDWriteRenderingParams):
+      HResult; stdcall;
     function CreateCustomRenderingParams(gamma: single; enhancedContrast: single; clearTypeLevel: single;
         pixelGeometry: TDWRITE_PIXEL_GEOMETRY; renderingMode: TDWRITE_RENDERING_MODE; out renderingParams: IDWriteRenderingParams): HResult;
         stdcall;
@@ -2121,15 +2171,19 @@ type
     function GetGdiInterop(out gdiInterop: IDWriteGdiInterop): HResult; stdcall;
     function CreateTextLayout(_string: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat;
         maxWidth: single; maxHeight: single; out textLayout: IDWriteTextLayout): HResult; stdcall;
-    function CreateGdiCompatibleTextLayout(_string: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat;
+    function CreateGdiCompatibleTextLayout(_string: PWideChar; stringLength: UINT32;
+      textFormat: IDWriteTextFormat;
         layoutWidth: single; layoutHeight: single; pixelsPerDip: single; transform: PDWRITE_MATRIX; useGdiNatural: longbool;
         out textLayout: IDWriteTextLayout): HResult; stdcall;
-    function CreateEllipsisTrimmingSign(textFormat: IDWriteTextFormat; out trimmingSign: IDWriteInlineObject): HResult; stdcall;
+    function CreateEllipsisTrimmingSign(textFormat: IDWriteTextFormat; out trimmingSign: IDWriteInlineObject):
+      HResult; stdcall;
     function CreateTextAnalyzer(out textAnalyzer: IDWriteTextAnalyzer): HResult; stdcall;
-    function CreateNumberSubstitution(substitutionMethod: TDWRITE_NUMBER_SUBSTITUTION_METHOD; localeName: PWideChar;
+    function CreateNumberSubstitution(substitutionMethod: TDWRITE_NUMBER_SUBSTITUTION_METHOD;
+      localeName: PWideChar;
         ignoreUserOverride: longbool; out numberSubstitution: IDWriteNumberSubstitution): HResult;
         stdcall;
-    function CreateGlyphRunAnalysis(glyphRun: PDWRITE_GLYPH_RUN; pixelsPerDip: single; transform: PDWRITE_MATRIX;
+    function CreateGlyphRunAnalysis(glyphRun: PDWRITE_GLYPH_RUN; pixelsPerDip: single;
+      transform: PDWRITE_MATRIX;
         renderingMode: TDWRITE_RENDERING_MODE; measuringMode: TDWRITE_MEASURING_MODE; baselineOriginX: single;
         baselineOriginY: single; out glyphRunAnalysis: IDWriteGlyphRunAnalysis): HResult;
         stdcall;
@@ -2200,7 +2254,8 @@ type
         glyphRunDescription: PDWRITE_GLYPH_RUN_DESCRIPTION; measuringMode: TDWRITE_MEASURING_MODE;
         worldToDeviceTransform: PDWRITE_MATRIX; colorPaletteIndex: uint32;
         out colorLayers: IDWriteColorGlyphRunEnumerator): HRESULT; stdcall;
-    function CreateCustomRenderingParams(gamma: single; enhancedContrast: single; grayscaleEnhancedContrast: single; clearTypeLevel: single;
+    function CreateCustomRenderingParams(gamma: single; enhancedContrast: single;
+      grayscaleEnhancedContrast: single; clearTypeLevel: single;
         pixelGeometry: TDWRITE_PIXEL_GEOMETRY; renderingMode: TDWRITE_RENDERING_MODE; gridFitMode: TDWRITE_GRID_FIT_MODE;
         out renderingParams: IDWriteRenderingParams2): HRESULT; overload; stdcall;
     function CreateGlyphRunAnalysis(glyphRun: PDWRITE_GLYPH_RUN;
@@ -2213,7 +2268,8 @@ type
 
   IDWriteInlineObject = interface(IUnknown)
     ['{8339FDE3-106F-47ab-8373-1C6295EB10B3}']
-    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single;
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single;
+      originY: single;
         isSideways: longbool; isRightToLeft: longbool; clientDrawingEffect: IUnknown): HResult; stdcall;
     function GetMetrics(out metrics: TDWRITE_INLINE_OBJECT_METRICS): HResult; stdcall;
     function GetOverhangMetrics(out overhangs: TDWRITE_OVERHANG_METRICS): HResult; stdcall;
@@ -2225,8 +2281,10 @@ type
 
   IDWritePixelSnapping = interface(IUnknown)
     ['{EAF3A2DA-ECF4-4D24-B644-B34F6842024B}']
-    function IsPixelSnappingDisabled(clientDrawingContext: Pointer; out isDisabled: longbool): HResult; stdcall;
-    function GetCurrentTransform(clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX): HResult; stdcall;
+    function IsPixelSnappingDisabled(clientDrawingContext: Pointer; out isDisabled: longbool):
+      HResult; stdcall;
+    function GetCurrentTransform(clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX):
+      HResult; stdcall;
     function GetPixelsPerDip(clientDrawingContext: Pointer; out pixelsPerDip: single): HResult; stdcall;
   end;
 
@@ -2239,7 +2297,8 @@ type
         clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawUnderline(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
         underline: PDWRITE_UNDERLINE; clientDrawingEffect: IUnknown): HResult; stdcall;
-    function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
+    function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single;
+      baselineOriginY: single;
         strikethrough: PDWRITE_STRIKETHROUGH; clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawInlineObject(clientDrawingContext: Pointer; originX: single; originY: single;
         inlineObject: IDWriteInlineObject; isSideways: longbool; isRightToLeft: longbool;
@@ -2404,9 +2463,11 @@ type
 
   IWICPalette = interface(IUnknown)
     ['{00000040-a8f2-4877-ba0a-fd2b6645fb94}']
-    function InitializePredefined(ePaletteType: TWICBitmapPaletteType; fAddTransparentColor: longbool): HResult; stdcall;
+    function InitializePredefined(ePaletteType: TWICBitmapPaletteType; fAddTransparentColor: longbool):
+      HResult; stdcall;
     function InitializeCustom(pColors: PWICColor; cCount: UINT): HResult; stdcall;
-    function InitializeFromBitmap(pISurface: IWICBitmapSource; cCount: UINT; fAddTransparentColor: longbool): HResult; stdcall;
+    function InitializeFromBitmap(pISurface: IWICBitmapSource; cCount: UINT; fAddTransparentColor: longbool):
+      HResult; stdcall;
     function InitializeFromPalette(pIPalette: IWICPalette): HResult; stdcall;
     function GetType(out pePaletteType: TWICBitmapPaletteType): HResult; stdcall;
     function GetColorCount(out pcCount: UINT): HResult; stdcall;
@@ -2497,7 +2558,8 @@ type
   IWICMetadataQueryReader = interface(IUnknown)
     ['{30989668-e1c9-4597-b395-458eedb808df}']
     function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
-    function GetLocation(cchMaxLength: UINT; var wzNamespace: PWideChar; out pcchActualLength: UINT): HResult; stdcall;
+    function GetLocation(cchMaxLength: UINT; var wzNamespace: PWideChar; out pcchActualLength: UINT):
+      HResult; stdcall;
     function GetMetadataByName(wzName: PWideChar; var pvarValue: TPROPVARIANT): HResult; stdcall;
     function GetEnumerator(out ppIEnumString: IEnumString): HResult; stdcall;
   end;
@@ -2541,7 +2603,8 @@ type
     function InitializeFromIStream(pIStream: IStream): HResult; stdcall;
     function InitializeFromFilename(wzFileName: PWideChar; dwDesiredAccess: DWORD): HResult; stdcall;
     function InitializeFromMemory(pbBuffer: PWICInProcPointer; cbBufferSize: DWORD): HResult; stdcall;
-    function InitializeFromIStreamRegion(pIStream: IStream; ulOffset: ULARGE_INTEGER; ulMaxSize: ULARGE_INTEGER): HResult; stdcall;
+    function InitializeFromIStreamRegion(pIStream: IStream; ulOffset: ULARGE_INTEGER;
+      ulMaxSize: ULARGE_INTEGER): HResult; stdcall;
   end;
 
   IWICBitmapFrameEncode = interface;
@@ -2558,7 +2621,8 @@ type
     function SetPalette(pIPalette: IWICPalette): HResult; stdcall;
     function SetThumbnail(pIThumbnail: IWICBitmapSource): HResult; stdcall;
     function SetPreview(pIPreview: IWICBitmapSource): HResult; stdcall;
-    function CreateNewFrame(out ppIFrameEncode: IWICBitmapFrameEncode; var ppIEncoderOptions: IPropertyBag2): HResult; stdcall;
+    function CreateNewFrame(out ppIFrameEncode: IWICBitmapFrameEncode; var ppIEncoderOptions: IPropertyBag2):
+      HResult; stdcall;
     function Commit(): HResult; stdcall;
     function GetMetadataQueryWriter(out ppIMetadataQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
   end;
@@ -2577,7 +2641,8 @@ type
     function CopyPalette(pIPalette: IWICPalette): HResult; stdcall;
     function GetMetadataQueryReader(out ppIMetadataQueryReader: IWICMetadataQueryReader): HResult; stdcall;
     function GetPreview(out ppIBitmapSource: IWICBitmapSource): HResult; stdcall;
-    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT): HResult; stdcall;
+    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT):
+      HResult; stdcall;
     function GetThumbnail(out ppIThumbnail: IWICBitmapSource): HResult; stdcall;
     function GetFrameCount(out pCount: UINT): HResult; stdcall;
     function GetFrame(index: UINT; out ppIBitmapFrame: IWICBitmapFrameDecode): HResult; stdcall;
@@ -2593,8 +2658,10 @@ type
     function GetAuthor(cchAuthor: UINT; var wzAuthor: PWideChar; out pcchActual: UINT): HResult; stdcall;
     function GetVendorGUID(out pguidVendor: TGUID): HResult; stdcall;
     function GetVersion(cchVersion: UINT; var wzVersion: PWideChar; out pcchActual: UINT): HResult; stdcall;
-    function GetSpecVersion(cchSpecVersion: UINT; var wzSpecVersion: PWideChar; out pcchActual: UINT): HResult; stdcall;
-    function GetFriendlyName(cchFriendlyName: UINT; var wzFriendlyName: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetSpecVersion(cchSpecVersion: UINT; var wzSpecVersion: PWideChar; out pcchActual: UINT):
+      HResult; stdcall;
+    function GetFriendlyName(cchFriendlyName: UINT; var wzFriendlyName: PWideChar; out pcchActual: UINT):
+      HResult; stdcall;
   end;
 
   { IWICBitmapCodecInfo }
@@ -2602,14 +2669,19 @@ type
   IWICBitmapCodecInfo = interface(IWICComponentInfo)
     ['{e87a44c4-b76e-4c47-8b09-298eb12a2714}']
     function GetContainerFormat(out pguidContainerFormat: TGUID): HResult; stdcall;
-    function GetPixelFormats(cFormats: UINT; var pguidPixelFormats: PGUID; out pcActual: UINT): HResult; stdcall;
-    function GetColorManagementVersion(cchColorManagementVersion: UINT; var wzColorManagementVersion: PWideChar;
+    function GetPixelFormats(cFormats: UINT; var pguidPixelFormats: PGUID; out pcActual: UINT):
+      HResult; stdcall;
+    function GetColorManagementVersion(cchColorManagementVersion: UINT;
+      var wzColorManagementVersion: PWideChar;
         out pcchActual: UINT): HResult; stdcall;
     function GetDeviceManufacturer(cchDeviceManufacturer: UINT; var wzDeviceManufacturer: PWideChar;
         out pcchActual: UINT): HResult; stdcall;
-    function GetDeviceModels(cchDeviceModels: UINT; var wzDeviceModels: PWideChar; out pcchActual: UINT): HResult; stdcall;
-    function GetMimeTypes(cchMimeTypes: UINT; var wzMimeTypes: PWideChar; out pcchActual: UINT): HResult; stdcall;
-    function GetFileExtensions(cchFileExtensions: UINT; var wzFileExtensions: PWideChar; out pcchActual: UINT): HResult; stdcall;
+    function GetDeviceModels(cchDeviceModels: UINT; var wzDeviceModels: PWideChar; out pcchActual: UINT):
+      HResult; stdcall;
+    function GetMimeTypes(cchMimeTypes: UINT; var wzMimeTypes: PWideChar; out pcchActual: UINT):
+      HResult; stdcall;
+    function GetFileExtensions(cchFileExtensions: UINT; var wzFileExtensions: PWideChar;
+      out pcchActual: UINT): HResult; stdcall;
     function DoesSupportAnimation(out pfSupportAnimation: longbool): HResult; stdcall;
     function DoesSupportChromakey(out pfSupportChromakey: longbool): HResult; stdcall;
     function DoesSupportLossless(out pfSupportLossless: longbool): HResult; stdcall;
@@ -2645,7 +2717,8 @@ type
     function SetColorContexts(cCount: UINT; ppIColorContext: PIWICColorContext): HResult; stdcall;
     function SetPalette(pIPalette: IWICPalette): HResult; stdcall;
     function SetThumbnail(pIThumbnail: IWICBitmapSource): HResult; stdcall;
-    function WritePixels(lineCount: UINT; cbStride: UINT; cbBufferSize: UINT; pbPixels: PBYTE): HResult; stdcall;
+    function WritePixels(lineCount: UINT; cbStride: UINT; cbBufferSize: UINT; pbPixels: PBYTE):
+      HResult; stdcall;
     function WriteSource(pIBitmapSource: IWICBitmapSource; prc: PWICRect): HResult; stdcall;
     function Commit(): HResult; stdcall;
     function GetMetadataQueryWriter(out ppIMetadataQueryWriter: IWICMetadataQueryWriter): HResult; stdcall;
@@ -2664,7 +2737,8 @@ type
   IWICBitmapFrameDecode = interface(IWICBitmapSource)
     ['{3b16811b-6a43-4ec9-a813-3d930c13b940}']
     function GetMetadataQueryReader(out ppIMetadataQueryReader: IWICMetadataQueryReader): HResult; stdcall;
-    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT): HResult; stdcall;
+    function GetColorContexts(cCount: UINT; var ppIColorContexts: PIWICColorContext; out pcActualCount: UINT):
+      HResult; stdcall;
     function GetThumbnail(out ppIThumbnail: IWICBitmapSource): HResult; stdcall;
   end;
 
@@ -2674,7 +2748,8 @@ type
 
   IWICFormatConverterInfo = interface(IWICComponentInfo)
     ['{9f34fb65-13f4-4f15-bc57-3726b5e53d9f}']
-    function GetPixelFormats(cFormats: UINT; var pPixelFormatGUIDs: PWICPixelFormatGUID; out pcActual: UINT): HResult; stdcall;
+    function GetPixelFormats(cFormats: UINT; var pPixelFormatGUIDs: PWICPixelFormatGUID; out pcActual: UINT):
+      HResult; stdcall;
     function CreateInstance(out ppIConverter: IWICFormatConverter): HResult; stdcall;
   end;
 
@@ -2682,9 +2757,11 @@ type
 
   IWICFormatConverter = interface(IWICBitmapSource)
     ['{00000301-a8f2-4877-ba0a-fd2b6645fb94}']
-    function Initialize(pISource: IWICBitmapSource; const dstFormat: TREFWICPixelFormatGUID; dither: TWICBitmapDitherType;
+    function Initialize(pISource: IWICBitmapSource; const dstFormat: TREFWICPixelFormatGUID;
+      dither: TWICBitmapDitherType;
         pIPalette: IWICPalette; alphaThresholdPercent: double; paletteTranslate: TWICBitmapPaletteType): HResult; stdcall;
-    function CanConvert(const srcPixelFormat: TREFWICPixelFormatGUID; const dstPixelFormat: TREFWICPixelFormatGUID;
+    function CanConvert(const srcPixelFormat: TREFWICPixelFormatGUID;
+      const dstPixelFormat: TREFWICPixelFormatGUID;
         out pfCanConvert: longbool): HResult; stdcall;
   end;
 
@@ -2710,13 +2787,17 @@ type
     ['{ec5ec8a9-c395-4314-9c77-54d7a935ff70}']
     function CreateDecoderFromFilename(wzFilename: PWideChar; pguidVendor: PGUID;
         dwDesiredAccess: DWORD; metadataOptions: TWICDecodeOptions; out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
-    function CreateDecoderFromStream(pIStream: IStream; pguidVendor: PGUID; metadataOptions: TWICDecodeOptions;
+    function CreateDecoderFromStream(pIStream: IStream; pguidVendor: PGUID;
+      metadataOptions: TWICDecodeOptions;
         out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
-    function CreateDecoderFromFileHandle(hFile: Pointer; pguidVendor: PGUID; metadataOptions: TWICDecodeOptions;
+    function CreateDecoderFromFileHandle(hFile: Pointer; pguidVendor: PGUID;
+      metadataOptions: TWICDecodeOptions;
         out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
     function CreateComponentInfo(clsidComponent: TGUID; out ppIInfo: IWICComponentInfo): HResult; stdcall;
-    function CreateDecoder(const guidContainerFormat: TGUID; pguidVendor: PGUID; out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
-    function CreateEncoder(const guidContainerFormat: TGUID; pguidVendor: PGUID; out ppIEncoder: IWICBitmapEncoder): HResult; stdcall;
+    function CreateDecoder(const guidContainerFormat: TGUID; pguidVendor: PGUID;
+      out ppIDecoder: IWICBitmapDecoder): HResult; stdcall;
+    function CreateEncoder(const guidContainerFormat: TGUID; pguidVendor: PGUID;
+      out ppIEncoder: IWICBitmapEncoder): HResult; stdcall;
     function CreatePalette(out ppIPalette: IWICPalette): HResult; stdcall;
     function CreateFormatConverter(out ppIFormatConverter: IWICFormatConverter): HResult; stdcall;
     function CreateBitmapScaler(out ppIBitmapScaler: IWICBitmapScaler): HResult; stdcall;
@@ -2733,10 +2814,12 @@ type
         Height: UINT; out ppIBitmap: IWICBitmap): HResult; stdcall;
     function CreateBitmapFromMemory(uiWidth: UINT; uiHeight: UINT; const pixelFormat: TREFWICPixelFormatGUID;
         cbStride: UINT; cbBufferSize: UINT; pbBuffer: PBYTE; out ppIBitmap: IWICBitmap): HResult; stdcall;
-    function CreateBitmapFromHBITMAP(hBitmap: HBITMAP; hPalette: HPALETTE; options: TWICBitmapAlphaChannelOption;
+    function CreateBitmapFromHBITMAP(hBitmap: HBITMAP; hPalette: HPALETTE;
+      options: TWICBitmapAlphaChannelOption;
         out ppIBitmap: IWICBitmap): HResult; stdcall;
     function CreateBitmapFromHICON(hIcon: HICON; out ppIBitmap: IWICBitmap): HResult; stdcall;
-    function CreateComponentEnumerator(componentTypes: DWORD; options: DWORD; out ppIEnumUnknown: IEnumUnknown): HResult; stdcall;
+    function CreateComponentEnumerator(componentTypes: DWORD; options: DWORD;
+      out ppIEnumUnknown: IEnumUnknown): HResult; stdcall;
     function CreateFastMetadataEncoderFromDecoder(pIDecoder: IWICBitmapDecoder;
         out ppIFastEncoder: IWICFastMetadataEncoder): HResult; stdcall;
     function CreateFastMetadataEncoderFromFrameDecode(pIFrameDecoder: IWICBitmapFrameDecode;
@@ -3427,7 +3510,6 @@ type
     D2D1_DISTANTSPECULAR_SCALE_MODE_FORCE_DWORD = $ffffffff
   );
 
-
   TD2D1_POINTDIFFUSE_PROP = (
     D2D1_POINTDIFFUSE_PROP_LIGHT_POSITION = 0,
     D2D1_POINTDIFFUSE_PROP_DIFFUSE_CONSTANT = 1,
@@ -3561,7 +3643,6 @@ type
     D2D1_DISCRETETRANSFER_PROP_FORCE_DWORD = $ffffffff
   );
 
-
   TD2D1_CONVOLVEMATRIX_PROP = (
     D2D1_CONVOLVEMATRIX_PROP_KERNEL_UNIT_LENGTH = 0,
     D2D1_CONVOLVEMATRIX_PROP_SCALE_MODE = 1,
@@ -3604,7 +3685,6 @@ type
     D2D1_CROP_PROP_BORDER_MODE = 1,
     D2D1_CROP_PROP_FORCE_DWORD = $ffffffff
   );
-
 
   TD2D1_BORDER_PROP = (
     D2D1_BORDER_PROP_EDGE_MODE_X = 0,
@@ -3958,10 +4038,14 @@ type
     function GetPropertyNameLength(index: UINT32): UINT32; stdcall;
     function GetType(index: UINT32): TD2D1_PROPERTY_TYPE; stdcall;
     function GetPropertyIndex(Name: PWideChar): UINT32; stdcall;
-    function SetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
-    function SetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
-    function GetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32): HResult; stdcall;
-    function GetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32): HResult; stdcall;
+    function SetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32):
+      HResult; stdcall;
+    function SetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; Data: PBYTE; dataSize: UINT32):
+      HResult; stdcall;
+    function GetValueByName(Name: PWideChar; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32):
+      HResult; stdcall;
+    function GetValue(index: UINT32; _type: TD2D1_PROPERTY_TYPE; out Data: PBYTE; dataSize: UINT32):
+      HResult; stdcall;
     function GetValueSize(index: UINT32): UINT32; stdcall;
     function GetSubProperties(index: UINT32; out subProperties: ID2D1Properties): HResult; stdcall;
   end;
@@ -4007,7 +4091,8 @@ type
     function GetPixelSize(): TD2D1_SIZE_U; stdcall;
     function GetPixelFormat(): TD2D1_PIXEL_FORMAT; stdcall;
     procedure GetDpi(out dpiX: single; out dpiY: single); stdcall;
-    function CopyFromBitmap( destPoint: PD2D1_POINT_2U; bitmap: ID2D1Bitmap;  srcRect: PD2D1_RECT_U): HResult; stdcall;  //=== ct9999 ====
+    function CopyFromBitmap( destPoint: PD2D1_POINT_2U; bitmap: ID2D1Bitmap;  srcRect: PD2D1_RECT_U):
+      HResult; stdcall;
     function CopyFromRenderTarget(const destPoint: TD2D1_POINT_2U; renderTarget: ID2D1RenderTarget;
         const srcRect: TD2D1_RECT_U): HResult; stdcall;
     function CopyFromMemory(dstRect: PD2D1_RECT_U; srcData: Pointer; pitch: UINT32): HResult; stdcall;
@@ -4166,16 +4251,19 @@ type
   ID2D1Geometry = interface(ID2D1Resource)
     ['{2cd906a1-12e2-11dc-9fed-001143a055f9}']
     function GetBounds(worldTransform: PD2D1_MATRIX_3X2_F; out bounds: TD2D1_RECT_F): HResult; stdcall;
-    function GetWidenedBounds(strokeWidth: single; strokeStyle: ID2D1StrokeStyle; worldTransform: PD2D1_MATRIX_3X2_F;
+    function GetWidenedBounds(strokeWidth: single; strokeStyle: ID2D1StrokeStyle;
+      worldTransform: PD2D1_MATRIX_3X2_F;
         flatteningTolerance: single; out bounds: TD2D1_RECT_F): HResult; stdcall;
     function StrokeContainsPoint(point: TD2D1_POINT_2F; strokeWidth: single; strokeStyle: ID2D1StrokeStyle;
         worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out contains: longbool): HResult; stdcall;
-    function FillContainsPoint(point: TD2D1_POINT_2F; worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+    function FillContainsPoint(point: TD2D1_POINT_2F; worldTransform: PD2D1_MATRIX_3X2_F;
+      flatteningTolerance: single;
         out contains: longbool): HResult;
         stdcall;
     function CompareWithGeometry(inputGeometry: ID2D1Geometry; inputGeometryTransform: PD2D1_MATRIX_3X2_F;
         flatteningTolerance: single; out relation: TD2D1_GEOMETRY_RELATION): HResult; stdcall;
-    function Simplify(simplificationOption: TD2D1_GEOMETRY_SIMPLIFICATION_OPTION; worldTransform: PD2D1_MATRIX_3X2_F;
+    function Simplify(simplificationOption: TD2D1_GEOMETRY_SIMPLIFICATION_OPTION;
+      worldTransform: PD2D1_MATRIX_3X2_F;
         flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
     function Tessellate(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
         tessellationSink: ID2D1TessellationSink): HResult; stdcall;
@@ -4183,9 +4271,12 @@ type
         inputGeometryTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
     function Outline(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
         geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
-    function ComputeArea(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out area: single): HResult; stdcall;
-    function ComputeLength(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out length: single): HResult; stdcall;
-    function ComputePointAtLength(length: single; worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+    function ComputeArea(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single; out area: single):
+      HResult; stdcall;
+    function ComputeLength(worldTransform: PD2D1_MATRIX_3X2_F; flatteningTolerance: single;
+      out length: single): HResult; stdcall;
+    function ComputePointAtLength(length: single; worldTransform: PD2D1_MATRIX_3X2_F;
+      flatteningTolerance: single;
         out point: TD2D1_POINT_2F; out unitTangentVector: TD2D1_POINT_2F): HResult; stdcall;
     function Widen(strokeWidth: single; strokeStyle: ID2D1StrokeStyle; worldTransform: PD2D1_MATRIX_3X2_F;
         flatteningTolerance: single; geometrySink: ID2D1SimplifiedGeometrySink): HResult; stdcall;
@@ -4355,9 +4446,11 @@ type
     function FillMesh(mesh: ID2D1Mesh; brush: ID2D1Brush): HResult; stdcall;
     function FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; destinationRectangle: PD2D1_RECT_F;
         sourceRectangle: PD2D1_RECT_F): HResult; stdcall;
-    function FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; opacityBrush: ID2D1Brush): HResult; stdcall;
+    function FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; opacityBrush: ID2D1Brush):
+      HResult; stdcall;
     function FillRectangle(rect: PD2D1_RECT_F; brush: ID2D1Brush): HResult; stdcall;
-    function PushAxisAlignedClip(clipRect: PD2D1_RECT_F; antialiasMode: TD2D1_ANTIALIAS_MODE): HResult; stdcall;
+    function PushAxisAlignedClip(clipRect: PD2D1_RECT_F; antialiasMode: TD2D1_ANTIALIAS_MODE):
+      HResult; stdcall;
     function PushLayer(layerParameters1: PD2D1_LAYER_PARAMETERS1; layer: ID2D1Layer): HResult; stdcall;
     function PopAxisAlignedClip(): HResult; stdcall;
     function PopLayer(): HResult; stdcall;
@@ -4415,7 +4508,8 @@ type
 
   ID2D1PathGeometry1 = interface(ID2D1PathGeometry)
     ['{62baa2d2-ab54-41b7-b872-787e0106a421}']
-    function ComputePointAndSegmentAtLength(length: single; startSegment: UINT32; worldTransform: PD2D1_MATRIX_3X2_F;
+    function ComputePointAndSegmentAtLength(length: single; startSegment: UINT32;
+      worldTransform: PD2D1_MATRIX_3X2_F;
         flatteningTolerance: single; out pointDescription: TD2D1_POINT_DESCRIPTION): HResult; stdcall;
   end;
 
@@ -4425,12 +4519,15 @@ type
 
   ID2D1RenderTarget = interface(ID2D1Resource)
     ['{2cd90694-12e2-11dc-9fed-001143a055f9}']
-    function CreateBitmap(size: TD2D1_SIZE_U; srcData: Pointer; pitch: UINT32; const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
+    function CreateBitmap(size: TD2D1_SIZE_U; srcData: Pointer; pitch: UINT32;
+      const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
         out bitmap: ID2D1Bitmap): HResult; stdcall;
-    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource; bitmapProperties: PD2D1_BITMAP_PROPERTIES;
+    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource;
+      bitmapProperties: PD2D1_BITMAP_PROPERTIES;
         out bitmap: ID2D1Bitmap): HResult;
         stdcall;
-    function CreateSharedBitmap(const riid: TGUID; Data: Pointer; const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
+    function CreateSharedBitmap(const riid: TGUID; Data: Pointer;
+      const bitmapProperties: TD2D1_BITMAP_PROPERTIES;
         out bitmap: ID2D1Bitmap): HResult; stdcall;
     function CreateBitmapBrush(bitmap: ID2D1Bitmap; bitmapBrushProperties: PD2D1_BITMAP_BRUSH_PROPERTIES;
         brushProperties: PD2D1_BRUSH_PROPERTIES; out bitmapBrush: ID2D1BitmapBrush): HResult; stdcall;
@@ -4451,33 +4548,41 @@ type
         out bitmapRenderTarget: ID2D1BitmapRenderTarget): HResult; stdcall;
     function CreateLayer(size: PD2D1_SIZE_F; out layer: ID2D1Layer): HResult; stdcall;
     function CreateMesh(out mesh: ID2D1Mesh): HResult; stdcall;
-    procedure DrawLine(point0: TD2D1_POINT_2F; point1: TD2D1_POINT_2F; brush: ID2D1Brush; strokeWidth: single = 1.0;
+    procedure DrawLine(point0: TD2D1_POINT_2F; point1: TD2D1_POINT_2F; brush: ID2D1Brush;
+      strokeWidth: single = 1.0;
         strokeStyle: ID2D1StrokeStyle = nil);
         stdcall;
     procedure DrawRectangle(const rect: TD2D1_RECT_F; brush: ID2D1Brush; strokeWidth: single = 1.0;
         strokeStyle: ID2D1StrokeStyle = nil); stdcall;
     procedure FillRectangle(const rect: TD2D1_RECT_F; brush: ID2D1Brush); stdcall;
-    procedure DrawRoundedRectangle(const roundedRect: TD2D1_ROUNDED_RECT; brush: ID2D1Brush; strokeWidth: single = 1.0;
+    procedure DrawRoundedRectangle(const roundedRect: TD2D1_ROUNDED_RECT; brush: ID2D1Brush;
+      strokeWidth: single = 1.0;
         strokeStyle: ID2D1StrokeStyle = nil);
         stdcall;
     procedure FillRoundedRectangle(const roundedRect: TD2D1_ROUNDED_RECT; brush: ID2D1Brush); stdcall;
     procedure DrawEllipse(const ellipse: TD2D1_ELLIPSE; brush: ID2D1Brush; strokeWidth: single = 1.0;
         strokeStyle: ID2D1StrokeStyle = nil); stdcall;
     procedure FillEllipse(const ellipse: TD2D1_ELLIPSE; brush: ID2D1Brush); stdcall;
-    procedure DrawGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; strokeWidth: single = 1.0; strokeStyle: ID2D1StrokeStyle = nil); stdcall;
-    procedure FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; opacityBrush: ID2D1Brush = nil); stdcall;
+    procedure DrawGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush; strokeWidth: single = 1.0;
+      strokeStyle: ID2D1StrokeStyle = nil); stdcall;
+    procedure FillGeometry(geometry: ID2D1Geometry; brush: ID2D1Brush;
+      opacityBrush: ID2D1Brush = nil); stdcall;
     procedure FillMesh(mesh: ID2D1Mesh; brush: ID2D1Brush); stdcall;
-    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; content: TD2D1_OPACITY_MASK_CONTENT;
+    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush;
+      content: TD2D1_OPACITY_MASK_CONTENT;
         destinationRectangle: PD2D1_RECT_F = nil; sourceRectangle: PD2D1_RECT_F = nil); stdcall;
     procedure DrawBitmap(bitmap: ID2D1Bitmap; destinationRectangle: PD2D1_RECT_F = nil; opacity: single = 1.0;
         interpolationMode: TD2D1_BITMAP_INTERPOLATION_MODE = D2D1_BITMAP_INTERPOLATION_MODE_LINEAR;
         sourceRectangle: PD2D1_RECT_F = nil); stdcall;
-    procedure DrawText(Text: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat; layoutRect: PD2D1_RECT_F;
+    procedure DrawText(Text: PWideChar; stringLength: UINT32; textFormat: IDWriteTextFormat;
+      layoutRect: PD2D1_RECT_F;
         defaultFillBrush: ID2D1Brush; options: TD2D1_DRAW_TEXT_OPTIONS = D2D1_DRAW_TEXT_OPTIONS_NONE;
         measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall;
-    procedure DrawTextLayout(origin: TD2D1_POINT_2F; textLayout: IDWriteTextLayout; defaultFillBrush: ID2D1Brush;
+    procedure DrawTextLayout(origin: TD2D1_POINT_2F; textLayout: IDWriteTextLayout;
+      defaultFillBrush: ID2D1Brush;
         options: TD2D1_DRAW_TEXT_OPTIONS = D2D1_DRAW_TEXT_OPTIONS_NONE); stdcall;
-    procedure DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN; foregroundBrush: ID2D1Brush;
+    procedure DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN;
+      foregroundBrush: ID2D1Brush;
         measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall;
     procedure SetTransform(const transform: TD2D1_MATRIX_3X2_F); stdcall;
     procedure GetTransform(out transform: TD2D1_MATRIX_3X2_F); stdcall;
@@ -4766,7 +4871,8 @@ type
     ['{2411e7e1-12ac-4ccf-bd14-9798e8534dc0}']
     function EnumOutputs(Output: UINT; out ppOutput: IDXGIOutput): HResult; stdcall;
     function GetDesc(out pDesc: TDXGI_ADAPTER_DESC): HResult; stdcall;
-    function CheckInterfaceSupport(const InterfaceName: TGUID; out pUMDVersion: LARGE_INTEGER): HResult; stdcall;
+    function CheckInterfaceSupport(const InterfaceName: TGUID; out pUMDVersion: LARGE_INTEGER):
+      HResult; stdcall;
   end;
 
   { IDXGIOutput }
@@ -4857,12 +4963,15 @@ type
     ['{06152247-6f50-465a-9245-118bfd3b6007}']
     function ReloadSystemMetrics(): HResult; stdcall;
     procedure GetDesktopDpi(out dpiX: single; out dpiY: single); stdcall;
-    function CreateRectangleGeometry(const rectangle: PD2D1_RECT_F; out rectangleGeometry: ID2D1RectangleGeometry): HResult; stdcall;
+    function CreateRectangleGeometry(const rectangle: PD2D1_RECT_F;
+      out rectangleGeometry: ID2D1RectangleGeometry): HResult; stdcall;
     function CreateRoundedRectangleGeometry(roundedRectangle: PD2D1_ROUNDED_RECT;
         out roundedRectangleGeometry: ID2D1RoundedRectangleGeometry): HResult;
         stdcall;
-    function CreateEllipseGeometry(ellipse: PD2D1_ELLIPSE; out ellipseGeometry: ID2D1EllipseGeometry): HResult; stdcall;
-    function CreateGeometryGroup(fillMode: TD2D1_FILL_MODE; geometries: PID2D1Geometry; geometriesCount: UINT32;
+    function CreateEllipseGeometry(ellipse: PD2D1_ELLIPSE; out ellipseGeometry: ID2D1EllipseGeometry):
+      HResult; stdcall;
+    function CreateGeometryGroup(fillMode: TD2D1_FILL_MODE; geometries: PID2D1Geometry;
+      geometriesCount: UINT32;
         out geometryGroup: ID2D1GeometryGroup): HResult; stdcall;
     function CreateTransformedGeometry(sourceGeometry: ID2D1Geometry; transform: PD2D1_MATRIX_3X2_F;
         out transformedGeometry: ID2D1TransformedGeometry): HResult; stdcall;
@@ -4871,11 +4980,13 @@ type
         dashesCount: UINT32; out strokeStyle: ID2D1StrokeStyle): HResult; stdcall;
     function CreateDrawingStateBlock(drawingStateDescription: PD2D1_DRAWING_STATE_DESCRIPTION;
         textRenderingParams: IDWriteRenderingParams; out drawingStateBlock: ID2D1DrawingStateBlock): HResult; stdcall;
-    function CreateWicBitmapRenderTarget(target: IWICBitmap; const renderTargetProperties: TD2D1_RENDER_TARGET_PROPERTIES;
+    function CreateWicBitmapRenderTarget(target: IWICBitmap;
+      const renderTargetProperties: TD2D1_RENDER_TARGET_PROPERTIES;
         out renderTarget: ID2D1RenderTarget): HResult; stdcall;
     function CreateHwndRenderTarget(const renderTargetProperties: TD2D1_RENDER_TARGET_PROPERTIES;
         const hwndRenderTargetProperties: TD2D1_HWND_RENDER_TARGET_PROPERTIES; out hwndRenderTarget: ID2D1HwndRenderTarget): HResult; stdcall;
-    function CreateDxgiSurfaceRenderTarget(dxgiSurface: IDXGISurface; renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES;
+    function CreateDxgiSurfaceRenderTarget(dxgiSurface: IDXGISurface;
+      renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES;
         out renderTarget: ID2D1RenderTarget): HResult; stdcall;
     function CreateDCRenderTarget(renderTargetProperties: PD2D1_RENDER_TARGET_PROPERTIES;
         out dcRenderTarget: ID2D1DCRenderTarget): HResult; stdcall;
@@ -4926,7 +5037,8 @@ type
   PD2D1_PRINT_CONTROL_PROPERTIES = ^TD2D1_PRINT_CONTROL_PROPERTIES;
 
   PD2D1_PROPERTY_SET_FUNCTION = function(effect: IUnknown; Data: PBYTE; dataSize: UINT32): HResult; stdcall;
-  PD2D1_PROPERTY_GET_FUNCTION = function(effect: IUnknown; out Data: PBYTE; dataSize: UINT32; out actualSize: UINT32): HResult; stdcall;
+  PD2D1_PROPERTY_GET_FUNCTION = function(effect: IUnknown; out Data: PBYTE; dataSize: UINT32;
+    out actualSize: UINT32): HResult; stdcall;
 
   { TD2D1_PROPERTY_BINDING }
 
@@ -4942,16 +5054,20 @@ type
 
   ID2D1DeviceContext = interface(ID2D1RenderTarget)
     ['{e8f7fe7a-191c-466d-ad95-975678bda998}']
-    function CreateBitmap(size: TD2D1_SIZE_U; sourceData: Pointer; pitch: UINT32; bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
+    function CreateBitmap(size: TD2D1_SIZE_U; sourceData: Pointer; pitch: UINT32;
+      bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
         out bitmap: ID2D1Bitmap1): HResult; stdcall; overload;
-    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource; bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
+    function CreateBitmapFromWicBitmap(wicBitmapSource: IWICBitmapSource;
+      bitmapProperties: PD2D1_BITMAP_PROPERTIES1;
         out bitmap: ID2D1Bitmap1): HResult; stdcall; overload;
     function CreateColorContext(space: TD2D1_COLOR_SPACE; profile: PBYTE; profileSize: UINT32;
         out colorContext: ID2D1ColorContext): HResult; stdcall;
-    function CreateColorContextFromFilename(filename: PWideChar; out colorContext: ID2D1ColorContext): HResult; stdcall;
+    function CreateColorContextFromFilename(filename: PWideChar; out colorContext: ID2D1ColorContext):
+      HResult; stdcall;
     function CreateColorContextFromWicColorContext(wicColorContext: IWICColorContext;
         out colorContext: ID2D1ColorContext): HResult; stdcall;
-    function CreateBitmapFromDxgiSurface(surface: IDXGISurface; const bitmapProperties: TD2D1_BITMAP_PROPERTIES1;
+    function CreateBitmapFromDxgiSurface(surface: IDXGISurface;
+      const bitmapProperties: TD2D1_BITMAP_PROPERTIES1;
         out bitmap: ID2D1Bitmap1): HResult; stdcall;
     function CreateEffect(effectId: TGUID; out effect: ID2D1Effect): HResult; stdcall;
     function CreateGradientStopCollection(straightAlphaGradientStops: PD2D1_GRADIENT_STOP;
@@ -4981,7 +5097,8 @@ type
     procedure DrawGlyphRun(baselineOrigin: TD2D1_POINT_2F; glyphRun: PDWRITE_GLYPH_RUN;
         glyphRunDescription: PDWRITE_GLYPH_RUN_DESCRIPTION; foregroundBrush: ID2D1Brush;
         measuringMode: TDWRITE_MEASURING_MODE = DWRITE_MEASURING_MODE_NATURAL); stdcall; overload;
-    procedure DrawImage(image: ID2D1Image; targetOffset: PD2D1_POINT_2F = nil; imageRectangle: PD2D1_RECT_F = nil;
+    procedure DrawImage(image: ID2D1Image; targetOffset: PD2D1_POINT_2F = nil;
+      imageRectangle: PD2D1_RECT_F = nil;
         interpolationMode: TD2D1_INTERPOLATION_MODE = D2D1_INTERPOLATION_MODE_LINEAR;
         compositeMode: TD2D1_COMPOSITE_MODE = D2D1_COMPOSITE_MODE_SOURCE_OVER); stdcall;
     procedure DrawGdiMetafile(gdiMetafile: ID2D1GdiMetafile; targetOffset: PD2D1_POINT_2F = nil); stdcall;
@@ -4989,13 +5106,17 @@ type
         interpolationMode: TD2D1_INTERPOLATION_MODE; sourceRectangle: PD2D1_RECT_F = nil;
         perspectiveTransform: PD2D1_MATRIX_4X4_F = nil); stdcall; overload;
     procedure PushLayer(layerParameters: PD2D1_LAYER_PARAMETERS1; layer: ID2D1Layer); stdcall; overload;
-    function InvalidateEffectInputRectangle(effect: ID2D1Effect; input: UINT32; inputRectangle: PD2D1_RECT_F): HResult; stdcall;
-    function GetEffectInvalidRectangleCount(effect: ID2D1Effect; out rectangleCount: UINT32): HResult; stdcall;
-    function GetEffectInvalidRectangles(effect: ID2D1Effect; out rectangles: PD2D1_RECT_F; rectanglesCount: UINT32): HResult; stdcall;
+    function InvalidateEffectInputRectangle(effect: ID2D1Effect; input: UINT32; inputRectangle: PD2D1_RECT_F):
+      HResult; stdcall;
+    function GetEffectInvalidRectangleCount(effect: ID2D1Effect; out rectangleCount: UINT32):
+      HResult; stdcall;
+    function GetEffectInvalidRectangles(effect: ID2D1Effect; out rectangles: PD2D1_RECT_F;
+      rectanglesCount: UINT32): HResult; stdcall;
     function GetEffectRequiredInputRectangles(renderEffect: ID2D1Effect; renderImageRectangle: PD2D1_RECT_F;
         inputDescriptions: PD2D1_EFFECT_INPUT_DESCRIPTION; out requiredInputRects: PD2D1_RECT_F;
         inputCount: UINT32): HResult; stdcall;
-    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush; destinationRectangle: PD2D1_RECT_F = nil;
+    procedure FillOpacityMask(opacityMask: ID2D1Bitmap; brush: ID2D1Brush;
+      destinationRectangle: PD2D1_RECT_F = nil;
         sourceRectangle: PD2D1_RECT_F = nil); stdcall; overload;
   end;
 
@@ -5012,7 +5133,8 @@ type
 
   ID2D1Device = interface(ID2D1Resource)
     ['{47dd575d-ac05-4cdd-8049-9b02cd16f44c}']
-    function CreateDeviceContext(options: TD2D1_DEVICE_CONTEXT_OPTIONS; out deviceContext: ID2D1DeviceContext): HResult; stdcall;
+    function CreateDeviceContext(options: TD2D1_DEVICE_CONTEXT_OPTIONS;
+      out deviceContext: ID2D1DeviceContext): HResult; stdcall;
     function CreatePrintControl(wicFactory: IWICImagingFactory; documentTarget: IPrintDocumentPackageTarget;
         printControlProperties: PD2D1_PRINT_CONTROL_PROPERTIES; out printControl: ID2D1PrintControl): HResult; stdcall;
     procedure SetMaximumTextureMemory(maximumInBytes: UINT64); stdcall;
@@ -5033,7 +5155,8 @@ type
     function CreateGdiMetafile(metafileStream: IStream; out metafile: ID2D1GdiMetafile): HResult; stdcall;
     function RegisterEffectFromStream(classId: TGUID; propertyXml: IStream; bindings: PD2D1_PROPERTY_BINDING;
         bindingsCount: UINT32; effectFactory: PD2D1_EFFECT_FACTORY): HResult; stdcall;
-    function RegisterEffectFromString(classId: TGUID; propertyXml: PWideChar; bindings: PD2D1_PROPERTY_BINDING;
+    function RegisterEffectFromString(classId: TGUID; propertyXml: PWideChar;
+      bindings: PD2D1_PROPERTY_BINDING;
         bindingsCount: UINT32; effectFactory: PD2D1_EFFECT_FACTORY): HResult; stdcall;
     function UnregisterEffect(classId: TGUID): HResult; stdcall;
     function GetRegisteredEffects(out effects: PGUID; effectsCount: UINT32; out effectsReturned: UINT32;
@@ -5052,8 +5175,6 @@ const
   COMPOSITION_STATS_MAX_TARGETS = 256;
 
 type
-
-  { _LUID }
 
   _LUID = record
     case integer of
@@ -5139,8 +5260,6 @@ type
   TCOMPOSITION_FRAME_ID = ULONG64;
   PCOMPOSITION_FRAME_ID = ^TCOMPOSITION_FRAME_ID;
 
-  { tagCOMPOSITION_FRAME_STATS }
-
   tagCOMPOSITION_FRAME_STATS = record
     startTime: uint64;
     targetTime: uint64;
@@ -5149,8 +5268,6 @@ type
 
   TCOMPOSITION_FRAME_STATS = tagCOMPOSITION_FRAME_STATS;
   PCOMPOSITION_FRAME_STATS = ^TCOMPOSITION_FRAME_STATS;
-
-  { tagCOMPOSITION_TARGET_ID }
 
   tagCOMPOSITION_TARGET_ID = record
   public
@@ -5166,19 +5283,17 @@ type
   TCOMPOSITION_TARGET_ID = tagCOMPOSITION_TARGET_ID;
   PCOMPOSITION_TARGET_ID = ^TCOMPOSITION_TARGET_ID;
 
-{ tagCOMPOSITION_TARGET_ID }
-
 class operator tagCOMPOSITION_TARGET_ID.=(lhs: tagCOMPOSITION_TARGET_ID;
   rhs: tagCOMPOSITION_TARGET_ID): boolean;
 begin
-  Result := ((lhs.displayAdapterLuid.LowPart = rhs.displayAdapterLuid.LowPart) and (lhs.displayAdapterLuid.HighPart = rhs.displayAdapterLuid.HighPart) and (lhs.renderAdapterLuid.LowPart =
-    rhs.renderAdapterLuid.LowPart) and (lhs.renderAdapterLuid.HighPart = rhs.renderAdapterLuid.HighPart) and (lhs.vidPnSourceId = rhs.vidPnSourceId) and (lhs.vidPnTargetId = rhs.vidPnTargetId) and
-    ((lhs.uniqueId = rhs.uniqueId) or (lhs.uniqueId = 0) or (rhs.uniqueId = 0)));
+  Result := ((lhs.displayAdapterLuid.LowPart = rhs.displayAdapterLuid.LowPart) and
+    (lhs.displayAdapterLuid.HighPart = rhs.displayAdapterLuid.HighPart) and (lhs.renderAdapterLuid.LowPart =
+    rhs.renderAdapterLuid.LowPart) and (lhs.renderAdapterLuid.HighPart = rhs.renderAdapterLuid.HighPart) and
+      (lhs.vidPnSourceId = rhs.vidPnSourceId) and (lhs.vidPnTargetId = rhs.vidPnTargetId) and
+      ((lhs.uniqueId = rhs.uniqueId) or (lhs.uniqueId = 0) or (rhs.uniqueId = 0)));
 end;
 
 type
-
-  { tagCOMPOSITION_STATS }
 
   tagCOMPOSITION_STATS = record
     presentCount: UINT;
@@ -5189,8 +5304,6 @@ type
 
   TCOMPOSITION_STATS = tagCOMPOSITION_STATS;
   PCOMPOSITION_STATS = ^TCOMPOSITION_STATS;
-
-  { tagCOMPOSITION_TARGET_STATS }
 
   tagCOMPOSITION_TARGET_STATS = record
     outstandingPresents: UINT;
@@ -5321,7 +5434,8 @@ type
     function SetTransform(transform: IDCompositionTransform): HRESULT; stdcall;
     function SetTransformParent(visual: IDCompositionVisual): HRESULT; stdcall;
     function SetEffect(effect: IDCompositionEffect): HRESULT; stdcall;
-    function SetBitmapInterpolationMode(interpolationMode: TDCOMPOSITION_BITMAP_INTERPOLATION_MODE): HRESULT; stdcall;
+    function SetBitmapInterpolationMode(interpolationMode: TDCOMPOSITION_BITMAP_INTERPOLATION_MODE):
+      HRESULT; stdcall;
     function SetBorderMode(borderMode: TDCOMPOSITION_BORDER_MODE): HRESULT; stdcall;
     function SetClip(clip: IDCompositionClip): HRESULT; stdcall;
     function SetClip(constref rect: TD2D_RECT_F): HRESULT; stdcall;
@@ -5533,14 +5647,16 @@ type
     function CreateVirtualSurface(initialWidth: UINT; initialHeight: UINT;
         pixelFormat: TDXGI_FORMAT; alphaMode: TDXGI_ALPHA_MODE;
         out virtualSurface: IDCompositionVirtualSurface): HRESULT; stdcall;
-    function CreateTranslateTransform(out translateTransform: IDCompositionTranslateTransform): HRESULT; stdcall;
+    function CreateTranslateTransform(out translateTransform: IDCompositionTranslateTransform):
+      HRESULT; stdcall;
     function CreateScaleTransform(out scaleTransform: IDCompositionScaleTransform): HRESULT; stdcall;
     function CreateRotateTransform(out rotateTransform: IDCompositionRotateTransform): HRESULT; stdcall;
     function CreateSkewTransform(out skewTransform: IDCompositionSkewTransform): HRESULT; stdcall;
     function CreateMatrixTransform(out matrixTransform: IDCompositionMatrixTransform): HRESULT; stdcall;
     function CreateTransformGroup(transforms: PIDCompositionTransform; elements: UINT;
         out transformGroup: IDCompositionTransform): HRESULT; stdcall;
-    function CreateTranslateTransform3D(out translateTransform3D: IDCompositionTranslateTransform3D): HRESULT; stdcall;
+    function CreateTranslateTransform3D(out translateTransform3D: IDCompositionTranslateTransform3D):
+      HRESULT; stdcall;
     function CreateScaleTransform3D(out scaleTransform3D: IDCompositionScaleTransform3D): HRESULT; stdcall;
     function CreateRotateTransform3D(out rotateTransform3D: IDCompositionRotateTransform3D): HRESULT; stdcall;
     function CreateMatrixTransform3D(out matrixTransform3D: IDCompositionMatrixTransform3D): HRESULT; stdcall;
@@ -5735,7 +5851,8 @@ type
 
   IDCompositionAffineTransform2DEffect = interface(IDCompositionFilterEffect)
     ['{0b74b9e8-cdd6-492f-bbbc-5ed32157026d}']
-    function SetInterpolationMode(interpolationMode: TD2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE): HRESULT; stdcall;
+    function SetInterpolationMode(interpolationMode: TD2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE):
+      HRESULT; stdcall;
     function SetBorderMode(borderMode: TD2D1_BORDER_MODE): HRESULT; stdcall;
     function SetTransformMatrix(transformMatrix: TD2D1_MATRIX_3X2_F): HRESULT; stdcall;
     function SetTransformMatrixElement(row: int32; column: int32; Value: single): HRESULT; stdcall;
@@ -5749,19 +5866,24 @@ type
 
   IDCompositionDevice3 = interface(IDCompositionDevice2)
     ['{0987cb06-f916-48bf-8d35-ce7641781bd9}']
-    function CreateGaussianBlurEffect(out gaussianBlurEffect: IDCompositionGaussianBlurEffect): HRESULT; stdcall;
+    function CreateGaussianBlurEffect(out gaussianBlurEffect: IDCompositionGaussianBlurEffect):
+      HRESULT; stdcall;
     function CreateBrightnessEffect(out brightnessEffect: IDCompositionBrightnessEffect): HRESULT; stdcall;
     function CreateColorMatrixEffect(out colorMatrixEffect: IDCompositionColorMatrixEffect): HRESULT; stdcall;
     function CreateShadowEffect(out shadowEffect: IDCompositionShadowEffect): HRESULT; stdcall;
     function CreateHueRotationEffect(out hueRotationEffect: IDCompositionHueRotationEffect): HRESULT; stdcall;
     function CreateSaturationEffect(out saturationEffect: IDCompositionSaturationEffect): HRESULT; stdcall;
     function CreateTurbulenceEffect(out turbulenceEffect: IDCompositionTurbulenceEffect): HRESULT; stdcall;
-    function CreateLinearTransferEffect(out linearTransferEffect: IDCompositionLinearTransferEffect): HRESULT; stdcall;
-    function CreateTableTransferEffect(out tableTransferEffect: IDCompositionTableTransferEffect): HRESULT; stdcall;
+    function CreateLinearTransferEffect(out linearTransferEffect: IDCompositionLinearTransferEffect):
+      HRESULT; stdcall;
+    function CreateTableTransferEffect(out tableTransferEffect: IDCompositionTableTransferEffect):
+      HRESULT; stdcall;
     function CreateCompositeEffect(out compositeEffect: IDCompositionCompositeEffect): HRESULT; stdcall;
     function CreateBlendEffect(out blendEffect: IDCompositionBlendEffect): HRESULT; stdcall;
-    function CreateArithmeticCompositeEffect(out arithmeticCompositeEffect: IDCompositionArithmeticCompositeEffect): HRESULT; stdcall;
-    function CreateAffineTransform2DEffect(out affineTransform2dEffect: IDCompositionAffineTransform2DEffect): HRESULT; stdcall;
+    function CreateArithmeticCompositeEffect(
+      out arithmeticCompositeEffect: IDCompositionArithmeticCompositeEffect): HRESULT; stdcall;
+    function CreateAffineTransform2DEffect(out affineTransform2dEffect: IDCompositionAffineTransform2DEffect):
+      HRESULT; stdcall;
   end;
 
   TDXGI_SWAP_EFFECT = (
@@ -5818,7 +5940,6 @@ type
     function GetFrameStatistics(pStats: PDXGI_FRAME_STATISTICS): HRESULT; stdcall;
     function GetLastPresentCount(pLastPresentCount: PUINT): HRESULT; stdcall;
   end;
-
 
   { IDXGIFactory }
 
@@ -6040,7 +6161,6 @@ end;
         pFeatureSupportData: pointer; FeatureSupportDataSize: UINT): HRESULT; stdcall;
   end;
 
-
   TDXGI_GPU_PREFERENCE = (
     DXGI_GPU_PREFERENCE_UNSPECIFIED = 0,
     DXGI_GPU_PREFERENCE_MINIMUM_POWER = Ord(DXGI_GPU_PREFERENCE_UNSPECIFIED) + 1,
@@ -6165,7 +6285,7 @@ begin
   try
     Dpi := GetDeviceCaps(DC, LOGPIXELSY);
     if Dpi <= 0 then
-      raise EInvalidOperation.Create('Cannot determine system font DPI.');
+      raise EInvalidOperation.Create(TopazMessage(tmCannotDetermineSystemFontDPI));
     Win32SystemFontName := UnicodeString(PChar(@Metrics.lfMessageFont.lfFaceName[0]));
     Win32SystemFontSize := Abs(Metrics.lfMessageFont.lfHeight) * 96 / Dpi;
     Win32SystemFontValid := True;
@@ -6231,6 +6351,8 @@ type
 
 { TWin32ElementProperties }
 
+{ TWin32ElementTextEffect }
+
 function TWin32ElementTextEffect.GetText: PTopazUIElementText; stdcall;
 begin
   Result := FText;
@@ -6293,8 +6415,10 @@ type
     constructor Create(AD2DFactory: ID2D1Factory; ADWriteFactory: IDWriteFactory;
       ARenderTarget: ID2D1RenderTarget; ADefaultBrush: ID2D1Brush);
 
-    function IsPixelSnappingDisabled(clientDrawingContext: Pointer; out isDisabled: longbool): HResult; stdcall;
-    function GetCurrentTransform(clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX): HResult; stdcall;
+    function IsPixelSnappingDisabled(clientDrawingContext: Pointer; out isDisabled: longbool):
+      HResult; stdcall;
+    function GetCurrentTransform(clientDrawingContext: Pointer; out transform: TDWRITE_MATRIX):
+      HResult; stdcall;
     function GetPixelsPerDip(clientDrawingContext: Pointer; out pixelsPerDip: single): HResult; stdcall;
 
     function DrawGlyphRun(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
@@ -6302,7 +6426,8 @@ type
         clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawUnderline(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
         underline: PDWRITE_UNDERLINE; clientDrawingEffect: IUnknown): HResult; stdcall;
-    function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single; baselineOriginY: single;
+    function DrawStrikethrough(clientDrawingContext: Pointer; baselineOriginX: single;
+      baselineOriginY: single;
         strikethrough: PDWRITE_STRIKETHROUGH; clientDrawingEffect: IUnknown): HResult; stdcall;
     function DrawInlineObject(clientDrawingContext: Pointer; originX: single; originY: single;
         inlineObject: IDWriteInlineObject; isSideways: longbool; isRightToLeft: longbool;
@@ -6407,7 +6532,8 @@ var
         );
       end;
       tdsWavy: begin
-        WavyGeom := CreateWavyGeometry(AStartX, ASegStart, ASegEnd, ABaseY + ALine.Thickness, 3 * ALine.Thickness, ALine.Thickness * 0.5);
+        WavyGeom := CreateWavyGeometry(AStartX, ASegStart, ASegEnd, ABaseY + ALine.Thickness,
+          3 * ALine.Thickness, ALine.Thickness * 0.5);
         if WavyGeom <> nil then begin
           FRenderTarget.DrawGeometry(WavyGeom, Brush, ALine.Thickness, StrokeStyle);
           WavyGeom := nil;
@@ -6417,7 +6543,8 @@ var
   end;
 
 begin
-  if (AWidth <= 0) or not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ALine.Color), nil, Brush)) then
+  if (AWidth <= 0) or not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ALine.Color),
+    nil, Brush)) then
     exit;
 
   if ALine.Style in [tdsDotted, tdsDashed, tdsWavy] then begin
@@ -6431,7 +6558,8 @@ begin
       end;
       tdsDashed:
         StrokeProps.dashStyle := D2D1_DASH_STYLE_DASH;
-      else StrokeProps.dashStyle := D2D1_DASH_STYLE_SOLID;
+      else
+        StrokeProps.dashStyle := D2D1_DASH_STYLE_SOLID;
     end;
 
     FD2DFactory.CreateStrokeStyle(StrokeProps, nil, 0, StrokeStyle);
@@ -6527,7 +6655,8 @@ begin
   if Length(ASelection.Positions) = 0 then
     exit;
 
-  if not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ASelection.BackgroundColor), nil, BGBrush)) then
+  if not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ASelection.BackgroundColor), nil,
+    BGBrush)) then
     exit;
 
   for I := 0 to High(ASelection.Positions) do begin
@@ -6542,7 +6671,8 @@ begin
 
     if MetricsCount > 0 then begin
       SetLength(Metrics, MetricsCount);
-      if Succeeded(ALayout.HitTestTextRange(StartPos, Len, 0, 0, @Metrics[0], MetricsCount, MetricsCount)) then begin
+      if Succeeded(ALayout.HitTestTextRange(StartPos, Len, 0, 0, @Metrics[0], MetricsCount,
+        MetricsCount)) then begin
         for J := 0 to MetricsCount - 1 do begin
           R.left := AOriginX + Metrics[J].left;
           R.top := AOriginY + Metrics[J].top;
@@ -6640,7 +6770,8 @@ var
       exit;
 
     FD2DFactory.CreatePathGeometry(GlyphGeometry);
-    FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Outline.Color), nil, ID2D1SolidColorBrush(OutlineBrush));
+    FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Outline.Color), nil,
+      ID2D1SolidColorBrush(OutlineBrush));
 
     if Succeeded(GlyphGeometry.Open(GeometrySink)) then begin
       glyphRun^.fontFace.GetGlyphRunOutline(
@@ -6655,8 +6786,10 @@ var
     if Assigned(GlyphGeometry) then begin
       FRenderTarget.GetTransform(OldTransform);
       Translation := OldTransform;
-      Translation._31 := OldTransform._11 * baselineOriginX + OldTransform._21 * baselineOriginY + OldTransform._31;
-      Translation._32 := OldTransform._12 * baselineOriginX + OldTransform._22 * baselineOriginY + OldTransform._32;
+      Translation._31 := OldTransform._11 * baselineOriginX + OldTransform._21 * baselineOriginY +
+        OldTransform._31;
+      Translation._32 := OldTransform._12 * baselineOriginX + OldTransform._22 * baselineOriginY +
+        OldTransform._32;
       FRenderTarget.SetTransform(Translation);
 
       FRenderTarget.DrawGeometry(GlyphGeometry, OutlineBrush, Effect.Text^.Outline.Size, nil);
@@ -6686,7 +6819,8 @@ var
       while LowIdx <= HighIdx do begin
         MidIdx := (LowIdx + HighIdx) div 2;
 
-        if (AAbsPos >= ASelection.Positions[MidIdx].From) and (AAbsPos < ASelection.Positions[MidIdx].&To) then
+        if (AAbsPos >= ASelection.Positions[MidIdx].From) and (AAbsPos < ASelection.Positions[
+          MidIdx].&To) then
           exit(True);
 
         if ASelection.Positions[MidIdx].&To <= AAbsPos then
@@ -6776,7 +6910,8 @@ var
 
   begin
     if Assigned(Effect) and (Length(Effect.Selection^.Positions) > 0) then
-      FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Selection^.ForegroundColor), nil, ID2D1SolidColorBrush(SelectionBrush));
+      FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Selection^.ForegroundColor), nil,
+        ID2D1SolidColorBrush(SelectionBrush));
 
     if Succeeded(TranslateHR) and (ColorEnumerator <> nil) then begin
       while (ColorEnumerator.MoveNext(@HasNextRun) = S_OK) and HasNextRun do begin
@@ -6789,7 +6924,8 @@ var
           LayerBrush := GlyphBrush;
 
         if Assigned(Effect) then
-          RenderRunSliced(ColorRun^.glyphRun, ColorRun^.baselineOriginX, ColorRun^.baselineOriginY, LayerBrush, ColorRun^.paletteIndex <> $FFFF)
+          RenderRunSliced(ColorRun^.glyphRun, ColorRun^.baselineOriginX, ColorRun^.baselineOriginY,
+            LayerBrush, ColorRun^.paletteIndex <> $FFFF)
         else
           FRenderTarget.DrawGlyphRun(
             Point2F(ColorRun^.baselineOriginX, ColorRun^.baselineOriginY),
@@ -6827,7 +6963,8 @@ begin
     exit(S_OK);
   end;
 
-  FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Color), nil, ID2D1SolidColorBrush(GlyphBrush));
+  FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(Effect.Text^.Color), nil,
+    ID2D1SolidColorBrush(GlyphBrush));
 
   for I := 0 to glyphRun^.glyphCount - 1 do
     RunWidth := RunWidth + glyphRun^.glyphAdvances[I];
@@ -6857,7 +6994,8 @@ begin
 
         if GlyphMetrics[I].bottomSideBearing < 0 then begin
           Intervals[IntervalCount].StartX := GlyphX - SafetyMargin;
-          Intervals[IntervalCount].EndX := GlyphX + (GlyphMetrics[I].advanceWidth * ScaleFactor) + SafetyMargin;
+          Intervals[IntervalCount].EndX := GlyphX + (GlyphMetrics[I].advanceWidth * ScaleFactor) +
+            SafetyMargin;
           Inc(IntervalCount);
         end;
 
@@ -6912,7 +7050,8 @@ var
 begin
   if Assigned(inlineObject) then begin
     Renderer := TWin32ElementTextRenderer.Create(FD2DFactory, FDWriteFactory, FRenderTarget, FDefaultBrush);
-    Result := inlineObject.Draw(clientDrawingContext, Renderer, originX, originY, isSideways, isRightToLeft, clientDrawingEffect);
+    Result := inlineObject.Draw(clientDrawingContext, Renderer, originX, originY, isSideways, isRightToLeft,
+      clientDrawingEffect);
   end else
     Result := S_OK;
 end;
@@ -6927,7 +7066,8 @@ type
   public
     constructor Create(const AText: UnicodeString; AFormat: IDWriteTextFormat);
 
-    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single;
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single;
+      originY: single;
         isSideways: longbool; isRightToLeft: longbool; clientDrawingEffect: IUnknown): HResult; stdcall;
     function GetMetrics(out metrics: TDWRITE_INLINE_OBJECT_METRICS): HResult; stdcall;
     function GetOverhangMetrics(out overhangs: TDWRITE_OVERHANG_METRICS): HResult; stdcall;
@@ -7002,7 +7142,8 @@ type
   public
     constructor Create(AWidth: Single);
 
-    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single; originY: single;
+    function Draw(clientDrawingContext: Pointer; renderer: IDWriteTextRenderer; originX: single;
+      originY: single;
         isSideways: longbool; isRightToLeft: longbool; clientDrawingEffect: IUnknown): HResult; stdcall;
     function GetMetrics(out metrics: TDWRITE_INLINE_OBJECT_METRICS): HResult; stdcall;
     function GetOverhangMetrics(out overhangs: TDWRITE_OVERHANG_METRICS): HResult; stdcall;
@@ -7053,7 +7194,6 @@ begin
   breakConditionAfter := DWRITE_BREAK_CONDITION_NEUTRAL;
   Result := S_OK;
 end;
-
 
 function MapTextAlign(APos: TTopazUIElementTextPosition): TDWRITE_TEXT_ALIGNMENT; inline;
 begin
@@ -7132,7 +7272,8 @@ begin
     exit;
 
   for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do begin
-    if Variant = fvNoLigatures then continue;
+    if Variant = fvNoLigatures then
+      continue;
     Feature.nameTag := VARIANTS_CONV[Variant];
     Feature.parameter := Ord(Variant in AVariants);
     Typography.AddFontFeature(Feature);
@@ -7397,7 +7538,8 @@ begin
     ));
 
     OleCheck(TextFormat.SetTextAlignment(MapTextAlign(ATextBlock.Parts[BasePartIndex].HorizontalPosition)));
-    OleCheck(TextFormat.SetParagraphAlignment(MapParagraphAlign(ATextBlock.Parts[BasePartIndex].VerticalPosition)));
+    OleCheck(TextFormat.SetParagraphAlignment(MapParagraphAlign(ATextBlock.Parts[
+      BasePartIndex].VerticalPosition)));
     OleCheck(TextFormat.SetWordWrapping(MapWrapping(ATextBlock.Parts[BasePartIndex].Wrap)));
 
     if ATextBlock.Parts[BasePartIndex].LineHeight <> 0 then
@@ -7417,7 +7559,8 @@ begin
       TrimmingOptions.delimiter := 0;
       TrimmingOptions.delimiterCount := 0;
 
-      CustomTrimmingObject := TWin32CustomTrimmingSign.Create(ATextBlock.Parts[BasePartIndex].Overflow, TextFormat);
+      CustomTrimmingObject := TWin32CustomTrimmingSign.Create(ATextBlock.Parts[BasePartIndex].Overflow,
+        TextFormat);
       OleCheck(TextLayout.SetTrimming(@TrimmingOptions, CustomTrimmingObject));
     end;
 
@@ -7454,7 +7597,8 @@ begin
         OleCheck(TextLayout4.SetFontAxisValues(@AxisValues[0], 2, Ranges[I]));
       end else begin
         if ATextBlock.Parts[I].Font.Width <> 1 then
-          raise EInvalidOperation.Create('Font width requires DirectWrite text layout version 4.');
+          raise EInvalidOperation.Create(
+              TopazMessage(tmFontWidthRequiresDirectWriteTextLayoutVersion));
         {$R-}
         OleCheck(TextLayout.SetFontWeight(TDWRITE_FONT_WEIGHT(ATextBlock.Parts[I].Font.Weight), Ranges[I]));
         {$R+}
@@ -7464,7 +7608,6 @@ begin
       Win32StoreTextLayout(KeyPart, FontName, RunKey, FontSize, TextLayout);
   end;
 
-  // Plain single-part text uses the renderer's default brush, including color fonts.
   DrawingEffects := (Length(ATextBlock.Parts) <> 1) or
     (Length(ATextBlock.Selection.Positions) > 0) or
     (Length(ATextBlock.Parts[BasePartIndex].Decoration) > 0) or
@@ -7531,7 +7674,8 @@ begin
     ARenderTarget.PushAxisAlignedClip(ClipRect, D2D1_ANTIALIAS_MODE_ALIASED);
     RestoreTransform := PixelSpace or (ATextBlock.Parts[BasePartIndex].Angle <> 0) or
       DrawingEffects or ApplyIndent or (ATextBlock.Parts[BasePartIndex].Overflow <> '');
-    if RestoreTransform then ARenderTarget.GetTransform(OldTransform);
+    if RestoreTransform then
+      ARenderTarget.GetTransform(OldTransform);
     try
       if PixelSpace then begin
         ARenderTarget.SetDpi(96, 96);
@@ -7558,8 +7702,10 @@ begin
         OleCheck(TextLayout.Draw(ARenderTarget, Renderer, DrawX, DrawY));
       end;
     finally
-      if PixelSpace then ARenderTarget.SetDpi(DpiX, DpiY);
-      if RestoreTransform then ARenderTarget.SetTransform(OldTransform);
+      if PixelSpace then
+        ARenderTarget.SetDpi(DpiX, DpiY);
+      if RestoreTransform then
+        ARenderTarget.SetTransform(OldTransform);
       ARenderTarget.PopAxisAlignedClip();
     end;
   finally
@@ -7571,11 +7717,7 @@ begin
   end;
 end;
 
-{ Window }
-
 type
-
-  { tagMonitorInfo }
 
   tagMonitorInfo = record
     cbSize: DWord;
@@ -7586,8 +7728,6 @@ type
 
   PMonitorInfo = ^TMonitorInfo;
   TMonitorInfo = tagMonitorInfo;
-
-  { tagMonitorInfoExW }
 
   tagMonitorInfoExW = record
     cbSize: DWord;
@@ -7654,8 +7794,6 @@ type
 
   PPOINTER_TOUCH_INFO = ^TPOINTER_TOUCH_INFO;
 
-  { GESTUREINFO }
-
   GESTUREINFO = record
     cbSize: UINT;
     dwFlags: DWORD;
@@ -7669,8 +7807,6 @@ type
   end;
 
   PGESTUREINFO = ^GESTUREINFO;
-
-  { GESTURECONFIG }
 
   GESTURECONFIG = record
     dwID: DWORD;
@@ -7692,12 +7828,15 @@ var
   IsTouchWindow: function (AHandle: HWND; AFlags: PULONG): BOOL; stdcall;
   RegisterTouchWindow: function (AHandle: HWND; AFlags: ULONG): BOOL; stdcall;
   UnregisterTouchWindow: function (AHandle: HWND): BOOL; stdcall;
-  GetTouchInputInfo: function (hTouchInput: THandle; cInputs: UINT; pInputs: PTOUCHINPUT; cbSize: Integer): BOOL; stdcall;
+  GetTouchInputInfo: function (hTouchInput: THandle; cInputs: UINT; pInputs: PTOUCHINPUT;
+    cbSize: Integer): BOOL; stdcall;
   CloseTouchInputHandle: function (hTouchInput: THandle): BOOL; stdcall;
-  GetPointerFrameTouchInfo: function (pointerId: UINT32; var pointerCount: UINT32; touchInfo: PPOINTER_TOUCH_INFO): BOOL; stdcall;
+  GetPointerFrameTouchInfo: function (pointerId: UINT32; var pointerCount: UINT32;
+    touchInfo: PPOINTER_TOUCH_INFO): BOOL; stdcall;
   GetGestureInfo: function (hGestureInfo: THandle; var pGestureInfo: GESTUREINFO): BOOL; stdcall;
   CloseGestureInfoHandle: function (hGestureInfo: THandle): BOOL; stdcall;
-  SetGestureConfig: function (AHandle: HWND; dwReserved: DWORD; cIDs: UINT; var pGestureConfig: GESTURECONFIG; cbSize: UINT): BOOL; stdcall;
+  SetGestureConfig: function (AHandle: HWND; dwReserved: DWORD; cIDs: UINT; var pGestureConfig: GESTURECONFIG;
+    cbSize: UINT): BOOL; stdcall;
 
 type
 
@@ -7721,6 +7860,9 @@ const
 type
 
   PTopazWin32SolidBrushCache = ^TTopazWin32SolidBrushCache;
+
+  { TTopazWin32SolidBrushCache }
+
   TTopazWin32SolidBrushCache = record
     Brushes: array[0..31] of ID2D1SolidColorBrush;
     Colors: array[0..31] of TTopazUIColor;
@@ -7730,6 +7872,8 @@ type
   { TTopazWin32DXContext }
 
   PTopazWin32DXContext = ^TTopazWin32DXContext;
+
+  { TTopazWin32DXContext }
 
   TTopazWin32DXContext = record
   public
@@ -7862,7 +8006,6 @@ begin
   if not InvalidateRect(WindowHandle, @Damage, AErase) then
     RaiseLastOSError;
 
-  // WM_PAINT is low priority; coalesce invalidations into one posted update.
   if Assigned(WindowData) and not Painting and not PaintPosted and
     IsWindowVisible(WindowHandle) then begin
     if not PostMessageW(WindowHandle, TOPAZ_PRIORITY_PAINT_MESSAGE, 0, LPARAM(@Self)) then
@@ -7887,16 +8030,19 @@ begin
 
   if not GetClientRect(WindowHandle, Client) then
     RaiseLastOSError;
-  if IsRectEmpty(Client) then exit;
+  if IsRectEmpty(Client) then
+    exit;
   AFullPaint := AFullPaint or (BufferWidth <> Client.Width) or
     (BufferHeight <> Client.Height);
   Resize(Client.Width, Client.Height);
-  if AFullPaint then PaintRect := Client
-  else if not IntersectRect(PaintRect, ADirty, Client) then exit;
+  if AFullPaint then
+    PaintRect := Client
+  else if not IntersectRect(PaintRect, ADirty, Client) then
+    exit;
 
   PreviousPainter := ActiveCompositionPainter;
-  // Paint callbacks can enter another window; the device allows only one active draw.
-  if Assigned(PreviousPainter) then OleCheck(PreviousPainter^.Surface.SuspendDraw);
+  if Assigned(PreviousPainter) then
+    OleCheck(PreviousPainter^.Surface.SuspendDraw);
   try
     OleCheck(Surface.BeginDraw(@PaintRect, IDXGISurface, DrawSurface, @Offset));
     try
@@ -7916,13 +8062,13 @@ begin
       raise;
     end;
   except
-    if Assigned(PreviousPainter) then OleCheck(PreviousPainter^.Surface.ResumeDraw);
+    if Assigned(PreviousPainter) then
+      OleCheck(PreviousPainter^.Surface.ResumeDraw);
     PreviousPainter := nil;
     raise;
   end;
 
   ActiveCompositionPainter := @Self;
-  // DirectComposition may place this update inside a shared texture atlas.
   PaintTransform.Identity;
   PaintTransform._31 := (Offset.X - PaintRect.Left) * 96 / DpiX;
   PaintTransform._32 := (Offset.Y - PaintRect.Top) * 96 / DpiY;
@@ -7932,8 +8078,10 @@ begin
     PaintRect.Top * 96 / DpiY, PaintRect.Right * 96 / DpiX,
     PaintRect.Bottom * 96 / DpiY);
   D2DContext.PushAxisAlignedClip(Clip, D2D1_ANTIALIAS_MODE_ALIASED);
-  if Assigned(WindowData) then D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color))
-  else D2DContext.Clear(ColorF(0, 0, 0, 0));
+  if Assigned(WindowData) then
+    D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color))
+  else
+    D2DContext.Clear(ColorF(0, 0, 0, 0));
   Painting := True;
   Result := True;
 end;
@@ -8037,7 +8185,6 @@ const
     WS_EX_TOOLWINDOW,
     0
   );
-
 
 function TopazToColorRef(AColor: TTopazUIColor): TCOLORREF; inline;
 begin
@@ -8143,6 +8290,8 @@ type
 
   PTopazWin32WindowMetadata = ^TTopazWin32WindowMetadata;
 
+{ TTopazWin32WindowMetadata }
+
 procedure TTopazWin32WindowMetadata.Init;
 begin
   FillChar(DXContext, SizeOf(DXContext), 0);
@@ -8220,8 +8369,10 @@ var
 begin
   Result := False;
   AAnimation := nil;
-  if not Assigned(GlobalDCompositionDevice) or (ADuration <= 0) then exit;
-  if Failed(GlobalDCompositionDevice.CreateAnimation(AAnimation)) then exit;
+  if not Assigned(GlobalDCompositionDevice) or (ADuration <= 0) then
+    exit;
+  if Failed(GlobalDCompositionDevice.CreateAnimation(AAnimation)) then
+    exit;
   Delta := AEnd - AStart;
   OleCheck(AAnimation.AddCubic(0, AStart, 3 * Delta / ADuration,
     -3 * Delta / Sqr(ADuration), Delta / (Sqr(ADuration) * ADuration)));
@@ -8248,15 +8399,18 @@ begin
   Result := 0;
   QueryPerformanceFrequency(Frequency);
   while WaitForSingleObject(Win32FrameEvent, INFINITE) = WAIT_OBJECT_0 do begin
-    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then break;
+    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then
+      break;
     QueryPerformanceCounter(Started);
     if not Assigned(DwmFlush) or Failed(DwmFlush()) then
       Sleep(15)
     else begin
       QueryPerformanceCounter(Finished);
-      if (Finished - Started) * 1000 < Frequency * 2 then Sleep(1);
+      if (Finished - Started) * 1000 < Frequency * 2 then
+        Sleep(1);
     end;
-    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then break;
+    if InterlockedExchangeAdd(Win32FrameStopping, 0) <> 0 then
+      break;
     EnterCriticalSection(Win32FrameLock);
     try
       Targets := Win32FrameWindows;
@@ -8295,7 +8449,8 @@ begin
   try
     Queued := False;
     for I := 0 to High(Win32FrameWindows) do
-      if Win32FrameWindows[I] = AHandle then Queued := True;
+      if Win32FrameWindows[I] = AHandle then
+        Queued := True;
     if not Queued then
       Insert(AHandle, Win32FrameWindows, Length(Win32FrameWindows));
   finally
@@ -8307,7 +8462,8 @@ end;
 
 procedure Win32StopFrameClock;
 begin
-  if Win32FrameThread = 0 then exit;
+  if Win32FrameThread = 0 then
+    exit;
   InterlockedExchange(Win32FrameStopping, 1);
   SetEvent(Win32FrameEvent);
   WaitForThreadTerminate(Win32FrameThread, 1000);
@@ -8324,7 +8480,8 @@ var
   Meta: PTopazWin32WindowMetadata;
 begin
   Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
-  if Meta^.FadeSlideOffset = 0 then exit;
+  if Meta^.FadeSlideOffset = 0 then
+    exit;
   if not SetWindowPos(AWindow^.Base.Handle, 0, Meta^.FadeTargetX,
     Meta^.FadeTargetY + Round(Meta^.FadeSlideOffset * ARemaining), 0, 0,
     SWP_NOZORDER or SWP_NOSIZE or SWP_NOACTIVATE) then
@@ -8363,7 +8520,6 @@ begin
   PopupHandle := HWND(PtrUInt(InterlockedCompareExchangePointer(
     PopupHookWindow, nil, nil)));
   if PopupHandle <> 0 then begin
-    // MSLLHOOKSTRUCT starts with a screen-coordinate POINT.
     if not GetWindowRect(PopupHandle, Bounds) or
       not PtInRect(Bounds, PPoint(ALParam)^) then begin
       if Generation = InterlockedExchangeAdd(PopupHookGeneration, 0) then begin
@@ -8384,7 +8540,8 @@ begin
   if Assigned(SetThreadDpiAwarenessContext) and
     (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) = 0) and
     (SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE) = 0) then begin
-    if GetLastError = 0 then SetLastError(ERROR_INVALID_PARAMETER);
+    if GetLastError = 0 then
+      SetLastError(ERROR_INVALID_PARAMETER);
     InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
     if not SetEvent(PopupHookReady) then
       InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
@@ -8401,7 +8558,8 @@ begin
     while True do begin
       WaitResult := MsgWaitForMultipleObjects(1, PopupHookStop, False,
         INFINITE, QS_ALLINPUT);
-      if WaitResult = WAIT_OBJECT_0 then break;
+      if WaitResult = WAIT_OBJECT_0 then
+        break;
       if WaitResult <> WAIT_OBJECT_0 + 1 then begin
         InterlockedCompareExchange(PopupHookError, LongInt(GetLastError), 0);
         break;
@@ -8430,14 +8588,17 @@ var
 begin
   if PopupHookThread <> 0 then begin
     WaitResult := WaitForSingleObject(PopupHookThread, 0);
-    if WaitResult = WAIT_TIMEOUT then exit;
-    if WaitResult = WAIT_FAILED then RaiseLastOSError;
+    if WaitResult = WAIT_TIMEOUT then
+      exit;
+    if WaitResult = WAIT_FAILED then
+      RaiseLastOSError;
     Win32RemovePopupHook;
-    raise EInvalidOperation.Create('Popup mouse hook thread stopped unexpectedly.');
+    raise EInvalidOperation.Create(TopazMessage(tmPopupMouseHookThreadStoppedUnexpectedly));
   end;
   PopupHookError := 0;
   PopupHookReady := CreateEvent(nil, True, False, nil);
-  if PopupHookReady = 0 then RaiseLastOSError;
+  if PopupHookReady = 0 then
+    RaiseLastOSError;
   PopupHookStop := CreateEvent(nil, True, False, nil);
   if PopupHookStop = 0 then begin
     ErrorCode := GetLastError;
@@ -8465,11 +8626,12 @@ begin
       RaiseLastOSError(ErrorCode);
     end;
     Win32RemovePopupHook;
-    raise EInvalidOperation.Create('Popup mouse hook thread stopped during startup.');
+    raise EInvalidOperation.Create(
+        TopazMessage(tmPopupMouseHookThreadStoppedDuringStartup));
   end;
   if PopupMouseHook = 0 then begin
     Win32RemovePopupHook;
-    raise EInvalidOperation.Create('Could not install popup mouse hook.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotInstallPopupMouseHook));
   end;
 end;
 
@@ -8478,7 +8640,8 @@ var
   ErrorCode: DWORD;
 begin
   System.InterlockedExchange(PopupHookWindow, nil);
-  if PopupHookThread = 0 then exit;
+  if PopupHookThread = 0 then
+    exit;
   if not SetEvent(PopupHookStop) then
     RaiseLastOSError;
   if WaitForSingleObject(PopupHookThread, INFINITE) <> WAIT_OBJECT_0 then
@@ -8491,7 +8654,8 @@ begin
   PopupHookReady := 0;
   PopupHookStop := 0;
   PopupHookThreadID := 0;
-  if ErrorCode <> 0 then RaiseLastOSError(ErrorCode);
+  if ErrorCode <> 0 then
+    RaiseLastOSError(ErrorCode);
 end;
 
 procedure Win32CapturePopup(AWindow: PTopazUIWindow);
@@ -8513,7 +8677,7 @@ begin
       CapturedPopup := nil;
       Win32RemovePopupHook;
     end;
-    raise EInvalidOperation.Create('Could not capture popup mouse input.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotCapturePopupMouseInput));
   end;
 end;
 
@@ -8531,20 +8695,26 @@ var
   Bounds: TRect;
 begin
   Result := nil;
-  if not GetWindowRect(AWindow^.Base.Handle, Bounds) then RaiseLastOSError;
-  if PtInRect(Bounds, APoint) then exit;
+  if not GetWindowRect(AWindow^.Base.Handle, Bounds) then
+    RaiseLastOSError;
+  if PtInRect(Bounds, APoint) then
+    exit;
   Result := AWindow^.Parent;
   while Assigned(Result) and Assigned(Result^.Base.Metadata) and
     PTopazWin32WindowMetadata(Result^.Base.Metadata)^.PopupMode do begin
     if IsWindowVisible(Result^.Base.Handle) then begin
-      if not GetWindowRect(Result^.Base.Handle, Bounds) then RaiseLastOSError;
-      if PtInRect(Bounds, APoint) then exit;
+      if not GetWindowRect(Result^.Base.Handle, Bounds) then
+        RaiseLastOSError;
+      if PtInRect(Bounds, APoint) then
+        exit;
     end;
     Result := Result^.Parent;
   end;
   if AIncludeOwner and Assigned(Result) and IsWindowVisible(Result^.Base.Handle) then begin
-    if not GetWindowRect(Result^.Base.Handle, Bounds) then RaiseLastOSError;
-    if PtInRect(Bounds, APoint) then exit;
+    if not GetWindowRect(Result^.Base.Handle, Bounds) then
+      RaiseLastOSError;
+    if PtInRect(Bounds, APoint) then
+      exit;
   end;
   Result := nil;
 end;
@@ -8558,9 +8728,11 @@ var
   Event: TTopazUIEvent;
 begin
   P := AScreenPoint;
-  if not ScreenToClient(AOwner^.Base.Handle, P) then RaiseLastOSError;
+  if not ScreenToClient(AOwner^.Base.Handle, P) then
+    RaiseLastOSError;
   Scale := AOwner^.PPI / 96;
-  if Scale <= 0 then Scale := 1;
+  if Scale <= 0 then
+    Scale := 1;
   Element := AOwner^.HitTestElements(P.X / Scale, P.Y / Scale);
   while Assigned(Element) do begin
     if Element^.Base.Handlers.Has('popuphover') then begin
@@ -8572,7 +8744,8 @@ begin
       Element^.Base.Handlers.Fire('popuphover', @Event);
       exit;
     end;
-    if Element^.ParentType <> eptElement then exit;
+    if Element^.ParentType <> eptElement then
+      exit;
     Element := Element^.ParentElement;
   end;
 end;
@@ -8638,7 +8811,8 @@ var
   I: SizeInt;
 begin
   for I := 0 to High(AList) do
-    if AList[I] = AElement then exit;
+    if AList[I] = AElement then
+      exit;
   Insert(AElement, AList, Length(AList));
 end;
 
@@ -8651,9 +8825,11 @@ begin
     exit;
   Data := PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata);
   for I := High(Data^.ScrollAnimations) downto 0 do
-    if Data^.ScrollAnimations[I] = AElement then Delete(Data^.ScrollAnimations, I, 1);
+    if Data^.ScrollAnimations[I] = AElement then
+      Delete(Data^.ScrollAnimations, I, 1);
   for I := High(Data^.ScrollbarAnimations) downto 0 do
-    if Data^.ScrollbarAnimations[I] = AElement then Delete(Data^.ScrollbarAnimations, I, 1);
+    if Data^.ScrollbarAnimations[I] = AElement then
+      Delete(Data^.ScrollbarAnimations, I, 1);
 end;
 
 procedure Win32FlushWindowLayout(AWindow: PTopazUIWindow);
@@ -8671,7 +8847,8 @@ end;
 
 procedure Win32QueueScroll(AWindow: PTopazUIWindow; AElement: PTopazUIElement);
 begin
-  if not AWindow^.Base.Initialized or not Assigned(AWindow^.Base.Metadata) then exit;
+  if not AWindow^.Base.Initialized or not Assigned(AWindow^.Base.Metadata) then
+    exit;
   PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollPending := True;
   if Assigned(AElement) then
     InvalidateWindowRect(AWindow, AElement^.AbsoluteBounds.Inflate(2, 2))
@@ -8742,8 +8919,10 @@ begin
 
   List := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollbarAnimations;
   for I := High(List^) downto 0 do
-    if Step(List^[I]) then Active := True
-    else Delete(List^, I, 1);
+    if Step(List^[I]) then
+      Active := True
+    else
+      Delete(List^, I, 1);
   if Changed then
     Win32SyncScrollbarOverlays(AWindow);
   if not Active then
@@ -8767,7 +8946,8 @@ var
   Meta: PTopazWin32WindowMetadata;
 begin
   Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
-  if Meta^.ScrollFramePending then exit;
+  if Meta^.ScrollFramePending then
+    exit;
   if Win32RequestFrame(AWindow^.Base.Handle) then
     Meta^.ScrollFramePending := True
   else if SetTimer(AWindow^.Base.Handle, WIN_SCROLL_TIMER_ID, 15, nil) = 0 then
@@ -8792,8 +8972,10 @@ begin
     if ScrollAnimating then begin
       TargetX := ScrollTargetX;
       TargetY := ScrollTargetY;
-      if ADeltaX * (TargetX - ScrollX) > 0 then TargetX := ScrollX;
-      if ADeltaY * (TargetY - ScrollY) > 0 then TargetY := ScrollY;
+      if ADeltaX * (TargetX - ScrollX) > 0 then
+        TargetX := ScrollX;
+      if ADeltaY * (TargetY - ScrollY) > 0 then
+        TargetY := ScrollY;
     end else begin
       TargetX := ScrollX;
       TargetY := ScrollY;
@@ -8863,7 +9045,8 @@ begin
   List := @PTopazWin32WindowMetadata(AWindow^.Base.Metadata)^.ScrollAnimations;
   for I := High(List^) downto 0 do begin
     Walk(List^[I]);
-    if not List^[I]^.Properties.ScrollAnimating then Delete(List^, I, 1);
+    if not List^[I]^.Properties.ScrollAnimating then
+      Delete(List^, I, 1);
   end;
   if Active then
     Win32RequestScrollFrame(AWindow);
@@ -8876,7 +9059,8 @@ begin
     Dec(Result, $10000);
 end;
 
-function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM):
+  LRESULT; stdcall;
 const
   DC_BRUSH = 18;
   DC_PEN = 19;
@@ -8919,7 +9103,8 @@ begin
   if AMessage = WM_CREATE then begin
     Self := {%H-}PCREATESTRUCT(ALParam)^.lpCreateParams;
     SetWindowLongPtrW(AHandle, GWLP_USERDATA, {%H-}LONG_PTR(Self));
-  end else Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+  end else
+    Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
 
   if (AMessage = TOPAZ_ANIMATION_FRAME_MESSAGE) and Assigned(Self) and
     Assigned(Self^.Base.Metadata) then begin
@@ -8941,7 +9126,8 @@ begin
     PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPosted := False;
     if not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress and
       IsWindowVisible(AHandle) and GetUpdateRect(AHandle, @WRect, False) then
-      if not UpdateWindow(AHandle) then RaiseLastOSError;
+      if not UpdateWindow(AHandle) then
+        RaiseLastOSError;
     exit(0);
   end;
 
@@ -8960,10 +9146,12 @@ begin
      (AMessage = WM_RBUTTONDOWN) or (AMessage = WM_RBUTTONUP)) then begin
     WPoint := Point(Win32SignedWord(ALParam and $FFFF),
       Win32SignedWord((ALParam shr 16) and $FFFF));
-    if not ClientToScreen(AHandle, WPoint) then RaiseLastOSError;
+    if not ClientToScreen(AHandle, WPoint) then
+      RaiseLastOSError;
     PopupParent := Win32PopupParentAtPoint(Self, WPoint);
     if Assigned(PopupParent) then begin
-      if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then RaiseLastOSError;
+      if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then
+        RaiseLastOSError;
       case AMessage of
         WM_LBUTTONDOWN: Win32RouteMouse(PopupParent, uieMouseDown, 1, 1, WPoint.X, WPoint.Y);
         WM_LBUTTONUP: Win32RouteMouse(PopupParent, uieMouseUp, 1, 1, WPoint.X, WPoint.Y);
@@ -8983,9 +9171,12 @@ begin
         (DWORD(AWParam) = DWORD(InterlockedExchangeAdd(PopupHookGeneration, 0))) then begin
         WPoint := Point(Win32SignedWord(ALParam and $FFFF),
           Win32SignedWord((ALParam shr 16) and $FFFF));
-        if not GetWindowRect(Self^.Base.Handle, WRect) then RaiseLastOSError;
-        if PtInRect(WRect, WPoint) then exit(0);
-        if Assigned(Win32PopupParentAtPoint(Self, WPoint)) then exit(0);
+        if not GetWindowRect(Self^.Base.Handle, WRect) then
+          RaiseLastOSError;
+        if PtInRect(WRect, WPoint) then
+          exit(0);
+        if Assigned(Win32PopupParentAtPoint(Self, WPoint)) then
+          exit(0);
         Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
         exit(0);
       end;
@@ -9031,7 +9222,8 @@ begin
       Self^.LayoutElements;
     end;
     WM_MEASUREITEM:
-      if Win32MeasureMenu(ALParam) then exit(1)
+      if Win32MeasureMenu(ALParam) then
+        exit(1)
       else if (ALParam <> 0) and (PMeasureItemStruct(ALParam)^.CtlType = ODT_COMBOBOX) then begin
         PMeasureItemStruct(ALParam)^.itemHeight := GetSystemMetrics(SM_CYMENUSIZE);
         exit(1);
@@ -9108,23 +9300,29 @@ begin
     end;
     WM_RBUTTONDOWN: if Assigned(Self) then begin
       if CapturedPopup = Self then begin
-        if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+        if not GetClientRect(AHandle, WRect) then
+          RaiseLastOSError;
         WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
         if not PtInRect(WRect, WPoint) then begin
           Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
           exit(0);
         end;
       end;
-      if Self^.Focusable then SetFocus(AHandle);
-      Win32RouteMouse(Self, uieMouseDown, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+      if Self^.Focusable then
+        SetFocus(AHandle);
+      Win32RouteMouse(Self, uieMouseDown, 2, 1, Win32SignedWord(ALParam and $FFFF),
+        Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_RBUTTONUP: if Assigned(Self) then begin
-      Win32RouteMouse(Self, uieMouseUp, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
-      Win32RouteMouse(Self, uieContextMenu, 2, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+      Win32RouteMouse(Self, uieMouseUp, 2, 1, Win32SignedWord(ALParam and $FFFF),
+        Win32SignedWord((ALParam shr 16) and $FFFF));
+      Win32RouteMouse(Self, uieContextMenu, 2, 1, Win32SignedWord(ALParam and $FFFF),
+        Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_MBUTTONDOWN, WM_XBUTTONDOWN:
       if Assigned(Self) and (CapturedPopup = Self) then begin
-        if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+        if not GetClientRect(AHandle, WRect) then
+          RaiseLastOSError;
         WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
         if not PtInRect(WRect, WPoint) then begin
           Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
@@ -9135,16 +9333,20 @@ begin
       if (GetCapture = AHandle) and (CapturedPopup <> Self) then
         ReleaseCapture;
 
-      Win32RouteMouse(Self, uieMouseUp, 1, 1, Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+      Win32RouteMouse(Self, uieMouseUp, 1, 1, Win32SignedWord(ALParam and $FFFF),
+        Win32SignedWord((ALParam shr 16) and $FFFF));
     end;
     WM_MOUSEWHEEL, WM_MOUSEHWHEEL: if Assigned(Self) then begin
-      WPoint := TPoint.Create(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
+      WPoint := TPoint.Create(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and
+        $FFFF));
       ScreenToClient(AHandle, WPoint);
 
       if AMessage = WM_MOUSEWHEEL then
-        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0, Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40)
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0,
+          Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40)
       else
-        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40), 0);
+        Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y,
+          -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40), 0);
     end;
     WM_PAINT: if Assigned(Self) then begin
       if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress then
@@ -9188,7 +9390,8 @@ begin
       exit(0);
     end;
     WM_NCCALCSIZE:
-    if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) then begin
+    if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and
+      (not Self^.Titlebar.Visible) then begin
       Padding := 1;
       NcParams := {%H-}PNCCALCSIZEPARAMS(ALParam);
       SFrame := TSize.Create(
@@ -9206,7 +9409,8 @@ begin
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
-      if Self^.PassivePopup and not Self^.PassiveClickable then exit(HTTRANSPARENT);
+      if Self^.PassivePopup and not Self^.PassiveClickable then
+        exit(HTTRANSPARENT);
       Padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
       Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
       ScreenToClient(AHandle, Self^.MousePosition);
@@ -9217,7 +9421,8 @@ begin
       if (Self^.Border.Style = wbsPlain) or not Self^.Resizeable then
         exit(HTCLIENT)
       else if Self^.Titlebar.Visible then begin
-        if (Self^.Base.Box.Padding.Top > 0) and (Self^.MousePosition.Y < Self^.Base.Box.Padding.Top) and (Self^.MousePosition.Y > 0) then
+        if (Self^.Base.Box.Padding.Top > 0) and (Self^.MousePosition.Y < Self^.Base.Box.Padding.Top) and
+          (Self^.MousePosition.Y > 0) then
           exit(HTCAPTION)
         else
           exit(DefWindowProcW(AHandle, AMessage, AWParam, ALParam));
@@ -9248,7 +9453,8 @@ begin
         exit(HTTOP)
       else if Self^.MousePosition.Y > WRect.Bottom then
         exit(HTBOTTOM)
-      else exit(HTCLIENT);
+      else
+        exit(HTCLIENT);
     end;
     WM_NCMOUSEMOVE, WM_MOUSEMOVE: if Assigned(Self) then begin
       EventEx := TTopazUIEvent.Create(uieMouseMove, Self);
@@ -9263,18 +9469,19 @@ begin
         if CapturedPopup = Self then begin
           WPoint := Point(Win32SignedWord(ALParam and $FFFF),
             Win32SignedWord((ALParam shr 16) and $FFFF));
-          if not ClientToScreen(AHandle, WPoint) then RaiseLastOSError;
+          if not ClientToScreen(AHandle, WPoint) then
+            RaiseLastOSError;
           PopupParent := Win32PopupParentAtPoint(Self, WPoint, True);
           if Assigned(PopupParent) then begin
             if PTopazWin32WindowMetadata(PopupParent^.Base.Metadata)^.PopupMode then begin
-              if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then RaiseLastOSError;
+              if not ScreenToClient(PopupParent^.Base.Handle, WPoint) then
+                RaiseLastOSError;
               Win32RouteMouse(PopupParent, uieMouseMove, 0, 0, WPoint.X, WPoint.Y);
             end else
               Win32RoutePopupOwnerHover(PopupParent, WPoint);
           end;
         end;
       end;
-      // InvalidateRect(AHandle, nil, False);
     end;
     WM_NCACTIVATE: begin
       if Assigned(Self) and not Self^.Focusable then
@@ -9315,7 +9522,8 @@ begin
       Self^.Base.Box.Left := Round(DescaleValue(Self^.Base.Handle, WRect.Left));
       Self^.Base.Box.Top := Round(DescaleValue(Self^.Base.Handle, WRect.Top));
 
-      EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_MOVE, uieMoved, uieMoving), Self);
+      EventEx := TTopazUIEvent.Create(specialize IfThen<TTopazUIEventType>(AMessage = WM_MOVE, uieMoved,
+        uieMoving), Self);
       EventEx.GlobalOrigin := TPoint.Create(Self^.Base.Box.Left, Self^.Base.Box.Top);
       EventEx.LocalOrigin := EventEx.GlobalOrigin;
       Self^.Base.SendEvent(EventEx);
@@ -9348,9 +9556,6 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.LayoutPending := True
       else
         Self^.LayoutElements(True);
-      // Paint the new size before returning, like native Office apps: WM_PAINT is
-      // the lowest-priority message, so otherwise DWM shows stale/stretched
-      // content during maximize/restore animations and drag-resizing.
       if IsWindowVisible(AHandle) and
         not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress then
         RedrawWindow(AHandle, nil, 0, RDW_INVALIDATE or RDW_UPDATENOW or RDW_ALLCHILDREN);
@@ -9358,7 +9563,8 @@ begin
     WM_LBUTTONDOWN: begin
       if Assigned(Self) then begin
         if CapturedPopup = Self then begin
-          if not GetClientRect(AHandle, WRect) then RaiseLastOSError;
+          if not GetClientRect(AHandle, WRect) then
+            RaiseLastOSError;
           WPoint := Point(Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
           if not PtInRect(WRect, WPoint) then begin
             Self^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Self));
@@ -9377,11 +9583,11 @@ begin
 
         if Assigned(CapturedPopup) and (CapturedPopup <> Self) then
           exit(0);
-        if Self^.Focusable then SetFocus(AHandle);
+        if Self^.Focusable then
+          SetFocus(AHandle);
         Win32RouteMouse(Self, uieMouseDown, 1, PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount,
           Win32SignedWord(ALParam and $FFFF), Win32SignedWord((ALParam shr 16) and $FFFF));
       end;
-
 
     end;
     WM_TIMER: begin
@@ -9401,7 +9607,8 @@ begin
         if Assigned(Self^.Parent) and Self^.PassivePopup then begin
           if not GetWindowRect(Self^.Parent^.Base.Handle, WRect) or IsIconic(Self^.Parent^.Base.Handle) or
              not IsWindowVisible(Self^.Parent^.Base.Handle) or
-             not CompareMem(@WRect, @PTopazWin32WindowMetadata(Self^.Base.Metadata)^.WatchRect, SizeOf(TRect)) then
+             not CompareMem(@WRect, @PTopazWin32WindowMetadata(Self^.Base.Metadata)^.WatchRect,
+             SizeOf(TRect)) then
             Self^.Hide;
         end else
           KillTimer(AHandle, WIN_POPUP_WATCH_TIMER_ID);
@@ -9436,7 +9643,6 @@ begin
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ClickCount := 0;
       end;
 
-
     end;
     WM_TOUCH:
     if Assigned(Self) and (Self^.Base.TouchMode = etmAdvanced) then begin
@@ -9455,9 +9661,10 @@ begin
             EventEx.Touches[i].&Type := ettUpdate
           else if (dwFlags and TOUCHEVENTF_UP) <> 0 then
             EventEx.Touches[i].&Type := ettEnd
-          else EventEx.Touches[i].&Type := ettNone;
+          else
+            EventEx.Touches[i].&Type := ettNone;
 
-          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x, y); // todo fix
+          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x, y);
         end;
       finally
         CloseTouchInputHandle(ALParam);
@@ -9485,7 +9692,8 @@ begin
           &Type := ettUpdate
         else if (TiPointers[i].pointerInfo.pointerFlags and POINTER_FLAG_CANCELED) <> 0 then
           &Type := ettCancel
-        else &Type := ettNone;
+        else
+          &Type := ettNone;
 
         ScreenOrigin := TiPointers[i].pointerInfo.ptPixelLocation;
         Radius := TPointF.Create(TiPointers[i].rcContact.Width / 2, TiPointers[i].rcContact.Height / 2);
@@ -9564,13 +9772,10 @@ begin
       end;
     end;
 
-
   end;
 
   Result := DefWindowProcW(AHandle, AMessage, AWParam, ALParam);
 end;
-
-{ UI I/F }
 
 const
   TOPAZ_TASK_WINDOW_CLASS: PWideChar = 'TopazTaskEndpoint';
@@ -9612,23 +9817,25 @@ begin
     exit;
   if (ParamCount <> 3) or not TryStrToQWord(ParamStr(3), ID) or
     (ID = 0) or (ID > High(PtrUInt)) then
-      raise EArgumentException.Create('Invalid Topaz application task command.');
+      raise EArgumentException.Create(TopazMessage(tmInvalidTopazApplicationTaskCommand));
 
   Target := FindWindowW(TOPAZ_TASK_WINDOW_CLASS, PWideChar(UTF8Decode(ParamStr(2))));
   if Target = 0 then
-    raise EInvalidOperation.Create('The Topaz application is no longer running.');
+    raise EInvalidOperation.Create(TopazMessage(tmTheTopazApplicationIsNoLongerRunning));
   if not PostMessageW(Target, TOPAZ_TASK_MESSAGE, WPARAM(ID), 0) then
     RaiseLastOSError;
 end;
 
-function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM): LRESULT; stdcall;
+function TopazWindowCallback(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM):
+  LRESULT; stdcall;
 begin
   try
     Result := TopazWindowCallbackInner(AHandle, AMessage, AWParam, ALParam);
   except
     on E: Exception do begin
       Result := 0;
-      if AMessage = WM_PAINT then ValidateRect(AHandle, nil);
+      if AMessage = WM_PAINT then
+        ValidateRect(AHandle, nil);
       if Assigned(TopazApplication) then
         TopazApplication^.ReportError(UTF8Decode(E.Message), 'Window', UTF8Decode(E.ClassName));
     end;
@@ -9651,7 +9858,8 @@ procedure EnsureDirectX;
     if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0,
       Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT) or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
       nil, 0, D3D11_SDK_VERSION, GlobalD3D11DeviceRaw,
-      @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContextRaw)) then break;
+      @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContextRaw)) then
+      break;
 
   if not Assigned(GlobalD3D11DeviceRaw) then
     exit;
@@ -9659,7 +9867,8 @@ procedure EnsureDirectX;
   if not Succeeded(GlobalD3D11DeviceRaw.QueryInterface(IDXGIDevice, GlobalDXGIDeviceRaw)) then
     exit;
 
-  if not Succeeded(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory1, nil, GlobalD2DFactoryRaw)) then
+  if not Succeeded(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, ID2D1Factory1, nil,
+    GlobalD2DFactoryRaw)) then
     exit;
 
   if not Succeeded(GlobalD2DFactoryRaw.CreateDevice(GlobalDXGIDeviceRaw, GlobalD2DDeviceRaw)) then
@@ -9885,10 +10094,10 @@ begin
     HParent := AApplication^.Handle;
 
   Base.Handle := CreateWindowExW(
-    TOPAZ_WND_BORDER_EX_STYLE_BASE or TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME, PWideChar(Titlebar.Title),
-    TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[Border.Style] or WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX,
-    0, 0, ScaleValue(Base.Box.Width), ScaleValue(Base.Box.Height),
-    HParent, 0, HINSTANCE, ASelf
+    TOPAZ_WND_BORDER_EX_STYLE_BASE or TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_CLASS_NAME,
+    PWideChar(Titlebar.Title), TOPAZ_WND_BORDER_STYLE_BASE or TOPAZ_WND_BORDER_STYLES[Border.Style] or
+    WS_SIZEBOX or WS_SYSMENU or WS_MAXIMIZEBOX or WS_MINIMIZEBOX, 0, 0, ScaleValue(Base.Box.Width),
+    ScaleValue(Base.Box.Height), HParent, 0, HINSTANCE, ASelf
   );
   if Base.Handle = 0 then
     RaiseLastOSError;
@@ -9912,7 +10121,8 @@ begin
 
   if CapturedPopup = @Self then begin
     CapturedPopup := nil;
-    if GetCapture = Base.Handle then ReleaseCapture;
+    if GetCapture = Base.Handle then
+      ReleaseCapture;
     Win32RemovePopupHook;
   end;
   Base.Handlers.Clear;
@@ -9939,7 +10149,6 @@ end;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 var
-  // Frame recalculation (SWP_FRAMECHANGED) is expensive; do it once per update.
   FrameDirty, Visible: Boolean;
 
   procedure UpdateTitlebarAndBorders; inline;
@@ -9964,7 +10173,8 @@ var
 
     UpdateWindowStyle(Base.Handle, TOPAZ_WND_BORDER_STYLES[BStyle], LONG_PTR(TOPAZ_WND_BORDER_STYLES_MASK));
     UpdateWindowStyle(Base.Handle, TitlebarBtns, WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX);
-    UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style], TOPAZ_WND_BORDER_EX_STYLES_MASK);
+    UpdateWindowExStyle(Base.Handle, TOPAZ_WND_BORDER_EX_STYLES[Border.Style],
+      TOPAZ_WND_BORDER_EX_STYLES_MASK);
     if Visible then
       RedrawWindow(Base.Handle, nil, 0, RDW_FRAME or RDW_ERASE or RDW_INVALIDATE or RDW_NOCHILDREN);
 
@@ -10009,7 +10219,8 @@ var
   var
     Padding: MARGINS;
   begin
-    if (Border.Style = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or not Assigned(Application) then
+    if (Border.Style = wbsPlain) or not Assigned(DwmExtendFrameIntoClientArea) or
+      not Assigned(Application) then
       exit;
 
     Padding.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
@@ -10053,10 +10264,10 @@ var
 
   procedure UpdateTopmost; inline;
   begin
-    // Z-order changes are costly; skip when the topmost state already matches.
     if ((GetWindowLongPtrW(Base.Handle, GWL_EXSTYLE) and WS_EX_TOPMOST) <> 0) = Topmost then
       exit;
-    SetWindowPos(Base.Handle, specialize IfThen<HWND>(Topmost, HWND_TOPMOST, HWND_NOTOPMOST), 0, 0, 0, 0, SWP_NOMOVE or SWP_NOSIZE);
+    SetWindowPos(Base.Handle, specialize IfThen<HWND>(Topmost, HWND_TOPMOST, HWND_NOTOPMOST), 0, 0, 0, 0,
+      SWP_NOMOVE or SWP_NOSIZE);
   end;
 
   procedure UpdateEffects; inline;
@@ -10087,14 +10298,15 @@ var
     BackdropValue := 1;
     if HostBrush then begin
       BackdropValue := 4;
-      if weBackdrop in Effects then BackdropValue := 3;
+      if weBackdrop in Effects then
+        BackdropValue := 3;
     end;
     Margins.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
     Margins.cyTopHeight := ScaleValue(Base.Box.Padding.Top);
     Margins.cxRightWidth := ScaleValue(Base.Box.Padding.Right);
     Margins.cyBottomHeight := ScaleValue(Base.Box.Padding.Bottom);
-    // Native HWNDs repair their GDI alpha before composition over this material.
-    if Win32WindowUsesGlass(@Self) then Margins := FullMargins;
+    if Win32WindowUsesGlass(@Self) then
+      Margins := FullMargins;
     DwmSetWindowAttribute(Base.Handle, DWMWA_SYSTEMBACKDROP_TYPE, @BackdropValue, SizeOf(BackdropValue));
     if Assigned(DwmExtendFrameIntoClientArea) then
       DwmExtendFrameIntoClientArea(Base.Handle, @Margins);
@@ -10148,14 +10360,16 @@ var
   begin
     case Base.TouchMode of
       etmSimple: begin
-        if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and IsTouchWindow(Base.Handle, nil) then
+        if Assigned(UnregisterTouchWindow) and Assigned(IsTouchWindow) and
+          IsTouchWindow(Base.Handle, nil) then
           UnregisterTouchWindow(Base.Handle);
 
         if Assigned(SetGestureConfig) then
           SetGestureConfig(Base.Handle, 0, 1, GConfig, SizeOf(GESTURECONFIG));
       end;
       etmAdvanced:
-        if Assigned(RegisterTouchWindow) and Assigned(IsTouchWindow) and not IsTouchWindow(Base.Handle, nil) then
+        if Assigned(RegisterTouchWindow) and Assigned(IsTouchWindow) and
+          not IsTouchWindow(Base.Handle, nil) then
           RegisterTouchWindow(Base.Handle, 0);
     end;
   end;
@@ -10232,7 +10446,8 @@ begin
       ParentWndRect := MInfo.rcMonitor
     else
       exit;
-  end else exit;
+  end else
+    exit;
 
   NewPos := TPoint.Create(
     ParentWndRect.Left + (ParentWndRect.Width - ChildWndRect.Width) div 2,
@@ -10308,8 +10523,10 @@ var
 begin
   Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
   if Meta^.PaintInProgress or Assigned(ActiveCompositionPainter) or
-    IsWindowVisible(AWindow^.Base.Handle) then exit;
-  if not GetClientRect(AWindow^.Base.Handle, Client) or IsRectEmpty(Client) then exit;
+    IsWindowVisible(AWindow^.Base.Handle) then
+    exit;
+  if not GetClientRect(AWindow^.Base.Handle, Client) or IsRectEmpty(Client) then
+    exit;
   Meta^.PaintInProgress := True;
   try
     Win32FlushWindowLayout(AWindow);
@@ -10390,9 +10607,9 @@ var
 begin
   if not Assigned(AAnchor) or not Assigned(AAnchor^.Window) or
     not AAnchor^.Window^.Base.Initialized then
-    raise EInvalidOperation.Create('Popup anchor must be attached to a window.');
+    raise EInvalidOperation.Create(TopazMessage(tmPopupAnchorMustBeAttachedToA));
   if AAnchor^.Window = @Self then
-    raise EInvalidOperation.Create('A popup cannot be anchored to itself.');
+    raise EInvalidOperation.Create(TopazMessage(tmAPopupCannotBeAnchoredToItself));
 
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
   Win32SetFadePosition(@Self, 0);
@@ -10405,7 +10622,8 @@ begin
     LONG_PTR(AAnchor^.Window^.Base.Handle)) = 0) and (GetLastError <> 0) then
     RaiseLastOSError;
   Parent := AAnchor^.Window;
-  if PassivePopup then Update([wupEffects]);
+  if PassivePopup then
+    Update([wupEffects]);
 
   Origin := AAnchor^.AbsoluteOrigin;
   Position := Point(Round(AAnchor^.Window^.ScaleValue(Origin.X + X)),
@@ -10429,8 +10647,10 @@ begin
     if not GetMonitorInfo(Monitor, @MonitorInfo) then
       RaiseLastOSError;
     Bounds := MonitorInfo.rcWork;
-    if Position.X + W > Bounds.Right then Position.X := Alternate.X;
-    if Position.Y + H > Bounds.Bottom then Position.Y := Alternate.Y;
+    if Position.X + W > Bounds.Right then
+      Position.X := Alternate.X;
+    if Position.Y + H > Bounds.Bottom then
+      Position.Y := Alternate.Y;
     Position.X := Max(Bounds.Left, Min(Position.X, Bounds.Right - W));
     Position.Y := Max(Bounds.Top, Min(Position.Y, Bounds.Bottom - H));
   end;
@@ -10439,7 +10659,8 @@ begin
     RaiseLastOSError;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
     Win32FitPopup(@Self, ClientWidth, ClientHeight, Primary, Alternate, True);
-    if not GetWindowRect(Base.Handle, Bounds) then RaiseLastOSError;
+    if not GetWindowRect(Base.Handle, Bounds) then
+      RaiseLastOSError;
     PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := -1;
     if Bounds.Top < Primary.Y then
       PTopazWin32WindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
@@ -10502,7 +10723,8 @@ begin
   PTopazWin32WindowMetadata(Base.Metadata)^.FadeSlideOffset := 0;
   if CapturedPopup = @Self then begin
     CapturedPopup := nil;
-    if GetCapture = Base.Handle then ReleaseCapture;
+    if GetCapture = Base.Handle then
+      ReleaseCapture;
     Win32RemovePopupHook;
   end;
   if IsWindowVisible(Base.Handle) then begin
@@ -10521,7 +10743,8 @@ begin
   end;
   PassivePopup := False;
   PassiveClickable := False;
-  if WasPassive then Update([wupEffects]);
+  if WasPassive then
+    Update([wupEffects]);
 end;
 
 procedure TTopazUIWindow.RequestDelayedFrame(ADelay: Integer);
@@ -10529,11 +10752,13 @@ var
   Meta: PTopazWin32WindowMetadata;
   Due: QWord;
 begin
-  if not Base.Initialized then exit;
+  if not Base.Initialized then
+    exit;
   Meta := PTopazWin32WindowMetadata(Base.Metadata);
   Due := GetTickCount64 + QWord(ADelay);
   if (Meta^.DelayedFrameDue <> 0) and (Meta^.DelayedFrameDue <= Due) and
-    (Meta^.DelayedFrameDue > GetTickCount64) then exit;
+    (Meta^.DelayedFrameDue > GetTickCount64) then
+    exit;
   if SetTimer(Base.Handle, WIN_DELAYED_FRAME_TIMER_ID, ADelay, nil) = 0 then
     RaiseLastOSError;
   Meta^.DelayedFrameDue := Due;
@@ -10543,9 +10768,11 @@ procedure TTopazUIWindow.RequestAnimationFrame;
 var
   Meta: PTopazWin32WindowMetadata;
 begin
-  if not Base.Initialized then exit;
+  if not Base.Initialized then
+    exit;
   Meta := PTopazWin32WindowMetadata(Base.Metadata);
-  if Meta^.AnimationFramePending then exit;
+  if Meta^.AnimationFramePending then
+    exit;
   if not Win32RequestFrame(Base.Handle) and
     (SetTimer(Base.Handle, WIN_ANIMATION_FRAME_TIMER_ID, 16, nil) = 0) then
     RaiseLastOSError;
@@ -10590,7 +10817,8 @@ begin
     exit;
   end;
   if Meta^.PopupMode then begin
-    if not GetWindowRect(Base.Handle, Bounds) then RaiseLastOSError;
+    if not GetWindowRect(Base.Handle, Bounds) then
+      RaiseLastOSError;
     Meta^.FadeTargetX := Bounds.Left;
     Meta^.FadeTargetY := Bounds.Top;
     Meta^.FadeSlideOffset := Meta^.PopupSlideDirection * ScaleValue(8);
@@ -10658,7 +10886,7 @@ var
   I: SizeInt;
 begin
   if Length(FTasks) > TOPAZ_SYSTEM_TASK_CAPACITY then
-    raise ERangeError.Create('Too many tasks for the Windows system menu.');
+    raise ERangeError.Create(TopazMessage(tmTooManyTasksForTheWindowsSystem));
   for I := 0 to High(Windows) do
     Win32PublishWindowTasks(Windows[I]);
 end;
@@ -10676,7 +10904,7 @@ var
 begin
   FReportingError := False;
   Animations := TTopazUIAnimationManager.Create;
-  FLanguage := 'en';
+  FLanguage := TopazDefaultUILanguage;
   FTranslations := nil;
   FLanguageWarning := '';
   FIcon := '';
@@ -10727,7 +10955,8 @@ begin
       FIconHandle := nil;
     end;
 
-    if FIconImage <> nil then FIconImage.ReleaseReference;
+    if FIconImage <> nil then
+      FIconImage.ReleaseReference;
     FIconImage := nil;
   end;
 end;
@@ -10789,6 +11018,8 @@ begin
   if OldIcon <> 0 then
     DestroyIcon(OldIcon);
 end;
+
+{ TTopazUIWindow }
 
 procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
@@ -10858,6 +11089,8 @@ begin
     SendMessageW(Focused^.Base.Handle, AMessage.message, AMessage.wParam, AMessage.lParam);
 end;
 
+{ TTopazUIApplication }
+
 procedure TTopazUIApplication.Run;
 var
   Message: TMSG;
@@ -10888,7 +11121,8 @@ begin
     while not Terminated and HasVisibleWindows do begin
       if Assigned(TopazUIIdle) then begin
         Quiet := GetTickCount64 - LastBusy;
-        if Quiet > 30 then Quiet := 30;
+        if Quiet > 30 then
+          Quiet := 30;
         if MsgWaitForMultipleObjectsEx(0, NoHandle, DWORD(30 - Quiet), QS_ALLINPUT, $0004) = WAIT_TIMEOUT then
           TopazUIIdle();
       end;

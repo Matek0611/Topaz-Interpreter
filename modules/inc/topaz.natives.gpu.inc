@@ -5,7 +5,7 @@ begin
   ObjectType := AObject.Typ.WithoutAlias;
   if ObjectType.CurrentKind <> okArray then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['GPU math functions require typed vector or matrix values.']);
+      [TopazMessage(tmGPUMathFunctionsRequireTypedVectorOr)]);
   Result := TTopazXTypeArrayData(AObject.TypData);
 end;
 
@@ -48,7 +48,7 @@ begin
       okLongInt: Result := PLongInt(Data)^;
       else
         raise ETopazRuntimeError.Create(recInvalidOperation,
-          ['GPU integer math requires integer elements.']);
+          [TopazMessage(tmGPUIntegerMathRequiresIntegerElements)]);
     end;
   finally
     if MustFree then
@@ -76,7 +76,7 @@ begin
       okDouble: Result := PDouble(Data)^;
       else
         raise ETopazRuntimeError.Create(recInvalidOperation,
-          ['GPU math functions require integer or floating-point elements.']);
+          [TopazMessage(tmGPUMathFunctionsRequireIntegerOrFloating)]);
     end;
   finally
     if MustFree then
@@ -98,7 +98,7 @@ begin
     okDouble: PDouble(AObject.Data)^ := AFloat;
     else
       raise ETopazRuntimeError.Create(recInvalidOperation,
-        ['GPU math functions require integer or floating-point elements.']);
+        [TopazMessage(tmGPUMathFunctionsRequireIntegerOrFloating)]);
   end;
 end;
 
@@ -121,13 +121,13 @@ begin
   if (LeftData.Size <> RightData.Size) or
      not (LeftData.Size in [2, 3, 4]) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Dot requires matching vectors of size 2, 3, or 4.']);
+      [TopazMessage(tmDotRequiresMatchingVectorsOfSize2)]);
   if ((GPUArrayDeclaredLength(AArguments[0]) > 0) and
       (LeftData.Size <> GPUArrayDeclaredLength(AArguments[0]))) or
      ((GPUArrayDeclaredLength(AArguments[1]) > 0) and
       (RightData.Size <> GPUArrayDeclaredLength(AArguments[1]))) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Vector size does not match its Core.GPU type.']);
+      [TopazMessage(tmVectorSizeDoesNotMatchItsCore)]);
   ElementType := GPUArrayElementType(AArguments[0]);
   if ElementType.CurrentKind = okLongInt then begin
     IntegerSum := 0;
@@ -167,13 +167,13 @@ begin
   RightData := GPUArrayData(AArguments[1]);
   if (LeftData.Size <> 3) or (RightData.Size <> 3) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Cross requires two 3-dimensional vectors.']);
+      [TopazMessage(tmCrossRequiresTwo3DimensionalVectors)]);
   if ((GPUArrayDeclaredLength(AArguments[0]) > 0) and
       (LeftData.Size <> GPUArrayDeclaredLength(AArguments[0]))) or
      ((GPUArrayDeclaredLength(AArguments[1]) > 0) and
       (RightData.Size <> GPUArrayDeclaredLength(AArguments[1]))) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Vector size does not match its Core.GPU type.']);
+      [TopazMessage(tmVectorSizeDoesNotMatchItsCore)]);
   ElementType := GPUArrayElementType(AArguments[0]);
   for I := 0 to 2 do begin
     A[I] := GPUReadNumber(LeftData[I]);
@@ -220,17 +220,18 @@ begin
   if (LeftData.Size <> RightData.Size) or
      not (LeftData.Size in [4, 9, 16]) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['MatrixMultiply requires matching square matrices of size 2, 3, or 4.']);
+      [TopazMessage(tmMatrixMultiplyRequiresMatchingSquareMatricesOfSize)]);
   if ((GPUArrayDeclaredLength(AArguments[0]) > 0) and
       (LeftData.Size <> GPUArrayDeclaredLength(AArguments[0]))) or
      ((GPUArrayDeclaredLength(AArguments[1]) > 0) and
       (RightData.Size <> GPUArrayDeclaredLength(AArguments[1]))) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Matrix dimensions do not match their Core.GPU types.']);
+      [TopazMessage(tmMatrixDimensionsDoNotMatchTheirCore)]);
   case LeftData.Size of
     4: N := 2;
     9: N := 3;
-    else N := 4;
+    else
+      N := 4;
   end;
   ElementType := GPUArrayElementType(AArguments[0]);
   AResult := TTopazXObject.New(VM, AArguments[0].Typ);
@@ -277,7 +278,7 @@ var
       Hash(TopazUpperCase(AName))));
     if not Assigned(Result) then
       raise ETopazRuntimeError.Create(recInvalidOperation,
-        ['Missing Core.GPU type ' + AName + '.']);
+        [TopazMessage(tmMissingCoreGPUType, [AName])]);
   end;
 
   procedure AddOverload(var AFunction: TTopazXFunction;
@@ -305,7 +306,7 @@ begin
   Module := VM.Modules[Hash('CORE.GPU')];
   if not Assigned(Module) then
     raise ETopazRuntimeError.Create(recInvalidOperation,
-      ['Core.GPU module is not initialized.']);
+      [TopazMessage(tmCoreGPUModuleIsNotInitialized)]);
   DotFunction := nil;
   CrossFunction := nil;
   MatrixFunction := nil;
@@ -324,7 +325,7 @@ begin
       Hash(TopazUpperCase(ScalarName))));
     if not Assigned(ElementType) then
       raise ETopazRuntimeError.Create(recInvalidOperation,
-        ['Missing scalar type ' + ScalarName + '.']);
+        [TopazMessage(tmMissingScalarType, [ScalarName])]);
     for I := Low(VectorSizes) to High(VectorSizes) do begin
       ArrayName := ScalarName + IntToStr(VectorSizes[I]);
       ArrayType := GPUType(ArrayName);

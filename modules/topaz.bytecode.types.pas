@@ -126,7 +126,7 @@ type
     fpfVariadic, fpfMappedArgs,
     fpfPrivate, fpfPublic,
     fpfMethod, fpfConstructor, fpfDestructor,
-    fpfOperator, fpfKernel
+    fpfOperator, fpfKernel, fpfStatic
   );
   TTopazFunctionPrototypeFlags = set of TTopazFunctionPrototypeFlag;
 

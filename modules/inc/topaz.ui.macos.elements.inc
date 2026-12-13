@@ -1,5 +1,3 @@
-{ macOS: canvas, text, images, native controls and input routing for UI elements }
-
 const
   COCOA_TEXT_DRAW_OPTIONS = 1;
   COCOA_TEXT_UNLIMITED = 100000;
@@ -288,7 +286,8 @@ procedure TTopazUIElementCanvas.FillEllipse(const ARect: TTopazUIRect;
   const ABrush: TTopazUIElementShapeBrush);
 begin
   CGContextBeginPath(CGContextRef(Context));
-  CGContextAddEllipseInRect(CGContextRef(Context), CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height));
+  CGContextAddEllipseInRect(CGContextRef(Context), CGRectMake(ARect.Left, ARect.Top, ARect.Width,
+    ARect.Height));
   CGFillCurrentPath(CGContextRef(Context), ABrush, ARect);
 end;
 
@@ -297,7 +296,8 @@ procedure TTopazUIElementCanvas.StrokeEllipse(const ARect: TTopazUIRect; AColor:
 begin
   CGSetStroke(CGContextRef(Context), AColor);
   CGContextSetLineWidth(CGContextRef(Context), AWidth);
-  CGContextStrokeEllipseInRect(CGContextRef(Context), CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height));
+  CGContextStrokeEllipseInRect(CGContextRef(Context), CGRectMake(ARect.Left, ARect.Top, ARect.Width,
+    ARect.Height));
 end;
 
 procedure TTopazUIElementCanvas.DrawLine(AX1, AY1, AX2, AY2: Double; AColor: TTopazUIColor;
@@ -324,8 +324,6 @@ begin
   CGContextSetLineWidth(CGContextRef(Context), AWidth);
   CGContextStrokePath(CGContextRef(Context));
 end;
-
-{ Text }
 
 function TopazCTRubyAnnotationCreate(AAlignment, AOverhang: Byte; ASize: CGFloat;
   AText: Pointer): Pointer; cdecl;
@@ -374,8 +372,10 @@ begin
     for Variant := Low(TTopazUIElementFontVariant) to High(TTopazUIElementFontVariant) do
       if Variant in AFont.Variants then begin
         Feature := NSMutableDictionary.dictionaryWithCapacity(2);
-        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureType[Variant]), NSFontFeatureTypeIdentifierKey);
-        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureSelector[Variant]), NSFontFeatureSelectorIdentifierKey);
+        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureType[Variant]),
+          NSFontFeatureTypeIdentifierKey);
+        Feature.setObject_forKey(NSNumber.numberWithInt(FeatureSelector[Variant]),
+          NSFontFeatureSelectorIdentifierKey);
         Features.addObject(Feature);
       end;
     Attributes.setObject_forKey(Features, NSFontFeatureSettingsAttribute);
@@ -383,7 +383,7 @@ begin
   Descriptor := Result.fontDescriptor.fontDescriptorByAddingAttributes(Attributes);
   Result := NSFont.fontWithDescriptor_size(Descriptor, Size);
   if not Assigned(Result) then
-    raise EInvalidOperation.Create('Cannot create the requested font.');
+    raise EInvalidOperation.Create(TopazMessage(tmCannotCreateTheRequestedFont));
 
   if (AFont.Style <> fsNormal) and Assigned(Result) then
     Result := NSFontManager.sharedFontManager.convertFont_toHaveTrait(Result, NSItalicFontMask);
@@ -409,10 +409,12 @@ begin
       exit(CocoaFontValues[I]);
 
   Result := CocoaCreateFont(AFont);
-  if pthread_main_np = 0 then exit;
+  if pthread_main_np = 0 then
+    exit;
   I := CocoaNextFont;
   CocoaNextFont := (CocoaNextFont + 1) mod COCOA_FONT_CACHE_SIZE;
-  if Assigned(CocoaFontValues[I]) then CocoaFontValues[I].release;
+  if Assigned(CocoaFontValues[I]) then
+    CocoaFontValues[I].release;
   Result.retain;
   CocoaFontValues[I] := Result;
   CocoaFontKeys[I] := AFont;
@@ -500,7 +502,8 @@ begin
 
     if ABlock.Parts[I].Outline.Size > 0 then begin
       FontSize := ABlock.Parts[I].Font.Size;
-      if FontSize <= 0 then FontSize := 12;
+      if FontSize <= 0 then
+        FontSize := 12;
       Attrs.setObject_forKey(NSNumber.numberWithDouble(-100 * ABlock.Parts[I].Outline.Size / FontSize),
         NSStrokeWidthAttributeName);
       Attrs.setObject_forKey(TopazToNSColor(ABlock.Parts[I].Outline.Color), NSStrokeColorAttributeName);
@@ -518,7 +521,7 @@ begin
       end;
       Ruby := TopazCTRubyAnnotationCreate(RubyAlign, 0, 0.45, @RubyText[0]);
       if not Assigned(Ruby) then
-        raise EInvalidOperation.Create('Cannot create ruby annotation.');
+        raise EInvalidOperation.Create(TopazMessage(tmCannotCreateRubyAnnotation));
       try
         Attrs.setObject_forKey(NSObject(Ruby), NSString(kCTRubyAnnotationAttributeName));
       finally
@@ -570,22 +573,26 @@ var
 begin
   Result := AText;
   AVisibleLength := AText.length;
-  if (AOverflow = '') or (AVisibleLength = 0) then exit;
+  if (AOverflow = '') or (AVisibleLength = 0) then
+    exit;
 
   MeasureWidth := AWidth;
-  if AWrap = twNone then MeasureWidth := COCOA_TEXT_UNLIMITED;
+  if AWrap = twNone then
+    MeasureWidth := COCOA_TEXT_UNLIMITED;
   CocoaTextSystem(CocoaTrimStorage, CocoaTrimLayout, CocoaTrimContainer, MeasureWidth);
   Storage := CocoaTrimStorage;
   Layout := CocoaTrimLayout;
   Container := CocoaTrimContainer;
   begin
-    if Fits(AText) then exit;
+    if Fits(AText) then
+      exit;
 
     Attributes := NSMutableDictionary.dictionaryWithDictionary(
       AText.attributesAtIndex_effectiveRange(0, nil));
     Attributes.removeObjectForKey(NSObject(kCTRubyAnnotationAttributeName));
     MarkerText := AOverflow;
-    if MarkerText = 'ellipsis' then MarkerText := #$2026;
+    if MarkerText = 'ellipsis' then
+      MarkerText := #$2026;
     Marker := NSAttributedString.alloc.initWithString_attributes(
       UnicodeStringToNSString(MarkerText), Attributes).autorelease;
     Source := AText.string_;
@@ -596,7 +603,8 @@ begin
     while Index < AVisibleLength do begin
       Range := Source.rangeOfComposedCharacterSequenceAtIndex(Index);
       Index := Range.location + Range.length;
-      if Count = Length(Boundaries) then SetLength(Boundaries, Count * 2);
+      if Count = Length(Boundaries) then
+        SetLength(Boundaries, Count * 2);
       Boundaries[Count] := Index;
       Inc(Count);
     end;
@@ -623,6 +631,9 @@ const
   COCOA_MEASURE_WAYS = 4;
 
 type
+
+  { TTopazCocoaTextMeasurement }
+
   TTopazCocoaTextMeasurement = record
     Valid: Boolean;
     Part: TTopazUIElementText;
@@ -726,7 +737,8 @@ begin
   BasePart := 0;
   while (BasePart < Length(ABlock.Parts)) and not ABlock.Parts[BasePart].Visible do
     Inc(BasePart);
-  if BasePart = Length(ABlock.Parts) then exit;
+  if BasePart = Length(ABlock.Parts) then
+    exit;
 
   Text := CocoaAttributedText(ABlock, True);
   Text := CocoaTrimText(Text, ABlock.Parts[BasePart].Overflow,
@@ -734,7 +746,8 @@ begin
   for I := 0 to High(ABlock.Selection.Positions) do
     with ABlock.Selection.Positions[I] do begin
       RangeEnd := Math.Min(&To, VisibleLength);
-      if From >= RangeEnd then continue;
+      if From >= RangeEnd then
+        continue;
       Text.addAttribute_value_range(NSForegroundColorAttributeName,
         TopazToNSColor(ABlock.Selection.ForegroundColor), NSMakeRange(From, RangeEnd - From));
     end;
@@ -759,7 +772,8 @@ begin
 
     CGContextSaveGState(CGContextRef(Context));
     Previous := NSGraphicsContext.currentContext;
-    if Assigned(Previous) then Previous.retain;
+    if Assigned(Previous) then
+      Previous.retain;
     Graphics := NSGraphicsContext.graphicsContextWithGraphicsPort_flipped(Context, True);
     NSGraphicsContext.setCurrentContext(Graphics);
     try
@@ -773,7 +787,8 @@ begin
       for I := 0 to High(ABlock.Selection.Positions) do begin
         with ABlock.Selection.Positions[I] do begin
           RangeEnd := Math.Min(&To, VisibleLength);
-          if From >= RangeEnd then continue;
+          if From >= RangeEnd then
+            continue;
           GlyphRange := Layout.glyphRangeForCharacterRange_actualCharacterRange(
             NSMakeRange(From, RangeEnd - From), nil);
         end;
@@ -782,7 +797,8 @@ begin
         while Glyph < Last do begin
           Fragment := Layout.lineFragmentRectForGlyphAtIndex_effectiveRange(Glyph, @LineRange);
           LineEnd := Math.Min(Last, SizeInt(LineRange.location + LineRange.length));
-          if LineEnd <= Glyph then break;
+          if LineEnd <= Glyph then
+            break;
           Slice := NSMakeRange(Glyph, LineEnd - Glyph);
           LineBounds := Layout.boundingRectForGlyphRange_inTextContainer(Slice, Container);
           CGSetFill(CGContextRef(Context), ABlock.Selection.BackgroundColor);
@@ -798,8 +814,10 @@ begin
 
       Start := 0;
       for I := 0 to High(ABlock.Parts) do begin
-        if not ABlock.Parts[I].Visible then continue;
-        if Start >= VisibleLength then break;
+        if not ABlock.Parts[I].Visible then
+          continue;
+        if Start >= VisibleLength then
+          break;
         RangeEnd := Math.Min(Start + Length(ABlock.Parts[I].Content), VisibleLength);
         GlyphRange := Layout.glyphRangeForCharacterRange_actualCharacterRange(
           NSMakeRange(Start, RangeEnd - Start), nil);
@@ -811,7 +829,8 @@ begin
           while Glyph < Last do begin
             Fragment := Layout.lineFragmentRectForGlyphAtIndex_effectiveRange(Glyph, @LineRange);
             LineEnd := Math.Min(Last, SizeInt(LineRange.location + LineRange.length));
-            if LineEnd <= Glyph then break;
+            if LineEnd <= Glyph then
+              break;
             Slice := NSMakeRange(Glyph, LineEnd - Glyph);
             LineBounds := Layout.boundingRectForGlyphRange_inTextContainer(Slice, Container);
             Location := Layout.locationForGlyphAtIndex(Glyph);
@@ -825,7 +844,8 @@ begin
                 for G := Glyph to LineEnd - 1 do begin
                   GlyphLocation := Layout.locationForGlyphAtIndex(G);
                   GlyphBounds := Font.boundingRectForGlyph(Layout.glyphAtIndex(G));
-                  if (GlyphBounds.size.width <= 0) or (GlyphBounds.size.height <= 0) then continue;
+                  if (GlyphBounds.size.width <= 0) or (GlyphBounds.size.height <= 0) then
+                    continue;
                   ClipBounds := CGContextGetClipBoundingBox(CGContextRef(Context));
                   CGContextBeginPath(CGContextRef(Context));
                   CGContextAddRect(CGContextRef(Context), ClipBounds);
@@ -880,7 +900,8 @@ begin
       Layout.drawGlyphsForGlyphRange_atPoint(GlyphRange, NSMakePoint(ARect.Left + Offs.X, Y + Offs.Y));
     finally
       NSGraphicsContext.setCurrentContext(Previous);
-      if Assigned(Previous) then Previous.release;
+      if Assigned(Previous) then
+        Previous.release;
       CGContextRestoreGState(CGContextRef(Context));
     end;
   end;
@@ -892,10 +913,11 @@ begin
     ((AColor shr 16) and $FF) / 255, ((AColor shr 8) and $FF) / 255, (AColor and $FF) / 255);
 end;
 
-{ Images }
-
 type
   PTopazCocoaImage = ^TTopazCocoaImage;
+
+  { TTopazCocoaImage }
+
   TTopazCocoaImage = record
     Image: NSImage;
     Overlay: CGContextRef;
@@ -906,7 +928,8 @@ type
 procedure TTopazUIElementCanvas.ClipMask(AImage: Pointer; const ARect: TTopazUIRect);
 var Mask: CGImageRef;
 begin
-  if not Assigned(AImage) then exit;
+  if not Assigned(AImage) then
+    exit;
   TopazUIImageFlush(AImage);
   Mask := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
   try
@@ -925,7 +948,7 @@ begin
     Result := CGBitmapContextCreate(nil, Max(1, Ceil(W)), Max(1, Ceil(H)),
       8, Max(1, Ceil(W)) * 4, Space, 1);
     if Result = nil then
-      raise EOutOfMemory.Create('Cannot create the graphic canvas.');
+      raise EOutOfMemory.Create(TopazMessage(tmCannotCreateTheGraphicCanvas));
   finally
     CGColorSpaceRelease(Space);
   end;
@@ -943,11 +966,12 @@ begin
   Img := NSImage.alloc.initWithContentsOfFile(UnicodeStringToNSString(AFileName));
 
   if not Assigned(Img) then
-    raise EReadError.CreateFmt('Cannot decode image "%s" using macOS image codecs.',
-      [UTF8Encode(AFileName)]);
+    raise EReadError.Create(
+        TopazMessage(tmCannotDecodeImageUsingMacOSImageCodecs, [UTF8Encode(AFileName)]));
   if not Img.isValid then begin
     Img.release;
-    raise EReadError.CreateFmt('Invalid or unsupported image "%s".', [UTF8Encode(AFileName)]);
+    raise EReadError.Create(
+        TopazMessage(tmInvalidOrUnsupportedImage, [UTF8Encode(AFileName)]));
   end;
 
   New(Data);
@@ -1014,7 +1038,8 @@ function TopazUICreateImage(AWidth, AHeight: Integer): Pointer;
 var Data: PTopazCocoaImage;
 begin
   if (AWidth <= 0) or (AHeight <= 0) then
-    raise EArgumentOutOfRangeException.CreateFmt('Invalid graphic size %dx%d.', [AWidth, AHeight]);
+    raise EArgumentOutOfRangeException.Create(
+        TopazMessage(tmInvalidGraphicSizeX, [AWidth, AHeight]));
   New(Data);
   try
     FillChar(Data^, SizeOf(Data^), 0);
@@ -1090,7 +1115,8 @@ begin
       Representation := Bitmap.representationUsingType_properties(FileType, nil);
       if (not Assigned(Representation)) or
         (not Representation.writeToFile_atomically(UnicodeStringToNSString(AFileName), True)) then
-        raise EWriteError.CreateFmt('Cannot save image "%s".', [UTF8Encode(AFileName)]);
+        raise EWriteError.Create(
+            TopazMessage(tmCannotSaveImage, [UTF8Encode(AFileName)]));
     finally
       Bitmap.release;
     end;
@@ -1139,8 +1165,6 @@ begin
   end;
 end;
 
-{ Cursors }
-
 var
   CocoaCursorOverridden: Boolean = False;
 
@@ -1160,8 +1184,6 @@ begin
   end;
 end;
 
-// Applies the Cursor/CursorImage of the element under the pointer (or of its
-// nearest ancestor that has one); restores the arrow when we had overridden it.
 procedure CocoaApplyElementCursor(AWindow: PTopazUIWindow; AX, AY: Double);
 var
   Element: PTopazUIElement;
@@ -1197,8 +1219,6 @@ begin
   end;
 end;
 
-{ Window geometry and invalidation }
-
 function CocoaTitlebarHeight(AWindow: NSWindow): CGFloat;
 begin
   Result := NSHeight(AWindow.contentView.frame) - NSHeight(AWindow.contentLayoutRect);
@@ -1206,7 +1226,6 @@ begin
     Result := 0;
 end;
 
-// A closed window can leave a dangling handle behind; make sure it still is a window.
 function CocoaLiveWindow(AWindow: PTopazUIWindow): NSWindow;
 begin
   Result := nil;
@@ -1253,7 +1272,8 @@ begin
   T := Math.Max(0, Floor(ARect.Top) - 1);
   R := Math.Min(View.bounds.size.width, Ceil(ARect.Right) + 1);
   B := Math.Min(H, Ceil(ARect.Bottom) + 1);
-  if (R <= L) or (B <= T) then exit;
+  if (R <= L) or (B <= T) then
+    exit;
   View.setNeedsDisplayInRect(NSMakeRect(L, H - B, R - L, B - T));
 end;
 
@@ -1261,8 +1281,6 @@ procedure PlatformElementsChanged(AWindow: PTopazUIWindow);
 begin
   InvalidateWindowRect(AWindow, WindowClientRect(AWindow));
 end;
-
-{ Painting }
 
 procedure CocoaBeginCanvas(AHeight: Double; AWindow: PTopazUIWindow;
   out ACanvas: TTopazUIElementCanvas; AFlipped: Boolean = False);
@@ -1310,8 +1328,8 @@ begin
 
   H := AView.bounds.size.height;
   Client := WindowClientRect(AWindow);
-  Dirty := TTopazUIRect.Bounds(ADirty.origin.x - Client.Left, H - ADirty.origin.y - ADirty.size.height - Client.Top,
-    ADirty.size.width, ADirty.size.height);
+  Dirty := TTopazUIRect.Bounds(ADirty.origin.x - Client.Left,
+    H - ADirty.origin.y - ADirty.size.height - Client.Top, ADirty.size.width, ADirty.size.height);
 
   CocoaBeginCanvas(H, AWindow, Canvas);
   try
@@ -1361,8 +1379,6 @@ begin
   end;
 end;
 
-{ Input routing }
-
 procedure CocoaFillModifiers(var AEvent: TTopazUIEvent; ASource: NSEvent);
 var
   Flags: NSUInteger;
@@ -1406,17 +1422,16 @@ begin
   Result := AWindow^.RouteEvent(@Ev);
 end;
 
-// macOS virtual key codes -> Windows virtual key codes (the codes scripts see).
 const
   COCOA_VK_TABLE: array[0..127] of Word = (
-    {0}  65, 83, 68, 70, 72, 71, 90, 88, 67, 86, 0, 66, 81, 87, 69, 82,
-    {16} 89, 84, 49, 50, 51, 52, 54, 53, 187, 57, 55, 189, 56, 48, 221, 79,
-    {32} 85, 219, 73, 80, 13, 76, 74, 222, 75, 186, 220, 188, 191, 78, 77, 190,
-    {48} 9, 32, 192, 8, 13, 27, 93, 91, 16, 20, 18, 17, 16, 18, 17, 0,
-    {64} 0, 110, 0, 106, 0, 107, 0, 144, 0, 0, 0, 111, 13, 0, 109, 0,
-    {80} 0, 187, 96, 97, 98, 99, 100, 101, 102, 103, 0, 104, 105, 0, 0, 0,
-    {96} 116, 117, 118, 114, 119, 120, 0, 122, 0, 124, 0, 0, 0, 121, 0, 123,
-    {112} 0, 0, 0, 36, 33, 46, 115, 35, 113, 34, 112, 37, 39, 40, 38, 0);
+    65, 83, 68, 70, 72, 71, 90, 88, 67, 86, 0, 66, 81, 87, 69, 82,
+    89, 84, 49, 50, 51, 52, 54, 53, 187, 57, 55, 189, 56, 48, 221, 79,
+    85, 219, 73, 80, 13, 76, 74, 222, 75, 186, 220, 188, 191, 78, 77, 190,
+    9, 32, 192, 8, 13, 27, 93, 91, 16, 20, 18, 17, 16, 18, 17, 0,
+    0, 110, 0, 106, 0, 107, 0, 144, 0, 0, 0, 111, 13, 0, 109, 0,
+    0, 187, 96, 97, 98, 99, 100, 101, 102, 103, 0, 104, 105, 0, 0, 0,
+    116, 117, 118, 114, 119, 120, 0, 122, 0, 124, 0, 0, 0, 121, 0, 123,
+    0, 0, 0, 36, 33, 46, 115, 35, 113, 34, 112, 37, 39, 40, 38, 0);
 
 function CocoaVirtualKey(AMacKeyCode: Integer): Integer;
 begin
@@ -1436,8 +1451,6 @@ begin
   Chars := CocoaStr(ASource.characters);
   Base := CocoaStr(ASource.charactersIgnoringModifiers);
 
-  // Arrow/function keys arrive as private-use characters and Delete as #127;
-  // those are keys, not text, exactly like on Windows.
   Printable := (Length(Chars) > 0) and (Ord(Chars[1]) >= 32) and (Ord(Chars[1]) <> 127) and
     not ((Ord(Chars[1]) >= $F700) and (Ord(Chars[1]) <= $F8FF));
 
@@ -1465,19 +1478,16 @@ begin
     Ev.Text := Chars;
     Result := AWindow^.RouteEvent(@Ev);
   end else if (Ev.CtrlKey or Ev.MetaKey) and not Ev.AltKey and (Length(Base) = 1) then begin
-    // Command/Control + letter -> the classic control code (Ctrl+A = 1 ...),
-    // which is what editors expect for select-all/copy/cut/paste/undo/redo.
     Letter := Ord(LowerCase(Base)[1]);
     if (Letter >= Ord('a')) and (Letter <= Ord('z')) then begin
-      if (Letter = Ord('z')) and Ev.ShiftKey then Letter := Ord('y');
+      if (Letter = Ord('z')) and Ev.ShiftKey then
+        Letter := Ord('y');
       Ev.&Type := uieChar;
       Ev.Text := UnicodeChar(Letter - Ord('a') + 1);
       Result := AWindow^.RouteEvent(@Ev);
     end;
   end;
 end;
-
-{ Native controls }
 
 type
 
@@ -1515,7 +1525,8 @@ type
     ClipView: NSClipView;
   public
     procedure activated(sender: id); message 'activated:';
-    procedure tabView_didSelectTabViewItem(tabView: NSTabView; tabViewItem: NSTabViewItem); message 'tabView:didSelectTabViewItem:';
+    procedure tabView_didSelectTabViewItem(tabView: NSTabView;
+      tabViewItem: NSTabViewItem); message 'tabView:didSelectTabViewItem:';
     procedure controlTextDidBeginEditing(obj: NSNotification); override;
     procedure controlTextDidChange(obj: NSNotification); override;
     procedure controlTextDidEndEditing(obj: NSNotification); override;
@@ -1526,19 +1537,26 @@ type
     function tableView_objectValueForTableColumn_row(tableView: NSTableView;
       tableColumn: NSTableColumn; row: NSInteger): id; message 'tableView:objectValueForTableColumn:row:';
     procedure tableViewSelectionDidChange(obj: NSNotification); message 'tableViewSelectionDidChange:';
-    function tableView_shouldSelectRow(tableView: NSTableView; row: NSInteger): ObjCBOOL; message 'tableView:shouldSelectRow:';
-    function tableView_isGroupRow(tableView: NSTableView; row: NSInteger): ObjCBOOL; message 'tableView:isGroupRow:';
+    function tableView_shouldSelectRow(tableView: NSTableView; row: NSInteger):
+      ObjCBOOL; message 'tableView:shouldSelectRow:';
+    function tableView_isGroupRow(tableView: NSTableView; row: NSInteger):
+      ObjCBOOL; message 'tableView:isGroupRow:';
     procedure tableView_willDisplayCell_forTableColumn_row(tableView: NSTableView;
       cell: id; tableColumn: NSTableColumn; row: NSInteger);
       message 'tableView:willDisplayCell:forTableColumn:row:';
     procedure outlineView_willDisplayCell_forTableColumn_item(outlineView: NSOutlineView;
       cell: id; tableColumn: NSTableColumn; item: id);
       message 'outlineView:willDisplayCell:forTableColumn:item:';
-    function outlineView_numberOfChildrenOfItem(outlineView: NSOutlineView; item: id): NSInteger; message 'outlineView:numberOfChildrenOfItem:';
-    function outlineView_child_ofItem(outlineView: NSOutlineView; index: NSInteger; item: id): id; message 'outlineView:child:ofItem:';
-    function outlineView_isItemExpandable(outlineView: NSOutlineView; item: id): ObjCBOOL; message 'outlineView:isItemExpandable:';
-    function outlineView_objectValueForTableColumn_byItem(outlineView: NSOutlineView; tableColumn: NSTableColumn; item: id): id; message 'outlineView:objectValueForTableColumn:byItem:';
-    function outlineView_shouldSelectItem(outlineView: NSOutlineView; item: id): ObjCBOOL; message 'outlineView:shouldSelectItem:';
+    function outlineView_numberOfChildrenOfItem(outlineView: NSOutlineView; item: id):
+      NSInteger; message 'outlineView:numberOfChildrenOfItem:';
+    function outlineView_child_ofItem(outlineView: NSOutlineView; index: NSInteger; item: id):
+      id; message 'outlineView:child:ofItem:';
+    function outlineView_isItemExpandable(outlineView: NSOutlineView; item: id):
+      ObjCBOOL; message 'outlineView:isItemExpandable:';
+    function outlineView_objectValueForTableColumn_byItem(outlineView: NSOutlineView;
+      tableColumn: NSTableColumn; item: id): id; message 'outlineView:objectValueForTableColumn:byItem:';
+    function outlineView_shouldSelectItem(outlineView: NSOutlineView; item: id):
+      ObjCBOOL; message 'outlineView:shouldSelectItem:';
     procedure outlineViewSelectionDidChange(obj: NSNotification); message 'outlineViewSelectionDidChange:';
     procedure outlineViewItemDidExpand(obj: NSNotification); message 'outlineViewItemDidExpand:';
     procedure outlineViewItemDidCollapse(obj: NSNotification); message 'outlineViewItemDidCollapse:';
@@ -1617,8 +1635,6 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
 
-  { NSSwitch }
-
   NSSwitch = objcclass external name 'NSSwitch' (NSControl)
   public
     function intrinsicContentSize: NSSize; message 'intrinsicContentSize';
@@ -1662,6 +1678,8 @@ type
     procedure drawRect(dirtyRect: NSRect); message 'drawRect:'; override;
   end;
 
+{ TTopazCocoaTabView }
+
 function TTopazCocoaTabView.hitTest(aPoint: NSPoint): NSView;
 begin
   if NSPointInRect(convertPoint_fromView(aPoint, superview), contentRect) then
@@ -1669,6 +1687,8 @@ begin
   else
     Result := inherited hitTest(aPoint);
 end;
+
+{ TTopazCocoaClipView }
 
 function TTopazCocoaClipView.hitTest(aPoint: NSPoint): NSView;
 var
@@ -1693,6 +1713,8 @@ begin
     end;
   end;
 end;
+
+{ TTopazCocoaPageView }
 
 function TTopazCocoaPageView.hitTest(aPoint: NSPoint): NSView;
 begin
@@ -1736,6 +1758,8 @@ begin
   end;
 end;
 
+{ TTopazCocoaButtonView }
+
 procedure TTopazCocoaButtonView.drawRect(dirtyRect: NSRect);
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
@@ -1770,12 +1794,16 @@ begin
   end;
 end;
 
+{ TTopazCocoaTextView }
+
 function TTopazCocoaTextView.textView_menu_forEvent_atIndex(view: NSTextView;
   aMenu: NSMenu; event: NSEvent; charIndex: NSUInteger): NSMenu;
 begin
   CocoaLocalizeTextMenu(aMenu);
   Result := aMenu;
 end;
+
+{ TTopazCocoaSecureTextView }
 
 function TTopazCocoaSecureTextView.textView_menu_forEvent_atIndex(view: NSTextView;
   aMenu: NSMenu; event: NSEvent; charIndex: NSUInteger): NSMenu;
@@ -1784,11 +1812,15 @@ begin
   Result := aMenu;
 end;
 
+{ TTopazCocoaTextView }
+
 procedure TTopazCocoaTextView.drawRect(dirtyRect: NSRect);
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
     inherited drawRect(dirtyRect);
 end;
+
+{ TTopazCocoaSecureTextView }
 
 procedure TTopazCocoaSecureTextView.drawRect(dirtyRect: NSRect);
 begin
@@ -1862,6 +1894,8 @@ begin
   end;
 end;
 
+{ TTopazCocoaComboItemView }
+
 procedure TTopazCocoaComboItemView.drawRect(dirtyRect: NSRect);
 begin
   CocoaDrawComboItem(ElementPtr, ItemIndex, Highlighted, bounds, Self);
@@ -1894,6 +1928,8 @@ begin
   TTopazCocoaActionTarget(E^.Base.Metadata).activated(Popup);
 end;
 
+{ TTopazCocoaPopUpView }
+
 procedure TTopazCocoaPopUpView.drawRect(dirtyRect: NSRect);
 var
   E: PTopazUIElement;
@@ -1908,11 +1944,15 @@ begin
       Self);
 end;
 
+{ TTopazCocoaSliderView }
+
 procedure TTopazCocoaSliderView.drawRect(dirtyRect: NSRect);
 begin
   if not CocoaNativePaint(Self, ElementPtr, dirtyRect) then
     inherited drawRect(dirtyRect);
 end;
+
+{ TTopazCocoaProgressView }
 
 procedure TTopazCocoaProgressView.drawRect(dirtyRect: NSRect);
 begin
@@ -1962,6 +2002,8 @@ begin
   for I := 0 to High(AWindow^.Elements) do
     Walk(AWindow^.Elements[I]);
 end;
+
+{ TTopazCocoaActionTarget }
 
 procedure TTopazCocoaActionTarget.activated(sender: id);
 var
@@ -2151,6 +2193,8 @@ begin
   E^.Dispatch(@Ev);
 end;
 
+{ TTopazCocoaImageCell }
+
 procedure TTopazCocoaImageCell.drawWithFrame_inView(cellFrame: NSRect; controlView_: NSView);
 var
   ImageRect: NSRect;
@@ -2167,6 +2211,8 @@ begin
 
   inherited drawWithFrame_inView(cellFrame, controlView_);
 end;
+
+{ TTopazCocoaActionTarget }
 
 procedure TTopazCocoaActionTarget.tableView_willDisplayCell_forTableColumn_row(
   tableView: NSTableView; cell: id; tableColumn: NSTableColumn; row: NSInteger);
@@ -2304,7 +2350,8 @@ begin
     ParentID := M.Nodes[NSNumber(item).integerValue].ID;
 
   for I := 0 to High(M.Nodes) do
-    if M.Nodes[I].ParentID = ParentID then Inc(Result);
+    if M.Nodes[I].ParentID = ParentID then
+      Inc(Result);
 end;
 
 function TTopazCocoaActionTarget.outlineView_child_ofItem(
@@ -2326,7 +2373,8 @@ begin
 
   for I := 0 to High(M.Nodes) do
     if M.Nodes[I].ParentID = ParentID then begin
-      if index = 0 then exit(NodeItems.objectAtIndex(I));
+      if index = 0 then
+        exit(NodeItems.objectAtIndex(I));
       Dec(index);
     end;
 end;
@@ -2356,7 +2404,8 @@ var
   Ev: TTopazUIEvent;
   Outline: NSOutlineView;
 begin
-  if Updating or not Assigned(ElementPtr) then exit;
+  if Updating or not Assigned(ElementPtr) then
+    exit;
   E := ElementPtr;
   Outline := NSOutlineView(obj.object_);
   E^.Properties.SelectedIndex := -1;
@@ -2441,7 +2490,8 @@ begin
       if AElement^.Properties.Multiline then begin
         if AElement^.Properties.Password then begin
           Target.release;
-          raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+          raise EInvalidOperation.Create(
+              TopazMessage(tmMultilinePasswordTextBoxesAreNotSupported));
         end;
         Scroll := TTopazCocoaScrollView.alloc.initWithFrame(Frame);
         Scroll.setHasVerticalScroller(True);
@@ -2594,7 +2644,8 @@ begin
           break;
         end;
       end;
-      if Assigned(Below) then break;
+      if Assigned(Below) then
+        break;
     end;
   if Assigned(Below) then
     Parent.addSubview_positioned_relativeTo(Target.ClipView, NSWindowBelow, Below)
@@ -2745,7 +2796,8 @@ begin
   while Cur^.ParentType = eptElement do begin
     Cur := Cur^.ParentElement;
     if (Cur^.Properties.Style.Overflow = ovVisible) and
-      (Cur^.Properties.Control <> ckTabView) then continue;
+      (Cur^.Properties.Control <> ckTabView) then
+      continue;
     Bounds := Cur^.AbsoluteBounds;
     if (Cur^.Properties.Control = ckTabView) and (Cur^.Base.Handle <> 0) then begin
       Tab := NSView(Cur^.Base.Handle);
@@ -2797,7 +2849,8 @@ begin
     ((Target.Multiline <> AElement^.Properties.Multiline) or
      (Target.Password <> AElement^.Properties.Password)) then begin
     if AElement^.Properties.Multiline and AElement^.Properties.Password then
-      raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+      raise EInvalidOperation.Create(
+          TopazMessage(tmMultilinePasswordTextBoxesAreNotSupported));
 
     HadFocus := AElement^.Window^.FocusedElement = AElement;
     NativeDestroy(AElement);
@@ -2830,19 +2883,25 @@ begin
   with AElement^.Properties do
     case Control of
       ckListBox, ckListView, ckTreeView:
-        if NativeBorder then NSScrollView(View).setBorderType(NSBezelBorder)
-        else NSScrollView(View).setBorderType(NSNoBorder);
+        if NativeBorder then
+          NSScrollView(View).setBorderType(NSBezelBorder)
+        else
+          NSScrollView(View).setBorderType(NSNoBorder);
       ckTextbox:
         if Multiline then begin
-          if NativeBorder then NSScrollView(View).setBorderType(NSBezelBorder)
-          else NSScrollView(View).setBorderType(NSNoBorder);
+          if NativeBorder then
+            NSScrollView(View).setBorderType(NSBezelBorder)
+          else
+            NSScrollView(View).setBorderType(NSNoBorder);
         end else begin
           NSTextField(View).setBezeled(NativeBorder);
-          if not NativeBorder then NSTextField(View).setBordered(False);
+          if not NativeBorder then
+            NSTextField(View).setBordered(False);
         end;
       ckSpinEdit: begin
         Target.SpinField.setBezeled(NativeBorder);
-        if not NativeBorder then Target.SpinField.setBordered(False);
+        if not NativeBorder then
+          Target.SpinField.setBordered(False);
       end;
       ckButton: NSButton(View).setBordered(NativeBorder);
       ckCombobox: NSPopUpButton(View).setBordered(NativeBorder);
@@ -2877,7 +2936,7 @@ begin
       ckSpinEdit: begin
         if IsNan(Value) or IsInfinite(Value) or IsNan(Min) or IsInfinite(Min) or
           IsNan(Max) or IsInfinite(Max) or (Min > Max) then
-            raise EArgumentException.Create('Invalid spin edit range or value.');
+            raise EArgumentException.Create(TopazMessage(tmInvalidSpinEditRangeOrValue));
         Value := Math.Max(Min, Math.Min(Max, Value));
         Target.SpinField.setFrame(NSMakeRect(0, 0,
           Math.Max(0, View.bounds.size.width - 22), View.bounds.size.height));
@@ -2931,8 +2990,10 @@ begin
         NSControl(View).setEnabled(Enabled);
         if Control = ckButton then begin
           NSButton(View).setImage(CocoaNSImage(Image));
-          if Image <> nil then NSButton(View).setImagePosition(NSImageLeft)
-          else NSButton(View).setImagePosition(NSNoImage);
+          if Image <> nil then
+            NSButton(View).setImagePosition(NSImageLeft)
+          else
+            NSButton(View).setImagePosition(NSNoImage);
         end;
 
         if Control <> ckButton then begin
@@ -2987,7 +3048,8 @@ begin
               end;
         end;
         if ItemsChanged then begin
-          if Target.ListItems = nil then Target.ListItems := NSMutableArray.alloc.init;
+          if Target.ListItems = nil then
+            Target.ListItems := NSMutableArray.alloc.init;
           Target.ListItems.removeAllObjects;
           NSPopUpButton(View).removeAllItems;
           for I := 0 to High(Items) do begin

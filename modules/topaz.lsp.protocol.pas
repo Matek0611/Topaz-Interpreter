@@ -5,7 +5,7 @@ unit Topaz.LSP.Protocol;
 interface
 
 uses
-  Classes, SysUtils, SyncObjs;
+  Classes, SysUtils, SyncObjs, Topaz.ErrorMessages;
 
 type
 
@@ -49,7 +49,7 @@ begin
   Separator := Pos(';', AValue);
   if Separator = 0 then Separator := Length(AValue) + 1;
   if Trim(Copy(AValue, 1, Separator - 1)) <> 'application/vscode-jsonrpc' then
-    raise ETopazLSPProtocolError.Create('Unsupported LSP Content-Type.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmUnsupportedLSPContentType));
   Delete(AValue, 1, Separator);
   HasCharset := False;
   while AValue <> '' do begin
@@ -59,7 +59,7 @@ begin
     Delete(AValue, 1, Separator);
     EqualsPos := Pos('=', Part);
     if EqualsPos <= 1 then
-      raise ETopazLSPProtocolError.Create('Invalid LSP Content-Type parameter.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmInvalidLSPContentTypeParameter));
     Name := Trim(Copy(Part, 1, EqualsPos - 1));
     Value := Trim(Copy(Part, EqualsPos + 1, MaxInt));
     if (Length(Value) >= 2) and (Value[1] = '"') and
@@ -67,12 +67,13 @@ begin
       Value := Copy(Value, 2, Length(Value) - 2);
     if Name = 'charset' then begin
       if HasCharset then
-        raise ETopazLSPProtocolError.Create('Duplicate LSP charset.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmDuplicateLSPCharset));
       HasCharset := True;
       if (Value <> 'utf-8') and (Value <> 'utf8') then
-        raise ETopazLSPProtocolError.Create('Unsupported LSP charset.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmUnsupportedLSPCharset));
     end else
-      raise ETopazLSPProtocolError.Create('Unsupported LSP Content-Type parameter.');
+      raise ETopazLSPProtocolError.Create(
+          TopazMessage(tmUnsupportedLSPContentTypeParameter));
   end;
 end;
 
@@ -83,7 +84,7 @@ constructor TTopazLSPConnection.Create(AInput, AOutput: TStream;
 begin
   inherited Create;
   if (AInput = nil) or (AOutput = nil) then
-    raise EArgumentException.Create('LSP input and output streams are required.');
+    raise EArgumentException.Create(TopazMessage(tmLSPInputAndOutputStreamsAreRequired));
   FInput := AInput;
   FOutput := AOutput;
   FOwnsStreams := AOwnsStreams;
@@ -106,7 +107,7 @@ begin
     FCount := FInput.Read(FBuffer, SizeOf(FBuffer));
     FPosition := 0;
     if FCount < 0 then
-      raise ETopazLSPProtocolError.Create('LSP input read failed.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPInputReadFailed));
     if FCount = 0 then exit(False);
   end;
   AValue := FBuffer[FPosition];
@@ -132,57 +133,58 @@ begin
     repeat
       if not ReadByte(B) then begin
         if HeaderSize = 0 then exit(False);
-        raise ETopazLSPProtocolError.Create('Unexpected EOF in LSP headers.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmUnexpectedEOFInLSPHeaders));
       end;
       Inc(HeaderSize);
       if HeaderSize > MaxHeaderSize then
-        raise ETopazLSPProtocolError.Create('LSP headers exceed the size limit.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPHeadersExceedTheSizeLimit));
       if B = 13 then begin
         if not ReadByte(B) or (B <> 10) then
-          raise ETopazLSPProtocolError.Create('LSP headers require CRLF.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPHeadersRequireCRLF));
         Inc(HeaderSize);
         if HeaderSize > MaxHeaderSize then
-          raise ETopazLSPProtocolError.Create('LSP headers exceed the size limit.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPHeadersExceedTheSizeLimit));
         break;
       end;
       if ((B < 32) and (B <> 9)) or (B >= 127) then
-        raise ETopazLSPProtocolError.Create('Invalid ASCII LSP header.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmInvalidASCIILSPHeader));
       Line := Line + AnsiChar(B);
     until False;
     if Line = '' then break;
     Colon := Pos(':', Line);
     if Colon <= 1 then
-      raise ETopazLSPProtocolError.Create('Invalid LSP header field.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmInvalidLSPHeaderField));
     HeaderName := LowerCase(Trim(Copy(Line, 1, Colon - 1)));
     HeaderValue := Trim(Copy(Line, Colon + 1, MaxInt));
     if HeaderName = 'content-length' then begin
       if HasLength then
-        raise ETopazLSPProtocolError.Create('Duplicate Content-Length.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmDuplicateContentLength));
       HasLength := True;
       if HeaderValue = '' then
-        raise ETopazLSPProtocolError.Create('Missing Content-Length value.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmMissingContentLengthValue));
       for I := 1 to Length(HeaderValue) do
         if not (HeaderValue[I] in ['0'..'9']) then
-          raise ETopazLSPProtocolError.Create('Invalid Content-Length.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmInvalidContentLength2));
       if not TryStrToInt64(HeaderValue, ParsedLength) or
         (ParsedLength <= 0) or (ParsedLength > MaxBodySize) then
-        raise ETopazLSPProtocolError.Create('Content-Length is outside the supported range.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmContentLengthIsOutsideTheSupportedRange));
       BodySize := ParsedLength;
     end else if HeaderName = 'content-type' then begin
       if HasType then
-        raise ETopazLSPProtocolError.Create('Duplicate Content-Type.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmDuplicateContentType));
       HasType := True;
       ValidateContentType(HeaderValue);
     end;
   until False;
   if not HasLength then
-    raise ETopazLSPProtocolError.Create('Content-Length is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmContentLengthIsRequired));
   SetLength(Body, BodySize);
   I := 1;
   while I <= BodySize do begin
     if FPosition = FCount then begin
       if not ReadByte(B) then
-        raise ETopazLSPProtocolError.Create('Unexpected EOF in LSP body.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmUnexpectedEOFInLSPBody));
       Dec(FPosition);
     end;
     Available := FCount - FPosition;
@@ -195,7 +197,7 @@ begin
   SetCodePage(Body, CP_UTF8, False);
   AMessage := UTF8Decode(Body);
   if UTF8Encode(AMessage) <> Body then
-    raise ETopazLSPProtocolError.Create('LSP body is not valid UTF-8.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPBodyIsNotValidUTF8));
   Result := True;
 end;
 
@@ -207,7 +209,7 @@ begin
   while Written < Length(ABytes) do begin
     N := FOutput.Write(ABytes[Written + 1], Length(ABytes) - Written);
     if (N <= 0) or (N > Length(ABytes) - Written) then
-      raise ETopazLSPProtocolError.Create('LSP output write failed.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPOutputWriteFailed));
     Inc(Written, N);
   end;
 end;
@@ -217,10 +219,10 @@ var
   Body: RawByteString;
 begin
   if AMessage = '' then
-    raise ETopazLSPProtocolError.Create('An empty LSP message cannot be sent.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnEmptyLSPMessageCannotBeSent));
   Body := UTF8Encode(AMessage);
   if Length(Body) > MaxBodySize then
-    raise ETopazLSPProtocolError.Create('LSP output exceeds the size limit.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPOutputExceedsTheSizeLimit));
   FWriteLock.Enter;
   try
     WriteBytes('Content-Length: ' + IntToStr(Length(Body)) + #13#10#13#10);

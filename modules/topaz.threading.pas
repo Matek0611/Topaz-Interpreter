@@ -15,7 +15,7 @@ interface
 
 uses
   Classes, SysUtils, SyncObjs, Math, ctypes,
-  Topaz.FastContainers;
+  Topaz.FastContainers, Topaz.ErrorMessages;
 
 type
 
@@ -601,7 +601,7 @@ begin
   try
     if FCount >= Length(FArray) then begin
       if FCount >= MAX_RING_CAPACITY then
-        raise ERangeError.Create('Async task queue capacity exceeded.');
+        raise ERangeError.Create(TopazMessage(tmAsyncTaskQueueCapacityExceeded));
       SetLength(FArray, Min(RoundUpToPowerOfTwo(FCount + 1), MAX_RING_CAPACITY));
     end;
     FArray[FCount] := AItem;

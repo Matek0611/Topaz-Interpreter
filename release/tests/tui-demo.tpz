@@ -1,25 +1,49 @@
-use TUI.Screen(Open, Close, Width, Height, Clear, Put, Box, Present, Poll, Rgb, Indexed, EVENT_KEY, EVENT_RESIZE, STYLE_BOLD);
+use Core.TUI(Open, Close, Width, Height, Clear, Box, Put, Present, Poll, Rgb, TuiEventKind, TuiKey, TuiLineStyle, TuiTextStyle,
+  TuiButton, TuiCheckBox, TuiTextBox, TuiProgressBar);
 
-var keys := 0;
-var lastKey := 0;
 var running := True;
+var keys := 0;
+
 Open();
 try
+  var Name := TuiTextBox.New(4, 5, 30, 3, 'Topaz');
+  var Fast := TuiCheckBox.New(4, 8, 20, 1, 'Count twice');
+  var Advance := TuiButton.New(4, 10, 14, 1, 'Advance');
+  var Quit := TuiButton.New(20, 10, 14, 1, 'Quit');
+  var Progress := TuiProgressBar.New(4, 12, 30, 1, 10);
+  Name.Focused := True;
+
   while running do begin
-    Clear(Indexed(4));
-    Box(2, 1, Width() - 4, Height() - 2, 6, Rgb(255, 255, 255), Indexed(4));
-    Put(4, 2, 'Topaz TUI demo - press q to quit', Rgb(255, 220, 0), Indexed(4), STYLE_BOLD);
-    Put(4, 4, 'Size: ' + String(Width()) + 'x' + String(Height()), Rgb(255, 255, 255), Indexed(4));
-    Put(4, 5, 'Keys pressed: ' + String(keys) + ', last code: ' + String(lastKey), Rgb(255, 255, 255), Indexed(4));
+    Clear(Rgb(20, 30, 60));
+    Box(2, 1, Width() - 4, Height() - 2, TuiLineStyle.Rounded, Rgb(255, 255, 255), Rgb(20, 30, 60));
+    Put(4, 2, 'Core.TUI demo - Esc quits', Rgb(255, 220, 0), Rgb(20, 30, 60), [TuiTextStyle.Bold]);
+    Put(4, 3, 'Hello, ' + Name.Text + '! Keys pressed: ' + String(keys), Rgb(255, 255, 255), Rgb(20, 30, 60));
+    Name.Draw();
+    Fast.Draw();
+    Advance.Draw();
+    Quit.Draw();
+    Progress.Draw();
     Present();
-    const input := Poll(-1);
-    if input.Size() > 0 then begin
-      if input[0] = EVENT_KEY then begin
-        keys += 1;
-        lastKey := input[1];
-        if (lastKey = 113) or (lastKey = 27) then running := False;
-      end;
+
+    const Input := Poll(-1);
+    Name.Handle(Input);
+    Fast.Handle(Input);
+    Advance.Handle(Input);
+    Quit.Handle(Input);
+
+    if Input.Kind = TuiEventKind.Key then begin
+      keys += 1;
+      if Input.Key = 27 then running := False;
     end;
+
+    if Advance.Clicked then begin
+      if Fast.Checked then
+        Progress.Value := Progress.Value + 2
+      else
+        Progress.Value := Progress.Value + 1;
+    end;
+
+    if Quit.Clicked then running := False;
   end;
 finally
   Close();

@@ -25,11 +25,11 @@ begin
   if (Length(AArguments) <> 2) or not Assigned(AArguments[0]) or
     (AArguments[0].TargetType.Kind <> okFunctionOverloads) or
     not Assigned(AArguments[0].Data) then
-      raise EArgumentException.Create('A function or method is required.');
+      raise EArgumentException.Create(TopazMessage(tmAFunctionOrMethodIsRequired));
 
   Overloads := TTopazXFunctionOverloads(AArguments[0].Data);
   if Overloads.Count <> 1 then
-    raise EArgumentException.Create('A single, unambiguous overload is required.');
+    raise EArgumentException.Create(TopazMessage(tmASingleUnambiguousOverloadIsRequired));
 
   Name := TopazUpperCase(UnicodeString(AArguments[1].Data));
   Found := False;
@@ -42,7 +42,7 @@ begin
     end;
 
   if not Found then
-    raise EArgumentException.Create('Unknown hint directive: ' + Name);
+    raise EArgumentException.Create(TopazMessage(tmUnknownHintDirective, [Name]));
 
   Result := Overloads[0];
 end;
@@ -68,7 +68,7 @@ begin
   Target := ReflectionHintTarget(AArguments, Kind);
 
   if not (Kind in Target.HintDirectivesKinds) then
-    raise EArgumentException.Create('The function does not have the requested hint.');
+    raise EArgumentException.Create(TopazMessage(tmTheFunctionDoesNotHaveTheRequested));
 
   AResult := TTopazXTypeString(TTopazXVirtualMachine(AVM).BasicTypeByKind(
     okUnicodeString)).CreateObjectUnicode(Target.HintDirectives[Kind]);
@@ -80,23 +80,25 @@ var
   Overloads: TTopazXFunctionOverloads;
 begin
   if not Assigned(AObject) then
-    raise EArgumentException.Create('A reflection target is required.');
+    raise EArgumentException.Create(TopazMessage(tmAReflectionTargetIsRequired));
 
   case AObject.TargetType.Kind of
     okFunctionOverloads: begin
       if not Assigned(AObject.Data) then
-        raise EArgumentException.Create('A function or method is required.');
+        raise EArgumentException.Create(TopazMessage(tmAFunctionOrMethodIsRequired));
       Overloads := TTopazXFunctionOverloads(AObject.Data);
       if Overloads.Count <> 1 then
-        raise EArgumentException.Create('A single, unambiguous overload is required.');
+        raise EArgumentException.Create(
+            TopazMessage(tmASingleUnambiguousOverloadIsRequired));
       Result := Overloads[0];
     end;
     okType: Result := TTopazXType(AObject.Data);
-    else Result := AObject.TargetType;
+    else
+      Result := AObject.TargetType;
   end;
 
   if not Assigned(Result) then
-    raise EArgumentException.Create('Invalid reflection target.');
+    raise EArgumentException.Create(TopazMessage(tmInvalidReflectionTarget));
 end;
 
 function ReflectionGetFunctionCode(AVM: TTopazVirtualMachineBase;
@@ -107,23 +109,23 @@ var
 begin
   if (Length(AArguments) <> 1) or
     (AArguments[0].TargetType.Kind <> okFunctionOverloads) then
-    raise EArgumentException.Create('A function or method is required.');
+    raise EArgumentException.Create(TopazMessage(tmAFunctionOrMethodIsRequired));
 
   Overload := TTopazXFunctionOverload(ReflectionAttributeTarget(AArguments[0]));
   if fpfKernel in Overload.Prototype.Flags then begin
     Code := Overload.InternalCode;
     if Code = '' then
-      raise EInvalidOperation.Create('GPU kernel source is unavailable.');
+      raise EInvalidOperation.Create(TopazMessage(tmGPUKernelSourceIsUnavailable));
   end else if fpfNative in Overload.Prototype.Flags then begin
     Code := Overload.InternalCode;
     if Code = '' then
-      raise EInvalidOperation.Create('Native code listing is unavailable.');
+      raise EInvalidOperation.Create(TopazMessage(tmNativeCodeListingIsUnavailable));
   end else if Overload is TTopazXFunctionDefaultOverload then
     Code := ByteCodeToString(
       TTopazXFunctionDefaultOverload(Overload).RuntimeCode)
   else
     raise EArgumentException.Create(
-      'Internal code is unavailable for this function.');
+      TopazMessage(tmInternalCodeIsUnavailableForThisFunction));
 
   AResult := TTopazXTypeString(TTopazXVirtualMachine(AVM).BasicTypeByKind(
     okUnicodeString)).CreateObjectUnicode(Code);
@@ -141,7 +143,8 @@ begin
   Name := TopazUpperCase(UnicodeString(AArguments[1].Data));
   Count := 0;
   for I := Low(Target.Attributes) to High(Target.Attributes) do
-    if Target.Attributes[I].Typ.Name = Name then Inc(Count);
+    if Target.Attributes[I].Typ.Name = Name then
+      Inc(Count);
   AResult := TTopazXTypeInteger(TTopazXVirtualMachine(AVM).BasicTypeByKind(
     okLongInt)).CreateObjectNormal(Count);
   Result := True;
@@ -164,7 +167,7 @@ begin
   FieldName := TopazUpperCase(UnicodeString(AArguments[3].Data));
 
   if Index < 0 then
-    raise EArgumentException.Create('Attribute index must not be negative.');
+    raise EArgumentException.Create(TopazMessage(tmAttributeIndexMustNotBeNegative));
 
   for I := Low(Target.Attributes) to High(Target.Attributes) do begin
     AttributeObject := Target.Attributes[I];
@@ -193,10 +196,10 @@ begin
         exit(True);
       end;
 
-    raise EArgumentException.Create('Unknown attribute field: ' + FieldName);
+    raise EArgumentException.Create(TopazMessage(tmUnknownAttributeField, [FieldName]));
   end;
 
-  raise EArgumentException.Create('Attribute occurrence not found: ' + Name);
+  raise EArgumentException.Create(TopazMessage(tmAttributeOccurrenceNotFound, [Name]));
 end;
 
 function ReflectionCopyAttributes(VM: TTopazXVirtualMachine;
@@ -245,18 +248,18 @@ var
   I: SizeInt;
 begin
   if not Assigned(AArguments[0]) then
-    raise EArgumentException.Create('A component or component type is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentOrComponentTypeIsRequired));
   Typ := AArguments[0].TargetType;
   if Typ.Kind = okType then
     Typ := TTopazXType(AArguments[0].Data);
   if not Assigned(Typ) or not (Typ.WithoutAlias is TTopazXTypeComponent) then
-    raise EArgumentException.Create('A component or component type is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentOrComponentTypeIsRequired));
   Component := TTopazXTypeComponent(Typ.WithoutAlias);
   Name := TopazUpperCase(UnicodeString(AArguments[1].Data));
   I := Component.Fields.GetFieldIndex(Hash(Name));
   if (I < 0) or (Component.Fields.Elements[I].XType.Kind <> okProperty) or
     not Component.Fields.Elements[I].IsPublic then
-    raise EArgumentException.Create('Public property not found: ' + Name);
+    raise EArgumentException.Create(TopazMessage(tmPublicPropertyNotFound, [Name]));
   AResult := ReflectionCopyAttributes(TTopazXVirtualMachine(AVM),
     Component.Fields.Elements[I].Metadata);
   Result := True;
@@ -267,12 +270,12 @@ var
   Typ: TTopazXType;
 begin
   if not Assigned(AObject) then
-    raise EArgumentException.Create('A component or component type is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentOrComponentTypeIsRequired));
   Typ := AObject.TargetType;
   if Typ.Kind = okType then
     Typ := TTopazXType(AObject.Data);
   if not Assigned(Typ) or not (Typ.WithoutAlias is TTopazXTypeComponent) then
-    raise EArgumentException.Create('A component or component type is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentOrComponentTypeIsRequired));
   Result := TTopazXTypeComponent(Typ.WithoutAlias);
 end;
 
@@ -282,7 +285,7 @@ begin
   Result := AComponent.Fields.GetFieldIndex(Hash(TopazUpperCase(AName)));
   if (Result < 0) or (AComponent.Fields.Elements[Result].XType.Kind <> okProperty) or
     not AComponent.Fields.Elements[Result].IsPublic then
-    raise EArgumentException.Create('Public property not found: ' + AName);
+    raise EArgumentException.Create(TopazMessage(tmPublicPropertyNotFound, [AName]));
 end;
 
 function ReflectionGetPropertyNames(AVM: TTopazVirtualMachineBase;
@@ -446,7 +449,7 @@ begin
   Component := ReflectionComponentOf(AArguments[0]);
   I := ReflectionPropertyIndex(Component, UnicodeString(AArguments[1].Data));
   if not Assigned(Component.Fields.Elements[I].Getter) then
-    raise EArgumentException.Create('Property is write-only.');
+    raise EArgumentException.Create(TopazMessage(tmPropertyIsWriteOnly));
   AResult := TTopazXVirtualMachine(AVM).CallAccessor(
     Component.Fields.Elements[I].Getter, [AArguments[0]]);
   Result := True;
@@ -461,7 +464,7 @@ begin
   Component := ReflectionComponentOf(AArguments[0]);
   I := ReflectionPropertyIndex(Component, UnicodeString(AArguments[1].Data));
   if not Assigned(Component.Fields.Elements[I].Setter) then
-    raise EArgumentException.Create('Property is read-only.');
+    raise EArgumentException.Create(TopazMessage(tmPropertyIsReadOnly));
   TTopazXVirtualMachine(AVM).CallAccessor(
     Component.Fields.Elements[I].Setter, [AArguments[0], AArguments[2]]);
   Result := True;
@@ -474,10 +477,10 @@ var
 begin
   Result := nil;
   if not Assigned(AObject) or not Assigned(AObject.Data) then
-    raise EArgumentException.Create('A module name is required.');
+    raise EArgumentException.Create(TopazMessage(tmAModuleNameIsRequired));
   Name := TopazUpperCase(Trim(UnicodeString(AObject.Data)));
   if not AVM.Modules.FindOnly(Hash(Name), Result) then
-    raise EArgumentException.Create('Unknown module: ' + UTF8Encode(Name));
+    raise EArgumentException.Create(TopazMessage(tmUnknownModule, [UTF8Encode(Name)]));
 end;
 
 function ReflectionTypeKindName(AType: TTopazXType): UnicodeString;
@@ -591,7 +594,8 @@ var
   Typ: TTopazXType;
   Name: UnicodeString;
 begin
-  Result := TTopazXObject.New(AVM, TTopazXType(AVM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
+  Result := TTopazXObject.New(AVM, TTopazXType(AVM.GetType(Hash('CORE.REFLECTION'),
+    Hash('REFLECTIONNAMES'))));
   AVM.GC.AddRoot(Result);
   try
     Seen := nil;
@@ -637,7 +641,7 @@ begin
   if (Id < 0) or (AComponent.Methods[Id].Overloads.Count = 0) or
     (fpfConstructor in AComponent.Methods[Id].Overloads.First.Prototype.Flags) or
     not (fpfPublic in AComponent.Methods[Id].Overloads.First.Prototype.Flags) then
-    raise EArgumentException.Create('Public method not found: ' + AName);
+    raise EArgumentException.Create(TopazMessage(tmPublicMethodNotFound, [AName]));
   Result := AComponent.Methods[Id];
 end;
 
@@ -673,7 +677,7 @@ begin
   Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
     UnicodeString(AArguments[1].Data));
   if Method.Overloads.Count <> 1 then
-    raise EArgumentException.Create('A single, unambiguous overload is required.');
+    raise EArgumentException.Create(TopazMessage(tmASingleUnambiguousOverloadIsRequired));
   AResult := ReflectionCopyAttributes(TTopazXVirtualMachine(AVM), Method.Overloads.First);
   Result := True;
 end;
@@ -686,7 +690,7 @@ var
   Overload: TTopazXFunctionOverload;
 begin
   if AArguments[0].TargetType.Kind = okType then
-    raise EArgumentException.Create('A component instance is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentInstanceIsRequired));
   Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
     UnicodeString(AArguments[1].Data));
   SetLength(Args, 2);
@@ -697,7 +701,7 @@ begin
   else
     Overload := Method.Overloads.Get(Args);
   if not Assigned(Overload) then
-    raise EArgumentException.Create('No overload accepts the argument.');
+    raise EArgumentException.Create(TopazMessage(tmNoOverloadAcceptsTheArgument));
   AResult := TTopazXVirtualMachine(AVM).CallAccessor(Overload, Args);
   Result := True;
 end;
@@ -741,7 +745,8 @@ begin
   Fn := ReflectionFindFunction(ReflectionModuleOf(VM, AArguments[0]),
     UnicodeString(AArguments[1].Data));
   if not Assigned(Fn) then
-    raise EArgumentException.Create('Function not found: ' + UnicodeString(AArguments[1].Data));
+    raise EArgumentException.Create(
+        TopazMessage(tmFunctionNotFound, [UnicodeString(AArguments[1].Data)]));
   AResult := Fn.OverloadsObject(VM);
   Result := True;
 end;
@@ -772,7 +777,8 @@ begin
     TypeIt.Next;
   end;
   if not Assigned(AResult) then
-    raise EArgumentException.Create('Type not found: ' + UnicodeString(AArguments[1].Data));
+    raise EArgumentException.Create(
+        TopazMessage(tmTypeNotFound, [UnicodeString(AArguments[1].Data)]));
   Result := True;
 end;
 
@@ -780,7 +786,7 @@ function ReflectionCreateInstance(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 begin
   if (AArguments[0].TargetType.Kind <> okType) then
-    raise EArgumentException.Create('A component type is required.');
+    raise EArgumentException.Create(TopazMessage(tmAComponentTypeIsRequired));
   AResult := ReflectionComponentOf(AArguments[0]).DefaultValue;
   Result := True;
 end;
@@ -819,7 +825,8 @@ var
   I: SizeInt;
 begin
   VM := TTopazXVirtualMachine(AVM);
-  Members := ReflectionCollectMembers(VM, ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), '', True);
+  Members := ReflectionCollectMembers(VM, ReflectionModuleOf(TTopazXVirtualMachine(AVM), AArguments[0]), '',
+    True);
   VM.GC.AddRoot(Members);
   AResult := TTopazXObject.New(VM, TTopazXType(VM.GetType(Hash('CORE.REFLECTION'), Hash('REFLECTIONNAMES'))));
   VM.GC.AddRoot(AResult);
@@ -915,7 +922,8 @@ begin
 
   if not VM.AddArrayType('REFLECTIONATTRIBUTES', TopazInbuiltBasicHashes[okAuto],
     Hash('CORE.REFLECTION')) then
-    raise EInvalidOpException.Create('Could not register reflection attribute array type.');
+    raise EInvalidOpException.Create(
+        TopazMessage(tmCouldNotRegisterReflectionAttributeArrayType));
   Proto := Default(TTopazFunctionPrototype);
   Proto.Flags := [fpfInbuilt];
   Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
@@ -930,7 +938,8 @@ begin
 
   if not VM.AddArrayType('REFLECTIONNAMES', TopazInbuiltBasicHashes[okUnicodeString],
     Hash('CORE.REFLECTION')) then
-    raise EInvalidOpException.Create('Could not register reflection name array type.');
+    raise EInvalidOpException.Create(
+        TopazMessage(tmCouldNotRegisterReflectionNameArrayType));
   Proto := Default(TTopazFunctionPrototype);
   Proto.Flags := [fpfInbuilt];
   Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(

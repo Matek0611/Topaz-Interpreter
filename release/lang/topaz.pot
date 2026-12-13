@@ -1,0 +1,5975 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgctxt "error.position"
+msgid "<%s>(%d,%d): "
+msgstr ""
+
+msgctxt "error.syntaxName"
+msgid "Error TS%0.3d"
+msgstr ""
+
+msgctxt "error.runtimeName"
+msgid "Error TR%0.3d"
+msgstr ""
+
+msgctxt "error.warningName"
+msgid "Warning TW%0.3d"
+msgstr ""
+
+msgctxt "error.otherName"
+msgid "Unhandled Error"
+msgstr ""
+
+msgctxt "error.word"
+msgid "Error"
+msgstr ""
+
+msgctxt "syntax.secUnknown"
+msgid "Unknown."
+msgstr ""
+
+msgctxt "syntax.secReadFile"
+msgid "Cannot open or read file \"%s\"."
+msgstr ""
+
+msgctxt "syntax.secIllegalChar"
+msgid "Illegal character \"%s\"."
+msgstr ""
+
+msgctxt "syntax.secIllegalQualifier"
+msgid "Illegal qualifier \"%s\"."
+msgstr ""
+
+msgctxt "syntax.secIllegalExpression"
+msgid "Illegal expression."
+msgstr ""
+
+msgctxt "syntax.secExpected"
+msgid "\"%s\" expected but \"%s\" found."
+msgstr ""
+
+msgctxt "syntax.secInvalidNumber"
+msgid "\"%s\" is not a valid number."
+msgstr ""
+
+msgctxt "syntax.secInvalidNumberSeparator"
+msgid "Incorrect use of numeric separator."
+msgstr ""
+
+msgctxt "syntax.secInvalidAssignment"
+msgid "Illegal assignment."
+msgstr ""
+
+msgctxt "syntax.secInvalidEscape"
+msgid "Invalid escape sequence in enhanced string: \"\\%s\"."
+msgstr ""
+
+msgctxt "syntax.secInvalidCodePoint"
+msgid "Invalid Unicode code point: U+%06s."
+msgstr ""
+
+msgctxt "syntax.secInvalidInline"
+msgid "Invalid inline expression."
+msgstr ""
+
+msgctxt "syntax.secInvalidTypeDeclaration"
+msgid "Invalid type declaration."
+msgstr ""
+
+msgctxt "syntax.secInvalidMethodDeclaration"
+msgid "Invalid method declaration."
+msgstr ""
+
+msgctxt "syntax.secDirectiveExists"
+msgid "Directive \"%s\" is already set."
+msgstr ""
+
+msgctxt "syntax.secDuplicateIdentifier"
+msgid "Duplicate identifier \"%s\"."
+msgstr ""
+
+msgctxt "syntax.secIdentifierNotFound"
+msgid "Identifier \"%s\" not found."
+msgstr ""
+
+msgctxt "syntax.secAbstractBody"
+msgid "An abstract function cannot have any implementation."
+msgstr ""
+
+msgctxt "syntax.secReservedName"
+msgid "The names of namespace parts, functions, parameters, modules, aliases and exports cannot be names of built-in elements."
+msgstr ""
+
+msgctxt "syntax.secOutsideLoop"
+msgid "\"%s\" instruction cannot be placed outside the loop."
+msgstr ""
+
+msgctxt "syntax.secUnsupportedNativeType"
+msgid "Currently, \"%s\" type is not supported in a native function."
+msgstr ""
+
+msgctxt "syntax.secUnsupportedNativeArch"
+msgid "Currently, native functions are not supported on your CPU (%s)."
+msgstr ""
+
+msgctxt "syntax.secInvalidPreprocessor"
+msgid "Invalid preprocessor construction."
+msgstr ""
+
+msgctxt "syntax.secRegistersOverflow"
+msgid "Register overflow due to too many complex expressions."
+msgstr ""
+
+msgctxt "syntax.secMaxArguments"
+msgid "No function can accept more than %d arguments."
+msgstr ""
+
+msgctxt "syntax.secFuncNotReturn"
+msgid "The enclosing function returns no value."
+msgstr ""
+
+msgctxt "syntax.secLocalsLimit"
+msgid "Scope cannot have more locals or depth greater than %d."
+msgstr ""
+
+msgctxt "runtime.recUnknown"
+msgid "Unknown."
+msgstr ""
+
+msgctxt "runtime.recInvalidOperation"
+msgid "Invalid operation."
+msgstr ""
+
+msgctxt "runtime.recAccessViolation"
+msgid "Access violation."
+msgstr ""
+
+msgctxt "runtime.recKeyboardInterrupt"
+msgid "Keyboard interrupt."
+msgstr ""
+
+msgctxt "runtime.recEnterCS"
+msgid "Cannot enter critical section."
+msgstr ""
+
+msgctxt "runtime.recInvalidObject"
+msgid "Invalid object found."
+msgstr ""
+
+msgctxt "runtime.recVirtualMemory"
+msgid "Illegal virtual memory management action."
+msgstr ""
+
+msgctxt "runtime.recExecMemory"
+msgid "Invalid executable memory process: %s"
+msgstr ""
+
+msgctxt "runtime.recKernel"
+msgid "GPU compute kernel error: %s"
+msgstr ""
+
+msgctxt "runtime.recUnknownIdentifier"
+msgid "Identifier \"%s\" is unknown."
+msgstr ""
+
+msgctxt "runtime.recExistingElement"
+msgid "Element \"%s\" has already been declared."
+msgstr ""
+
+msgctxt "runtime.recIncompatibileTypes"
+msgid "Types \"%s\" and \"%s\" are not compatibile."
+msgstr ""
+
+msgctxt "runtime.recInvalidMember"
+msgid "Type \"%s\" has no member named \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recConstantAssigned"
+msgid "Constant value cannot be changed."
+msgstr ""
+
+msgctxt "runtime.recInvalidUnary"
+msgid "Unary operator is not overloaded: \"%s\" \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recInvalidBinary"
+msgid "Binary operator is not overloaded: \"%s\" \"%s\" \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recInvalidLocalParam"
+msgid "Invalid reference (%d, %d) to a local parameter of a native function."
+msgstr ""
+
+msgctxt "runtime.recArgumentStackOverflow"
+msgid "Stack overflow of arguments passed during existing function calls."
+msgstr ""
+
+msgctxt "runtime.recInvalidFunctionCall"
+msgid "The function could not be called because no suitable overload was found."
+msgstr ""
+
+msgctxt "runtime.recFunctionCall"
+msgid "Call to function \"%s\" resulted in error (%s): %s"
+msgstr ""
+
+msgctxt "runtime.recFunctionCallInside"
+msgid "The call to function \"%s\" failed."
+msgstr ""
+
+msgctxt "runtime.recInvalidTypeCast"
+msgid "Invalid \"%s\" type cast."
+msgstr ""
+
+msgctxt "runtime.recInvalidPackage"
+msgid "Package \"%s\" could not be located and loaded."
+msgstr ""
+
+msgctxt "runtime.recInvalidPackageSource"
+msgid "Package source could not be loaded correctly."
+msgstr ""
+
+msgctxt "runtime.recPackageLoaded"
+msgid "The package \"%s\" is already loaded."
+msgstr ""
+
+msgctxt "runtime.recIncompatibilePackage"
+msgid "The package \"%s\" version %s is incompatible with the current Topaz environment configuration."
+msgstr ""
+
+msgctxt "runtime.recModuleNotFound"
+msgid "Module \"%s\" could not be found in its package."
+msgstr ""
+
+msgctxt "runtime.recModuleFileNotFound"
+msgid "Module \"%s\" could not be found at path \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recModuleImportFailed"
+msgid "Could not import names from module \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recSourceReadFailed"
+msgid "Could not read source file \"%s\": %s"
+msgstr ""
+
+msgctxt "runtime.recValueOutOfRange"
+msgid "Value %s is outside the range %s..%s."
+msgstr ""
+
+msgctxt "runtime.recMissingArguments"
+msgid "The call to \"%s\" needs at least %s argument(s), but %s were given."
+msgstr ""
+
+msgctxt "runtime.recValueExpected"
+msgid "A value of type \"%s\" is expected."
+msgstr ""
+
+msgctxt "warning.wcUnknown"
+msgid "Unknown."
+msgstr ""
+
+msgctxt "warning.wcNotification"
+msgid "Note: %s"
+msgstr ""
+
+msgctxt "warning.wcBigPtrSize"
+msgid "Attempting to allocate a large number of bytes."
+msgstr ""
+
+msgctxt "hint.hdDeprecated"
+msgid "Element \"%s\" is deprecated"
+msgstr ""
+
+msgctxt "hint.hdExperimental"
+msgid "Element \"%s\" is experimental"
+msgstr ""
+
+msgctxt "hint.hdPlatform"
+msgid "Element \"%s\" is not portable"
+msgstr ""
+
+msgctxt "hint.hdUnimplemented"
+msgid "Element \"%s\" is not implemented"
+msgstr ""
+
+msgctxt "hint.hdMessage"
+msgid "Element \"%s\" is described"
+msgstr ""
+
+msgctxt "help.0"
+msgid "Usage: "
+msgstr ""
+
+msgctxt "help.1"
+msgid "[options] [file] [arguments]"
+msgstr ""
+
+msgctxt "help.2"
+msgid "Available options:"
+msgstr ""
+
+msgctxt "help.3"
+msgid "Option"
+msgstr ""
+
+msgctxt "help.4"
+msgid "Parameter"
+msgstr ""
+
+msgctxt "help.5"
+msgid "Description"
+msgstr ""
+
+msgctxt "help.6"
+msgid "Displays this help message and exits immediately."
+msgstr ""
+
+msgctxt "help.7"
+msgid "Enters interactive mode, which uses standard console streams (input, output and error)."
+msgstr ""
+
+msgctxt "help.8"
+msgid "language name"
+msgstr ""
+
+msgctxt "help.9"
+msgid "Sets the language of all messages: en - English (default), pl - Polish, auto - system language, another language code (read from lang/topaz.<code>.po) or a path to a .po file."
+msgstr ""
+
+msgctxt "help.10"
+msgid "path"
+msgstr ""
+
+msgctxt "help.11"
+msgid "Changes the search path for all packages to the one specified in the parameter."
+msgstr ""
+
+msgctxt "help.12"
+msgid "verbosity level"
+msgstr ""
+
+msgctxt "help.13"
+msgid "Sets the verbosity level to one of the following: s/silent (no notifications), m/moderate (errors only), l/loud (all message types)."
+msgstr ""
+
+msgctxt "help.14"
+msgid "Forces formatting of the virtual terminal."
+msgstr ""
+
+msgctxt "help.15"
+msgid "Launches the terminal IDE."
+msgstr ""
+
+msgctxt "help.16"
+msgid "Interprets the given Topaz source code, or opens it in a new editor tab when the terminal IDE is launched."
+msgstr ""
+
+msgctxt "help.17"
+msgid "code"
+msgstr ""
+
+msgctxt "help.18"
+msgid "Displays basic information about Topaz and exits immediately."
+msgstr ""
+
+msgctxt "help.19"
+msgid "file"
+msgstr ""
+
+msgctxt "help.20"
+msgid "Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise)."
+msgstr ""
+
+msgctxt "help.21"
+msgid "module file"
+msgstr ""
+
+msgctxt "help.22"
+msgid "Opens the specified module source file in the terminal IDE."
+msgstr ""
+
+msgctxt "help.23"
+msgid "0-4"
+msgstr ""
+
+msgctxt "help.24"
+msgid "Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations."
+msgstr ""
+
+msgctxt "help.25"
+msgid "Enables or disables Rust-style source snippets in error messages (default: true)."
+msgstr ""
+
+msgctxt "help.26"
+msgid "true or false"
+msgstr ""
+
+msgctxt "help.27"
+msgid "Writes a translation template with all messages to the given .po file and exits."
+msgstr ""
+
+msgctxt "tui.MenuBar.File"
+msgid "&File"
+msgstr ""
+
+msgctxt "tui.MenuBar.Edit"
+msgid "&Edit"
+msgstr ""
+
+msgctxt "tui.MenuBar.View"
+msgid "&View"
+msgstr ""
+
+msgctxt "tui.MenuBar.Run"
+msgid "&Run"
+msgstr ""
+
+msgctxt "tui.MenuBar.Window"
+msgid "&Window"
+msgstr ""
+
+msgctxt "tui.MenuBar.Help"
+msgid "&Help"
+msgstr ""
+
+msgctxt "tui.Windows.Editor"
+msgid "Source Code Editor"
+msgstr ""
+
+msgctxt "tui.Windows.Messages"
+msgid "Messages"
+msgstr ""
+
+msgctxt "tui.Windows.Output"
+msgid "Output"
+msgstr ""
+
+msgctxt "tui.Windows.Debugger"
+msgid "Debugger"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerByteCode"
+msgid "Bytecode"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerVariables"
+msgid "Variables"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerCallStack"
+msgid "Call Stack"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerRuntime"
+msgid "Runtime"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerFrame"
+msgid "Frame"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerActiveFrame"
+msgid "active"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerLocals"
+msgid "Locals and parameters"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerRegisters"
+msgid "Registers"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerFullByteCodeDump"
+msgid "Full bytecode dump"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerPosition"
+msgid "Position"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerCurrentInstruction"
+msgid "current instruction"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerBreakpoint"
+msgid "breakpoint"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerCurrentModule"
+msgid "Current module"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerFile"
+msgid "File"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerAsync"
+msgid "Async"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerCriticalSection"
+msgid "Critical section"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerInstruction"
+msgid "Instruction"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStackFrameCount"
+msgid "Stack frame count"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerActiveStackFrame"
+msgid "Active stack frame"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerSourcePosition"
+msgid "Source position"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerFrameStateFormat"
+msgid "  state=%s, source=%d:%d, register base=%d"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerMainFrame"
+msgid "Main frame"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerNoActiveChunk"
+msgid "<no active chunk>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerArgumentStack"
+msgid "Argument stack"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerLoadedModules"
+msgid "Loaded modules"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerYes"
+msgid "yes"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerNo"
+msgid "no"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStateInitial"
+msgid "initial"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStateRunning"
+msgid "running"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStateSuspended"
+msgid "suspended"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStateFinished"
+msgid "finished"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerStateUnknown"
+msgid "unknown"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerImported"
+msgid "[imported]"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerNone"
+msgid "<none>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerEmpty"
+msgid "<empty>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerNoStackFrames"
+msgid "<no stack frames>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerNoStackFrameVariables"
+msgid "<no stack frame variables>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerUnassigned"
+msgid "<unassigned>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerMissingVariable"
+msgid "<missing variable>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerAnyValue"
+msgid "<any>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerFunctionValue"
+msgid "<function>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerUninitialized"
+msgid "<uninitialized>"
+msgstr ""
+
+msgctxt "tui.Windows.DebuggerUnknownValue"
+msgid "<unknown>"
+msgstr ""
+
+msgctxt "tui.File.NewModule"
+msgid "New &Module"
+msgstr ""
+
+msgctxt "tui.File.NewPackage"
+msgid "New Packa&ge"
+msgstr ""
+
+msgctxt "tui.File.Save"
+msgid "&Save"
+msgstr ""
+
+msgctxt "tui.File.SaveAll"
+msgid "Save &All"
+msgstr ""
+
+msgctxt "tui.File.SaveAs"
+msgid "Sa&ve As"
+msgstr ""
+
+msgctxt "tui.File.Open"
+msgid "&Open"
+msgstr ""
+
+msgctxt "tui.File.OpenRecent"
+msgid "Open &Recent"
+msgstr ""
+
+msgctxt "tui.File.Settings"
+msgid "Se&ttings"
+msgstr ""
+
+msgctxt "tui.File.Exit"
+msgid "&Exit"
+msgstr ""
+
+msgctxt "tui.Edit.Undo"
+msgid "&Undo"
+msgstr ""
+
+msgctxt "tui.Edit.Redo"
+msgid "&Redo"
+msgstr ""
+
+msgctxt "tui.Edit.Copy"
+msgid "&Copy"
+msgstr ""
+
+msgctxt "tui.Edit.Cut"
+msgid "Cu&t"
+msgstr ""
+
+msgctxt "tui.Edit.Paste"
+msgid "&Paste"
+msgstr ""
+
+msgctxt "tui.Edit.Delete"
+msgid "&Delete"
+msgstr ""
+
+msgctxt "tui.Edit.SelectAll"
+msgid "Select &All"
+msgstr ""
+
+msgctxt "tui.Edit.Find"
+msgid "&Find"
+msgstr ""
+
+msgctxt "tui.Edit.Replace"
+msgid "&Replace"
+msgstr ""
+
+msgctxt "tui.Edit.FindNext"
+msgid "Find &Next"
+msgstr ""
+
+msgctxt "tui.Edit.ReplaceNext"
+msgid "Replace &Next"
+msgstr ""
+
+msgctxt "tui.Edit.ReplaceAll"
+msgid "Replace &All"
+msgstr ""
+
+msgctxt "tui.Edit.SearchFor"
+msgid "Find:"
+msgstr ""
+
+msgctxt "tui.Edit.ReplaceWith"
+msgid "Replace with:"
+msgstr ""
+
+msgctxt "tui.Edit.FindMatchFound"
+msgid "Match found."
+msgstr ""
+
+msgctxt "tui.Edit.FindMatchNotFound"
+msgid "No match found."
+msgstr ""
+
+msgctxt "tui.Edit.Indent"
+msgid "&Indent"
+msgstr ""
+
+msgctxt "tui.Edit.Outdent"
+msgid "&Outdent"
+msgstr ""
+
+msgctxt "tui.Edit.ClearMessages"
+msgid "&Clear"
+msgstr ""
+
+msgctxt "tui.Edit.CopyMessages"
+msgid "&Copy all"
+msgstr ""
+
+msgctxt "tui.Settings.Language"
+msgid "&Language"
+msgstr ""
+
+msgctxt "tui.Settings.LanguageTab"
+msgid "Language"
+msgstr ""
+
+msgctxt "tui.Settings.ThemesTab"
+msgid "Themes"
+msgstr ""
+
+msgctxt "tui.Settings.EditorTab"
+msgid "Editor"
+msgstr ""
+
+msgctxt "tui.Settings.AppearanceTab"
+msgid "Appearance"
+msgstr ""
+
+msgctxt "tui.Settings.BehaviorTab"
+msgid "Behavior"
+msgstr ""
+
+msgctxt "tui.Settings.ShowLineNumbers"
+msgid "Show line numbers"
+msgstr ""
+
+msgctxt "tui.Settings.SyntaxHighlighting"
+msgid "Syntax highlighting"
+msgstr ""
+
+msgctxt "tui.Settings.ShowStatusBar"
+msgid "Show editor status bar"
+msgstr ""
+
+msgctxt "tui.Settings.StatusLineFormat"
+msgid "Line %d, Column %d"
+msgstr ""
+
+msgctxt "tui.Settings.ShowWindowBorderButtons"
+msgid "Show window border buttons"
+msgstr ""
+
+msgctxt "tui.Settings.EnableKeyboardMenu"
+msgid "Enable keyboard menu access"
+msgstr ""
+
+msgctxt "tui.Settings.ConfirmModifiedTabClose"
+msgid "Confirm closing modified tabs"
+msgstr ""
+
+msgctxt "tui.Settings.EnableAutoSave"
+msgid "Enable autosave (2 seconds after editing)"
+msgstr ""
+
+msgctxt "tui.Settings.AutoSaveOverwrite"
+msgid "Overwrite source file"
+msgstr ""
+
+msgctxt "tui.Settings.AutoSaveRecovery"
+msgid "Write a recovery copy"
+msgstr ""
+
+msgctxt "tui.Settings.SystemLanguage"
+msgid "System default"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeLight"
+msgid "Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeDark"
+msgid "Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeDracula"
+msgid "Dracula"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeNord"
+msgid "Nord"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeSolarizedLight"
+msgid "Solarized Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeSolarizedDark"
+msgid "Solarized Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeMonokai"
+msgid "Monokai"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeGruvboxLight"
+msgid "Gruvbox Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeGruvboxDark"
+msgid "Gruvbox Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeTokyoNight"
+msgid "Tokyo Night"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeCatppuccinMocha"
+msgid "Catppuccin Mocha"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeGitHubLight"
+msgid "GitHub Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeGitHubDark"
+msgid "GitHub Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeOcean"
+msgid "Ocean"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeForest"
+msgid "Forest"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeOneDark"
+msgid "One Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeOneLight"
+msgid "One Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeCobalt"
+msgid "Cobalt"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeAyuDark"
+msgid "Ayu Dark"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeAyuLight"
+msgid "Ayu Light"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeMaterial"
+msgid "Material"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeEverforest"
+msgid "Everforest"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeSynthwave"
+msgid "Synthwave"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeNightOwl"
+msgid "Night Owl"
+msgstr ""
+
+msgctxt "tui.Settings.ThemeHighContrast"
+msgid "High Contrast"
+msgstr ""
+
+msgctxt "tui.Settings.Apply"
+msgid "&Apply"
+msgstr ""
+
+msgctxt "tui.Settings.Cancel"
+msgid "&Cancel"
+msgstr ""
+
+msgctxt "tui.Confirmations.UnsavedTab"
+msgid "This tab has unsaved changes."
+msgstr ""
+
+msgctxt "tui.Confirmations.CloseWithoutSaving"
+msgid "Close without saving"
+msgstr ""
+
+msgctxt "tui.Confirmations.CloseTab"
+msgid "Close tab?"
+msgstr ""
+
+msgctxt "tui.Confirmations.ExitTitle"
+msgid "Exit Topaz?"
+msgstr ""
+
+msgctxt "tui.Confirmations.ExitWithoutSaving"
+msgid "Exit without saving"
+msgstr ""
+
+msgctxt "tui.Confirmations.UnsavedTabExit"
+msgid "The tab \"%s\" has unsaved changes. Exit without saving?"
+msgstr ""
+
+msgctxt "tui.Confirmations.UnnamedTabExit"
+msgid "The tab \"%s\" has no file name. Exit without saving?"
+msgstr ""
+
+msgctxt "tui.Commands.Run"
+msgid "&Run"
+msgstr ""
+
+msgctxt "tui.Commands.RunToCursor"
+msgid "Run to &Cursor"
+msgstr ""
+
+msgctxt "tui.Commands.Debug"
+msgid "&Debug"
+msgstr ""
+
+msgctxt "tui.Commands.MessagesPanel"
+msgid "&Messages Panel"
+msgstr ""
+
+msgctxt "tui.Commands.CascadeWindows"
+msgid "&Cascade Windows"
+msgstr ""
+
+msgctxt "tui.Commands.MinimizeWindow"
+msgid "&Minimize Window"
+msgstr ""
+
+msgctxt "tui.Commands.MaximizeRestoreWindow"
+msgid "Ma&ximize/Restore Window"
+msgstr ""
+
+msgctxt "tui.Commands.NextWindow"
+msgid "&Next Window"
+msgstr ""
+
+msgctxt "tui.Commands.PreviousWindow"
+msgid "&Previous Window"
+msgstr ""
+
+msgctxt "tui.Commands.RestoreMinimizedWindows"
+msgid "&Restore Minimized Window"
+msgstr ""
+
+msgctxt "tui.Commands.DebugContinue"
+msgid "&Continue"
+msgstr ""
+
+msgctxt "tui.Commands.DebugStep"
+msgid "&Step"
+msgstr ""
+
+msgctxt "tui.Commands.Pause"
+msgid "&Pause"
+msgstr ""
+
+msgctxt "tui.Commands.Resume"
+msgid "&Resume"
+msgstr ""
+
+msgctxt "tui.Commands.Stop"
+msgid "&Stop"
+msgstr ""
+
+msgctxt "tui.Commands.About"
+msgid "&About Topaz"
+msgstr ""
+
+msgctxt "tui.Commands.Untitled"
+msgid "Untitled"
+msgstr ""
+
+msgctxt "tui.Commands.RunCompleted"
+msgid "Run completed."
+msgstr ""
+
+msgctxt "tui.Dialogs.OpenFile"
+msgid "Open File"
+msgstr ""
+
+msgctxt "tui.Dialogs.SaveFile"
+msgid "Save File"
+msgstr ""
+
+msgctxt "tui.Dialogs.FileName"
+msgid "File Name:"
+msgstr ""
+
+msgctxt "tui.Dialogs.Open"
+msgid "Open"
+msgstr ""
+
+msgctxt "tui.Dialogs.Save"
+msgid "Save"
+msgstr ""
+
+msgctxt "tui.Dialogs.Cancel"
+msgid "Cancel"
+msgstr ""
+
+msgctxt "tui.Dialogs.SelectFile"
+msgid "Select a file or enter a file name."
+msgstr ""
+
+msgctxt "tui.Dialogs.EnterFileName"
+msgid "Enter a file name."
+msgstr ""
+
+msgctxt "tui.Dialogs.FileNotFound"
+msgid "File not found: \"%s\""
+msgstr ""
+
+msgctxt "tui.Dialogs.FileExistsOverwrite"
+msgid "File exists. Press Save again to overwrite."
+msgstr ""
+
+msgctxt "tui.Dialogs.CannotListDirectory"
+msgid "Cannot list directory: \"%s\""
+msgstr ""
+
+msgctxt "TL001"
+msgid "Option --friendly-errors expects \"true\" or \"false\"."
+msgstr ""
+
+msgctxt "TL002"
+msgid "A module file path is required."
+msgstr ""
+
+msgctxt "TL003"
+msgid "File not found: \"%s\""
+msgstr ""
+
+msgctxt "TL004"
+msgid "Unable to open module in a new tab."
+msgstr ""
+
+msgctxt "TL005"
+msgid "Unable to add command-line code in a new tab."
+msgstr ""
+
+msgctxt "TL006"
+msgid "Unable to create settings directory \"%s\"."
+msgstr ""
+
+msgctxt "TL007"
+msgid "Could not allocate an Objective-C completion block."
+msgstr ""
+
+msgctxt "TL008"
+msgid "Could not create a dialog completion lock."
+msgstr ""
+
+msgctxt "TL009"
+msgid "Filter must contain label|patterns pairs."
+msgstr ""
+
+msgctxt "TL010"
+msgid "Filter labels and patterns must not be empty."
+msgstr ""
+
+msgctxt "TL011"
+msgid "Filter pattern lists must not end with a semicolon."
+msgstr ""
+
+msgctxt "TL012"
+msgid "Unsupported file filter pattern."
+msgstr ""
+
+msgctxt "TL013"
+msgid "Only * and *.extension file filters are supported."
+msgstr ""
+
+msgctxt "TL014"
+msgid "Could not create the native file dialog."
+msgstr ""
+
+msgctxt "TL015"
+msgid "File filters are not supported for folder dialogs."
+msgstr ""
+
+msgctxt "TL016"
+msgid "Native file dialog returned no selected path."
+msgstr ""
+
+msgctxt "TL017"
+msgid "Native file dialog returned an empty selected path."
+msgstr ""
+
+msgctxt "TL018"
+msgid "Native file dialog failed (response %d)."
+msgstr ""
+
+msgctxt "TL019"
+msgid "Could not create the native task dialog."
+msgstr ""
+
+msgctxt "TL020"
+msgid "Task dialog ended without a configured button."
+msgstr ""
+
+msgctxt "TL021"
+msgid "Could not create the system authentication context."
+msgstr ""
+
+msgctxt "TL022"
+msgid "System authentication failed without an error result."
+msgstr ""
+
+msgctxt "TL023"
+msgid "Could not create print settings."
+msgstr ""
+
+msgctxt "TL024"
+msgid "Could not create the native print panel."
+msgstr ""
+
+msgctxt "TL025"
+msgid "Could not create the print panel callback target."
+msgstr ""
+
+msgctxt "TL026"
+msgid "The print panel returned no printer."
+msgstr ""
+
+msgctxt "TL027"
+msgid "The print panel returned an empty printer name."
+msgstr ""
+
+msgctxt "TL028"
+msgid "Print panel failed (response %d)."
+msgstr ""
+
+msgctxt "TL029"
+msgid "Could not create the native color panel."
+msgstr ""
+
+msgctxt "TL030"
+msgid "Could not create the color panel callback target."
+msgstr ""
+
+msgctxt "TL031"
+msgid "Could not read the selected color."
+msgstr ""
+
+msgctxt "TL032"
+msgid "Color panel failed (response %d)."
+msgstr ""
+
+msgctxt "TL033"
+msgid "Could not create the native font panel."
+msgstr ""
+
+msgctxt "TL034"
+msgid "The requested font \"%s\" is unavailable."
+msgstr ""
+
+msgctxt "TL035"
+msgid "Could not initialize the selected font traits."
+msgstr ""
+
+msgctxt "TL036"
+msgid "Could not create the font panel callback target."
+msgstr ""
+
+msgctxt "TL037"
+msgid "Could not read the selected font."
+msgstr ""
+
+msgctxt "TL038"
+msgid "The font panel returned invalid font settings."
+msgstr ""
+
+msgctxt "TL039"
+msgid "Font panel failed (response %d)."
+msgstr ""
+
+msgctxt "TL040"
+msgid "Unsupported dialog kind."
+msgstr ""
+
+msgctxt "TL041"
+msgid "Print and authentication dialogs are not supported with GTK."
+msgstr ""
+
+msgctxt "TL042"
+msgid "Could not initialize the Topaz UI application."
+msgstr ""
+
+msgctxt "TL043"
+msgid "Filter must contain label|pattern pairs."
+msgstr ""
+
+msgctxt "TL044"
+msgid "Filter patterns must not contain empty entries."
+msgstr ""
+
+msgctxt "TL045"
+msgid "The native dialog returned an empty path."
+msgstr ""
+
+msgctxt "TL046"
+msgid "Filter is not supported by folder dialogs."
+msgstr ""
+
+msgctxt "TL047"
+msgid "The native dialog returned no selected paths."
+msgstr ""
+
+msgctxt "TL048"
+msgid "ChooseColorW failed (common-dialog error 0x%s)."
+msgstr ""
+
+msgctxt "TL049"
+msgid "Could not obtain a device context for font sizing."
+msgstr ""
+
+msgctxt "TL050"
+msgid "Could not determine screen DPI for font sizing."
+msgstr ""
+
+msgctxt "TL051"
+msgid "FontName exceeds the native LOGFONT limit."
+msgstr ""
+
+msgctxt "TL052"
+msgid "ChooseFontW failed (common-dialog error 0x%s)."
+msgstr ""
+
+msgctxt "TL053"
+msgid "PrintDlgW failed (common-dialog error 0x%s)."
+msgstr ""
+
+msgctxt "TL054"
+msgid "PrintDlgW returned no printer information."
+msgstr ""
+
+msgctxt "TL055"
+msgid "Could not lock printer information."
+msgstr ""
+
+msgctxt "TL056"
+msgid "PrintDlgW returned an empty printer name."
+msgstr ""
+
+msgctxt "TL057"
+msgid "PrintDlgW returned an invalid copy count."
+msgstr ""
+
+msgctxt "TL058"
+msgid "PrintDlgW returned an invalid page range."
+msgstr ""
+
+msgctxt "TL059"
+msgid "Could not load comctl32.dll for TaskDialogIndirect (requires common-controls version 6 activation)."
+msgstr ""
+
+msgctxt "TL060"
+msgid "TaskDialogIndirect is unavailable. Enable the common-controls version 6 manifest dependency."
+msgstr ""
+
+msgctxt "TL061"
+msgid "TaskDialogIndirect closed despite cancellation being disabled."
+msgstr ""
+
+msgctxt "TL062"
+msgid "TaskDialogIndirect returned unknown button ID %d."
+msgstr ""
+
+msgctxt "TL063"
+msgid "Windows Hello returned unknown async status %d."
+msgstr ""
+
+msgctxt "TL064"
+msgid "Windows UserConsentVerifier may permit PIN fallback and cannot guarantee biometric-only verification."
+msgstr ""
+
+msgctxt "TL065"
+msgid "Unknown Windows Hello availability result %d."
+msgstr ""
+
+msgctxt "TL066"
+msgid "Unknown Windows Hello verification result %d."
+msgstr ""
+
+msgctxt "TL067"
+msgid "Unsupported native dialog kind."
+msgstr ""
+
+msgctxt "TL068"
+msgid "Native loop context stack is empty."
+msgstr ""
+
+msgctxt "TL069"
+msgid "Unsupported GPU kernel scalar type."
+msgstr ""
+
+msgctxt "TL070"
+msgid "Unsupported GPU kernel constant type."
+msgstr ""
+
+msgctxt "TL071"
+msgid "Unsupported GPU kernel value location."
+msgstr ""
+
+msgctxt "TL072"
+msgid "Unsupported GPU buffer value."
+msgstr ""
+
+msgctxt "TL073"
+msgid "A kernel function is required."
+msgstr ""
+
+msgctxt "TL074"
+msgid "An array stream is required."
+msgstr ""
+
+msgctxt "TL075"
+msgid "Array stream is uninitialized, linked, consumed, or evaluating."
+msgstr ""
+
+msgctxt "TL076"
+msgid "A callback function is required."
+msgstr ""
+
+msgctxt "TL077"
+msgid "Array callbacks require one synchronous, unbound function."
+msgstr ""
+
+msgctxt "TL078"
+msgid "Array callback has the wrong parameter count."
+msgstr ""
+
+msgctxt "TL079"
+msgid "Array callback parameter %d must be \"%s\"."
+msgstr ""
+
+msgctxt "TL080"
+msgid "Array callback has the wrong return type."
+msgstr ""
+
+msgctxt "TL081"
+msgid "Array callback must return \"%s\"."
+msgstr ""
+
+msgctxt "TL082"
+msgid "A stream callback must declare a value return type."
+msgstr ""
+
+msgctxt "TL083"
+msgid "An array or its lazy Stream() view is required."
+msgstr ""
+
+msgctxt "TL084"
+msgid "An array source is required."
+msgstr ""
+
+msgctxt "TL085"
+msgid "Sorted exceeded MaxElements."
+msgstr ""
+
+msgctxt "TL086"
+msgid "Source array changed size during traversal."
+msgstr ""
+
+msgctxt "TL087"
+msgid "FlatMap must return an array."
+msgstr ""
+
+msgctxt "TL088"
+msgid "FlatMap returned an array with the wrong element type."
+msgstr ""
+
+msgctxt "TL089"
+msgid "Distinct exceeded MaxKeys."
+msgstr ""
+
+msgctxt "TL090"
+msgid "Array stream produced a value with the wrong element type."
+msgstr ""
+
+msgctxt "TL091"
+msgid "Array stream is already initialized."
+msgstr ""
+
+msgctxt "TL092"
+msgid "Range Step must not be zero."
+msgstr ""
+
+msgctxt "TL093"
+msgid "Array count must be nonnegative and addressable."
+msgstr ""
+
+msgctxt "TL094"
+msgid "Concat requires the same element type."
+msgstr ""
+
+msgctxt "TL095"
+msgid "An array stream cannot concatenate itself."
+msgstr ""
+
+msgctxt "TL096"
+msgid "Map callback must return a value."
+msgstr ""
+
+msgctxt "TL097"
+msgid "FlatMap callback must declare an array return type."
+msgstr ""
+
+msgctxt "TL098"
+msgid "Try terminal output must use ref Variable."
+msgstr ""
+
+msgctxt "TL099"
+msgid "Try terminal output has the wrong type."
+msgstr ""
+
+msgctxt "TL100"
+msgid "Unsigned array sum overflow."
+msgstr ""
+
+msgctxt "TL101"
+msgid "Numeric array aggregates require finite values."
+msgstr ""
+
+msgctxt "TL102"
+msgid "Floating array average overflow."
+msgstr ""
+
+msgctxt "TL103"
+msgid "Floating array sum overflow."
+msgstr ""
+
+msgctxt "TL104"
+msgid "Iterate callback must return a value."
+msgstr ""
+
+msgctxt "TL105"
+msgid "Iterate seed is incompatible with its callback."
+msgstr ""
+
+msgctxt "TL106"
+msgid "Dialog option \"%s\" must be a string."
+msgstr ""
+
+msgctxt "TL107"
+msgid "Dialog strings must not contain NUL characters."
+msgstr ""
+
+msgctxt "TL108"
+msgid "Dialog option \"%s\" must be Boolean."
+msgstr ""
+
+msgctxt "TL109"
+msgid "Dialog option \"%s\" must be numeric."
+msgstr ""
+
+msgctxt "TL110"
+msgid "Dialog numbers must be finite."
+msgstr ""
+
+msgctxt "TL111"
+msgid "Dialog option \"%s\" must be an integer in the supported range."
+msgstr ""
+
+msgctxt "TL112"
+msgid "Dialog options must be a dictionary."
+msgstr ""
+
+msgctxt "TL113"
+msgid "Duplicate dialog option: \"%s\""
+msgstr ""
+
+msgctxt "TL114"
+msgid "Missing dialog option value: \"%s\""
+msgstr ""
+
+msgctxt "TL115"
+msgid "Owner must be a GUI Window."
+msgstr ""
+
+msgctxt "TL116"
+msgid "Owner is no longer an initialized window."
+msgstr ""
+
+msgctxt "TL117"
+msgid "Buttons must be an array of strings."
+msgstr ""
+
+msgctxt "TL118"
+msgid "Unknown dialog option: \"%s\""
+msgstr ""
+
+msgctxt "TL119"
+msgid "OwnerParent requires an Owner window."
+msgstr ""
+
+msgctxt "TL120"
+msgid "Expected a Graphic."
+msgstr ""
+
+msgctxt "TL121"
+msgid "Graphic is not loaded."
+msgstr ""
+
+msgctxt "TL122"
+msgid "Expected an array of TinyNatural."
+msgstr ""
+
+msgctxt "TL123"
+msgid "Expected a GraphicList."
+msgstr ""
+
+msgctxt "TL124"
+msgid "GraphicList index %d is outside 0..%d."
+msgstr ""
+
+msgctxt "TL125"
+msgid "GraphicList width cannot be negative."
+msgstr ""
+
+msgctxt "TL126"
+msgid "GraphicList height cannot be negative."
+msgstr ""
+
+msgctxt "TL127"
+msgid "GraphicList insertion index %d is outside 0..%d."
+msgstr ""
+
+msgctxt "TL128"
+msgid "GraphicList move index is outside its valid range."
+msgstr ""
+
+msgctxt "TL129"
+msgid "GraphicList exchange index is outside its valid range."
+msgstr ""
+
+msgctxt "TL130"
+msgid "A GraphicList cannot add itself."
+msgstr ""
+
+msgctxt "TL131"
+msgid "GraphicList overlay index is outside its valid range."
+msgstr ""
+
+msgctxt "TL132"
+msgid "GraphicList dimensions cannot be negative."
+msgstr ""
+
+msgctxt "TL133"
+msgid "GraphicList draw index is outside its valid range."
+msgstr ""
+
+msgctxt "TL134"
+msgid "Expected an active Canvas."
+msgstr ""
+
+msgctxt "TL135"
+msgid "GraphicList image index is outside its valid range."
+msgstr ""
+
+msgctxt "TL136"
+msgid "A native toast cannot be copied."
+msgstr ""
+
+msgctxt "TL137"
+msgid "A tray icon cannot be copied."
+msgstr ""
+
+msgctxt "TL138"
+msgid "DrawItem requires a native drawing context."
+msgstr ""
+
+msgctxt "TL139"
+msgid "Easing function must take a Double and return a finite number."
+msgstr ""
+
+msgctxt "TL140"
+msgid "Expected a Font."
+msgstr ""
+
+msgctxt "TL141"
+msgid "Font size must be positive and finite."
+msgstr ""
+
+msgctxt "TL142"
+msgid "Font weight must be between 1 and 999."
+msgstr ""
+
+msgctxt "TL143"
+msgid "Font style must be normal, italic or oblique."
+msgstr ""
+
+msgctxt "TL144"
+msgid "Font width must be positive and finite."
+msgstr ""
+
+msgctxt "TL145"
+msgid "Unknown font variant: \"%s\""
+msgstr ""
+
+msgctxt "TL146"
+msgid "Canvas is only available during its drawing callback."
+msgstr ""
+
+msgctxt "TL147"
+msgid "Vertical text alignment cannot be justify."
+msgstr ""
+
+msgctxt "TL148"
+msgid "Invalid text alignment."
+msgstr ""
+
+msgctxt "TL149"
+msgid "Maximum text width must be finite and nonnegative."
+msgstr ""
+
+msgctxt "TL150"
+msgid "DrawBox style must be a dictionary."
+msgstr ""
+
+msgctxt "TL151"
+msgid "Box style keys must be text."
+msgstr ""
+
+msgctxt "TL152"
+msgid "Border style must be text."
+msgstr ""
+
+msgctxt "TL153"
+msgid "Border style must be none, solid, double, dashed or dotted."
+msgstr ""
+
+msgctxt "TL154"
+msgid "Box style values must be finite numbers."
+msgstr ""
+
+msgctxt "TL155"
+msgid "Invalid background color."
+msgstr ""
+
+msgctxt "TL156"
+msgid "Invalid border color."
+msgstr ""
+
+msgctxt "TL157"
+msgid "Unknown box style: \"%s\""
+msgstr ""
+
+msgctxt "TL158"
+msgid "Border width and radius cannot be negative."
+msgstr ""
+
+msgctxt "TL159"
+msgid "Box dimensions must be positive."
+msgstr ""
+
+msgctxt "TL160"
+msgid "Expected a finite number."
+msgstr ""
+
+msgctxt "TL161"
+msgid "Invalid color."
+msgstr ""
+
+msgctxt "TL162"
+msgid "Decoration must be an array of dictionaries."
+msgstr ""
+
+msgctxt "TL163"
+msgid "Each decoration must be a dictionary."
+msgstr ""
+
+msgctxt "TL164"
+msgid "Decoration keys must be text."
+msgstr ""
+
+msgctxt "TL165"
+msgid "Decoration skipInk must be boolean."
+msgstr ""
+
+msgctxt "TL166"
+msgid "Decoration style must be text."
+msgstr ""
+
+msgctxt "TL167"
+msgid "Unknown decoration style: \"%s\""
+msgstr ""
+
+msgctxt "TL168"
+msgid "Unknown decoration option: \"%s\""
+msgstr ""
+
+msgctxt "TL169"
+msgid "Decoration thickness must be positive."
+msgstr ""
+
+msgctxt "TL170"
+msgid "Selection must be a dictionary."
+msgstr ""
+
+msgctxt "TL171"
+msgid "Selection keys must be text."
+msgstr ""
+
+msgctxt "TL172"
+msgid "Selection rounding cannot be negative."
+msgstr ""
+
+msgctxt "TL173"
+msgid "Selection ranges must be an array."
+msgstr ""
+
+msgctxt "TL174"
+msgid "Each selection range must be a pair."
+msgstr ""
+
+msgctxt "TL175"
+msgid "Selection range must be within the UTF-16 text."
+msgstr ""
+
+msgctxt "TL176"
+msgid "Unknown selection option: \"%s\""
+msgstr ""
+
+msgctxt "TL177"
+msgid "DrawRichText parts must be an array of dictionaries."
+msgstr ""
+
+msgctxt "TL178"
+msgid "Each rich text part must be a dictionary."
+msgstr ""
+
+msgctxt "TL179"
+msgid "Rich text keys must be text."
+msgstr ""
+
+msgctxt "TL180"
+msgid "Rich text content must be text."
+msgstr ""
+
+msgctxt "TL181"
+msgid "Outline size cannot be negative."
+msgstr ""
+
+msgctxt "TL182"
+msgid "Ruby must be text."
+msgstr ""
+
+msgctxt "TL183"
+msgid "Ruby option must be text."
+msgstr ""
+
+msgctxt "TL184"
+msgid "Invalid ruby alignment."
+msgstr ""
+
+msgctxt "TL185"
+msgid "Invalid ruby position."
+msgstr ""
+
+msgctxt "TL186"
+msgid "Rich text visible must be boolean."
+msgstr ""
+
+msgctxt "TL187"
+msgid "Invalid rich text color."
+msgstr ""
+
+msgctxt "TL188"
+msgid "Rich text option must be text."
+msgstr ""
+
+msgctxt "TL189"
+msgid "Unsupported rich text wrapping."
+msgstr ""
+
+msgctxt "TL190"
+msgid "Rich text option must be a finite number."
+msgstr ""
+
+msgctxt "TL191"
+msgid "Line height cannot be negative."
+msgstr ""
+
+msgctxt "TL192"
+msgid "Unknown rich text option: \"%s\""
+msgstr ""
+
+msgctxt "TL193"
+msgid "UI element argument is not an initialized element (type \"%s\")"
+msgstr ""
+
+msgctxt "TL194"
+msgid "Translations must be a dictionary."
+msgstr ""
+
+msgctxt "TL195"
+msgid "Translation dictionary keys and values must be strings."
+msgstr ""
+
+msgctxt "TL196"
+msgid "Cannot convert translation dictionary entry to text."
+msgstr ""
+
+msgctxt "TL197"
+msgid "Scrollbar color expects auto or [thumb, track] GUIColor values."
+msgstr ""
+
+msgctxt "TL198"
+msgid "Scrollbar color requires exactly two GUIColor values."
+msgstr ""
+
+msgctxt "TL199"
+msgid "Scrollbar colors must be unsigned 32-bit RGBA values."
+msgstr ""
+
+msgctxt "TL200"
+msgid "Step must be a positive finite number."
+msgstr ""
+
+msgctxt "TL201"
+msgid "scrollbar-width expects auto, thin, none or non-negative pixels."
+msgstr ""
+
+msgctxt "TL202"
+msgid "Unknown event name: \"%s\""
+msgstr ""
+
+msgctxt "TL203"
+msgid "Animation start value must be a number."
+msgstr ""
+
+msgctxt "TL204"
+msgid "Animation values must be numbers."
+msgstr ""
+
+msgctxt "TL205"
+msgid "Animation values must be finite numbers."
+msgstr ""
+
+msgctxt "TL206"
+msgid "Unknown easing: \"%s\""
+msgstr ""
+
+msgctxt "TL207"
+msgid "Unknown animation direction: \"%s\""
+msgstr ""
+
+msgctxt "TL208"
+msgid "Property cannot be animated or has no numeric start value (use AnimateFrom): \"%s\""
+msgstr ""
+
+msgctxt "TL209"
+msgid "Property cannot be animated: \"%s\""
+msgstr ""
+
+msgctxt "TL210"
+msgid "This operation is not supported by this control."
+msgstr ""
+
+msgctxt "TL211"
+msgid "Column width must be positive."
+msgstr ""
+
+msgctxt "TL212"
+msgid "Add at least one column before adding rows."
+msgstr ""
+
+msgctxt "TL213"
+msgid "Unknown list view group ID."
+msgstr ""
+
+msgctxt "TL214"
+msgid "Row cell count must match the column count."
+msgstr ""
+
+msgctxt "TL215"
+msgid "Unknown tree parent ID."
+msgstr ""
+
+msgctxt "TL216"
+msgid "A status bar supports at most 256 panels."
+msgstr ""
+
+msgctxt "TL217"
+msgid "Status panel width must be positive."
+msgstr ""
+
+msgctxt "TL218"
+msgid "This control has no model."
+msgstr ""
+
+msgctxt "TL219"
+msgid "Remove all rows before removing the last column."
+msgstr ""
+
+msgctxt "TL220"
+msgid "Unknown collection or item ID."
+msgstr ""
+
+msgctxt "TL221"
+msgid "Unknown status panel ID."
+msgstr ""
+
+msgctxt "TL222"
+msgid "Unknown row or column ID."
+msgstr ""
+
+msgctxt "TL223"
+msgid "Unknown tree node ID."
+msgstr ""
+
+msgctxt "TL224"
+msgid "Unknown row or node ID."
+msgstr ""
+
+msgctxt "TL225"
+msgid "SetImage requires a list view or tree view."
+msgstr ""
+
+msgctxt "TL226"
+msgid "SetGraphicList requires a list view or tree view."
+msgstr ""
+
+msgctxt "TL227"
+msgid "This control has no collections."
+msgstr ""
+
+msgctxt "TL228"
+msgid "AddAction requires a toolbar."
+msgstr ""
+
+msgctxt "TL229"
+msgid "AddSeparator requires a toolbar."
+msgstr ""
+
+msgctxt "TL230"
+msgid "The tray icon is no longer available."
+msgstr ""
+
+msgctxt "TL231"
+msgid "The native toast is no longer available."
+msgstr ""
+
+msgctxt "TL232"
+msgid "Menu item is no longer available."
+msgstr ""
+
+msgctxt "TL233"
+msgid "Keyframe progress must be between 0 and 1."
+msgstr ""
+
+msgctxt "TL234"
+msgid "Keyframe value must be a finite number."
+msgstr ""
+
+msgctxt "TL235"
+msgid "Argument is not an initialized Animation."
+msgstr ""
+
+msgctxt "TL236"
+msgid "Keyframe progress and value must be numbers."
+msgstr ""
+
+msgctxt "TL237"
+msgid "A hint window must not be focusable."
+msgstr ""
+
+msgctxt "TL238"
+msgid "A tool popup must not be focusable."
+msgstr ""
+
+msgctxt "TL239"
+msgid "Animation opacity must be between 0 and 255."
+msgstr ""
+
+msgctxt "TL240"
+msgid "Window width must be positive."
+msgstr ""
+
+msgctxt "TL241"
+msgid "Window height must be positive."
+msgstr ""
+
+msgctxt "TL242"
+msgid "Window effects require a name and a Boolean value."
+msgstr ""
+
+msgctxt "TL243"
+msgid "Window effect names must be strings."
+msgstr ""
+
+msgctxt "TL244"
+msgid "Unknown window effect: \"%s\"."
+msgstr ""
+
+msgctxt "TL245"
+msgid "Window effect \"%s\" requires a Boolean value."
+msgstr ""
+
+msgctxt "TL246"
+msgid "An open LSP stream is required."
+msgstr ""
+
+msgctxt "TL247"
+msgid "LSP stream was closed."
+msgstr ""
+
+msgctxt "TL248"
+msgid "Active LSP components cannot be cloned."
+msgstr ""
+
+msgctxt "TL249"
+msgid "An active LSP server cannot be cloned."
+msgstr ""
+
+msgctxt "TL250"
+msgid "Unable to terminate process."
+msgstr ""
+
+msgctxt "TL251"
+msgid "A started process cannot be cloned."
+msgstr ""
+
+msgctxt "TL252"
+msgid "Unable to enumerate environment."
+msgstr ""
+
+msgctxt "TL253"
+msgid "A function or method is required."
+msgstr ""
+
+msgctxt "TL254"
+msgid "A single, unambiguous overload is required."
+msgstr ""
+
+msgctxt "TL255"
+msgid "Unknown hint directive: \"%s\""
+msgstr ""
+
+msgctxt "TL256"
+msgid "The function does not have the requested hint."
+msgstr ""
+
+msgctxt "TL257"
+msgid "A reflection target is required."
+msgstr ""
+
+msgctxt "TL258"
+msgid "Invalid reflection target."
+msgstr ""
+
+msgctxt "TL259"
+msgid "GPU kernel source is unavailable."
+msgstr ""
+
+msgctxt "TL260"
+msgid "Native code listing is unavailable."
+msgstr ""
+
+msgctxt "TL261"
+msgid "Internal code is unavailable for this function."
+msgstr ""
+
+msgctxt "TL262"
+msgid "Attribute index must not be negative."
+msgstr ""
+
+msgctxt "TL263"
+msgid "Unknown attribute field: \"%s\""
+msgstr ""
+
+msgctxt "TL264"
+msgid "Attribute occurrence not found: \"%s\""
+msgstr ""
+
+msgctxt "TL265"
+msgid "A component or component type is required."
+msgstr ""
+
+msgctxt "TL266"
+msgid "Public property not found: \"%s\""
+msgstr ""
+
+msgctxt "TL267"
+msgid "Property is write-only."
+msgstr ""
+
+msgctxt "TL268"
+msgid "Property is read-only."
+msgstr ""
+
+msgctxt "TL269"
+msgid "A module name is required."
+msgstr ""
+
+msgctxt "TL270"
+msgid "Unknown module: \"%s\""
+msgstr ""
+
+msgctxt "TL271"
+msgid "Public method not found: \"%s\""
+msgstr ""
+
+msgctxt "TL272"
+msgid "A component instance is required."
+msgstr ""
+
+msgctxt "TL273"
+msgid "No overload accepts the argument."
+msgstr ""
+
+msgctxt "TL274"
+msgid "Function not found: \"%s\""
+msgstr ""
+
+msgctxt "TL275"
+msgid "Type not found: \"%s\""
+msgstr ""
+
+msgctxt "TL276"
+msgid "A component type is required."
+msgstr ""
+
+msgctxt "TL277"
+msgid "Could not register reflection attribute array type."
+msgstr ""
+
+msgctxt "TL278"
+msgid "Could not register reflection name array type."
+msgstr ""
+
+msgctxt "TL279"
+msgid "Unknown log level: \"%s\""
+msgstr ""
+
+msgctxt "TL280"
+msgid "Structured log values exceed maximum JSON depth."
+msgstr ""
+
+msgctxt "TL281"
+msgid "Non-finite floating point values are not valid JSON fields."
+msgstr ""
+
+msgctxt "TL282"
+msgid "Unsupported structured log value type: \"%s\""
+msgstr ""
+
+msgctxt "TL283"
+msgid "Logger.AddSink expects a logging sink."
+msgstr ""
+
+msgctxt "TL284"
+msgid "Redaction key must not be empty."
+msgstr ""
+
+msgctxt "TL285"
+msgid "LogFields expects a map of structured fields."
+msgstr ""
+
+msgctxt "TL286"
+msgid "Structured log maps must use String keys."
+msgstr ""
+
+msgctxt "TL287"
+msgid "NextInt minimum must not exceed maximum."
+msgstr ""
+
+msgctxt "TL288"
+msgid "Float interval must have finite strictly increasing bounds."
+msgstr ""
+
+msgctxt "TL289"
+msgid "Fill expects a Bytes array."
+msgstr ""
+
+msgctxt "TL290"
+msgid "Shuffle expects an array."
+msgstr ""
+
+msgctxt "TL291"
+msgid "Choice expects an array."
+msgstr ""
+
+msgctxt "TL292"
+msgid "Choice cannot select from an empty array."
+msgstr ""
+
+msgctxt "TL293"
+msgid "SetFormatter expects a Formatter component."
+msgstr ""
+
+msgctxt "TL294"
+msgid "SetClock expects a Clock component."
+msgstr ""
+
+msgctxt "TL295"
+msgid "Memory sink line index is out of range."
+msgstr ""
+
+msgctxt "TL296"
+msgid "RandomBytes count is outside supported range."
+msgstr ""
+
+msgctxt "TL297"
+msgid "RandomBytes count exceeds the Windows entropy provider limit."
+msgstr ""
+
+msgctxt "TL298"
+msgid "BCryptGenRandom failed with status %d."
+msgstr ""
+
+msgctxt "TL299"
+msgid "No operating-system secure entropy provider is available."
+msgstr ""
+
+msgctxt "TL300"
+msgid "Expected a Csv.Dialect."
+msgstr ""
+
+msgctxt "TL301"
+msgid "Unknown CSV dialect property."
+msgstr ""
+
+msgctxt "TL302"
+msgid "Expected a system information component."
+msgstr ""
+
+msgctxt "TL303"
+msgid "System information snapshot has not been captured."
+msgstr ""
+
+msgctxt "TL304"
+msgid "Version is unavailable."
+msgstr ""
+
+msgctxt "TL305"
+msgid "GPU enumeration is unavailable."
+msgstr ""
+
+msgctxt "TL306"
+msgid "GPU index out of bounds."
+msgstr ""
+
+msgctxt "TL307"
+msgid "Unknown GPU memory capacity."
+msgstr ""
+
+msgctxt "TL308"
+msgid "Reported GPU capacity exceeds the supported integer range."
+msgstr ""
+
+msgctxt "TL309"
+msgid "System information value is unavailable."
+msgstr ""
+
+msgctxt "TL310"
+msgid "A terminal component cannot be cloned."
+msgstr ""
+
+msgctxt "TL311"
+msgid "A terminal component is required."
+msgstr ""
+
+msgctxt "TL312"
+msgid "A terminal event is required."
+msgstr ""
+
+msgctxt "TL313"
+msgid "Expected a value component."
+msgstr ""
+
+msgctxt "TL314"
+msgid "Value has not been initialized."
+msgstr ""
+
+msgctxt "TL315"
+msgid "Value argument out of range."
+msgstr ""
+
+msgctxt "TL316"
+msgid "Unknown Decimal rounding mode."
+msgstr ""
+
+msgctxt "TL317"
+msgid "A current calendar value requires Date, Time, or DateTime."
+msgstr ""
+
+msgctxt "TL318"
+msgid "Date and Time extraction requires DateTime."
+msgstr ""
+
+msgctxt "TL319"
+msgid "Formatting requires a calendar date or time."
+msgstr ""
+
+msgctxt "TL320"
+msgid "Unsupported temporal subtraction."
+msgstr ""
+
+msgctxt "TL321"
+msgid "Date day offset exceeds signed 64-bit range."
+msgstr ""
+
+msgctxt "TL322"
+msgid "Date arithmetic requires integer days or Date minus Date."
+msgstr ""
+
+msgctxt "TL323"
+msgid "Temporal arithmetic requires Duration or subtraction of matching types."
+msgstr ""
+
+msgctxt "TL324"
+msgid "Unsupported temporal arithmetic type."
+msgstr ""
+
+msgctxt "TL325"
+msgid "Unsupported calendar comparison operator."
+msgstr ""
+
+msgctxt "TL326"
+msgid "Calendar comparisons require matching types. Extract Date or Time explicitly."
+msgstr ""
+
+msgctxt "TL327"
+msgid "OpenSSL could not be loaded"
+msgstr ""
+
+msgctxt "TL328"
+msgid "OpenSSL (libssl/libcrypto) is not installed"
+msgstr ""
+
+msgctxt "TL329"
+msgid "The installed OpenSSL is missing required functions"
+msgstr ""
+
+msgctxt "TL330"
+msgid "SSL_CTX_new failed: %s"
+msgstr ""
+
+msgctxt "TL331"
+msgid "SSL_new failed: %s"
+msgstr ""
+
+msgctxt "TL332"
+msgid "TLS handshake failed: %s"
+msgstr ""
+
+msgctxt "TL333"
+msgid "TLS read failed: %s"
+msgstr ""
+
+msgctxt "TL334"
+msgid "TLS write failed: %s"
+msgstr ""
+
+msgctxt "TL335"
+msgid "Generating a certificate needs OpenSSL 3. Pass a certificate and key instead."
+msgstr ""
+
+msgctxt "TL336"
+msgid "Cannot generate an RSA key: %s"
+msgstr ""
+
+msgctxt "TL337"
+msgid "Cannot create a self-signed certificate: %s"
+msgstr ""
+
+msgctxt "TL338"
+msgid "Cannot load the certificate: %s"
+msgstr ""
+
+msgctxt "TL339"
+msgid "Cannot load the private key: %s"
+msgstr ""
+
+msgctxt "TL340"
+msgid "TLS send failed"
+msgstr ""
+
+msgctxt "TL341"
+msgid "TLS receive failed or timed out"
+msgstr ""
+
+msgctxt "TL342"
+msgid "TLS credentials failed (%s)"
+msgstr ""
+
+msgctxt "TL343"
+msgid "TLS handshake: connection closed by peer"
+msgstr ""
+
+msgctxt "TL344"
+msgid "TLS handshake failed (%s)"
+msgstr ""
+
+msgctxt "TL345"
+msgid "TLS stream sizes unavailable (%s)"
+msgstr ""
+
+msgctxt "TL346"
+msgid "TLS decrypt failed (%s)"
+msgstr ""
+
+msgctxt "TL347"
+msgid "TLS encrypt failed (%s)"
+msgstr ""
+
+msgctxt "TL348"
+msgid "Cannot create a key container for the certificate"
+msgstr ""
+
+msgctxt "TL349"
+msgid "Cannot generate an RSA key"
+msgstr ""
+
+msgctxt "TL350"
+msgid "Cannot encode the certificate subject"
+msgstr ""
+
+msgctxt "TL351"
+msgid "Cannot create a self-signed certificate"
+msgstr ""
+
+msgctxt "TL352"
+msgid "Cannot import the PFX file (wrong password or bad format)"
+msgstr ""
+
+msgctxt "TL353"
+msgid "The PFX file holds no certificate with a private key"
+msgstr ""
+
+msgctxt "TL354"
+msgid "Invalid PEM data"
+msgstr ""
+
+msgctxt "TL355"
+msgid "No certificate found in \"%s\""
+msgstr ""
+
+msgctxt "TL356"
+msgid "Cannot parse the certificate"
+msgstr ""
+
+msgctxt "TL357"
+msgid "No RSA private key found (PKCS#1 or unencrypted PKCS#8 PEM expected)"
+msgstr ""
+
+msgctxt "TL358"
+msgid "Cannot parse the PKCS#8 private key"
+msgstr ""
+
+msgctxt "TL359"
+msgid "Only RSA private keys are supported on Windows"
+msgstr ""
+
+msgctxt "TL360"
+msgid "Cannot parse the RSA private key"
+msgstr ""
+
+msgctxt "TL361"
+msgid "Cannot create a key container"
+msgstr ""
+
+msgctxt "TL362"
+msgid "Cannot import the private key"
+msgstr ""
+
+msgctxt "TL363"
+msgid "Cannot attach the private key to the certificate"
+msgstr ""
+
+msgctxt "TL364"
+msgid "TLS server credentials failed (%s)"
+msgstr ""
+
+msgctxt "TL365"
+msgid "The SVG document has no root <svg> element."
+msgstr ""
+
+msgctxt "TL366"
+msgid "The SVG document must provide width and height or a viewBox."
+msgstr ""
+
+msgctxt "TL367"
+msgid "Control item IDs are exhausted."
+msgstr ""
+
+msgctxt "TL368"
+msgid "Invalid element invalidation area."
+msgstr ""
+
+msgctxt "TL369"
+msgid "EndUpdate requires a matching BeginUpdate."
+msgstr ""
+
+msgctxt "TL370"
+msgid "Cannot create the requested font."
+msgstr ""
+
+msgctxt "TL371"
+msgid "Cannot create ruby annotation."
+msgstr ""
+
+msgctxt "TL372"
+msgid "Cannot create the graphic canvas."
+msgstr ""
+
+msgctxt "TL373"
+msgid "Cannot decode image \"%s\" using macOS image codecs."
+msgstr ""
+
+msgctxt "TL374"
+msgid "Invalid or unsupported image \"%s\"."
+msgstr ""
+
+msgctxt "TL375"
+msgid "Invalid graphic size %dx%d."
+msgstr ""
+
+msgctxt "TL376"
+msgid "Cannot save image \"%s\"."
+msgstr ""
+
+msgctxt "TL377"
+msgid "Multiline password text boxes are not supported."
+msgstr ""
+
+msgctxt "TL378"
+msgid "Invalid spin edit range or value."
+msgstr ""
+
+msgctxt "TL379"
+msgid "Requested native window appearance is unavailable."
+msgstr ""
+
+msgctxt "TL380"
+msgid "Popup anchor must be attached to a window."
+msgstr ""
+
+msgctxt "TL381"
+msgid "A popup cannot be anchored to itself."
+msgstr ""
+
+msgctxt "TL382"
+msgid "Popup anchor has no screen."
+msgstr ""
+
+msgctxt "TL383"
+msgid "Popup window has no screen."
+msgstr ""
+
+msgctxt "TL384"
+msgid "Cannot restore the original process locale."
+msgstr ""
+
+msgctxt "TL385"
+msgid "Cannot preserve the previous process locale."
+msgstr ""
+
+msgctxt "TL386"
+msgid "Native menu appearance is unavailable."
+msgstr ""
+
+msgctxt "TL387"
+msgid "Cannot load the image: %s"
+msgstr ""
+
+msgctxt "TL388"
+msgid "Cannot decode an empty image."
+msgstr ""
+
+msgctxt "TL389"
+msgid "Cannot decode the image data."
+msgstr ""
+
+msgctxt "TL390"
+msgid "Unsupported image format: \"%s\""
+msgstr ""
+
+msgctxt "TL391"
+msgid "There is no image to save."
+msgstr ""
+
+msgctxt "TL392"
+msgid "Cannot save the image: %s"
+msgstr ""
+
+msgctxt "TL393"
+msgid "The popup anchor must belong to an open window."
+msgstr ""
+
+msgctxt "TL394"
+msgid "Font width requires DirectWrite text layout version 4."
+msgstr ""
+
+msgctxt "TL395"
+msgid "Cannot load image before the graphics device is initialized."
+msgstr ""
+
+msgctxt "TL396"
+msgid "Cannot create image before the graphics device is initialized."
+msgstr ""
+
+msgctxt "TL397"
+msgid "No system image encoder for \"%s\"."
+msgstr ""
+
+msgctxt "TL398"
+msgid "Cannot create control image list."
+msgstr ""
+
+msgctxt "TL399"
+msgid "Cannot add control image."
+msgstr ""
+
+msgctxt "TL400"
+msgid "Cannot buffer transparent native control."
+msgstr ""
+
+msgctxt "TL401"
+msgid "Cannot retrieve native tab bounds."
+msgstr ""
+
+msgctxt "TL402"
+msgid "Cannot draw button image."
+msgstr ""
+
+msgctxt "TL403"
+msgid "Cannot resolve composited native control."
+msgstr ""
+
+msgctxt "TL404"
+msgid "Cannot buffer native control alpha."
+msgstr ""
+
+msgctxt "TL405"
+msgid "Cannot retrieve dark tab bounds."
+msgstr ""
+
+msgctxt "TL406"
+msgid "Cannot subclass native control."
+msgstr ""
+
+msgctxt "TL407"
+msgid "Cannot subclass native spin control."
+msgstr ""
+
+msgctxt "TL408"
+msgid "DeferWindowPos failed for control %d (HWND %s): Windows error %d: %s"
+msgstr ""
+
+msgctxt "TL409"
+msgid "Cannot delete list view column."
+msgstr ""
+
+msgctxt "TL410"
+msgid "Cannot insert list view column."
+msgstr ""
+
+msgctxt "TL411"
+msgid "Cannot insert list view group. Common Controls v6 is required."
+msgstr ""
+
+msgctxt "TL412"
+msgid "Cannot insert list view row."
+msgstr ""
+
+msgctxt "TL413"
+msgid "Cannot update list view cell."
+msgstr ""
+
+msgctxt "TL414"
+msgid "Cannot insert tree node."
+msgstr ""
+
+msgctxt "TL415"
+msgid "Cannot set status bar panels."
+msgstr ""
+
+msgctxt "TL416"
+msgid "Cannot clear status bar panels."
+msgstr ""
+
+msgctxt "TL417"
+msgid "Cannot change native control border."
+msgstr ""
+
+msgctxt "TL418"
+msgid "Cannot change native button border."
+msgstr ""
+
+msgctxt "TL419"
+msgid "Cannot insert native list box item."
+msgstr ""
+
+msgctxt "TL420"
+msgid "Cannot delete native tab."
+msgstr ""
+
+msgctxt "TL421"
+msgid "Cannot insert native tab."
+msgstr ""
+
+msgctxt "TL422"
+msgid "Cannot update native tab."
+msgstr ""
+
+msgctxt "TL423"
+msgid "Cannot set button image. Common Controls v6 is required."
+msgstr ""
+
+msgctxt "TL424"
+msgid "Cannot insert native combo box item."
+msgstr ""
+
+msgctxt "TL425"
+msgid "Cannot buffer transparent window background."
+msgstr ""
+
+msgctxt "TL426"
+msgid "Cannot determine system font DPI."
+msgstr ""
+
+msgctxt "TL427"
+msgid "Popup mouse hook thread stopped unexpectedly."
+msgstr ""
+
+msgctxt "TL428"
+msgid "Popup mouse hook thread stopped during startup."
+msgstr ""
+
+msgctxt "TL429"
+msgid "Could not install popup mouse hook."
+msgstr ""
+
+msgctxt "TL430"
+msgid "Could not capture popup mouse input."
+msgstr ""
+
+msgctxt "TL431"
+msgid "Invalid Topaz application task command."
+msgstr ""
+
+msgctxt "TL432"
+msgid "The Topaz application is no longer running."
+msgstr ""
+
+msgctxt "TL433"
+msgid "Too many tasks for the Windows system menu."
+msgstr ""
+
+msgctxt "TL434"
+msgid "Cannot begin scrollbar composition draw."
+msgstr ""
+
+msgctxt "TL435"
+msgid "Cannot measure a scrollable list view row."
+msgstr ""
+
+msgctxt "TL436"
+msgid "Cannot locate a scrollable tree row."
+msgstr ""
+
+msgctxt "TL437"
+msgid "Cannot subclass native scrollbars."
+msgstr ""
+
+msgctxt "TL438"
+msgid "to do"
+msgstr ""
+
+msgctxt "TL439"
+msgid "Managed object child capacity exceeded"
+msgstr ""
+
+msgctxt "TL440"
+msgid "Garbage collector gray stack capacity exceeded"
+msgstr ""
+
+msgctxt "TL441"
+msgid "Garbage collector root capacity exceeded"
+msgstr ""
+
+msgctxt "TL442"
+msgid "Cannot remove an active VM instruction lock state"
+msgstr ""
+
+msgctxt "TL443"
+msgid "A task cannot wait for itself."
+msgstr ""
+
+msgctxt "TL444"
+msgid "Task was cancelled."
+msgstr ""
+
+msgctxt "TL445"
+msgid "Task failed with an unknown error."
+msgstr ""
+
+msgctxt "TL446"
+msgid "GPU kernels support only integer, boolean, and floating-point values."
+msgstr ""
+
+msgctxt "TL447"
+msgid "Reflection requires an active VM state."
+msgstr ""
+
+msgctxt "TL448"
+msgid "Native execution requires an active VM state."
+msgstr ""
+
+msgctxt "TL449"
+msgid "Attribute initialization requires an active VM state."
+msgstr ""
+
+msgctxt "TL450"
+msgid "Attribute property setter is unavailable."
+msgstr ""
+
+msgctxt "TL451"
+msgid "Frame pool verification failed: a popped scope is still reachable"
+msgstr ""
+
+msgctxt "TL452"
+msgid "Frame pool verification failed: a returned frame is still reachable"
+msgstr ""
+
+msgctxt "TL453"
+msgid "Division by zero"
+msgstr ""
+
+msgctxt "TL454"
+msgid "Native recursion is too deep."
+msgstr ""
+
+msgctxt "TL455"
+msgid "Signed integer result is out of range."
+msgstr ""
+
+msgctxt "TL456"
+msgid "Invalid scalar operation."
+msgstr ""
+
+msgctxt "TL457"
+msgid "Unbalanced VM instruction lock release."
+msgstr ""
+
+msgctxt "TL458"
+msgid "Dialogs must be shown on the main thread."
+msgstr ""
+
+msgctxt "TL459"
+msgid "The dialog owner must be an open window."
+msgstr ""
+
+msgctxt "TL460"
+msgid "Multiple is only supported by open dialogs."
+msgstr ""
+
+msgctxt "TL461"
+msgid "Task dialogs require between 1 and 32 buttons."
+msgstr ""
+
+msgctxt "TL462"
+msgid "DefaultButton is outside the button list."
+msgstr ""
+
+msgctxt "TL463"
+msgid "CancelButton is outside the button list."
+msgstr ""
+
+msgctxt "TL464"
+msgid "Task button captions must not be empty."
+msgstr ""
+
+msgctxt "TL465"
+msgid "FontSize must be greater than 0 and at most 1000."
+msgstr ""
+
+msgctxt "TL466"
+msgid "FontName must not be empty."
+msgstr ""
+
+msgctxt "TL467"
+msgid "DefaultExtension must not start with a dot."
+msgstr ""
+
+msgctxt "TL468"
+msgid "DefaultExtension must be a filename extension."
+msgstr ""
+
+msgctxt "TL469"
+msgid "Invalid copies or page range."
+msgstr ""
+
+msgctxt "TL470"
+msgid "Authentication requires a nonempty Text reason."
+msgstr ""
+
+msgctxt "TL471"
+msgid "Native dialog returned an inconsistent status."
+msgstr ""
+
+msgctxt "TL472"
+msgid "Native task dialog returned an invalid button."
+msgstr ""
+
+msgctxt "TL473"
+msgid "Native task dialog returned an inconsistent button."
+msgstr ""
+
+msgctxt "TL474"
+msgid "Native print dialog returned no printer."
+msgstr ""
+
+msgctxt "TL475"
+msgid "External library manager VM reference count underflow"
+msgstr ""
+
+msgctxt "TL476"
+msgid "The GTK 3 libraries do not provide \"%s\"."
+msgstr ""
+
+msgctxt "TL477"
+msgid "The graphical interface requires GTK 3, but \"%s\" cannot be loaded."
+msgstr ""
+
+msgctxt "TL478"
+msgid "Cannot open a display for the graphical interface."
+msgstr ""
+
+msgctxt "TL479"
+msgid "Connection error or timeout while reading"
+msgstr ""
+
+msgctxt "TL480"
+msgid "Header line too long"
+msgstr ""
+
+msgctxt "TL481"
+msgid "Invalid length"
+msgstr ""
+
+msgctxt "TL482"
+msgid "Connection closed before the body was complete"
+msgstr ""
+
+msgctxt "TL483"
+msgid "Response body too large"
+msgstr ""
+
+msgctxt "TL484"
+msgid "Connection error while writing"
+msgstr ""
+
+msgctxt "TL485"
+msgid "Too many header lines"
+msgstr ""
+
+msgctxt "TL486"
+msgid "Connection closed inside a chunked body"
+msgstr ""
+
+msgctxt "TL487"
+msgid "Invalid chunk size"
+msgstr ""
+
+msgctxt "TL488"
+msgid "Body too large"
+msgstr ""
+
+msgctxt "TL489"
+msgid "Invalid gzip body"
+msgstr ""
+
+msgctxt "TL490"
+msgid "Cannot decompress the gzip body"
+msgstr ""
+
+msgctxt "TL491"
+msgid "Cannot decompress the deflate body"
+msgstr ""
+
+msgctxt "TL492"
+msgid "Invalid URL: \"%s\""
+msgstr ""
+
+msgctxt "TL493"
+msgid "Unsupported URL scheme: \"%s\""
+msgstr ""
+
+msgctxt "TL494"
+msgid "Invalid URL host"
+msgstr ""
+
+msgctxt "TL495"
+msgid "The URL has no host"
+msgstr ""
+
+msgctxt "TL496"
+msgid "Cannot resolve host: \"%s\""
+msgstr ""
+
+msgctxt "TL497"
+msgid "Cannot create a socket"
+msgstr ""
+
+msgctxt "TL498"
+msgid "Cannot connect to \"%s:%s\""
+msgstr ""
+
+msgctxt "TL499"
+msgid "The server closed the connection without a response"
+msgstr ""
+
+msgctxt "TL500"
+msgid "Invalid HTTP response: \"%s\""
+msgstr ""
+
+msgctxt "TL501"
+msgid "Invalid HTTP status line"
+msgstr ""
+
+msgctxt "TL502"
+msgid "Connection closed after an informational response"
+msgstr ""
+
+msgctxt "TL503"
+msgid "Truncated response headers"
+msgstr ""
+
+msgctxt "TL504"
+msgid "Invalid Content-Length"
+msgstr ""
+
+msgctxt "TL505"
+msgid "\"%s\" must be an object."
+msgstr ""
+
+msgctxt "TL506"
+msgid "LSP source position must be an object."
+msgstr ""
+
+msgctxt "TL507"
+msgid "LSP source positions require nonnegative integers."
+msgstr ""
+
+msgctxt "TL508"
+msgid "An open LSP connection is required."
+msgstr ""
+
+msgctxt "TL509"
+msgid "LSP client initialization may only start once."
+msgstr ""
+
+msgctxt "TL510"
+msgid "LSP initialization params are required."
+msgstr ""
+
+msgctxt "TL511"
+msgid "LSP initialize result must be an object."
+msgstr ""
+
+msgctxt "TL512"
+msgid "LSP server selected an unsupported position encoding."
+msgstr ""
+
+msgctxt "TL513"
+msgid "LSP shutdown result must be null."
+msgstr ""
+
+msgctxt "TL514"
+msgid "LSP client is not running."
+msgstr ""
+
+msgctxt "TL515"
+msgid "LSP server capabilities are not available."
+msgstr ""
+
+msgctxt "TL516"
+msgid "LSP openClose capability must be boolean."
+msgstr ""
+
+msgctxt "TL517"
+msgid "LSP text synchronization kind must be 0, 1 or 2."
+msgstr ""
+
+msgctxt "TL518"
+msgid "Use the LSP client lifecycle/document methods."
+msgstr ""
+
+msgctxt "TL519"
+msgid "LSP shutdown must complete before exit."
+msgstr ""
+
+msgctxt "TL520"
+msgid "LSP client document is not open."
+msgstr ""
+
+msgctxt "TL521"
+msgid "LSP server does not support document open/close synchronization."
+msgstr ""
+
+msgctxt "TL522"
+msgid "Document URI/language is empty or the document is already open."
+msgstr ""
+
+msgctxt "TL523"
+msgid "LSP server does not support document changes."
+msgstr ""
+
+msgctxt "TL524"
+msgid "LSP document version must increase."
+msgstr ""
+
+msgctxt "TL525"
+msgid "LSP contentChanges must be a nonempty array."
+msgstr ""
+
+msgctxt "TL526"
+msgid "LSP content change must be an object."
+msgstr ""
+
+msgctxt "TL527"
+msgid "LSP content change text must be a string."
+msgstr ""
+
+msgctxt "TL528"
+msgid "LSP server requires full-content changes."
+msgstr ""
+
+msgctxt "TL529"
+msgid "LSP content change range must be an object."
+msgstr ""
+
+msgctxt "TL530"
+msgid "LSP content change range is reversed."
+msgstr ""
+
+msgctxt "TL531"
+msgid "\"%s\" must be a string."
+msgstr ""
+
+msgctxt "TL532"
+msgid "\"%s\" must be an LSP integer."
+msgstr ""
+
+msgctxt "TL533"
+msgid "Negative source position."
+msgstr ""
+
+msgctxt "TL534"
+msgid "Source line is outside the document."
+msgstr ""
+
+msgctxt "TL535"
+msgid "Source column is outside the line."
+msgstr ""
+
+msgctxt "TL536"
+msgid "Source position splits a surrogate pair."
+msgstr ""
+
+msgctxt "TL537"
+msgid "The new name is not a valid Topaz identifier."
+msgstr ""
+
+msgctxt "TL538"
+msgid "Document is not open."
+msgstr ""
+
+msgctxt "TL539"
+msgid "Server was already initialized."
+msgstr ""
+
+msgctxt "TL540"
+msgid "Document URI is empty or already open."
+msgstr ""
+
+msgctxt "TL541"
+msgid "Document path is already open under another URI."
+msgstr ""
+
+msgctxt "TL542"
+msgid "Document version must increase."
+msgstr ""
+
+msgctxt "TL543"
+msgid "contentChanges must be a nonempty array."
+msgstr ""
+
+msgctxt "TL544"
+msgid "Source range is reversed."
+msgstr ""
+
+msgctxt "TL545"
+msgid "Semantic tokens are not ordered."
+msgstr ""
+
+msgctxt "TL546"
+msgid "previousResultId must be a string."
+msgstr ""
+
+msgctxt "TL547"
+msgid "Invalid diagnostic source range."
+msgstr ""
+
+msgctxt "TL548"
+msgid "exit must be a notification."
+msgstr ""
+
+msgctxt "TL549"
+msgid "initialize must be a request."
+msgstr ""
+
+msgctxt "TL550"
+msgid "Server is not initialized."
+msgstr ""
+
+msgctxt "TL551"
+msgid "Server has shut down."
+msgstr ""
+
+msgctxt "TL552"
+msgid "Unexpected initialized message."
+msgstr ""
+
+msgctxt "TL553"
+msgid "shutdown must be a request."
+msgstr ""
+
+msgctxt "TL554"
+msgid "initialized notification is required."
+msgstr ""
+
+msgctxt "TL555"
+msgid "Document synchronization must be a notification."
+msgstr ""
+
+msgctxt "TL556"
+msgid "semanticTokens/full must be a request."
+msgstr ""
+
+msgctxt "TL557"
+msgid "textDocument/diagnostic must be a request."
+msgstr ""
+
+msgctxt "TL558"
+msgid "\"%s\" must be a request."
+msgstr ""
+
+msgctxt "TL559"
+msgid "Unsupported method: \"%s\""
+msgstr ""
+
+msgctxt "TL560"
+msgid "Unsupported LSP Content-Type."
+msgstr ""
+
+msgctxt "TL561"
+msgid "Invalid LSP Content-Type parameter."
+msgstr ""
+
+msgctxt "TL562"
+msgid "Duplicate LSP charset."
+msgstr ""
+
+msgctxt "TL563"
+msgid "Unsupported LSP charset."
+msgstr ""
+
+msgctxt "TL564"
+msgid "Unsupported LSP Content-Type parameter."
+msgstr ""
+
+msgctxt "TL565"
+msgid "LSP input and output streams are required."
+msgstr ""
+
+msgctxt "TL566"
+msgid "LSP input read failed."
+msgstr ""
+
+msgctxt "TL567"
+msgid "Unexpected EOF in LSP headers."
+msgstr ""
+
+msgctxt "TL568"
+msgid "LSP headers exceed the size limit."
+msgstr ""
+
+msgctxt "TL569"
+msgid "LSP headers require CRLF."
+msgstr ""
+
+msgctxt "TL570"
+msgid "Invalid ASCII LSP header."
+msgstr ""
+
+msgctxt "TL571"
+msgid "Invalid LSP header field."
+msgstr ""
+
+msgctxt "TL572"
+msgid "Duplicate Content-Length."
+msgstr ""
+
+msgctxt "TL573"
+msgid "Missing Content-Length value."
+msgstr ""
+
+msgctxt "TL574"
+msgid "Invalid Content-Length."
+msgstr ""
+
+msgctxt "TL575"
+msgid "Content-Length is outside the supported range."
+msgstr ""
+
+msgctxt "TL576"
+msgid "Duplicate Content-Type."
+msgstr ""
+
+msgctxt "TL577"
+msgid "Content-Length is required."
+msgstr ""
+
+msgctxt "TL578"
+msgid "Unexpected EOF in LSP body."
+msgstr ""
+
+msgctxt "TL579"
+msgid "LSP body is not valid UTF-8."
+msgstr ""
+
+msgctxt "TL580"
+msgid "LSP output write failed."
+msgstr ""
+
+msgctxt "TL581"
+msgid "An empty LSP message cannot be sent."
+msgstr ""
+
+msgctxt "TL582"
+msgid "LSP output exceeds the size limit."
+msgstr ""
+
+msgctxt "TL583"
+msgid "LSP request ID must be a string or an integer."
+msgstr ""
+
+msgctxt "TL584"
+msgid "An LSP method is required."
+msgstr ""
+
+msgctxt "TL585"
+msgid "LSP params must be an object or array."
+msgstr ""
+
+msgctxt "TL586"
+msgid "Only pending LSP requests can be cancelled."
+msgstr ""
+
+msgctxt "TL587"
+msgid "LSP response is not available yet. Pump the connection."
+msgstr ""
+
+msgctxt "TL588"
+msgid "LSP request is still pending."
+msgstr ""
+
+msgctxt "TL589"
+msgid "LSP connection is closed."
+msgstr ""
+
+msgctxt "TL590"
+msgid "Too many pending LSP requests."
+msgstr ""
+
+msgctxt "TL591"
+msgid "LSP request ID space exhausted."
+msgstr ""
+
+msgctxt "TL592"
+msgid "Invalid LSP JSON: %s"
+msgstr ""
+
+msgctxt "TL593"
+msgid "LSP envelopes must be objects."
+msgstr ""
+
+msgctxt "TL594"
+msgid "LSP jsonrpc must be 2.0."
+msgstr ""
+
+msgctxt "TL595"
+msgid "LSP method must be a string."
+msgstr ""
+
+msgctxt "TL596"
+msgid "An LSP request cannot also be a response."
+msgstr ""
+
+msgctxt "TL597"
+msgid "Duplicate pending inbound LSP request ID."
+msgstr ""
+
+msgctxt "TL598"
+msgid "LSP inbound message queue is full."
+msgstr ""
+
+msgctxt "TL599"
+msgid "Unexpected LSP response ID."
+msgstr ""
+
+msgctxt "TL600"
+msgid "LSP response requires exactly one of result or error."
+msgstr ""
+
+msgctxt "TL601"
+msgid "LSP error must be an object."
+msgstr ""
+
+msgctxt "TL602"
+msgid "LSP error code must be an integer."
+msgstr ""
+
+msgctxt "TL603"
+msgid "LSP error message must be a string."
+msgstr ""
+
+msgctxt "TL604"
+msgid "LSP response does not match a pending request."
+msgstr ""
+
+msgctxt "TL605"
+msgid "A request and result are required."
+msgstr ""
+
+msgctxt "TL606"
+msgid "Inbound LSP request was not received or was already answered."
+msgstr ""
+
+msgctxt "TL607"
+msgid "An inbound LSP request is required."
+msgstr ""
+
+msgctxt "TL608"
+msgid "An LSP message handler is required."
+msgstr ""
+
+msgctxt "TL609"
+msgid "LSP connection already has an owner or queued messages."
+msgstr ""
+
+msgctxt "TL610"
+msgid "Invalid UTF-8 leading byte."
+msgstr ""
+
+msgctxt "TL611"
+msgid "Incomplete UTF-8 sequence."
+msgstr ""
+
+msgctxt "TL612"
+msgid "Invalid UTF-8 continuation byte."
+msgstr ""
+
+msgctxt "TL613"
+msgid "Invalid UTF-8 code point."
+msgstr ""
+
+msgctxt "TL614"
+msgid "Stream is closed."
+msgstr ""
+
+msgctxt "TL615"
+msgid "CSV delimiter, quote and escape must be nonzero."
+msgstr ""
+
+msgctxt "TL616"
+msgid "CSV syntax characters cannot be newlines."
+msgstr ""
+
+msgctxt "TL617"
+msgid "CSV delimiter must differ from quote and escape."
+msgstr ""
+
+msgctxt "TL618"
+msgid "CSV size limits are invalid."
+msgstr ""
+
+msgctxt "TL619"
+msgid "CSV newline must be LF, CR or CRLF."
+msgstr ""
+
+msgctxt "TL620"
+msgid "CSV field exceeds its limit at row %d."
+msgstr ""
+
+msgctxt "TL621"
+msgid "CSV record exceeds its limit at row %d."
+msgstr ""
+
+msgctxt "TL622"
+msgid "Unterminated quoted CSV field at row %d, column %d."
+msgstr ""
+
+msgctxt "TL623"
+msgid "Unterminated escape at row %d, column %d."
+msgstr ""
+
+msgctxt "TL624"
+msgid "Unexpected character after quoted CSV field at row %d, column %d."
+msgstr ""
+
+msgctxt "TL625"
+msgid "Quote inside unquoted CSV field at row %d, column %d."
+msgstr ""
+
+msgctxt "TL626"
+msgid "CSV field exceeds its limit."
+msgstr ""
+
+msgctxt "TL627"
+msgid "CSV record exceeds its limit."
+msgstr ""
+
+msgctxt "TL628"
+msgid "Module is not loaded: \"%s\""
+msgstr ""
+
+msgctxt "TL629"
+msgid "Malformed os-release line"
+msgstr ""
+
+msgctxt "TL630"
+msgid "Malformed quoted os-release value"
+msgstr ""
+
+msgctxt "TL631"
+msgid "CreateDXGIFactory1 failed (%.8x)"
+msgstr ""
+
+msgctxt "TL632"
+msgid "EnumAdapters1 failed (%.8x)"
+msgstr ""
+
+msgctxt "TL633"
+msgid "GetDesc1 failed (%.8x)"
+msgstr ""
+
+msgctxt "TL634"
+msgid "RtlGetVersion failed"
+msgstr ""
+
+msgctxt "TL635"
+msgid "sysctlbyname failed: %s"
+msgstr ""
+
+msgctxt "TL636"
+msgid "uname failed"
+msgstr ""
+
+msgctxt "TL637"
+msgid "sysconf processor count failed"
+msgstr ""
+
+msgctxt "TL638"
+msgid "Async task queue capacity exceeded."
+msgstr ""
+
+msgctxt "TL639"
+msgid "Unable to open file in a new tab."
+msgstr ""
+
+msgctxt "TL640"
+msgid "Invalid GUI language code: \"%s\""
+msgstr ""
+
+msgctxt "TL641"
+msgid "GUI language code cannot be empty or contain empty subtags."
+msgstr ""
+
+msgctxt "TL642"
+msgid "Translation key must be nonempty. Keys and text cannot contain null characters."
+msgstr ""
+
+msgctxt "TL643"
+msgid "Translation key must be nonempty and cannot contain null characters."
+msgstr ""
+
+msgctxt "TL644"
+msgid "Application task label cannot be empty."
+msgstr ""
+
+msgctxt "TL645"
+msgid "Application tasks cannot contain null characters."
+msgstr ""
+
+msgctxt "TL646"
+msgid "Application task action cannot be empty."
+msgstr ""
+
+msgctxt "TL647"
+msgid "Too many application task registrations."
+msgstr ""
+
+msgctxt "TL648"
+msgid "Application task is no longer registered."
+msgstr ""
+
+msgctxt "TL649"
+msgid "Application task index out of bounds."
+msgstr ""
+
+msgctxt "TL650"
+msgid "Format token requires unavailable fields: \"%s\""
+msgstr ""
+
+msgctxt "TL651"
+msgid "Unsupported temporal format token width: \"%s\""
+msgstr ""
+
+msgctxt "TL652"
+msgid "Unterminated quoted temporal format literal."
+msgstr ""
+
+msgctxt "TL653"
+msgid "Unsupported reserved temporal format character."
+msgstr ""
+
+msgctxt "TL654"
+msgid "Unsupported temporal format token: \"%s\""
+msgstr ""
+
+msgctxt "TL655"
+msgid "Decimal scale must be between 0 and 18."
+msgstr ""
+
+msgctxt "TL656"
+msgid "Signed 64-bit overflow."
+msgstr ""
+
+msgctxt "TL657"
+msgid "Internal Decimal subtraction underflow."
+msgstr ""
+
+msgctxt "TL658"
+msgid "Division by zero."
+msgstr ""
+
+msgctxt "TL659"
+msgid "Decimal precision must be 1..18 and scale cannot exceed precision."
+msgstr ""
+
+msgctxt "TL660"
+msgid "Decimal precision overflow."
+msgstr ""
+
+msgctxt "TL661"
+msgid "Empty Decimal value."
+msgstr ""
+
+msgctxt "TL662"
+msgid "Invalid Decimal value."
+msgstr ""
+
+msgctxt "TL663"
+msgid "Decimal division by zero."
+msgstr ""
+
+msgctxt "TL664"
+msgid "Date year must be between 1 and 9999."
+msgstr ""
+
+msgctxt "TL665"
+msgid "Date month must be between 1 and 12."
+msgstr ""
+
+msgctxt "TL666"
+msgid "Invalid Gregorian date."
+msgstr ""
+
+msgctxt "TL667"
+msgid "Date arithmetic outside supported years 1..9999."
+msgstr ""
+
+msgctxt "TL668"
+msgid "Target month does not contain the source day."
+msgstr ""
+
+msgctxt "TL669"
+msgid "Target year does not contain the source day."
+msgstr ""
+
+msgctxt "TL670"
+msgid "Time hour must be between 0 and 23."
+msgstr ""
+
+msgctxt "TL671"
+msgid "Time minute must be between 0 and 59."
+msgstr ""
+
+msgctxt "TL672"
+msgid "Leap seconds are not supported."
+msgstr ""
+
+msgctxt "TL673"
+msgid "Nanoseconds must be between 0 and 999999999."
+msgstr ""
+
+msgctxt "TL674"
+msgid "Unable to read the source file: \"%s\""
+msgstr ""
+
+msgctxt "TL675"
+msgid "A program is already running."
+msgstr ""
+
+msgctxt "TL676"
+msgid "Unable to start the program: %s"
+msgstr ""
+
+msgctxt "TL677"
+msgid "Autosave failed for \"%s\": %s"
+msgstr ""
+
+msgctxt "TL678"
+msgid "Unable to save settings: %s"
+msgstr ""
+
+msgctxt "TL679"
+msgid "%s failed (HRESULT 0x%s)."
+msgstr ""
+
+msgctxt "TL680"
+msgid "Creating shell item for path"
+msgstr ""
+
+msgctxt "TL681"
+msgid "Reading selected filesystem path"
+msgstr ""
+
+msgctxt "TL682"
+msgid "Setting initial folder"
+msgstr ""
+
+msgctxt "TL683"
+msgid "Setting initial filename"
+msgstr ""
+
+msgctxt "TL684"
+msgid "Initializing COM"
+msgstr ""
+
+msgctxt "TL685"
+msgid "Creating native save dialog"
+msgstr ""
+
+msgctxt "TL686"
+msgid "Querying native save dialog"
+msgstr ""
+
+msgctxt "TL687"
+msgid "Creating native open dialog"
+msgstr ""
+
+msgctxt "TL688"
+msgid "Querying native open dialog"
+msgstr ""
+
+msgctxt "TL689"
+msgid "Reading native dialog options"
+msgstr ""
+
+msgctxt "TL690"
+msgid "Setting native dialog options"
+msgstr ""
+
+msgctxt "TL691"
+msgid "Setting native file filters"
+msgstr ""
+
+msgctxt "TL692"
+msgid "Setting native dialog title"
+msgstr ""
+
+msgctxt "TL693"
+msgid "Setting default extension"
+msgstr ""
+
+msgctxt "TL694"
+msgid "Showing native file dialog"
+msgstr ""
+
+msgctxt "TL695"
+msgid "Reading selected paths"
+msgstr ""
+
+msgctxt "TL696"
+msgid "Counting selected paths"
+msgstr ""
+
+msgctxt "TL697"
+msgid "Reading selected path"
+msgstr ""
+
+msgctxt "TL698"
+msgid "Inspecting Windows Hello operation"
+msgstr ""
+
+msgctxt "TL699"
+msgid "Reading Windows Hello operation status"
+msgstr ""
+
+msgctxt "TL700"
+msgid "Cancelling Windows Hello during application shutdown"
+msgstr ""
+
+msgctxt "TL701"
+msgid "Reading Windows Hello error"
+msgstr ""
+
+msgctxt "TL702"
+msgid "Windows Hello operation"
+msgstr ""
+
+msgctxt "TL703"
+msgid "Reading Windows Hello result"
+msgstr ""
+
+msgctxt "TL704"
+msgid "Initializing Windows Runtime"
+msgstr ""
+
+msgctxt "TL705"
+msgid "Creating Windows Hello runtime name"
+msgstr ""
+
+msgctxt "TL706"
+msgid "Activating Windows Hello verifier"
+msgstr ""
+
+msgctxt "TL707"
+msgid "Checking Windows Hello availability"
+msgstr ""
+
+msgctxt "TL708"
+msgid "Creating Windows Hello reason"
+msgstr ""
+
+msgctxt "TL709"
+msgid "Requesting Windows Hello verification"
+msgstr ""
+
+msgctxt "TL710"
+msgid "Unsupported GPU kernel value type \"%s\"."
+msgstr ""
+
+msgctxt "TL711"
+msgid "Invalid GPU kernel register name."
+msgstr ""
+
+msgctxt "TL712"
+msgid "Invalid GPU kernel constant."
+msgstr ""
+
+msgctxt "TL713"
+msgid "Unknown GPU kernel register \"%s\"."
+msgstr ""
+
+msgctxt "TL714"
+msgid "GPU kernel CPU program is unavailable."
+msgstr ""
+
+msgctxt "TL715"
+msgid "Invalid GPU kernel CPU parameter."
+msgstr ""
+
+msgctxt "TL716"
+msgid "Invalid GPU kernel CPU register."
+msgstr ""
+
+msgctxt "TL717"
+msgid "Unknown GPU kernel parameter register."
+msgstr ""
+
+msgctxt "TL718"
+msgid "Invalid GPU kernel CPU instruction."
+msgstr ""
+
+msgctxt "TL719"
+msgid "Unsupported GPU kernel operation \"%s\"."
+msgstr ""
+
+msgctxt "TL720"
+msgid "GPU kernel result register is missing."
+msgstr ""
+
+msgctxt "TL721"
+msgid "%s failed (HRESULT 0x%.8x)."
+msgstr ""
+
+msgctxt "TL722"
+msgid "Direct3D device creation returned no device."
+msgstr ""
+
+msgctxt "TL723"
+msgid "No hardware Direct3D 12 compute device is available."
+msgstr ""
+
+msgctxt "TL724"
+msgid "Direct3D fence event creation failed."
+msgstr ""
+
+msgctxt "TL725"
+msgid "Missing Direct3D kernel."
+msgstr ""
+
+msgctxt "TL726"
+msgid "Invalid Direct3D kernel buffer."
+msgstr ""
+
+msgctxt "TL727"
+msgid "Waiting for Direct3D execution failed (wait status 0x%.8x, error %d)."
+msgstr ""
+
+msgctxt "TL728"
+msgid "Direct3D device was removed during execution."
+msgstr ""
+
+msgctxt "TL729"
+msgid "Missing Direct3D 12 kernel."
+msgstr ""
+
+msgctxt "TL730"
+msgid "Direct3D threadgroup dimensions exceed shader model 5 limits."
+msgstr ""
+
+msgctxt "TL731"
+msgid "Compiled Direct3D kernel source has changed."
+msgstr ""
+
+msgctxt "TL732"
+msgid "Compiled Direct3D kernel thread dimensions have changed."
+msgstr ""
+
+msgctxt "TL733"
+msgid "Direct3D kernel source is empty."
+msgstr ""
+
+msgctxt "TL734"
+msgid "Direct3D 12 environment cannot be loaded."
+msgstr ""
+
+msgctxt "TL735"
+msgid "D3D12 Shader compilation failed."
+msgstr ""
+
+msgctxt "TL736"
+msgid "Direct3D shader compilation returned no bytecode."
+msgstr ""
+
+msgctxt "TL737"
+msgid "Direct3D shader reflection failed."
+msgstr ""
+
+msgctxt "TL738"
+msgid "Direct3D shader thread dimensions do not match the kernel configuration."
+msgstr ""
+
+msgctxt "TL739"
+msgid "Direct3D 12 kernel translation is not implemented."
+msgstr ""
+
+msgctxt "TL740"
+msgid "Creating a hardware Direct3D 12 device"
+msgstr ""
+
+msgctxt "TL741"
+msgid "Close command list"
+msgstr ""
+
+msgctxt "TL742"
+msgid "Reset command allocator"
+msgstr ""
+
+msgctxt "TL743"
+msgid "Reset command list"
+msgstr ""
+
+msgctxt "TL744"
+msgid "Map input buffer"
+msgstr ""
+
+msgctxt "TL745"
+msgid "Map output initialization buffer"
+msgstr ""
+
+msgctxt "TL746"
+msgid "Signal command queue"
+msgstr ""
+
+msgctxt "TL747"
+msgid "Direct3D device removed"
+msgstr ""
+
+msgctxt "TL748"
+msgid "Map readback buffer"
+msgstr ""
+
+msgctxt "TL749"
+msgid "Missing Metal kernel."
+msgstr ""
+
+msgctxt "TL750"
+msgid "Metal device is unavailable."
+msgstr ""
+
+msgctxt "TL751"
+msgid "Compiled Metal kernel source has changed."
+msgstr ""
+
+msgctxt "TL752"
+msgid "Metal kernel source is empty."
+msgstr ""
+
+msgctxt "TL753"
+msgid "Metal shader compilation failed."
+msgstr ""
+
+msgctxt "TL754"
+msgid "Metal kernel entry point is missing."
+msgstr ""
+
+msgctxt "TL755"
+msgid "Metal pipeline creation failed."
+msgstr ""
+
+msgctxt "TL756"
+msgid "Invalid Metal kernel buffer."
+msgstr ""
+
+msgctxt "TL757"
+msgid "Invalid Metal threadgroup dimensions."
+msgstr ""
+
+msgctxt "TL758"
+msgid "Metal buffer or queue allocation failed."
+msgstr ""
+
+msgctxt "TL759"
+msgid "Metal command buffer creation failed."
+msgstr ""
+
+msgctxt "TL760"
+msgid "Metal compute encoder creation failed."
+msgstr ""
+
+msgctxt "TL761"
+msgid "Metal kernel execution failed."
+msgstr ""
+
+msgctxt "TL762"
+msgid "Metal kernel translation is not implemented."
+msgstr ""
+
+msgctxt "TL763"
+msgid "OpenCL %s failed with error %d."
+msgstr ""
+
+msgctxt "TL764"
+msgid "OpenCL loader libOpenCL.so.1 is unavailable."
+msgstr ""
+
+msgctxt "TL765"
+msgid "OpenCL loader is missing required entry points."
+msgstr ""
+
+msgctxt "TL766"
+msgid "No OpenCL platform is available."
+msgstr ""
+
+msgctxt "TL767"
+msgid "No OpenCL device is available."
+msgstr ""
+
+msgctxt "TL768"
+msgid "Missing OpenCL kernel."
+msgstr ""
+
+msgctxt "TL769"
+msgid "OpenCL kernel source is empty."
+msgstr ""
+
+msgctxt "TL770"
+msgid "OpenCL device does not support 64-bit floating-point values."
+msgstr ""
+
+msgctxt "TL771"
+msgid "OpenCL kernel build failed (%d). %s"
+msgstr ""
+
+msgctxt "TL772"
+msgid "Invalid OpenCL kernel buffer."
+msgstr ""
+
+msgctxt "TL773"
+msgid "GPU kernel buffer exceeds the OpenCL device allocation limit."
+msgstr ""
+
+msgctxt "TL774"
+msgid "context creation"
+msgstr ""
+
+msgctxt "TL775"
+msgid "command-queue creation"
+msgstr ""
+
+msgctxt "TL776"
+msgid "program creation"
+msgstr ""
+
+msgctxt "TL777"
+msgid "kernel creation"
+msgstr ""
+
+msgctxt "TL778"
+msgid "input-buffer creation"
+msgstr ""
+
+msgctxt "TL779"
+msgid "output-buffer creation"
+msgstr ""
+
+msgctxt "TL780"
+msgid "input-buffer write"
+msgstr ""
+
+msgctxt "TL781"
+msgid "output-buffer write"
+msgstr ""
+
+msgctxt "TL782"
+msgid "kernel argument 0"
+msgstr ""
+
+msgctxt "TL783"
+msgid "kernel argument 1"
+msgstr ""
+
+msgctxt "TL784"
+msgid "kernel dispatch"
+msgstr ""
+
+msgctxt "TL785"
+msgid "queue wait"
+msgstr ""
+
+msgctxt "TL786"
+msgid "output-buffer read"
+msgstr ""
+
+msgctxt "TL787"
+msgid "Missing GPU kernel."
+msgstr ""
+
+msgctxt "TL788"
+msgid "GPU kernel source is empty."
+msgstr ""
+
+msgctxt "TL789"
+msgid "Compiled GPU kernel source has changed."
+msgstr ""
+
+msgctxt "TL790"
+msgid "Invalid GPU kernel buffer."
+msgstr ""
+
+msgctxt "TL791"
+msgid "No GPU backend could run the kernel: %s"
+msgstr ""
+
+msgctxt "TL792"
+msgid "Standalone GPU kernel statements are not supported. Use a @Kernel function."
+msgstr ""
+
+msgctxt "TL793"
+msgid "no backend is enabled"
+msgstr ""
+
+msgctxt "TL794"
+msgid "Vulkan %s failed with error %d."
+msgstr ""
+
+msgctxt "TL795"
+msgid "Vulkan loader libvulkan.so.1 is unavailable."
+msgstr ""
+
+msgctxt "TL796"
+msgid "Vulkan loader is missing required entry points."
+msgstr ""
+
+msgctxt "TL797"
+msgid "No Vulkan compute device is available."
+msgstr ""
+
+msgctxt "TL798"
+msgid "No Vulkan compute queue is available."
+msgstr ""
+
+msgctxt "TL799"
+msgid "Vulkan compute queue creation failed."
+msgstr ""
+
+msgctxt "TL800"
+msgid "Vulkan device reports no memory types."
+msgstr ""
+
+msgctxt "TL801"
+msgid "Vulkan device has no host-visible coherent buffer memory."
+msgstr ""
+
+msgctxt "TL802"
+msgid "glslangValidator failed to compile the Vulkan kernel."
+msgstr ""
+
+msgctxt "TL803"
+msgid "glslangValidator produced invalid SPIR-V data."
+msgstr ""
+
+msgctxt "TL804"
+msgid "Missing Vulkan kernel."
+msgstr ""
+
+msgctxt "TL805"
+msgid "Vulkan kernel source is empty."
+msgstr ""
+
+msgctxt "TL806"
+msgid "Compiled Vulkan kernel source has changed."
+msgstr ""
+
+msgctxt "TL807"
+msgid "Vulkan device does not support 64-bit integer shader operations."
+msgstr ""
+
+msgctxt "TL808"
+msgid "Vulkan loader is missing compute pipeline entry points."
+msgstr ""
+
+msgctxt "TL809"
+msgid "Invalid Vulkan kernel buffer."
+msgstr ""
+
+msgctxt "TL810"
+msgid "Vulkan loader is missing compute dispatch entry points."
+msgstr ""
+
+msgctxt "TL811"
+msgid "Vulkan device reports no memory heaps."
+msgstr ""
+
+msgctxt "TL812"
+msgid "instance creation"
+msgstr ""
+
+msgctxt "TL813"
+msgid "physical-device enumeration"
+msgstr ""
+
+msgctxt "TL814"
+msgid "logical-device creation"
+msgstr ""
+
+msgctxt "TL815"
+msgid "buffer creation"
+msgstr ""
+
+msgctxt "TL816"
+msgid "buffer memory allocation"
+msgstr ""
+
+msgctxt "TL817"
+msgid "buffer memory binding"
+msgstr ""
+
+msgctxt "TL818"
+msgid "buffer memory mapping"
+msgstr ""
+
+msgctxt "TL819"
+msgid "shader-module creation"
+msgstr ""
+
+msgctxt "TL820"
+msgid "descriptor-set layout creation"
+msgstr ""
+
+msgctxt "TL821"
+msgid "pipeline-layout creation"
+msgstr ""
+
+msgctxt "TL822"
+msgid "compute pipeline creation"
+msgstr ""
+
+msgctxt "TL823"
+msgid "descriptor-pool creation"
+msgstr ""
+
+msgctxt "TL824"
+msgid "descriptor-set allocation"
+msgstr ""
+
+msgctxt "TL825"
+msgid "command-pool creation"
+msgstr ""
+
+msgctxt "TL826"
+msgid "command-buffer allocation"
+msgstr ""
+
+msgctxt "TL827"
+msgid "command-buffer begin"
+msgstr ""
+
+msgctxt "TL828"
+msgid "command-buffer end"
+msgstr ""
+
+msgctxt "TL829"
+msgid "compute queue submission"
+msgstr ""
+
+msgctxt "TL830"
+msgid "compute queue wait"
+msgstr ""
+
+msgctxt "TL831"
+msgid "Invalid ARM64 native slot."
+msgstr ""
+
+msgctxt "TL832"
+msgid "ARM64 native slot is out of range."
+msgstr ""
+
+msgctxt "TL833"
+msgid "Unsupported ARM64 native value."
+msgstr ""
+
+msgctxt "TL834"
+msgid "Unsupported ARM64 native floating-point value."
+msgstr ""
+
+msgctxt "TL835"
+msgid "Unsupported native array access."
+msgstr ""
+
+msgctxt "TL836"
+msgid "Unsupported ARM64 native return type."
+msgstr ""
+
+msgctxt "TL837"
+msgid "ARM64 native stack frame is too large."
+msgstr ""
+
+msgctxt "TL838"
+msgid "Unsupported ARM64 native parameter."
+msgstr ""
+
+msgctxt "TL839"
+msgid "Too many ARM64 native parameters."
+msgstr ""
+
+msgctxt "TL840"
+msgid "Too many native call arguments."
+msgstr ""
+
+msgctxt "TL841"
+msgid "Native generator is too large."
+msgstr ""
+
+msgctxt "TL842"
+msgid "Unsupported ARM64 native operation."
+msgstr ""
+
+msgctxt "TL843"
+msgid "Invalid ARM64 native branch target."
+msgstr ""
+
+msgctxt "TL844"
+msgid "ARM64 native branch is out of range."
+msgstr ""
+
+msgctxt "TL845"
+msgid "GPU kernels cannot allocate local dynamic arrays."
+msgstr ""
+
+msgctxt "TL846"
+msgid "GPU arrays do not support unary arithmetic."
+msgstr ""
+
+msgctxt "TL847"
+msgid "GPU arrays do not support scalar binary operations."
+msgstr ""
+
+msgctxt "TL848"
+msgid "Mixed Single and integer native arithmetic is not supported."
+msgstr ""
+
+msgctxt "TL849"
+msgid "Only assignment of a matching array to Result is supported."
+msgstr ""
+
+msgctxt "TL850"
+msgid "A GPU array cannot be assigned to a scalar."
+msgstr ""
+
+msgctxt "TL851"
+msgid "Mixed Single compound native arithmetic is not supported."
+msgstr ""
+
+msgctxt "TL852"
+msgid "GPU array indexing requires one index."
+msgstr ""
+
+msgctxt "TL853"
+msgid "GPU indexing requires a numeric array."
+msgstr ""
+
+msgctxt "TL854"
+msgid "GPU array index must be a signed integer."
+msgstr ""
+
+msgctxt "TL855"
+msgid "Only Size() is supported on GPU arrays."
+msgstr ""
+
+msgctxt "TL856"
+msgid "Size() requires a numeric GPU array."
+msgstr ""
+
+msgctxt "TL857"
+msgid "GPU array writes require an array variable."
+msgstr ""
+
+msgctxt "TL858"
+msgid "GPU array writes are supported only on Result. Input buffers are read-only."
+msgstr ""
+
+msgctxt "TL859"
+msgid "GPU array compound assignments are not supported."
+msgstr ""
+
+msgctxt "TL860"
+msgid "\"%s\" requires two array arguments."
+msgstr ""
+
+msgctxt "TL861"
+msgid "\"%s\" requires matching numeric arrays."
+msgstr ""
+
+msgctxt "TL862"
+msgid "\"%s\" must return a matching numeric array."
+msgstr ""
+
+msgctxt "TL863"
+msgid "Native conditions require a scalar boolean expression."
+msgstr ""
+
+msgctxt "TL864"
+msgid "Native declarations inside conditional blocks are not supported."
+msgstr ""
+
+msgctxt "TL865"
+msgid "GPU case labels must match the selector type."
+msgstr ""
+
+msgctxt "TL866"
+msgid "Native loop bounds and step must be signed integers."
+msgstr ""
+
+msgctxt "TL867"
+msgid "Native loop counter must be a signed integer."
+msgstr ""
+
+msgctxt "TL868"
+msgid "GPU array types must be numeric arrays or Core.GPU vector/matrix types."
+msgstr ""
+
+msgctxt "TL869"
+msgid "GPU array types must be explicitly declared or use Core.GPU types."
+msgstr ""
+
+msgctxt "TL870"
+msgid "GPU arrays require Integer, Single, or Double elements."
+msgstr ""
+
+msgctxt "TL871"
+msgid "GPU kernels cannot capture outer variables."
+msgstr ""
+
+msgctxt "TL872"
+msgid "GPU kernel operation is not supported: \"%s\""
+msgstr ""
+
+msgctxt "TL873"
+msgid "Invalid GPU kernel branch target."
+msgstr ""
+
+msgctxt "TL874"
+msgid "GPU kernels must be non-method functions."
+msgstr ""
+
+msgctxt "TL875"
+msgid "GPU kernels must return a scalar or numeric array."
+msgstr ""
+
+msgctxt "TL876"
+msgid "GPU kernel parameters cannot be passed by reference."
+msgstr ""
+
+msgctxt "TL877"
+msgid "GPU array results require an array argument for their length."
+msgstr ""
+
+msgctxt "TL878"
+msgid "Metal does not support Double GPU values."
+msgstr ""
+
+msgctxt "TL879"
+msgid "Direct3D 12 kernels do not support explicit 64-bit integer values."
+msgstr ""
+
+msgctxt "TL880"
+msgid "Invalid GPU kernel threadgroup dimensions."
+msgstr ""
+
+msgctxt "TL881"
+msgid "Direct3D 12 kernels do not support 64-bit integer constants."
+msgstr ""
+
+msgctxt "TL882"
+msgid "GlobalThreadIndex() requires an array-returning kernel."
+msgstr ""
+
+msgctxt "TL883"
+msgid "GPU kernel result variable is missing."
+msgstr ""
+
+msgctxt "TL884"
+msgid "Unsupported native value type."
+msgstr ""
+
+msgctxt "TL885"
+msgid "Invalid native variable location."
+msgstr ""
+
+msgctxt "TL886"
+msgid "Expected a native integer."
+msgstr ""
+
+msgctxt "TL887"
+msgid "Expected a native Double."
+msgstr ""
+
+msgctxt "TL888"
+msgid "Native code generation does not support this operation."
+msgstr ""
+
+msgctxt "TL889"
+msgid "Invalid native branch target."
+msgstr ""
+
+msgctxt "TL890"
+msgid "Native branch is out of range."
+msgstr ""
+
+msgctxt "TL891"
+msgid "Unsupported native return type."
+msgstr ""
+
+msgctxt "TL892"
+msgid "GPU math functions require typed vector or matrix values."
+msgstr ""
+
+msgctxt "TL893"
+msgid "GPU integer math requires integer elements."
+msgstr ""
+
+msgctxt "TL894"
+msgid "GPU math functions require integer or floating-point elements."
+msgstr ""
+
+msgctxt "TL895"
+msgid "Dot requires matching vectors of size 2, 3, or 4."
+msgstr ""
+
+msgctxt "TL896"
+msgid "Vector size does not match its Core.GPU type."
+msgstr ""
+
+msgctxt "TL897"
+msgid "Cross requires two 3-dimensional vectors."
+msgstr ""
+
+msgctxt "TL898"
+msgid "MatrixMultiply requires matching square matrices of size 2, 3, or 4."
+msgstr ""
+
+msgctxt "TL899"
+msgid "Matrix dimensions do not match their Core.GPU types."
+msgstr ""
+
+msgctxt "TL900"
+msgid "Missing Core.GPU type \"%s\"."
+msgstr ""
+
+msgctxt "TL901"
+msgid "Core.GPU module is not initialized."
+msgstr ""
+
+msgctxt "TL902"
+msgid "Missing scalar type \"%s\"."
+msgstr ""
+
+msgctxt "TL903"
+msgid "Environment name is invalid."
+msgstr ""
+
+msgctxt "TL904"
+msgid "Environment variable is missing: \"%s\""
+msgstr ""
+
+msgctxt "TL905"
+msgid "Environment value contains NUL."
+msgstr ""
+
+msgctxt "TL906"
+msgid "Unable to set environment variable."
+msgstr ""
+
+msgctxt "TL907"
+msgid "Unable to remove environment variable."
+msgstr ""
+
+msgctxt "TL908"
+msgid "Process is closed or already started."
+msgstr ""
+
+msgctxt "TL909"
+msgid "Process argument contains NUL."
+msgstr ""
+
+msgctxt "TL910"
+msgid "Working directory contains NUL."
+msgstr ""
+
+msgctxt "TL911"
+msgid "Process executable is invalid."
+msgstr ""
+
+msgctxt "TL912"
+msgid "Unable to start process: %s"
+msgstr ""
+
+msgctxt "TL913"
+msgid "Process is not running or has been closed."
+msgstr ""
+
+msgctxt "TL914"
+msgid "Unable to wait for process: %s"
+msgstr ""
+
+msgctxt "TL915"
+msgid "Process is closed."
+msgstr ""
+
+msgctxt "TL916"
+msgid "Unable to close process: %s"
+msgstr ""
+
+msgctxt "TL917"
+msgid "Process result is uninitialized."
+msgstr ""
+
+msgctxt "TL918"
+msgid "Json.Node: node has no document."
+msgstr ""
+
+msgctxt "TL919"
+msgid "Json.Node: array index is invalid."
+msgstr ""
+
+msgctxt "TL920"
+msgid "Json.Node: expected an object."
+msgstr ""
+
+msgctxt "TL921"
+msgid "Json.Node: object key is missing."
+msgstr ""
+
+msgctxt "TL922"
+msgid "Json.Node: document is uninitialized."
+msgstr ""
+
+msgctxt "TL923"
+msgid "Json.Document.Parse: %s"
+msgstr ""
+
+msgctxt "TL924"
+msgid "Json.Document.Root: document is uninitialized."
+msgstr ""
+
+msgctxt "TL925"
+msgid "Json.Document.ToJson: document is uninitialized."
+msgstr ""
+
+msgctxt "TL926"
+msgid "Json.Document.Clone: document is uninitialized."
+msgstr ""
+
+msgctxt "TL927"
+msgid "Json.Node: string indexing requires an object."
+msgstr ""
+
+msgctxt "TL928"
+msgid "Json.Node: integer indexing requires an array."
+msgstr ""
+
+msgctxt "TL929"
+msgid "Json.Node: index must be a string or integer."
+msgstr ""
+
+msgctxt "TL930"
+msgid "Json.Node.Contains: expected an object."
+msgstr ""
+
+msgctxt "TL931"
+msgid "Json.Node.Count: expected an object or array."
+msgstr ""
+
+msgctxt "TL932"
+msgid "Json.Node.Keys: expected an object."
+msgstr ""
+
+msgctxt "TL933"
+msgid "Json.Node.AsString: expected a string."
+msgstr ""
+
+msgctxt "TL934"
+msgid "Json.Node.AsInteger: expected a signed 64-bit integer."
+msgstr ""
+
+msgctxt "TL935"
+msgid "Json.Node.AsFloat: expected a number."
+msgstr ""
+
+msgctxt "TL936"
+msgid "Json.Node.AsBoolean: expected a boolean."
+msgstr ""
+
+msgctxt "TL937"
+msgid "Json.Node.SetFloat: value must be finite."
+msgstr ""
+
+msgctxt "TL938"
+msgid "Json.Node.Add: expected an array."
+msgstr ""
+
+msgctxt "TL939"
+msgid "Json.Node.Add: expected an object."
+msgstr ""
+
+msgctxt "TL940"
+msgid "Json.Node.Add: object key already exists."
+msgstr ""
+
+msgctxt "TL941"
+msgid "Json.Node.Remove: expected an object."
+msgstr ""
+
+msgctxt "TL942"
+msgid "Json.Node.Remove: object key is missing."
+msgstr ""
+
+msgctxt "TL943"
+msgid "Json.Node.Remove: expected an array."
+msgstr ""
+
+msgctxt "TL944"
+msgid "Json.Node.Remove: array index is invalid."
+msgstr ""
+
+msgctxt "TL945"
+msgid "Json.Node.Remove: key must be a string or integer."
+msgstr ""
+
+msgctxt "TL946"
+msgid "Stream is closed or uninitialized."
+msgstr ""
+
+msgctxt "TL947"
+msgid "Stream: %s"
+msgstr ""
+
+msgctxt "TL948"
+msgid "FileStream: expected read, write, readwrite or append mode."
+msgstr ""
+
+msgctxt "TL949"
+msgid "Stream position cannot be negative."
+msgstr ""
+
+msgctxt "TL950"
+msgid "TextReader has reached the end of the stream."
+msgstr ""
+
+msgctxt "TL951"
+msgid "Read count cannot be negative."
+msgstr ""
+
+msgctxt "TL952"
+msgid "CSV size limits must be positive."
+msgstr ""
+
+msgctxt "TL953"
+msgid "CSV syntax characters must be single non-newline ASCII characters."
+msgstr ""
+
+msgctxt "TL954"
+msgid "Duplicate CSV header: \"%s\""
+msgstr ""
+
+msgctxt "TL955"
+msgid "CSV reader is closed or uninitialized."
+msgstr ""
+
+msgctxt "TL956"
+msgid "CSV reader has no current row."
+msgstr ""
+
+msgctxt "TL957"
+msgid "CSV column index is out of range."
+msgstr ""
+
+msgctxt "TL958"
+msgid "CSV writer is closed or uninitialized."
+msgstr ""
+
+msgctxt "TL959"
+msgid "WriteRow expects a Row or an array of Strings."
+msgstr ""
+
+msgctxt "TL960"
+msgid "CSV fields must be Strings."
+msgstr ""
+
+msgctxt "TL961"
+msgid "Cannot list \"%s\""
+msgstr ""
+
+msgctxt "TL962"
+msgid "Cannot create \"%s\""
+msgstr ""
+
+msgctxt "TL963"
+msgid "Cannot remove \"%s\""
+msgstr ""
+
+msgctxt "TL964"
+msgid "Refusing to remove \"%s\""
+msgstr ""
+
+msgctxt "TL965"
+msgid "Cannot move \"%s\""
+msgstr ""
+
+msgctxt "TL966"
+msgid "macOS has no installed process locale for \"%s\". The previous process locale was retained."
+msgstr ""
+
+msgctxt "TL967"
+msgid "An attribute must have at least one target."
+msgstr ""
+
+msgctxt "TL968"
+msgid "Only one attribute field may omit its initializer."
+msgstr ""
+
+msgctxt "TL969"
+msgid "\"via\" must be followed by a feature name, found \"%s\"."
+msgstr ""
+
+msgctxt "TL970"
+msgid "\"via Feature.Member\" expects a dot, found \"%s\"."
+msgstr ""
+
+msgctxt "TL971"
+msgid "\"via Feature.Member\" expects a member name, found \"%s\"."
+msgstr ""
+
+msgctxt "TL972"
+msgid "\"via Feature.Member\" expects a semicolon, found \"%s\"."
+msgstr ""
+
+msgctxt "TL973"
+msgid "Use one attribute list for a type declaration."
+msgstr ""
+
+msgctxt "TL974"
+msgid "Expected \"method\" after \"extension Type.\"."
+msgstr ""
+
+msgctxt "TL975"
+msgid "The loop count must be a whole number of at least 1."
+msgstr ""
+
+msgctxt "TL976"
+msgid "A default parameter value must be a number, string or other literal."
+msgstr ""
+
+msgctxt "TL977"
+msgid "The loop count is larger than the number of surrounding loops."
+msgstr ""
+
+msgctxt "TL978"
+msgid "Kernel dimensions must be positive integers."
+msgstr ""
+
+msgctxt "TL979"
+msgid "Kernel dimensions must be integer literals."
+msgstr ""
+
+msgctxt "TL980"
+msgid "Kernel dimensions must be between 1 and 255."
+msgstr ""
+
+msgctxt "TL981"
+msgid "Kernel threadgroup dimensions exceed the supported limits."
+msgstr ""
+
+msgctxt "TL982"
+msgid "GPU kernels cannot be combined with native, external, async, variadic, mapped, or method function flags."
+msgstr ""
+
+msgctxt "TL983"
+msgid "Qualified attribute names are not yet supported."
+msgstr ""
+
+msgctxt "TL984"
+msgid "Invalid attribute target."
+msgstr ""
+
+msgctxt "TL985"
+msgid "Attribute property is read-only."
+msgstr ""
+
+msgctxt "TL986"
+msgid "This attribute has no positional field."
+msgstr ""
+
+msgctxt "TL987"
+msgid "The required attribute field must be supplied."
+msgstr ""
+
+msgctxt "TL988"
+msgid "Division by zero in attribute default value."
+msgstr ""
+
+msgctxt "TL989"
+msgid "Attribute field defaults must be supported constant expressions."
+msgstr ""
+
+msgctxt "TL990"
+msgid "Attributes on attribute properties are not supported."
+msgstr ""
+
+msgctxt "TL991"
+msgid "Member \"%s\" is provided by features \"%s\" and \"%s\". Resolve it with \"via %s.%s\" or \"via %s.%s\"."
+msgstr ""
+
+msgctxt "TL992"
+msgid "\"via\" for \"%s\" must name one of the features that provide it."
+msgstr ""
+
+msgctxt "TL993"
+msgid "the arguments were missing or invalid"
+msgstr ""
+
+msgctxt "TL994"
+msgid "GPU kernel arguments must be numeric scalars or numeric arrays."
+msgstr ""
+
+msgctxt "TL995"
+msgid "GPU kernel array is too large."
+msgstr ""
+
+msgctxt "TL996"
+msgid "GPU kernel argument header is too large."
+msgstr ""
+
+msgctxt "TL997"
+msgid "GPU kernel input buffer is too large."
+msgstr ""
+
+msgctxt "TL998"
+msgid "Core.GPU vector and matrix values must have their declared number of elements."
+msgstr ""
+
+msgctxt "TL999"
+msgid "GPU kernel input arrays exceed the maximum buffer size."
+msgstr ""
+
+msgctxt "TL1000"
+msgid "GPU kernel array metadata exceeds the maximum buffer size."
+msgstr ""
+
+msgctxt "TL1001"
+msgid "GPU kernel input buffer exceeds the supported shader address range."
+msgstr ""
+
+msgctxt "TL1002"
+msgid "GPU kernels returning dynamic arrays require an array argument to determine the result length."
+msgstr ""
+
+msgctxt "TL1003"
+msgid "GPU kernel output array exceeds the maximum buffer size."
+msgstr ""
+
+msgctxt "TL1004"
+msgid "GPU kernel output array exceeds the supported shader address range."
+msgstr ""
+
+msgctxt "TL1005"
+msgid "GPU kernel output array is too large for thread indexing."
+msgstr ""
+
+msgctxt "TL1006"
+msgid "Unable to register Core.GPU.%s."
+msgstr ""
+
+msgctxt "TL1007"
+msgid "External ref parameters require a numeric, Boolean, record or union variable."
+msgstr ""
+
+msgctxt "TL1008"
+msgid "indexed collection"
+msgstr ""
+
+msgctxt "TL1009"
+msgid "Arguments: (%s). Expected: %s"
+msgstr ""
+
+msgctxt "TL1010"
+msgid "Native callback failed: %s"
+msgstr ""
+
+msgctxt "TL1011"
+msgid "The callback raised an exception without an object."
+msgstr ""
+
+msgctxt "TL1012"
+msgid "The handler raised an exception without an object."
+msgstr ""
+
+msgctxt "TL1013"
+msgid "UI handler failed: %s"
+msgstr ""
+
+msgctxt "TL1014"
+msgid "Execution was interrupted."
+msgstr ""
+
+msgctxt "TL1015"
+msgid "Array index is out of range."
+msgstr ""
+
+msgctxt "TL1016"
+msgid "GPU kernel dispatch exceeds the supported X group count."
+msgstr ""
+
+msgctxt "TL1017"
+msgid "GPU kernel compilation produced no reusable data."
+msgstr ""
+
+msgctxt "TL1018"
+msgid "Kernel thread dimensions must be nonzero."
+msgstr ""
+
+msgctxt "TL1019"
+msgid "Cannot listen on port %s"
+msgstr ""
+
+msgctxt "TL1020"
+msgid "Native instruction requires interpreter runtime services."
+msgstr ""
+
+msgctxt "TL1021"
+msgid "Native code generation is not implemented for this architecture."
+msgstr ""
+
+msgctxt "TL1022"
+msgid "Attempt to call a removed function."
+msgstr ""
+
+msgctxt "TL1023"
+msgid "Request must be an object."
+msgstr ""
+
+msgctxt "TL1024"
+msgid "Request ID must be a string or integer."
+msgstr ""
+
+msgctxt "TL1025"
+msgid "jsonrpc must be 2.0."
+msgstr ""
+
+msgctxt "TL1026"
+msgid "method must be a string."
+msgstr ""
+
+msgctxt "TL1027"
+msgid "A request cannot also be a response."
+msgstr ""
+
+msgctxt "TL1028"
+msgid "Internal server error."
+msgstr ""
+
+msgctxt "TL1029"
+msgid "Invalid JSON: %s"
+msgstr ""
+
+msgctxt "TL1030"
+msgid "LSP message must be an object. Batches are not supported."
+msgstr ""
+
+msgctxt "TL1031"
+msgid "Unexpected JSON-RPC response. No server request is pending."
+msgstr ""
+
+msgctxt "TL1032"
+msgid "LSP input reached EOF."
+msgstr ""
+
+msgctxt "TL1033"
+msgid "A range can only be used after \"in\" in a \"for\" loop or as a type."
+msgstr ""
+
+msgctxt "TL1034"
+msgid "Cannot load the translation file \"%s\"."
+msgstr ""
+
+msgctxt "gui.window"
+msgid "Window"
+msgstr ""
+
+msgctxt "gui.about"
+msgid "About "
+msgstr ""
+
+msgctxt "gui.hide"
+msgid "Hide "
+msgstr ""
+
+msgctxt "gui.hideOthers"
+msgid "Hide Others"
+msgstr ""
+
+msgctxt "gui.showAll"
+msgid "Show All"
+msgstr ""
+
+msgctxt "gui.quit"
+msgid "Quit "
+msgstr ""
+
+msgctxt "gui.restore"
+msgid "Restore"
+msgstr ""
+
+msgctxt "gui.move"
+msgid "Move"
+msgstr ""
+
+msgctxt "gui.size"
+msgid "Size"
+msgstr ""
+
+msgctxt "gui.minimize"
+msgid "Minimize"
+msgstr ""
+
+msgctxt "gui.maximize"
+msgid "Maximize"
+msgstr ""
+
+msgctxt "gui.close"
+msgid "Close"
+msgstr ""
+
+msgctxt "gui.undo"
+msgid "Undo"
+msgstr ""
+
+msgctxt "gui.redo"
+msgid "Redo"
+msgstr ""
+
+msgctxt "gui.cut"
+msgid "Cut"
+msgstr ""
+
+msgctxt "gui.copy"
+msgid "Copy"
+msgstr ""
+
+msgctxt "gui.paste"
+msgid "Paste"
+msgstr ""
+
+msgctxt "gui.pasteMatchStyle"
+msgid "Paste and Match Style"
+msgstr ""
+
+msgctxt "gui.delete"
+msgid "Delete"
+msgstr ""
+
+msgctxt "gui.selectAll"
+msgid "Select All"
+msgstr ""
+
+msgctxt "editor.diag.unknown"
+msgid "Unknown identifier \"{0}\""
+msgstr ""
+
+msgctxt "editor.diag.unknownMember"
+msgid "Unknown identifier \"{0}\" (did you mean \"Self.{0}\"?)"
+msgstr ""
+
+msgctxt "editor.diag.argType"
+msgid "Type mismatch: parameter \"{0}\" expects \"{1}\", got \"{2}\""
+msgstr ""
+
+msgctxt "editor.diag.assignType"
+msgid "Type mismatch: \"{0}\" is \"{1}\", but the value is \"{2}\""
+msgstr ""
+
+msgctxt "editor.diag.unusedParam"
+msgid "Parameter \"{0}\" is never used"
+msgstr ""
+
+msgctxt "editor.diag.unusedVar"
+msgid "Variable \"{0}\" is never used"
+msgstr ""
+
+msgctxt "editor.diag.neverRead"
+msgid "Value assigned to \"{0}\" is never read"
+msgstr ""
+
+msgctxt "editor.diag.unusedField"
+msgid "Private field \"{0}\" is never used"
+msgstr ""
+
+msgctxt "editor.diag.unusedMethod"
+msgid "Private method \"{0}\" is never used"
+msgstr ""
+
+msgctxt "editor.diag.unusedImport"
+msgid "Unused import \"{0}\""
+msgstr ""
+
+msgctxt "editor.diag.unreachable"
+msgid "Unreachable code after \"{0}\""
+msgstr ""
+
+msgctxt "editor.diag.selfAssign"
+msgid "\"{0}\" is assigned to itself"
+msgstr ""
+
+msgctxt "editor.diag.boolCompare"
+msgid "Comparison with a boolean constant can be simplified"
+msgstr ""
+
+msgctxt "editor.action.more"
+msgid "More actions..."
+msgstr ""
+
+msgctxt "editor.action.commentLine"
+msgid "Comment out this line"
+msgstr ""
+
+msgctxt "editor.action.goToDeclaration"
+msgid "Go to declaration"
+msgstr ""
+
+msgctxt "editor.action.findUsages"
+msgid "Find usages"
+msgstr ""
+
+msgctxt "editor.action.rename"
+msgid "Rename..."
+msgstr ""
+
+msgctxt "editor.action.reformat"
+msgid "Reformat document"
+msgstr ""
+
+msgctxt "editor.action.toggleComment"
+msgid "Toggle line comment"
+msgstr ""
+
+msgctxt "editor.action.removeBreakpoint"
+msgid "Remove breakpoint"
+msgstr ""
+
+msgctxt "editor.action.addBreakpoint"
+msgid "Add breakpoint"
+msgstr ""
+
+msgctxt "editor.hint.insert"
+msgid "Press Enter or Tab to insert"
+msgstr ""
+
+msgctxt "editor.hint.usage"
+msgid "Press Enter to go to the usage"
+msgstr ""
+
+msgctxt "editor.hint.apply"
+msgid "Press Enter to apply"
+msgstr ""
+
+msgctxt "editor.hint.rename"
+msgid "Enter to rename, Esc to cancel"
+msgstr ""
+
+msgctxt "editor.doc.params"
+msgid "Params:"
+msgstr ""
+
+msgctxt "editor.doc.returns"
+msgid "Returns:"
+msgstr ""
+
+msgctxt "editor.link.usages"
+msgid "Usages"
+msgstr ""
+
+msgctxt "editor.link.rename"
+msgid "Rename"
+msgstr ""
+
+msgctxt "editor.usages.none"
+msgid "no usages"
+msgstr ""
+
+msgctxt "editor.usages.one"
+msgid "1 usage"
+msgstr ""
+
+msgctxt "editor.usages.few"
+msgid "{0} usages"
+msgstr ""
+
+msgctxt "editor.usages.many"
+msgid "{0} usages"
+msgstr ""
+
+msgctxt "editor.footer.line"
+msgid "line"
+msgstr ""
+
+msgctxt "editor.doc.parameters"
+msgid "Parameters"
+msgstr ""
+
+msgctxt "editor.link.declaration"
+msgid "Declaration"
+msgstr ""
+
+msgctxt "editor.doc.throws"
+msgid "Throws"
+msgstr ""
+
+msgctxt "editor.doc.see"
+msgid "See"
+msgstr ""
+
+msgctxt "editor.doc.note"
+msgid "Note"
+msgstr ""
+
+msgctxt "editor.doc.example"
+msgid "Example"
+msgstr ""
+
+msgctxt "editor.detail.keyword"
+msgid "keyword"
+msgstr ""
+
+msgctxt "editor.detail.namespace"
+msgid "standard library namespace"
+msgstr ""
+
+msgctxt "editor.doc.builtinModule"
+msgid "Built-in module **{0}**."
+msgstr ""
+
+msgctxt "editor.doc.functionCount"
+msgid "- {0} functions"
+msgstr ""
+
+msgctxt "editor.doc.componentType"
+msgid "Built-in component type."
+msgstr ""
+
+msgctxt "editor.doc.builtinType"
+msgid "Built-in type."
+msgstr ""
+
+msgctxt "editor.footer.builtinType"
+msgid "Built-in type"
+msgstr ""
+
+msgctxt "editor.doc.builtinFunction"
+msgid "Built-in function."
+msgstr ""
+
+msgctxt "editor.doc.importedFrom"
+msgid "Imported from **{0}**."
+msgstr ""
+
+msgctxt "editor.doc.nativeFunction"
+msgid "{0} native function"
+msgstr ""
+
+msgctxt "editor.doc.returnValue"
+msgid "Return value of **{0}**."
+msgstr ""
+
+msgctxt "editor.doc.dependency"
+msgid "Field dependency of feature **{0}**: the component that uses the feature must declare `{1}`."
+msgstr ""
+
+msgctxt "editor.type.tinyinteger"
+msgid "8-bit signed integer. Range -128 to 127."
+msgstr ""
+
+msgctxt "editor.type.tinynatural"
+msgid "8-bit unsigned integer. Range 0 to 255."
+msgstr ""
+
+msgctxt "editor.type.smallinteger"
+msgid "16-bit signed integer. Range -32768 to 32767."
+msgstr ""
+
+msgctxt "editor.type.smallnatural"
+msgid "16-bit unsigned integer. Range 0 to 65535."
+msgstr ""
+
+msgctxt "editor.type.integer"
+msgid "32-bit signed integer. Range -2147483648 to 2147483647. Use `LongInteger` for larger values."
+msgstr ""
+
+msgctxt "editor.type.natural"
+msgid "32-bit unsigned integer. Range 0 to 4294967295."
+msgstr ""
+
+msgctxt "editor.type.longinteger"
+msgid "64-bit signed integer. Range -9223372036854775808 to 9223372036854775807. Colours (`$RRGGBBAA`) are `LongInteger` values."
+msgstr ""
+
+msgctxt "editor.type.longnatural"
+msgid "64-bit unsigned integer. Range 0 to 18446744073709551615."
+msgstr ""
+
+msgctxt "editor.type.single"
+msgid "32-bit IEEE 754 floating point number, about 7 significant digits."
+msgstr ""
+
+msgctxt "editor.type.double"
+msgid "64-bit IEEE 754 floating point number, about 15 significant digits."
+msgstr ""
+
+msgctxt "editor.type.currency"
+msgid "Fixed-point number with four decimal places, for exact money arithmetic."
+msgstr ""
+
+msgctxt "editor.type.boolean"
+msgid "Truth value: `True` or `False`. `and` / `or` evaluate both operands."
+msgstr ""
+
+msgctxt "editor.type.char"
+msgid "Single 8-bit character."
+msgstr ""
+
+msgctxt "editor.type.widechar"
+msgid "Single 16-bit (UTF-16) character."
+msgstr ""
+
+msgctxt "editor.type.string"
+msgid "Unicode text, an alias of `UnicodeString`. Characters are indexed from 0. Use `Length`, `Copy` and `Find` to work with it."
+msgstr ""
+
+msgctxt "editor.type.unicodestring"
+msgid "UTF-16 text. Characters are indexed from 0."
+msgstr ""
+
+msgctxt "editor.type.ansistring"
+msgid "8-bit code page text."
+msgstr ""
+
+msgctxt "editor.type.widestring"
+msgid "UTF-16 text managed by the system allocator, used by COM-style interfaces."
+msgstr ""
+
+msgctxt "editor.type.rawbytestring"
+msgid "Text stored as raw bytes with no code page conversion."
+msgstr ""
+
+msgctxt "editor.type.cstring"
+msgid "Pointer to a null-terminated 8-bit C string, used when calling native libraries."
+msgstr ""
+
+msgctxt "editor.type.cwidestring"
+msgid "Pointer to a null-terminated UTF-16 C string, used when calling native libraries."
+msgstr ""
+
+msgctxt "editor.type.pointer"
+msgid "Untyped memory address, used when calling native libraries."
+msgstr ""
+
+msgctxt "editor.type.auto"
+msgid "Dynamic type: a variable keeps whatever type of value it was assigned."
+msgstr ""
+
+msgctxt "editor.type.array"
+msgid "Resizable list. Declare as `array of Type`. Use `Add`, `Insert`, `Remove`, `Size()` and `Resize`. Indexed from 0."
+msgstr ""
+
+msgctxt "editor.type.bytes"
+msgid "Array of raw bytes."
+msgstr ""
+
+msgctxt "editor.type.map"
+msgid "Key/value dictionary. A literal is written `#[key: value]`."
+msgstr ""
+
+msgctxt "editor.type.attribute"
+msgid "Base type of declaration attributes such as `[Inspectable]`."
+msgstr ""
+
+msgctxt "editor.type.exception"
+msgid "Base feature of every exception type. Raise one and catch it with `except of Type`."
+msgstr ""
+
+msgctxt "editor.type.generator"
+msgid "Lazy sequence produced by a function that yields its values one at a time."
+msgstr ""
+
+msgctxt "editor.type.task"
+msgid "Handle to an asynchronous operation. Reports its status and result."
+msgstr ""
+
+msgctxt "editor.type.object"
+msgid "Base type of component instances."
+msgstr ""
+
+msgctxt "editor.type.unicodechar"
+msgid "A single Unicode character."
+msgstr ""
+
+msgctxt "editor.array.add"
+msgid "Appends a value to the end."
+msgstr ""
+
+msgctxt "editor.array.insert"
+msgid "Inserts a value before the element at `Index`."
+msgstr ""
+
+msgctxt "editor.array.remove"
+msgid "Removes the element at `Index`."
+msgstr ""
+
+msgctxt "editor.array.delete"
+msgid "Removes the elements from `Start` to `End`."
+msgstr ""
+
+msgctxt "editor.array.size"
+msgid "Number of elements."
+msgstr ""
+
+msgctxt "editor.array.resize"
+msgid "Grows or shrinks the array to `Size` elements."
+msgstr ""
+
+msgctxt "editor.array.clear"
+msgid "Removes all elements."
+msgstr ""
+
+msgctxt "editor.array.fill"
+msgid "Sets elements to `Value`. An optional start and end limit the range."
+msgstr ""
+
+msgctxt "editor.array.get"
+msgid "Element at `Index`. An optional second argument is the default."
+msgstr ""
+
+msgctxt "editor.diag.packageNotFound"
+msgid "Package \"{0}\" not found"
+msgstr ""
+
+msgctxt "editor.doc.aliasOf"
+msgid "**{0}** is an alias of `{1}`."
+msgstr ""
+
+msgctxt "editor.kind.import"
+msgid "Import"
+msgstr ""
+
+msgctxt "editor.doc.unknownReceiver"
+msgid "The type of the object before the dot is not known here."
+msgstr ""
+
+msgctxt "editor.doc.unknownReceiverDeclared"
+msgid "The type of the object is not known here. Members of this name are declared by {0}."
+msgstr ""
+
+msgctxt "editor.doc.varargs"
+msgid "The list of all arguments of a function marked @VarArgs."
+msgstr ""
+
+msgctxt "editor.kind.member"
+msgid "Member"
+msgstr ""
+
+msgctxt "editor.kind.directive"
+msgid "Preprocessor"
+msgstr ""
+
+msgctxt "editor.diag.otherPlatform"
+msgid "{0} Compiler checks are skipped on this system."
+msgstr ""
+
+msgctxt "editor.pre.if"
+msgid "Compiles the following lines only when the condition holds."
+msgstr ""
+
+msgctxt "editor.pre.else"
+msgid "Branch used when no earlier condition of this block held."
+msgstr ""
+
+msgctxt "editor.pre.end"
+msgid "Closes a conditional block."
+msgstr ""
+
+msgctxt "editor.pre.define"
+msgid "Defines a compile-time symbol."
+msgstr ""
+
+msgctxt "editor.pre.undefine"
+msgid "Removes a compile-time symbol."
+msgstr ""
+
+msgctxt "editor.pre.value"
+msgid "Inserts the value of a compile-time expression."
+msgstr ""
+
+msgctxt "editor.pre.warning"
+msgid "Reports a warning while compiling."
+msgstr ""
+
+msgctxt "editor.pre.error"
+msgid "Stops compilation with an error."
+msgstr ""
+
+msgctxt "editor.pre.break"
+msgid "Breakpoint for the debugger."
+msgstr ""
+
+msgctxt "editor.pre.compiled"
+msgid "**Here:** the code that follows is compiled."
+msgstr ""
+
+msgctxt "editor.pre.skipped"
+msgid "**Here:** the code that follows is skipped."
+msgstr ""
+
+msgctxt "editor.pre.result"
+msgid "**Condition:** `{0}` is **{1}**"
+msgstr ""
+
+msgctxt "editor.pre.invalid"
+msgid "**Condition:** `{0}` cannot be evaluated."
+msgstr ""
+
+msgctxt "editor.pre.opened"
+msgid "**Block opened by** `{0}` on line {1}."
+msgstr ""
+
+msgctxt "editor.pre.expands"
+msgid "**Expands to:** `{0}`"
+msgstr ""
+
+msgctxt "editor.pre.ignored"
+msgid "Ignored: `{0}` is already defined."
+msgstr ""
+
+msgctxt "editor.pre.ignoredLine"
+msgid "Ignored: `{0}` is already defined on line {1}."
+msgstr ""
+
+msgctxt "editor.pre.removes"
+msgid "Removes `{0}` defined on line {1}."
+msgstr ""
+
+msgctxt "editor.pre.removesBuiltin"
+msgid "Removes the built-in symbol `{0}`."
+msgstr ""
+
+msgctxt "editor.pre.removesNothing"
+msgid "No effect: `{0}` is not defined."
+msgstr ""
+
+msgctxt "editor.pre.inactive"
+msgid "No effect: this line is in a skipped branch."
+msgstr ""
+
+msgctxt "editor.pre.symbols"
+msgid "**Symbols:**"
+msgstr ""
+
+msgctxt "editor.pre.isFlag"
+msgid "`{0}`: defined"
+msgstr ""
+
+msgctxt "editor.pre.isMissing"
+msgid "`{0}`: not defined"
+msgstr ""
+
+msgctxt "editor.pre.line"
+msgid "line {0}"
+msgstr ""
+
+msgctxt "editor.pre.builtin"
+msgid "built-in"
+msgstr ""
+
+msgctxt "editor.pre.removedOn"
+msgid "removed on line {0}"
+msgstr ""
+
+msgctxt "editor.pre.parameter"
+msgid "Macro parameter."
+msgstr ""
+
+msgctxt "editor.pre.flag"
+msgid "**Defined** as a flag without a value."
+msgstr ""
+
+msgctxt "editor.pre.valueIs"
+msgid "**Value:** `{0}` ({1})"
+msgstr ""
+
+msgctxt "editor.pre.macro"
+msgid "**Macro:** evaluated at each use."
+msgstr ""
+
+msgctxt "editor.pre.call"
+msgid "**Here:** `{0}` = `{1}`"
+msgstr ""
+
+msgctxt "editor.pre.missing"
+msgid "**Not defined** here."
+msgstr ""
+
+msgctxt "editor.pre.removed"
+msgid "**Not defined** here: removed on line {0}."
+msgstr ""
+
+msgctxt "editor.pre.definedOn"
+msgid "**Defined on** line {0}."
+msgstr ""
+
+msgctxt "editor.pre.builtinSymbol"
+msgid "Built-in symbol. The editor evaluates it for the system it runs on."
+msgstr ""
+
+msgctxt "editor.pre.uses"
+msgid "**Uses in directives:** {0}"
+msgstr ""
+
+msgctxt "editor.pre.platform"
+msgid "Set when compiling for {0}."
+msgstr ""
+
+msgctxt "editor.pre.cpu"
+msgid "Set when compiling for a {0}-bit target."
+msgstr ""
+
+msgctxt "editor.pre.arch"
+msgid "Name of the target processor."
+msgstr ""
+
+msgctxt "editor.pre.native"
+msgid "True when native code generation is available."
+msgstr ""
+
+msgctxt "editor.pre.version"
+msgid "Version of the Topaz interpreter."
+msgstr ""
+
+msgctxt "editor.pre.constant"
+msgid "Boolean constant."
+msgstr ""
+
+msgctxt "editor.pre.def"
+msgid "True when the symbol is defined."
+msgstr ""
+
+msgctxt "editor.pre.ndef"
+msgid "True when the symbol is not defined."
+msgstr ""
+
+msgctxt "editor.kind.generator"
+msgid "Generator"
+msgstr ""
+
+msgctxt "editor.kind.package"
+msgid "Package"
+msgstr ""
+
+msgctxt "editor.doc.yield"
+msgid "Passes the next value to the caller of the generator and pauses until the next one is asked for."
+msgstr ""
+
+msgctxt "editor.doc.corePackage"
+msgid "Built-in package of the interpreter."
+msgstr ""
+
+msgctxt "editor.doc.packageCategory"
+msgid "**Category:** {0}"
+msgstr ""
+
+msgctxt "editor.doc.packageAuthors"
+msgid "**Authors:** {0}"
+msgstr ""
+
+msgctxt "editor.doc.packageKeywords"
+msgid "**Keywords:** {0}"
+msgstr ""
+
+msgctxt "editor.doc.packageModules"
+msgid "**Modules:** {0}"
+msgstr ""
+
+msgctxt "editor.doc.moduleOfPackage"
+msgid "Module of package **{0}**."
+msgstr ""
+
+msgctxt "editor.doc.standaloneModule"
+msgid "Standalone module file `{0}`."
+msgstr ""
+
+msgctxt "editor.doc.moduleDeclares"
+msgid "**Declares:** {0}"
+msgstr ""
+
+msgctxt "editor.kind.function"
+msgid "Function"
+msgstr ""
+
+msgctxt "editor.kind.method"
+msgid "Method"
+msgstr ""
+
+msgctxt "editor.kind.constructor"
+msgid "Constructor"
+msgstr ""
+
+msgctxt "editor.kind.type"
+msgid "Type"
+msgstr ""
+
+msgctxt "editor.kind.var"
+msgid "Variable"
+msgstr ""
+
+msgctxt "editor.kind.const"
+msgid "Constant"
+msgstr ""
+
+msgctxt "editor.kind.param"
+msgid "Parameter"
+msgstr ""
+
+msgctxt "editor.kind.property"
+msgid "Property"
+msgstr ""
+
+msgctxt "editor.kind.module"
+msgid "Module"
+msgstr ""
+
+msgctxt "editor.kind.enummember"
+msgid "Enum member"
+msgstr ""
+
+msgctxt "editor.kind.keyword"
+msgid "Keyword"
+msgstr ""
+
+msgctxt "editor.diag.unknownField"
+msgid "Attribute \"{0}\" has no field \"{1}\""
+msgstr ""
+
+msgctxt "editor.doc.attributeField"
+msgid "Field of attribute **{0}**."
+msgstr ""
+
+msgctxt "editor.diag.moduleNotFound"
+msgid "Module \"{0}\" was not found"
+msgstr ""
+
+msgctxt "editor.diag.importName"
+msgid "Module \"{0}\" has no \"{1}\""
+msgstr ""
+

@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, fpjson, jsonparser,
-  Topaz.Structure, Topaz.LSP.Protocol, Topaz.LSP.Rpc;
+  Topaz.Structure, Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.ErrorMessages;
 
 type
 
@@ -113,7 +113,8 @@ const
 function RequireObject(AData: TJSONData; const AName: String): TJSONObject;
 begin
   if (AData = nil) or (AData.JSONType <> jtObject) then
-    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be an object.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmMustBeAnObject, [AName]));
   Result := TJSONObject(AData);
 end;
 
@@ -123,7 +124,8 @@ var
 begin
   Value := AObject.Find(AName);
   if (Value = nil) or (Value.JSONType <> jtString) then
-    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be a string.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmMustBeAString, [AName]));
   Result := Value.AsUnicodeString;
 end;
 
@@ -135,7 +137,8 @@ begin
   if not (Value is TJSONNumber) or
     not (TJSONNumber(Value).NumberType in [ntInteger, ntInt64]) or
     (Value.AsInt64 < Low(Integer)) or (Value.AsInt64 > High(Integer)) then
-    raise ETopazLSPRequestError.Create(InvalidParams, AName + ' must be an LSP integer.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmMustBeAnLSPInteger, [AName]));
   Result := Value.AsInteger;
 end;
 
@@ -174,12 +177,14 @@ begin
   Line := RequireInteger(APosition, 'line');
   Column := RequireInteger(APosition, 'character');
   if (Line < 0) or (Column < 0) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Negative source position.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmNegativeSourcePosition));
   Start := 1;
   for I := 1 to Line do begin
     while (Start <= Length(AText)) and not (AText[Start] in [#10, #13]) do Inc(Start);
     if Start > Length(AText) then
-      raise ETopazLSPRequestError.Create(InvalidParams, 'Source line is outside the document.');
+      raise ETopazLSPRequestError.Create(InvalidParams, 
+          TopazMessage(tmSourceLineIsOutsideTheDocument));
     if (AText[Start] = #13) and (Start < Length(AText)) and
       (AText[Start + 1] = #10) then Inc(Start);
     Inc(Start);
@@ -187,12 +192,14 @@ begin
   Stop := Start;
   while (Stop <= Length(AText)) and not (AText[Stop] in [#10, #13]) do Inc(Stop);
   if Column > Stop - Start then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Source column is outside the line.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmSourceColumnIsOutsideTheLine));
   Result := Start + Column;
   if (Result > Start) and (Result < Stop) and
     (Ord(AText[Result - 1]) >= $D800) and (Ord(AText[Result - 1]) <= $DBFF) and
     (Ord(AText[Result]) >= $DC00) and (Ord(AText[Result]) <= $DFFF) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Source position splits a surrogate pair.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmSourcePositionSplitsASurrogatePair));
 end;
 
 function NormalizeLines(const AText: UnicodeString): UnicodeString;
@@ -388,7 +395,8 @@ begin
   ALine := RequireInteger(P, 'line');
   AColumn := RequireInteger(P, 'character');
   if (ALine < 0) or (AColumn < 0) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Negative source position.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmNegativeSourcePosition));
 end;
 
 procedure TTopazLSPServer.Completion(const ARequest, AResponse: TJSONObject);
@@ -557,7 +565,8 @@ begin
   PositionOf(ARequest, Doc, Line, Column);
   NewName := RequireString(Params(ARequest), 'newName');
   if not IsIdentifierName(NewName) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'The new name is not a valid Topaz identifier.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmTheNewNameIsNotAValid));
   Raw := LanguageQuery('references', Doc, Line, Column);
   Edits := TJSONArray.Create;
   try
@@ -872,7 +881,7 @@ constructor TTopazLSPServer.Create(AConnection: TTopazLSPRpcConnection);
 begin
   inherited Create;
   if (AConnection = nil) or AConnection.Closed then
-    raise ETopazLSPProtocolError.Create('An open LSP connection is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnOpenLSPConnectionIsRequired));
   FRpc := AConnection;
   FRpc.AddReference;
   InitializeStructure;
@@ -912,7 +921,7 @@ var
 begin
   I := FDocuments.IndexOf(UTF8Encode(AURI));
   if I < 0 then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Document is not open.');
+    raise ETopazLSPRequestError.Create(InvalidParams, TopazMessage(tmDocumentIsNotOpen));
   Result := TTopazLSPDocument(FDocuments.Objects[I]);
 end;
 
@@ -925,7 +934,8 @@ begin
   if (Options is TJSONObject) and (TJSONObject(Options).Find('indentWidth') is TJSONNumber) then
     FIndentWidth := TJSONObject(Options).Integers['indentWidth'];
   if FState <> lsCreated then
-    raise ETopazLSPRequestError.Create(InvalidRequest, 'Server was already initialized.');
+    raise ETopazLSPRequestError.Create(InvalidRequest, 
+        TopazMessage(tmServerWasAlreadyInitialized));
   Capabilities := TJSONObject.Create([
     'positionEncoding', 'utf-16',
     'textDocumentSync', TJSONObject.Create([
@@ -971,9 +981,11 @@ begin
   Content := RequireString(P, 'text');
   Version := RequireInteger(P, 'version');
   if (URI = '') or (FDocuments.IndexOf(UTF8Encode(URI)) >= 0) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Document URI is empty or already open.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmDocumentURIIsEmptyOrAlreadyOpen));
   if (not Assigned(TopazLSPLanguageQuery)) and (FProjectStructure.Modules.FindModule(URIToPath(URI)) <> nil) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Document path is already open under another URI.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmDocumentPathIsAlreadyOpenUnderAnother));
   Doc := TTopazLSPDocument.Create;
   try
     Doc.URI := URI;
@@ -1005,10 +1017,12 @@ begin
   Doc := FindDocument(RequireString(P, 'uri'));
   Version := RequireInteger(P, 'version');
   if Version <= Doc.Version then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'Document version must increase.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmDocumentVersionMustIncrease));
   Changes := Params(ARequest).Find('contentChanges');
   if (Changes = nil) or (Changes.JSONType <> jtArray) or (Changes.Count = 0) then
-    raise ETopazLSPRequestError.Create(InvalidParams, 'contentChanges must be a nonempty array.');
+    raise ETopazLSPRequestError.Create(InvalidParams, 
+        TopazMessage(tmContentChangesMustBeANonemptyArray));
   Text := Doc.Content;
   for I := 0 to Changes.Count - 1 do begin
     Change := RequireObject(Changes.Items[I], 'content change');
@@ -1019,7 +1033,8 @@ begin
       StartOffset := PositionOffset(Text, RequireObject(RangeObject.Find('start'), 'range.start'));
       EndOffset := PositionOffset(Text, RequireObject(RangeObject.Find('end'), 'range.end'));
       if EndOffset < StartOffset then
-        raise ETopazLSPRequestError.Create(InvalidParams, 'Source range is reversed.');
+        raise ETopazLSPRequestError.Create(InvalidParams, 
+            TopazMessage(tmSourceRangeIsReversed));
       Delete(Text, StartOffset, EndOffset - StartOffset);
       Insert(Replacement, Text, StartOffset);
     end;
@@ -1086,7 +1101,8 @@ begin
           PartLength := J - Start;
           if (PartLength > 0) and (Line >= 0) and (Column >= 0) then begin
             if (Line < PreviousLine) or ((Line = PreviousLine) and (Column < PreviousColumn)) then
-              raise ETopazLSPRequestError.Create(InternalError, 'Semantic tokens are not ordered.');
+              raise ETopazLSPRequestError.Create(InternalError, 
+                  TopazMessage(tmSemanticTokensAreNotOrdered));
             if (Line > PreviousLine) or (Column >= PreviousEnd) then begin
               if Line = PreviousLine then DeltaColumn := Column - PreviousColumn
               else DeltaColumn := Column;
@@ -1133,7 +1149,8 @@ begin
   PreviousResult := Params(ARequest).Find('previousResultId');
   if PreviousResult <> nil then begin
     if PreviousResult.JSONType <> jtString then
-      raise ETopazLSPRequestError.Create(InvalidParams, 'previousResultId must be a string.');
+      raise ETopazLSPRequestError.Create(InvalidParams, 
+          TopazMessage(tmPreviousResultIdMustBeAString));
     if PreviousResult.AsString = ResultID then begin
       AResponse.Add('result', TJSONObject.Create(['kind', 'unchanged', 'resultId', ResultID]));
       exit;
@@ -1170,7 +1187,8 @@ begin
       EndColumn := Diagnostic.Range.Stop.Column - 1;
       if (StartLine < 0) or (StartColumn < 0) or (EndLine < StartLine) or
         ((EndLine = StartLine) and (EndColumn < StartColumn)) then
-        raise ETopazLSPRequestError.Create(InternalError, 'Invalid diagnostic source range.');
+        raise ETopazLSPRequestError.Create(InternalError, 
+            TopazMessage(tmInvalidDiagnosticSourceRange));
       Items.Add(TJSONObject.Create([
         'range', TJSONObject.Create([
           'start', TJSONObject.Create(['line', StartLine, 'character', StartColumn]),
@@ -1194,75 +1212,86 @@ var
   IsNotification: Boolean;
 begin
   Result := '';
-  if AData = nil then exit(ErrorResponse(nil, InvalidRequest, 'Request must be an object.'));
+  if AData = nil then exit(ErrorResponse(nil, InvalidRequest, 
+      TopazMessage(tmRequestMustBeAnObject)));
   ID := AData.Find('id');
   if (ID <> nil) and not ((ID.JSONType = jtString) or
     ((ID is TJSONNumber) and
       (TJSONNumber(ID).NumberType in [ntInteger, ntInt64]) and
       (ID.AsInt64 >= Low(Integer)) and (ID.AsInt64 <= High(Integer)))) then
-    exit(ErrorResponse(nil, InvalidRequest, 'Request ID must be a string or integer.'));
+    exit(ErrorResponse(nil, InvalidRequest, TopazMessage(tmRequestIDMustBeAStringOr)));
   IsNotification := ID = nil;
   Value := AData.Find('jsonrpc');
   if (Value = nil) or (Value.JSONType <> jtString) or (Value.AsString <> '2.0') then
-    exit(ErrorResponse(ID, InvalidRequest, 'jsonrpc must be 2.0.'));
+    exit(ErrorResponse(ID, InvalidRequest, TopazMessage(tmJsonrpcMustBe20)));
   Value := AData.Find('method');
   if (Value = nil) and ((AData.Find('result') <> nil) or
     (AData.Find('error') <> nil)) then begin
-    LogError('Unexpected JSON-RPC response; no server request is pending.');
+    LogError(TopazMessage(tmUnexpectedJSONRPCResponseNoServerRequest));
     exit;
   end;
   if (Value = nil) or (Value.JSONType <> jtString) then
-    exit(ErrorResponse(ID, InvalidRequest, 'method must be a string.'));
+    exit(ErrorResponse(ID, InvalidRequest, TopazMessage(tmMethodMustBeAString)));
   if (AData.Find('result') <> nil) or (AData.Find('error') <> nil) then
-    exit(ErrorResponse(ID, InvalidRequest, 'A request cannot also be a response.'));
+    exit(ErrorResponse(ID, InvalidRequest, TopazMessage(tmARequestCannotAlsoBeAResponse)));
   Method := Value.AsUnicodeString;
   Response := TJSONObject.Create;
   try
     try
       if Method = 'exit' then begin
         if not IsNotification then
-          raise ETopazLSPRequestError.Create(InvalidRequest, 'exit must be a notification.');
+          raise ETopazLSPRequestError.Create(InvalidRequest, 
+              TopazMessage(tmExitMustBeANotification));
         if FState = lsShutdown then FExitCode := 0;
         FState := lsClosed;
         exit;
       end;
       if Method = 'initialize' then begin
         if IsNotification then
-          raise ETopazLSPRequestError.Create(InvalidRequest, 'initialize must be a request.');
+          raise ETopazLSPRequestError.Create(InvalidRequest, 
+              TopazMessage(tmInitializeMustBeARequest));
         Initialize(AData, Response);
       end else begin
         if FState = lsCreated then begin
           if IsNotification then exit;
-          raise ETopazLSPRequestError.Create(ServerNotInitialized, 'Server is not initialized.');
+          raise ETopazLSPRequestError.Create(ServerNotInitialized, 
+              TopazMessage(tmServerIsNotInitialized));
         end;
         if (FState = lsShutdown) or (FState = lsClosed) then
-          raise ETopazLSPRequestError.Create(InvalidRequest, 'Server has shut down.');
+          raise ETopazLSPRequestError.Create(InvalidRequest, 
+              TopazMessage(tmServerHasShutDown));
         if Method = 'initialized' then begin
           if not IsNotification or (FState <> lsInitializing) then
-            raise ETopazLSPRequestError.Create(InvalidRequest, 'Unexpected initialized message.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmUnexpectedInitializedMessage));
           Params(AData);
           FState := lsRunning;
         end else if Method = 'shutdown' then begin
           if IsNotification then
-            raise ETopazLSPRequestError.Create(InvalidRequest, 'shutdown must be a request.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmShutdownMustBeARequest));
           FState := lsShutdown;
           Response.Add('result', TJSONNull.Create);
         end else if FState <> lsRunning then
-          raise ETopazLSPRequestError.Create(InvalidRequest, 'initialized notification is required.')
+          raise ETopazLSPRequestError.Create(InvalidRequest, 
+              TopazMessage(tmInitializedNotificationIsRequired))
         else if (Method = 'textDocument/didOpen') or (Method = 'textDocument/didChange') or
           (Method = 'textDocument/didClose') then begin
           if not IsNotification then
-            raise ETopazLSPRequestError.Create(InvalidRequest, 'Document synchronization must be a notification.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmDocumentSynchronizationMustBeANotification));
           if Method = 'textDocument/didOpen' then DidOpen(AData)
           else if Method = 'textDocument/didChange' then DidChange(AData)
           else DidClose(AData);
         end else if Method = 'textDocument/semanticTokens/full' then begin
           if IsNotification then
-            raise ETopazLSPRequestError.Create(InvalidRequest, 'semanticTokens/full must be a request.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmSemanticTokensFullMustBeARequest));
           SemanticTokens(AData, Response);
         end else if Method = 'textDocument/diagnostic' then begin
           if IsNotification then
-            raise ETopazLSPRequestError.Create(InvalidRequest, 'textDocument/diagnostic must be a request.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmTextDocumentDiagnosticMustBeARequest));
           Diagnostics(AData, Response);
         end else if (Method = 'textDocument/completion') or (Method = 'textDocument/hover') or
           (Method = 'textDocument/signatureHelp') or (Method = 'textDocument/definition') or
@@ -1271,7 +1300,8 @@ begin
           (Method = 'textDocument/formatting') or (Method = 'textDocument/foldingRange') or
           (Method = 'textDocument/prepareRename') or (Method = 'textDocument/inlayHint') then begin
           if IsNotification then
-            raise ETopazLSPRequestError.Create(InvalidRequest, UTF8Encode(Method) + ' must be a request.');
+            raise ETopazLSPRequestError.Create(InvalidRequest, 
+                TopazMessage(tmMustBeARequest, [UTF8Encode(Method)]));
           if Method = 'textDocument/completion' then Completion(AData, Response)
           else if Method = 'textDocument/hover' then Hover(AData, Response)
           else if Method = 'textDocument/signatureHelp' then SignatureHelp(AData, Response)
@@ -1287,7 +1317,8 @@ begin
         end else if IsNotification then
           exit
         else
-          raise ETopazLSPRequestError.Create(MethodNotFound, 'Unsupported method: ' + UTF8Encode(Method));
+          raise ETopazLSPRequestError.Create(MethodNotFound, 
+              TopazMessage(tmUnsupportedMethod, [UTF8Encode(Method)]));
       end;
       if IsNotification then exit;
       Response.Add('jsonrpc', '2.0');
@@ -1301,7 +1332,7 @@ begin
       on E: Exception do begin
         LogError(E.ClassName + ': ' + E.Message);
         if not IsNotification then
-          Result := ErrorResponse(ID, InternalError, 'Internal server error.');
+          Result := ErrorResponse(ID, InternalError, TopazMessage(tmInternalServerError));
       end;
     end;
   finally
@@ -1319,10 +1350,11 @@ begin
       Data := GetJSON(UTF8Encode(AData));
     except
       on E: EJSONParser do
-        exit(ErrorResponse(nil, ParseError, 'Invalid JSON: ' + E.Message));
+        exit(ErrorResponse(nil, ParseError, TopazMessage(tmInvalidJSON, [E.Message])));
     end;
     if (Data = nil) or (Data.JSONType <> jtObject) then
-      exit(ErrorResponse(nil, InvalidRequest, 'LSP message must be an object; batches are not supported.'));
+      exit(ErrorResponse(nil, InvalidRequest, 
+          TopazMessage(tmLSPMessageMustBeAnObjectBatches)));
     Result := HandleRequest(TJSONObject(Data));
   finally
     Data.Free;

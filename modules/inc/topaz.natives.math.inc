@@ -1080,8 +1080,10 @@ function MathInRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArr
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
-  PBoolean(AResult.Data)^ := (AArguments[0].Compare(AArguments[1]) > -1) and (AArguments[0].Compare(AArguments[2]) < 1);
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(
+    AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
+  PBoolean(AResult.Data)^ := (AArguments[0].Compare(AArguments[1]) > -1) and
+    (AArguments[0].Compare(AArguments[2]) < 1);
 end;
 
 function MathEnsureRange(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -1311,7 +1313,8 @@ var
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfInbuilt];
     FuncProto.ReturnXType := VM.BasicTypeByKind(okQWord);
-    FuncProto.AddParam('NUMS', TTopazFunctionPrototypeParamProperty.Create(VM.GetGlobalType(Hash('ARRAY(LONGNATURAL)')), prfDefault));
+    FuncProto.AddParam('NUMS', TTopazFunctionPrototypeParamProperty.Create(
+      VM.GetGlobalType(Hash('ARRAY(LONGNATURAL)')), prfDefault));
     FuncProto.UpdateHash;
 
     for I := Low(Funcs) to High(Funcs) do
@@ -1341,7 +1344,8 @@ var
     FuncProto := Default(TTopazFunctionPrototype);
     FuncProto.Flags := [fpfInbuilt];
     FuncProto.ReturnXType := VM.BasicTypeByKind(okAuto);
-    FuncProto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
+    FuncProto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType,
+      prfDefault));
     FuncProto.AddParam('A', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
     FuncProto.AddParam('B', TTopazFunctionPrototypeParamProperty.Create(FuncProto.ReturnXType, prfDefault));
     FuncProto.UpdateHash;

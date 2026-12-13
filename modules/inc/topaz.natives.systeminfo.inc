@@ -24,6 +24,8 @@ type
     function DefaultValue: TTopazXObject; override;
   end;
 
+{ TSystemInfoNativeData }
+
 function TSystemInfoNativeData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
   CopyData: TSystemInfoNativeData;
@@ -41,7 +43,7 @@ end;
 function SystemInfoRawData(AObject: TTopazXObject): TSystemInfoNativeData;
 begin
   if not Assigned(AObject) or not (AObject.TypData is TSystemInfoNativeData) then
-    raise EArgumentException.Create('Expected a system information component.');
+    raise EArgumentException.Create(TopazMessage(tmExpectedASystemInformationComponent));
   Result := TSystemInfoNativeData(AObject.TypData);
 end;
 
@@ -49,7 +51,8 @@ function SystemInfoData(AObject: TTopazXObject): TSystemInfoNativeData;
 begin
   Result := SystemInfoRawData(AObject);
   if not Result.Captured then
-    raise EInvalidOperation.Create('System information snapshot has not been captured.');
+    raise EInvalidOperation.Create(
+        TopazMessage(tmSystemInformationSnapshotHasNotBeenCaptured));
 end;
 
 function SystemInfoObject(AVM: TTopazVirtualMachineBase; const AName: UnicodeString;
@@ -151,7 +154,7 @@ function SystemInfoRawText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObj
   var AResult: TTopazXObject): Boolean;
 begin
   if SystemInfoData(AArguments[0]).Availability <> siaAvailable then
-    raise EInvalidOperation.Create('Version is unavailable.');
+    raise EInvalidOperation.Create(TopazMessage(tmVersionIsUnavailable));
   AResult := SysStr(AVM, SystemInfoData(AArguments[0]).Text);
   Result := True;
 end;
@@ -240,7 +243,7 @@ var
 begin
   Data := SystemInfoData(AArguments[0]);
   if Data.Snapshot.GpuAvailability <> siaAvailable then
-    raise EInvalidOperation.Create('GPU enumeration is unavailable.');
+    raise EInvalidOperation.Create(TopazMessage(tmGPUEnumerationIsUnavailable));
   AResult := SysInt(AVM, Length(Data.Snapshot.Gpus));
   Result := True;
 end;
@@ -253,10 +256,10 @@ var
 begin
   Data := SystemInfoData(AArguments[0]);
   if Data.Snapshot.GpuAvailability <> siaAvailable then
-    raise EInvalidOperation.Create('GPU enumeration is unavailable.');
+    raise EInvalidOperation.Create(TopazMessage(tmGPUEnumerationIsUnavailable));
   Index := SysIntArg(AArguments, 1);
   if (Index < 0) or (Index >= Length(Data.Snapshot.Gpus)) then
-    raise ERangeError.Create('GPU index out of bounds.');
+    raise ERangeError.Create(TopazMessage(tmGPUIndexOutOfBounds));
   AResult := SystemInfoObject(AVM, 'GpuInfo', Data);
   SystemInfoData(AResult).ItemIndex := Index;
   Result := True;
@@ -298,8 +301,10 @@ begin
   AResult := SystemInfoObject(AVM, 'SystemInfoIntegerResult', Data);
   Value := SystemInfoData(AResult);
   Value.Availability := Data.Snapshot.Gpus[Data.ItemIndex].Identifiers;
-  if ADevice then Value.Number := Data.Snapshot.Gpus[Data.ItemIndex].DeviceId
-  else Value.Number := Data.Snapshot.Gpus[Data.ItemIndex].VendorId;
+  if ADevice then
+    Value.Number := Data.Snapshot.Gpus[Data.ItemIndex].DeviceId
+  else
+    Value.Number := Data.Snapshot.Gpus[Data.ItemIndex].VendorId;
   Result := True;
 end;
 
@@ -345,10 +350,11 @@ begin
       1: Bytes := Gpu.DedicatedSystemBytes;
       2: Bytes := Gpu.SharedSystemBytes;
     else
-      raise EArgumentException.Create('Unknown GPU memory capacity.');
+      raise EArgumentException.Create(TopazMessage(tmUnknownGPUMemoryCapacity));
     end;
     if Bytes > QWord(High(Int64)) then
-      raise ERangeError.Create('Reported GPU capacity exceeds the supported integer range.');
+      raise ERangeError.Create(
+          TopazMessage(tmReportedGPUCapacityExceedsTheSupportedInteger));
     Value.Number := Int64(Bytes);
   end;
   Result := True;
@@ -385,10 +391,12 @@ var Data: TSystemInfoNativeData;
 begin
   Data := SystemInfoData(AArguments[0]);
   if Data.Availability <> siaAvailable then
-    raise EInvalidOperation.Create('System information value is unavailable.');
+    raise EInvalidOperation.Create(TopazMessage(tmSystemInformationValueIsUnavailable));
   AResult := SysInt(AVM, Data.Number);
   Result := True;
 end;
+
+{ TSystemInfoNativeType }
 
 constructor TSystemInfoNativeType.Create(AVM: TTopazXVirtualMachine;
   const AName: UnicodeString);
@@ -462,8 +470,10 @@ begin
     NativeProperty(VM, Self, 'Name', StrType, @SystemInfoGpuName, nil);
     NativeProperty(VM, Self, 'Vendor', StrType, @SystemInfoGpuVendor, nil);
     NativeProperty(VM, Self, 'Kind', StrType, @SystemInfoGpuKind, nil);
-    NativeMethod(Self, 'TryGetVendorId', @SystemInfoGpuVendorId, M.Types[Hash('SYSTEMINFOINTEGERRESULT')], [], []);
-    NativeMethod(Self, 'TryGetDeviceId', @SystemInfoGpuDeviceId, M.Types[Hash('SYSTEMINFOINTEGERRESULT')], [], []);
+    NativeMethod(Self, 'TryGetVendorId', @SystemInfoGpuVendorId, M.Types[Hash('SYSTEMINFOINTEGERRESULT')], [],
+      []);
+    NativeMethod(Self, 'TryGetDeviceId', @SystemInfoGpuDeviceId, M.Types[Hash('SYSTEMINFOINTEGERRESULT')], [],
+      []);
     NativeMethod(Self, 'TryGetMemoryInfo', @SystemInfoGpuMemory, M.Types[Hash('GPUMEMORYINFO')], [], []);
   end else if SourceName = 'GpuMemoryInfo' then begin
     NativeProperty(VM, Self, 'Availability', StrType, @SystemInfoResultAvailability, nil);

@@ -29,6 +29,8 @@ type
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
   end;
 
+{ TTopazValueData }
+
 function TTopazValueData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
   D: TTopazValueData;
@@ -46,10 +48,10 @@ end;
 function ValueData(AObject: TTopazXObject): TTopazValueData;
 begin
   if not Assigned(AObject) or not (AObject.TypData is TTopazValueData) then
-    raise EArgumentException.Create('Expected a value component.');
+    raise EArgumentException.Create(TopazMessage(tmExpectedAValueComponent));
   Result := TTopazValueData(AObject.TypData);
   if not Result.Valid then
-    raise EInvalidOperation.Create('Value has not been initialized.');
+    raise EInvalidOperation.Create(TopazMessage(tmValueHasNotBeenInitialized));
 end;
 
 function ValueInteger(const AArguments: TTopazXObjectArray; AIndex: SizeInt;
@@ -59,7 +61,7 @@ var
 begin
   N := SysIntArg(AArguments, AIndex);
   if (N < AMin) or (N > AMax) then
-    raise ERangeError.Create('Value argument out of range.');
+    raise ERangeError.Create(TopazMessage(tmValueArgumentOutOfRange));
   Result := Integer(N);
 end;
 
@@ -68,12 +70,18 @@ var
   S: UnicodeString;
 begin
   S := TopazUpperCase(AText);
-  if S = 'TOEVEN' then Result := trmToEven
-  else if S = 'AWAYFROMZERO' then Result := trmAwayFromZero
-  else if S = 'TOWARDZERO' then Result := trmTowardZero
-  else if S = 'FLOOR' then Result := trmFloor
-  else if S = 'CEILING' then Result := trmCeiling
-  else raise EArgumentException.Create('Unknown Decimal rounding mode.');
+  if S = 'TOEVEN' then
+    Result := trmToEven
+  else if S = 'AWAYFROMZERO' then
+    Result := trmAwayFromZero
+  else if S = 'TOWARDZERO' then
+    Result := trmTowardZero
+  else if S = 'FLOOR' then
+    Result := trmFloor
+  else if S = 'CEILING' then
+    Result := trmCeiling
+  else
+    raise EArgumentException.Create(TopazMessage(tmUnknownDecimalRoundingMode));
 end;
 
 function ValueNewDecimal(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -174,7 +182,7 @@ begin
     'DateTime': D.DateTime := TTopazDateTime.Create(Year, Month, Day,
       Hour, Minute, Second, Int64(Millisecond) * 1000000);
   else
-    raise EArgumentException.Create('A current calendar value requires Date, Time, or DateTime.');
+    raise EArgumentException.Create(TopazMessage(tmACurrentCalendarValueRequiresDateTime));
   end;
   D.Valid := True;
   AResult := AArguments[0];
@@ -189,7 +197,7 @@ var
 begin
   Target := TTopazXVirtualMachine(AVM).Modules[Hash('CORE.DATETIME')].Types[Hash(APart)];
   if not AArguments[0].PerformCast(Target, AResult) then
-    raise EArgumentException.Create('Date and Time extraction requires DateTime.');
+    raise EArgumentException.Create(TopazMessage(tmDateAndTimeExtractionRequiresDateTime));
   Result := True;
 end;
 
@@ -244,7 +252,7 @@ begin
     'Time': Text := D.Time.Format(Pattern);
     'DateTime': Text := D.DateTime.Format(Pattern);
   else
-    raise EArgumentException.Create('Formatting requires a calendar date or time.');
+    raise EArgumentException.Create(TopazMessage(tmFormattingRequiresACalendarDateOrTime));
   end;
   AResult := SysStr(AVM, Text);
   Result := True;
@@ -324,7 +332,8 @@ begin
   B := ValueData(AArguments[1]).Number;
   N := TopazCheckedSubtract(A, B);
   if AArguments[0].Typ.SourceName = 'Instant' then
-    AResult := ValueResult(AVM, TTopazXVirtualMachine(AVM).Modules[Hash('CORE.DATETIME')].Types[Hash('DURATION')])
+    AResult := ValueResult(AVM, TTopazXVirtualMachine(AVM).Modules[Hash('CORE.DATETIME')].Types[
+      Hash('DURATION')])
   else
     AResult := ValueResult(AVM, AArguments[0].Typ);
   TTopazValueData(AResult.TypData).Number := N;
@@ -402,7 +411,7 @@ begin
       'DateTime': Number := Left.DateTime.DifferenceNanoseconds(Right.DateTime);
       'Instant': Number := TopazCheckedSubtract(Left.Number, Right.Number);
     else
-      raise EArgumentException.Create('Unsupported temporal subtraction.');
+      raise EArgumentException.Create(TopazMessage(tmUnsupportedTemporalSubtraction));
     end;
     AResult := ValueResult(AVM, DurationType);
     TTopazValueData(AResult.TypData).Number := Number;
@@ -415,10 +424,11 @@ begin
     else if RightType is TTopazXTypeNatural then begin
       Natural := TTopazXTypeNatural(RightType).AsLongNatural(AArguments[1]);
       if Natural > QWord(High(Int64)) then
-        raise ERangeError.Create('Date day offset exceeds signed 64-bit range.');
+        raise ERangeError.Create(TopazMessage(tmDateDayOffsetExceedsSigned64Bit));
       Offset := Int64(Natural);
     end else
-      raise EArgumentException.Create('Date arithmetic requires integer days or Date minus Date.');
+      raise EArgumentException.Create(
+          TopazMessage(tmDateArithmeticRequiresIntegerDaysOrDate));
 
     if ASubtract then
       Day := TopazDateFromDayNumber(TopazCheckedSubtract(Left.Date.DayNumber, Offset))
@@ -430,7 +440,8 @@ begin
   end;
 
   if RightType <> DurationType then
-    raise EArgumentException.Create('Temporal arithmetic requires Duration or subtraction of matching types.');
+    raise EArgumentException.Create(
+      TopazMessage(tmTemporalArithmeticRequiresDurationOrSubtractionOf));
   Right := ValueData(AArguments[1]);
   case LeftType.SourceName of
     'Time': begin
@@ -458,7 +469,7 @@ begin
       TTopazValueData(AResult.TypData).Number := Number;
     end;
   else
-    raise EArgumentException.Create('Unsupported temporal arithmetic type.');
+    raise EArgumentException.Create(TopazMessage(tmUnsupportedTemporalArithmeticType));
   end;
   Result := True;
 end;
@@ -491,7 +502,7 @@ begin
     stkGreater: Answer := Order > 0;
     stkGreaterEqual: Answer := Order >= 0;
   else
-    raise EArgumentException.Create('Unsupported calendar comparison operator.');
+    raise EArgumentException.Create(TopazMessage(tmUnsupportedCalendarComparisonOperator));
   end;
   AResult := SysBool(AVM, Answer);
   Result := True;
@@ -532,6 +543,8 @@ function ValueGreaterEqual(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObj
 begin
   Result := ValueComparison(AVM, AArguments, AResult, stkGreaterEqual);
 end;
+
+{ TTopazValueType }
 
 constructor TTopazValueType.Create(AVM: TTopazXVirtualMachine; const AName: UnicodeString);
 begin
@@ -600,7 +613,8 @@ begin
     (SourceName <> 'DateTime') then
     exit(inherited Compare(AThisTyped, AAnother));
   if not Assigned(AAnother) or (AAnother.TargetType.WithoutAlias <> Self) then
-    raise EArgumentException.Create('Calendar comparisons require matching types; extract Date or Time explicitly.');
+    raise EArgumentException.Create(
+      TopazMessage(tmCalendarComparisonsRequireMatchingTypesExtractDate));
 
   Left := ValueData(AThisTyped);
   Right := ValueData(AAnother);
@@ -649,7 +663,6 @@ var
   begin
     Proto := TTopazFunctionPrototype.Create([fpfInbuilt, fpfPublic], AReturn);
     Proto.AddParam('Left', TTopazFunctionPrototypeParamProperty.Create(Self, prfConst));
-    // Keep the right operand unconverted so mixed temporal values cannot truncate it.
     Proto.AddParam('Right', TTopazFunctionPrototypeParamProperty.Create(
       VM.BasicTypeByKind(okAuto), prfConst));
     Proto.UpdateHash;

@@ -1,5 +1,3 @@
-{ Animations }
-
 {$ifdef Windows}
 var
   PerfFrequency: Int64;
@@ -56,7 +54,8 @@ begin
       XEst := ((Ax * S + Bx) * S + Cx) * S;
       DX := (3.0 * Ax * S + 2.0 * Bx) * S + Cx;
       if Abs(DX) < 1e-6
-        then break;
+        then
+        break;
       S := S - (XEst - TargetX) / DX;
     end;
     S := EnsureRange(S, 0.0, 1.0);
@@ -69,6 +68,7 @@ end;
 
 constructor TTopazUIAnimationCubicBezier.Create(AX1, AY1, AX2, AY2: Double);
 begin
+  Self := Default(TTopazUIAnimationCubicBezier);
   X1 := EnsureRange(AX1, 0.0, 1.0);
   Y1 := AY1;
   X2 := EnsureRange(AX2, 0.0, 1.0);
@@ -132,7 +132,10 @@ begin
   case Kind of
     aekSteps: exit(SolveSteps(t));
     aekPoints: exit(SolvePoints(t));
-    aekCallback: if Assigned(Func) then exit(Func(t)) else exit(t);
+    aekCallback: if Assigned(Func) then
+      exit(Func(t))
+    else
+      exit(t);
   end;
 
   if t <= 0.0 then
@@ -694,7 +697,8 @@ begin
   for I := 0 to High(Items) do begin
     Words := AnimSplit(Items[I], ' ');
     J := 0;
-    while (J <= High(Words)) and (Words[J] = '') do Inc(J);
+    while (J <= High(Words)) and (Words[J] = '') do
+      Inc(J);
     if J > High(Words) then
       exit;
     if not AnimParseFloat(Words[J], Y) then
@@ -743,7 +747,8 @@ begin
     end;
     Prev := I - 1;
     J := I;
-    while not Known[J] do Inc(J);
+    while not Known[J] do
+      Inc(J);
     for K := I to J - 1 do
       Stops[K].X := Stops[Prev].X + (Stops[J].X - Stops[Prev].X) * (K - Prev) / (J - Prev);
     I := J + 1;
@@ -882,14 +887,19 @@ begin
       'padding': AValue := AElement^.Base.Box.Padding.Left;
       'margin': AValue := AElement^.Base.Box.Margins.Left;
       'fontsize':
-        if Length(Text.Parts) > 0 then AValue := Text.Parts[0].Font.Size
-        else Result := False;
+        if Length(Text.Parts) > 0 then
+          AValue := Text.Parts[0].Font.Size
+        else
+          Result := False;
       'background':
-        if Style.Shape.Fill.Kind = bkSolid then AValue := Style.Shape.Fill.Color;
+        if Style.Shape.Fill.Kind = bkSolid then
+          AValue := Style.Shape.Fill.Color;
       'bordercolor': AValue := Style.Shape.BorderColor;
       'color':
-        if Length(Text.Parts) > 0 then AValue := Text.Parts[0].Color
-        else Result := False;
+        if Length(Text.Parts) > 0 then
+          AValue := Text.Parts[0].Color
+        else
+          Result := False;
     else
       Result := False;
     end;
@@ -905,7 +915,10 @@ begin
   PaintOnly := False;
   with AElement^.Properties do
     case AKey of
-      'opacity': begin Style.Opacity := AValue; PaintOnly := True; end;
+      'opacity': begin
+        Style.Opacity := AValue;
+        PaintOnly := True;
+        end;
       'width': Style.Width := TTopazUILength.Px(AValue);
       'height': Style.Height := TTopazUILength.Px(AValue);
       'minwidth': Style.MinWidth := TTopazUILength.Px(AValue);
@@ -916,14 +929,26 @@ begin
       'top': Style.Top := TTopazUILength.Px(AValue);
       'right': Style.Right := TTopazUILength.Px(AValue);
       'bottom': Style.Bottom := TTopazUILength.Px(AValue);
-      'value': begin Value := AValue; PaintOnly := True; end;
-      'scrollx': begin ScrollAnimating := False; ScrollX := AValue; end;
-      'scrolly': begin ScrollAnimating := False; ScrollY := AValue; end;
+      'value': begin
+        Value := AValue;
+        PaintOnly := True;
+        end;
+      'scrollx': begin
+        ScrollAnimating := False;
+        ScrollX := AValue;
+        end;
+      'scrolly': begin
+        ScrollAnimating := False;
+        ScrollY := AValue;
+        end;
       'radius': Style.Shape.Radius := AValue;
       'borderwidth': Style.Shape.BorderWidth := AValue;
       'flexgrow': Style.FlexGrow := AValue;
       'flexshrink': Style.FlexShrink := AValue;
-      'gap': begin Style.ColumnGap := AValue; Style.RowGap := AValue; end;
+      'gap': begin
+        Style.ColumnGap := AValue;
+        Style.RowGap := AValue;
+        end;
       'columngap': Style.ColumnGap := AValue;
       'rowgap': Style.RowGap := AValue;
       'padding': AElement^.Base.Box.Padding := TTopazUIBoxPart.Create(Round(AValue));
@@ -1014,7 +1039,7 @@ begin
   El^.Dispatch(@Ev);
 end;
 
-{ TTopazUIAnimationManager (elements) }
+{ TTopazUIAnimationManager }
 
 function TTopazUIAnimationManager.AnimateElement(AElement: PTopazUIElement;
   const AKey: UnicodeString; AHasFrom: Boolean; AFromVal, AToVal, ADurationSec,

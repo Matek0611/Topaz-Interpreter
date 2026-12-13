@@ -1,5 +1,3 @@
-{ Files }
-
 type
 
   { TTUIActions }
@@ -108,6 +106,8 @@ type
 var
   TUIActions: TTUIActions;
 
+{ TTopazXRunWindow }
+
 procedure TTopazXRunWindow.Close;
 begin
   inherited Close;
@@ -119,6 +119,8 @@ begin
     Application.TUI.RunInput := nil;
   end;
 end;
+
+{ TTopazXDebugWindow }
 
 constructor TTopazXDebugWindow.Create(ATerminal: TTUITerminal);
 begin
@@ -225,6 +227,8 @@ begin
   Application.ResumeTUIDebugger(True);
 end;
 
+{ TTopazXConsoleInputBox }
+
 procedure TTopazXConsoleInputBox.HandleKey(AKey: UnicodeChar;
   AShiftState: TShiftState);
 begin
@@ -234,6 +238,8 @@ begin
   end else
     inherited HandleKey(AKey, AShiftState);
 end;
+
+{ TTopazXConsoleTerminal }
 
 constructor TTopazXConsoleTerminal.Create(const ATerminal: TTUITerminal);
 begin
@@ -289,6 +295,8 @@ begin
 
   Application.RestoreTUISettingsFocus;
 end;
+
+{ TTopazXCloseConfirmWindow }
 
 procedure TTopazXCloseConfirmWindow.Close;
 begin
@@ -468,8 +476,6 @@ begin
   Result := True;
   Application.TUI.Terminal.Stop;
 end;
-
-{ Editor actions }
 
 function TUIActionFromObject(AObject: TObject): TTUIAction;
 begin
@@ -681,6 +687,8 @@ begin
   if Result then
     Editor.OutdentSelection;
 end;
+
+{ TTopazXFindReplaceWindow }
 
 constructor TTopazXFindReplaceWindow.Create(ATerminal: TTUITerminal;
   AEditor: TTUISourceCodeEditor; AReplaceMode: Boolean);
@@ -1011,7 +1019,7 @@ begin
   Application.TUI.Terminal.Screen.Windows.Add(AboutWindow);
 end;
 
-{ Object Actions }
+{ TTopazXSettingsWindow }
 
 function TTopazXSettingsWindow.ProcessEvent(var AEvent: TTUIEvent): Boolean;
 begin
@@ -1160,6 +1168,8 @@ begin
   LanguageList.Focused := True;
   Application.TUI.Terminal.Screen.Windows.Add(Application.TUI.SettingsWnd);
 end;
+
+{ TTUIActions }
 
 procedure TTUIActions.FileNewModule(AObject: TObject);
 begin

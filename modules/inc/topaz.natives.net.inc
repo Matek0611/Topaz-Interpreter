@@ -1,4 +1,7 @@
 type
+
+  { TNetJob }
+
   TNetJob = class(TThread)
   public
     Method, Url, Body: String;
@@ -15,6 +18,8 @@ type
 var
   NetJobs: array of TNetJob = nil;
 
+{ TNetJob }
+
 constructor TNetJob.Create(const AMethod, AUrl, ABody: String; AHeaders: TStringList);
 begin
   inherited Create(True);
@@ -23,7 +28,8 @@ begin
   Url := AUrl;
   Body := ABody;
   Headers := TStringList.Create;
-  if AHeaders <> nil then Headers.AddStrings(AHeaders);
+  if AHeaders <> nil then
+    Headers.AddStrings(AHeaders);
   Status := -1;
 end;
 
@@ -67,7 +73,8 @@ begin
   Result := TStringList.Create;
   Items := SysStrings(AObject);
   for I := 0 to High(Items) do
-    if Pos(':', Items[I]) > 0 then Result.Add(Items[I]);
+    if Pos(':', Items[I]) > 0 then
+      Result.Add(Items[I]);
 end;
 
 function NetResultArray(AVM: TTopazVirtualMachineBase; AJob: TNetJob): TTopazXObject;
@@ -76,7 +83,6 @@ begin
     UTF8Decode(AJob.ResponseHeaders)]);
 end;
 
-{ Request(Method, Url, Headers, Body) -> [status, body, headers]; blocks. Status -1 = failure. }
 procedure NetWaitJob(AVM: TTopazVirtualMachineBase; AJob: TNetJob);
 var
   Depth: SizeInt;
@@ -126,7 +132,6 @@ begin
   end;
 end;
 
-{ Start(...) -> handle; the request runs on a worker thread. }
 function NetStart(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -159,8 +164,10 @@ var
   Handle: Int64;
 begin
   Handle := TextInt(AArgs, 0);
-  if (Handle >= 0) and (Handle <= High(NetJobs)) then Result := NetJobs[Handle]
-  else Result := nil;
+  if (Handle >= 0) and (Handle <= High(NetJobs)) then
+    Result := NetJobs[Handle]
+  else
+    Result := nil;
 end;
 
 function NetIsDone(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -219,7 +226,8 @@ begin
   I := VM.BasicTypeByKind(okInt64);
   B := VM.BasicTypeByKind(okBoolean);
   SA := TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)')));
-  SysAddFunc(AVM, 'CORE.NET', 'REQUEST', @NetRequest, ['METHOD', 'URL', 'HEADERS', 'BODY'], [S, S, SA, S], SA);
+  SysAddFunc(AVM, 'CORE.NET', 'REQUEST', @NetRequest, ['METHOD', 'URL', 'HEADERS', 'BODY'], [S, S, SA, S],
+    SA);
   SysAddFunc(AVM, 'CORE.NET', 'DOWNLOAD', @NetDownload, ['URL', 'PATH'], [S, S], B);
   SysAddFunc(AVM, 'CORE.NET', 'START', @NetStart, ['METHOD', 'URL', 'HEADERS', 'BODY'], [S, S, SA, S], I);
   SysAddFunc(AVM, 'CORE.NET', 'ISDONE', @NetIsDone, ['HANDLE'], [I], B);
@@ -229,6 +237,9 @@ begin
 end;
 
 type
+
+  { THttpPending }
+
   THttpPending = class
     Id: Integer;
     Method, Path, Query: String;
@@ -241,6 +252,8 @@ type
     constructor Create;
     destructor Destroy; override;
   end;
+
+  { THttpHost }
 
   THttpHost = class
   public
@@ -261,6 +274,8 @@ type
 var
   HttpHosts: array of THttpHost = nil;
 
+{ THttpPending }
+
 constructor THttpPending.Create;
 begin
   Done := TEvent.Create(nil, True, False, '');
@@ -275,6 +290,8 @@ begin
   Done.Free;
   inherited Destroy;
 end;
+
+{ THttpHost }
 
 constructor THttpHost.Create(const ARoot: String);
 begin
@@ -325,17 +342,28 @@ var
   Ext: String;
 begin
   Ext := LowerCase(ExtractFileExt(AFile));
-  if (Ext = '.html') or (Ext = '.htm') then Result := 'text/html; charset=utf-8'
-  else if Ext = '.css' then Result := 'text/css; charset=utf-8'
-  else if Ext = '.js' then Result := 'text/javascript; charset=utf-8'
-  else if Ext = '.json' then Result := 'application/json; charset=utf-8'
-  else if Ext = '.svg' then Result := 'image/svg+xml'
-  else if Ext = '.png' then Result := 'image/png'
-  else if (Ext = '.jpg') or (Ext = '.jpeg') then Result := 'image/jpeg'
-  else if Ext = '.gif' then Result := 'image/gif'
-  else if Ext = '.ico' then Result := 'image/x-icon'
-  else if Ext = '.txt' then Result := 'text/plain; charset=utf-8'
-  else Result := 'application/octet-stream';
+  if (Ext = '.html') or (Ext = '.htm') then
+    Result := 'text/html; charset=utf-8'
+  else if Ext = '.css' then
+    Result := 'text/css; charset=utf-8'
+  else if Ext = '.js' then
+    Result := 'text/javascript; charset=utf-8'
+  else if Ext = '.json' then
+    Result := 'application/json; charset=utf-8'
+  else if Ext = '.svg' then
+    Result := 'image/svg+xml'
+  else if Ext = '.png' then
+    Result := 'image/png'
+  else if (Ext = '.jpg') or (Ext = '.jpeg') then
+    Result := 'image/jpeg'
+  else if Ext = '.gif' then
+    Result := 'image/gif'
+  else if Ext = '.ico' then
+    Result := 'image/x-icon'
+  else if Ext = '.txt' then
+    Result := 'text/plain; charset=utf-8'
+  else
+    Result := 'application/octet-stream';
 end;
 
 procedure THttpHost.Handle(var ARequest: THttpRequestInfo; var AResponse: THttpResponseInfo);
@@ -346,9 +374,11 @@ var
 begin
   if (Root <> '') and ((ARequest.Method = 'GET') or (ARequest.Method = 'HEAD')) then begin
     Rel := ARequest.Path;
-    if (Rel = '') or (Rel[Length(Rel)] = '/') then Rel := Rel + 'index.html';
+    if (Rel = '') or (Rel[Length(Rel)] = '/') then
+      Rel := Rel + 'index.html';
     Base := IncludeTrailingPathDelimiter(ExpandFileName(Root));
-    Full := ExpandFileName(Base + StringReplace(Copy(Rel, 2, MaxInt), '/', DirectorySeparator, [rfReplaceAll]));
+    Full := ExpandFileName(Base + StringReplace(Copy(Rel, 2, MaxInt), '/', DirectorySeparator,
+      [rfReplaceAll]));
     if (Copy(Full, 1, Length(Base)) = Base) and FileExists(Full) and SysReadFile(Full, Raw) then begin
       AResponse.Status := 200;
       AResponse.Headers.Add('Content-Type: ' + MimeOf(Full));
@@ -400,11 +430,12 @@ var
   Handle: Int64;
 begin
   Handle := TextInt(AArgs, 0);
-  if (Handle >= 0) and (Handle <= High(HttpHosts)) then Result := HttpHosts[Handle]
-  else Result := nil;
+  if (Handle >= 0) and (Handle <= High(HttpHosts)) then
+    Result := HttpHosts[Handle]
+  else
+    Result := nil;
 end;
 
-{ Listen(Port, Root) -> handle; the server only listens on 127.0.0.1. }
 function HttpStartHost(AVM: TTopazVirtualMachineBase; AHost: THttpHost; APort: Word;
   ASecure: Boolean; const ACert, AKey, APassword: String): TTopazXObject;
 var
@@ -590,10 +621,13 @@ begin
   B := VM.BasicTypeByKind(okBoolean);
   SA := TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)')));
   SysAddFunc(AVM, 'CORE.HTTP', 'LISTEN', @HttpListen, ['PORT', 'ROOT'], [I, S], I);
-  SysAddFunc(AVM, 'CORE.HTTP', 'LISTENTLS', @HttpListenTls, ['PORT', 'ROOT', 'CERTFILE', 'KEYFILE', 'KEYPASSWORD'], [I, S, S, S, S], I);
+  SysAddFunc(AVM, 'CORE.HTTP', 'LISTENTLS', @HttpListenTls, ['PORT', 'ROOT', 'CERTFILE', 'KEYFILE',
+    'KEYPASSWORD'], [I, S, S, S, S], I);
   SysAddFunc(AVM, 'CORE.HTTP', 'NEXT', @HttpNext, ['HANDLE'], [I], SA);
   SysAddFunc(AVM, 'CORE.HTTP', 'NEXTWAIT', @HttpNextWait, ['HANDLE', 'TIMEOUT'], [I, I], SA);
-  SysAddFunc(AVM, 'CORE.HTTP', 'RESPOND', @HttpRespond, ['HANDLE', 'ID', 'STATUS', 'CONTENTTYPE', 'BODY'], [I, I, I, S, S], B);
-  SysAddFunc(AVM, 'CORE.HTTP', 'RESPONDEX', @HttpRespondEx, ['HANDLE', 'ID', 'STATUS', 'HEADERS', 'BODY'], [I, I, I, SA, S], B);
+  SysAddFunc(AVM, 'CORE.HTTP', 'RESPOND', @HttpRespond, ['HANDLE', 'ID', 'STATUS', 'CONTENTTYPE', 'BODY'],
+    [I, I, I, S, S], B);
+  SysAddFunc(AVM, 'CORE.HTTP', 'RESPONDEX', @HttpRespondEx, ['HANDLE', 'ID', 'STATUS', 'HEADERS', 'BODY'],
+    [I, I, I, SA, S], B);
   SysAddFunc(AVM, 'CORE.HTTP', 'STOP', @HttpStop, ['HANDLE'], [I], B);
 end;

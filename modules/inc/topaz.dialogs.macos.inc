@@ -1,4 +1,7 @@
 type
+
+  { TTopazDialogBlock }
+
   TTopazDialogBlock = record
     Isa: Pointer;
     Flags, Reserved: cint;
@@ -7,10 +10,14 @@ type
   end;
   PTopazDialogBlock = ^TTopazDialogBlock;
 
+  { TTopazDialogBlockDescriptor }
+
   TTopazDialogBlockDescriptor = record
     Reserved, Size: PtrUInt;
     CopyHelper, DisposeHelper: Pointer;
   end;
+
+  { TTopazDialogWait }
 
   TTopazDialogWait = record
     Done: Boolean;
@@ -68,6 +75,8 @@ type
       message 'printPanelDidEnd:returnCode:contextInfo:';
   end;
 
+  { TTopazDialogFilter }
+
   TTopazDialogFilter = record
     FileTypes: NSMutableArray;
     HasFilter, AllowAny: Boolean;
@@ -120,7 +129,7 @@ begin
   Result := TopazBlockCopy(@Block);
 
   if Result = nil then
-    raise EInvalidOperation.Create('Could not allocate an Objective-C completion block.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotAllocateAnObjectiveCCompletion));
 end;
 
 procedure TopazDialogFileCompletionInvoke(ABlock: Pointer;
@@ -166,7 +175,7 @@ begin
   AWait.Lock := NSLock.alloc.init;
 
   if not Assigned(AWait.Lock) then
-    raise EInvalidOperation.Create('Could not create a dialog completion lock.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateADialogCompletionLock));
 end;
 
 procedure TopazReleaseDialogWait(var AWait: TTopazDialogWait);
@@ -270,6 +279,8 @@ begin
     APrevious.release;
 end;
 
+{ TTopazModalButtonTarget }
+
 procedure TTopazModalButtonTarget.buttonPressed(sender: id);
 var
   Response: NSInteger;
@@ -288,6 +299,8 @@ begin
   end else
     NSApplication.sharedApplication.stopModalWithCode(Response);
 end;
+
+{ TTopazPrintPanelTarget }
 
 procedure TTopazPrintPanelTarget.printPanelDidEnd_returnCode_contextInfo(
   panel: NSPrintPanel; returnCode: NSInteger; contextInfo: Pointer);
@@ -331,7 +344,7 @@ begin
       Inc(I);
 
     if I > N then
-      raise EArgumentException.Create('Filter must contain label|patterns pairs.');
+      raise EArgumentException.Create(TopazMessage(tmFilterMustContainLabelPatternsPairs));
 
     LabelText := Copy(AFilter, StartAt, I - StartAt);
     Inc(I);
@@ -343,9 +356,9 @@ begin
     Pattern := Copy(AFilter, StartAt, I - StartAt);
 
     if (LabelText = '') or (Pattern = '') then
-      raise EArgumentException.Create('Filter labels and patterns must not be empty.');
+      raise EArgumentException.Create(TopazMessage(tmFilterLabelsAndPatternsMustNotBe));
     if Pattern[Length(Pattern)] = ';' then
-      raise EArgumentException.Create('Filter pattern lists must not end with a semicolon.');
+      raise EArgumentException.Create(TopazMessage(tmFilterPatternListsMustNotEndWith));
 
     AnyPattern := False;
     J := 1;
@@ -362,16 +375,17 @@ begin
         Extension := Copy(Extension, 3, MaxInt);
         if (Extension = '') or (Extension[1] = '.') or
           (Extension[Length(Extension)] = '.') or (Pos('..', Extension) > 0) then
-            raise EArgumentException.Create('Unsupported file filter pattern.');
+            raise EArgumentException.Create(TopazMessage(tmUnsupportedFileFilterPattern));
         for K := 1 to Length(Extension) do begin
           C := Extension[K];
           if not (((C >= 'a') and (C <= 'z')) or ((C >= 'A') and (C <= 'Z')) or
             ((C >= '0') and (C <= '9')) or (C in ['.', '_', '+', '-'])) then
-              raise EArgumentException.Create('Unsupported file filter pattern.');
+              raise EArgumentException.Create(TopazMessage(tmUnsupportedFileFilterPattern));
         end;
         Result.FileTypes.addObject(TopazDialogNSString(Extension));
       end else
-        raise EArgumentException.Create('Only * and *.extension file filters are supported.');
+        raise EArgumentException.Create(
+            TopazMessage(tmOnlyAndExtensionFileFiltersAreSupported));
       Inc(J);
     end;
 
@@ -379,7 +393,7 @@ begin
       Inc(I);
   end;
   if (N > 0) and (AFilter[N] = '|') then
-    raise EArgumentException.Create('Filter must contain label|patterns pairs.');
+    raise EArgumentException.Create(TopazMessage(tmFilterMustContainLabelPatternsPairs));
 end;
 
 procedure TopazConfigurePanelPath(APanel: NSSavePanel;
@@ -388,14 +402,16 @@ var
   Path, Directory, Name: UnicodeString;
 begin
   Path := AOptions.Path;
-  if Path = '' then Exit;
+  if Path = '' then
+    Exit;
   if AKind = dkOpenFolder then begin
     APanel.setDirectoryURL(TopazDialogPathURL(Path));
     Exit;
   end;
   Directory := ExtractFileDir(Path);
   Name := ExtractFileName(Path);
-  if Directory <> '' then APanel.setDirectoryURL(TopazDialogPathURL(Directory));
+  if Directory <> '' then
+    APanel.setDirectoryURL(TopazDialogPathURL(Directory));
   if (AKind in [dkSaveFile, dkSaveFolder]) and (Name <> '') then begin
     if (AKind = dkSaveFile) and (AOptions.DefaultExtension <> '') and
        (ExtractFileExt(Name) = '') then
@@ -411,7 +427,8 @@ var
   Wait: TTopazDialogWait;
   Block: Pointer;
 begin
-  if not Assigned(AOwner) then Exit(APanel.runModal);
+  if not Assigned(AOwner) then
+    Exit(APanel.runModal);
   TopazInitDialogWait(Wait);
   Block := nil;
   try
@@ -423,7 +440,8 @@ begin
     TopazWaitForDialog(@Wait);
     Result := Wait.Response;
   finally
-    if Assigned(Block) then TopazBlockRelease(Block);
+    if Assigned(Block) then
+      TopazBlockRelease(Block);
     TopazReleaseDialogWait(Wait);
   end;
 end;
@@ -471,7 +489,7 @@ begin
       Panel := NSSavePanel.alloc.init;
 
     if not Assigned(Panel) then
-      raise EInvalidOperation.Create('Could not create the native file dialog.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheNativeFileDialog));
 
     OwnerWindow := nil;
 
@@ -494,7 +512,8 @@ begin
       if (AKind in [dkOpenFile]) and (AOptions.Filter <> '') then
         Filter := TopazParseDialogFilter(AOptions.Filter)
       else if AOptions.Filter <> '' then
-        raise EArgumentException.Create('File filters are not supported for folder dialogs.');
+        raise EArgumentException.Create(
+            TopazMessage(tmFileFiltersAreNotSupportedForFolder));
       if Filter.HasFilter then begin
         if Filter.AllowAny then
           NSSavePanel(Panel).setAllowedFileTypes(nil)
@@ -518,11 +537,13 @@ begin
       Result.Paths := TopazGetPanelPaths(Panel, OpenPanel);
 
       if Length(Result.Paths) = 0 then
-        raise EInvalidOperation.Create('Native file dialog returned no selected path.');
+        raise EInvalidOperation.Create(
+            TopazMessage(tmNativeFileDialogReturnedNoSelectedPath));
 
       for Response := 0 to High(Result.Paths) do
         if Result.Paths[Response] = '' then
-          raise EInvalidOperation.Create('Native file dialog returned an empty selected path.');
+          raise EInvalidOperation.Create(
+              TopazMessage(tmNativeFileDialogReturnedAnEmptySelected));
 
       if (AKind = dkSaveFile) and (AOptions.DefaultExtension <> '') and
         (ExtractFileExt(Result.Paths[0]) = '') then
@@ -531,9 +552,11 @@ begin
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
-      raise EInvalidOperation.CreateFmt('Native file dialog failed (response %d).', [Response]);
+      raise EInvalidOperation.Create(
+          TopazMessage(tmNativeFileDialogFailedResponse, [Response]));
   finally
-    if Assigned(Panel) then Panel.release;
+    if Assigned(Panel) then
+      Panel.release;
     Pool.release;
   end;
 end;
@@ -543,7 +566,8 @@ var
   Wait: TTopazDialogWait;
   Block: Pointer;
 begin
-  if not Assigned(AOwner) then Exit(Alert.runModal);
+  if not Assigned(AOwner) then
+    Exit(Alert.runModal);
   TopazInitDialogWait(Wait);
   Block := nil;
   try
@@ -552,7 +576,8 @@ begin
     TopazWaitForDialog(@Wait);
     Result := Wait.Response;
   finally
-    if Assigned(Block) then TopazBlockRelease(Block);
+    if Assigned(Block) then
+      TopazBlockRelease(Block);
     TopazReleaseDialogWait(Wait);
   end;
 end;
@@ -581,7 +606,7 @@ begin
 
   try
     if not Assigned(Alert) then
-      raise EInvalidOperation.Create('Could not create the native task dialog.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheNativeTaskDialog));
 
     OwnerWindow := nil;
 
@@ -622,7 +647,8 @@ begin
     end else if (Response = 0) and (AOptions.CancelButton >= 0) then
       Result.Button := AOptions.CancelButton
     else
-      raise EInvalidOperation.Create('Task dialog ended without a configured button.');
+      raise EInvalidOperation.Create(
+          TopazMessage(tmTaskDialogEndedWithoutAConfiguredButton));
 
     Result.Accepted := Result.Button <> AOptions.CancelButton;
 
@@ -657,7 +683,8 @@ begin
   Context := TTopazLAContext.alloc.init;
   try
     if not Assigned(Context) then
-      raise EInvalidOperation.Create('Could not create the system authentication context.');
+      raise EInvalidOperation.Create(
+          TopazMessage(tmCouldNotCreateTheSystemAuthenticationContext));
 
     if AOptions.AllowFallback then
       Policy := TOPAZ_LA_POLICY_DEVICE_OWNER_AUTHENTICATION
@@ -692,9 +719,11 @@ begin
         else
           raise EInvalidOperation.Create(TopazDialogString(Wait.Error.localizedDescription));
       end else
-        raise EInvalidOperation.Create('System authentication failed without an error result.');
+        raise EInvalidOperation.Create(
+            TopazMessage(tmSystemAuthenticationFailedWithoutAnErrorResult));
     finally
-      if Assigned(Block) then TopazBlockRelease(Block);
+      if Assigned(Block) then
+        TopazBlockRelease(Block);
       TopazReleaseDialogWait(Wait);
     end;
   finally
@@ -733,15 +762,18 @@ begin
     PrintInfo := NSPrintInfo.alloc.initWithDictionary(SharedInfo.dictionary);
 
     if not Assigned(PrintInfo) then
-      raise EInvalidOperation.Create('Could not create print settings.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreatePrintSettings));
 
-    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.Copies).autorelease, NSPrintCopies);
-    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.FromPage).autorelease, NSPrintFirstPage);
-    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.ToPage).autorelease, NSPrintLastPage);
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.Copies).autorelease,
+      NSPrintCopies);
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.FromPage).autorelease,
+      NSPrintFirstPage);
+    PrintInfo.dictionary.setObject_forKey(NSNumber.numberWithInteger(AOptions.ToPage).autorelease,
+      NSPrintLastPage);
     Panel := NSPrintPanel.printPanel;
 
     if not Assigned(Panel) then
-      raise EInvalidOperation.Create('Could not create the native print panel.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheNativePrintPanel));
 
     OwnerWindow := nil;
     if Assigned(AOptions.Owner) then
@@ -753,7 +785,7 @@ begin
       Target := TTopazPrintPanelTarget.alloc.init;
 
       if not Assigned(Target) then
-        raise EInvalidOperation.Create('Could not create the print panel callback target.');
+        raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateThePrintPanelCallback));
 
       Target.Wait := @Wait;
       TTopazNSPrintPanel(Panel).beginSheetWithPrintInfo_modalForWindow_delegate_didEndSelector_contextInfo(
@@ -769,17 +801,18 @@ begin
       Result.ToPage := NSNumber(PrintInfo.dictionary.objectForKey(NSPrintLastPage)).longValue;
 
       if not Assigned(PrintInfo.printer) then
-        raise EInvalidOperation.Create('The print panel returned no printer.');
+        raise EInvalidOperation.Create(TopazMessage(tmThePrintPanelReturnedNoPrinter));
 
       Result.Printer := TopazDialogString(PrintInfo.printer.name);
 
       if Result.Printer = '' then
-        raise EInvalidOperation.Create('The print panel returned an empty printer name.');
+        raise EInvalidOperation.Create(TopazMessage(tmThePrintPanelReturnedAnEmptyPrinter));
 
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
-      raise EInvalidOperation.CreateFmt('Print panel failed (response %d).', [Response]);
+      raise EInvalidOperation.Create(
+          TopazMessage(tmPrintPanelFailedResponse, [Response]));
   finally
     if Assigned(Target) then
       Target.release;
@@ -819,7 +852,7 @@ begin
   Panel := NSColorPanel.sharedColorPanel;
   if not Assigned(Panel) then begin
     Pool.release;
-    raise EInvalidOperation.Create('Could not create the native color panel.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheNativeColorPanel));
   end;
   Target := nil;
   CompletionBlock := nil;
@@ -867,7 +900,7 @@ begin
     Target := TTopazModalButtonTarget.alloc.init;
 
     if not Assigned(Target) then
-      raise EInvalidOperation.Create('Could not create the color panel callback target.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheColorPanelCallback));
 
     Target.Wait := @Wait;
     Target.Panel := Panel;
@@ -894,7 +927,7 @@ begin
       SelectedColor := Panel.color.colorUsingColorSpaceName(NSCalibratedRGBColorSpace);
 
       if not Assigned(SelectedColor) then
-        raise EInvalidOperation.Create('Could not read the selected color.');
+        raise EInvalidOperation.Create(TopazMessage(tmCouldNotReadTheSelectedColor));
 
       Red := SelectedColor.redComponent;
       Green := SelectedColor.greenComponent;
@@ -906,7 +939,8 @@ begin
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
-      raise EInvalidOperation.CreateFmt('Color panel failed (response %d).', [Response]);
+      raise EInvalidOperation.Create(
+          TopazMessage(tmColorPanelFailedResponse, [Response]));
   finally
     if Assigned(AcceptButton) then
       AcceptButton.removeFromSuperview;
@@ -977,7 +1011,7 @@ begin
 
   if not Assigned(Panel) then begin
     Pool.release;
-    raise EInvalidOperation.Create('Could not create the native font panel.');
+    raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheNativeFontPanel));
   end;
 
   FontManager := NSFontManager.sharedFontManager;
@@ -1010,8 +1044,8 @@ begin
       AOptions.FontSize);
 
     if not Assigned(SelectedFont) then
-      raise EInvalidOperation.CreateFmt('The requested font "%s" is unavailable.',
-        [AOptions.FontName]);
+      raise EInvalidOperation.Create(
+          TopazMessage(tmTheRequestedFontIsUnavailable, [AOptions.FontName]));
     if AOptions.Bold then
       SelectedFont := FontManager.convertFont_toHaveTrait(SelectedFont, NSBoldFontMask)
     else
@@ -1021,7 +1055,8 @@ begin
     else
       SelectedFont := FontManager.convertFont_toNotHaveTrait(SelectedFont, NSItalicFontMask);
     if not Assigned(SelectedFont) then
-      raise EInvalidOperation.Create('Could not initialize the selected font traits.');
+      raise EInvalidOperation.Create(
+          TopazMessage(tmCouldNotInitializeTheSelectedFontTraits));
 
     FontManager.setSelectedFont_isMultiple(SelectedFont, False);
     Panel.setPanelFont_isMultiple(SelectedFont, False);
@@ -1044,7 +1079,7 @@ begin
     Target := TTopazModalButtonTarget.alloc.init;
 
     if not Assigned(Target) then
-      raise EInvalidOperation.Create('Could not create the font panel callback target.');
+      raise EInvalidOperation.Create(TopazMessage(tmCouldNotCreateTheFontPanelCallback));
 
     Target.Wait := @Wait;
     Target.Panel := Panel;
@@ -1071,21 +1106,23 @@ begin
       SelectedFont := FontManager.selectedFont;
 
       if not Assigned(SelectedFont) then
-        raise EInvalidOperation.Create('Could not read the selected font.');
+        raise EInvalidOperation.Create(TopazMessage(tmCouldNotReadTheSelectedFont));
 
       Traits := FontManager.traitsOfFont(SelectedFont);
       Result.FontName := TopazDialogString(SelectedFont.fontName);
       Result.FontSize := SelectedFont.pointSize;
 
       if (Result.FontName = '') or (Result.FontSize <= 0) then
-        raise EInvalidOperation.Create('The font panel returned invalid font settings.');
+        raise EInvalidOperation.Create(
+            TopazMessage(tmTheFontPanelReturnedInvalidFontSettings));
 
       Result.Bold := (Traits and NSBoldFontMask) <> 0;
       Result.Italic := (Traits and NSItalicFontMask) <> 0;
       Result.Accepted := True;
       Result.Status := 'accepted';
     end else if Response <> 0 then
-      raise EInvalidOperation.CreateFmt('Font panel failed (response %d).', [Response]);
+      raise EInvalidOperation.Create(
+          TopazMessage(tmFontPanelFailedResponse, [Response]));
   finally
     if Assigned(AcceptButton) then
       AcceptButton.removeFromSuperview;
@@ -1144,6 +1181,6 @@ begin
     dkFont:
       Result := TopazShowFontDialog(AOptions);
   else
-    raise EInvalidOperation.Create('Unsupported dialog kind.');
+    raise EInvalidOperation.Create(TopazMessage(tmUnsupportedDialogKind));
   end;
 end;

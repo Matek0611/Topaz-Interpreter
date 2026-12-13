@@ -5,7 +5,7 @@ unit Topaz.SystemInfo;
 interface
 
 uses
-  SysUtils;
+  SysUtils, Topaz.ErrorMessages;
 
 type
 
@@ -94,13 +94,13 @@ begin
       Line := Trim(UTF8Decode(Lines[I]));
       if (Line = '') or (Line[1] = '#') then continue;
       P := Pos('=', Line);
-      if P = 0 then raise EConvertError.Create('Malformed os-release line');
+      if P = 0 then raise EConvertError.Create(TopazMessage(tmMalformedOsReleaseLine));
       if Copy(Line, 1, P - 1) <> AKey then continue;
       Value := Copy(Line, P + 1, MaxInt);
       if (Length(Value) > 0) and ((Value[1] = '"') or (Value[1] = '''')) then begin
         Quote := Value[1];
         if (Length(Value) < 2) or (Value[Length(Value)] <> Quote) then
-          raise EConvertError.Create('Malformed quoted os-release value');
+          raise EConvertError.Create(TopazMessage(tmMalformedQuotedOsReleaseValue));
         Delete(Value, Length(Value), 1);
         Delete(Value, 1, 1);
         if Quote = '"' then begin
@@ -226,7 +226,8 @@ begin
     Factory := nil;
     Status := CreateFactory(Factory1Guid, Factory);
     if Status < 0 then
-      raise Exception.CreateFmt('CreateDXGIFactory1 failed (%.8x)', [Cardinal(Status)]);
+      raise Exception.Create(
+          TopazMessage(tmCreateDXGIFactory1Failed8x, [Cardinal(Status)]));
     try
       I := 0;
       while True do begin
@@ -234,12 +235,13 @@ begin
         Status := TDxgiEnumAdapters(PPComVTable(Factory)^^[12])(Factory, I, Adapter);
         if Status = DxgiNotFound then break;
         if Status < 0 then
-          raise Exception.CreateFmt('EnumAdapters1 failed (%.8x)', [Cardinal(Status)]);
+          raise Exception.Create(
+              TopazMessage(tmEnumAdapters1Failed8x, [Cardinal(Status)]));
         try
           FillChar(Desc, SizeOf(Desc), 0);
           Status := TDxgiGetDesc(PPComVTable(Adapter)^^[10])(Adapter, Desc);
           if Status < 0 then
-            raise Exception.CreateFmt('GetDesc1 failed (%.8x)', [Cardinal(Status)]);
+            raise Exception.Create(TopazMessage(tmGetDesc1Failed8x, [Cardinal(Status)]));
           N := Length(AResult.Gpus);
           SetLength(AResult.Gpus, N + 1);
           AResult.Gpus[N].Name := UnicodeString(PWideChar(@Desc.Description[0]));
@@ -290,7 +292,7 @@ begin
   Version.Size := SizeOf(Version);
   Pointer(RtlVersion) := GetProcAddress(GetModuleHandleW('ntdll.dll'), 'RtlGetVersion');
   if not Assigned(RtlVersion) or (RtlVersion(Version) <> 0) then
-    raise Exception.Create('RtlGetVersion failed');
+    raise Exception.Create(TopazMessage(tmRtlGetVersionFailed));
   AResult.OsVersion := UnicodeString(Format('%d.%d.%d', [Version.Major, Version.Minor, Version.Build]));
   AResult.OsVersionAvailability := siaAvailable;
   AResult.KernelVersion := AResult.OsVersion;
@@ -360,7 +362,7 @@ begin
   if N = 0 then exit;
   SetLength(Buffer, N);
   if SystemInfoSysctlByName(PChar(AName), @Buffer[1], N, nil, 0) <> 0 then
-    raise Exception.Create('sysctlbyname failed: ' + AName);
+    raise Exception.Create(TopazMessage(tmSysctlbynameFailed, [AName]));
   if (N > 0) and (Buffer[N] = #0) then Dec(N);
   SetLength(Buffer, N);
   Result := UTF8Decode(Buffer);
@@ -380,7 +382,7 @@ var
 begin
   FillChar(U, SizeOf(U), 0);
   if SystemInfoUname(U) <> 0 then
-    raise Exception.Create('uname failed');
+    raise Exception.Create(TopazMessage(tmUnameFailed));
   AResult.KernelName := UTF8Decode(AnsiString(PAnsiChar(@U.SysName[0])));
   AResult.KernelVersion := UTF8Decode(AnsiString(PAnsiChar(@U.Release[0])));
   AResult.OperatingSystemArchitecture := SystemInfoArchitecture(
@@ -426,7 +428,7 @@ begin
   end;
   {$endif}
   if (Count <= 0) or (Count > High(Integer)) then
-    raise Exception.Create('sysconf processor count failed');
+    raise Exception.Create(TopazMessage(tmSysconfProcessorCountFailed));
   AResult.LogicalProcessorCount := Count;
   AResult.CpuIdentity := siaNotReported;
   if (AResult.CpuVendor <> '') or (AResult.CpuModel <> '') then

@@ -6,7 +6,7 @@ unit Topaz.Gtk;
 interface
 
 uses
-  SysUtils, CTypes, dynlibs;
+  SysUtils, CTypes, dynlibs, Topaz.ErrorMessages;
 
 type
   PGtkWidget = Pointer;
@@ -444,7 +444,7 @@ begin
       break;
   end;
   if P = nil then
-    raise EOSError.Create('The GTK 3 libraries do not provide ' + AName + '.');
+    raise EOSError.Create(TopazMessage(tmTheGTK3LibrariesDoNotProvide, [AName]));
   Pointer(ATarget) := P;
 end;
 
@@ -459,8 +459,8 @@ begin
   for I := 0 to High(LibraryNames) do begin
     Libraries[I] := LoadLibrary(LibraryNames[I]);
     if Libraries[I] = NilHandle then
-      raise EOSError.Create('The graphical interface requires GTK 3; cannot load ' +
-        LibraryNames[I] + '.');
+      raise EOSError.Create(
+          TopazMessage(tmTheGraphicalInterfaceRequiresGTK3Cannot, [LibraryNames[I]]));
   end;
   ResolveAll;
   Loaded := True;
@@ -486,7 +486,7 @@ begin
     exit;
   gdk_set_allowed_backends('x11,*');
   if gtk_init_check(nil, nil) = 0 then
-    raise EOSError.Create('Cannot open a display for the graphical interface.');
+    raise EOSError.Create(TopazMessage(tmCannotOpenADisplayForTheGraphical));
   DisplayReady := True;
   ApplyCompactStyle;
 end;

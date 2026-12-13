@@ -1,5 +1,8 @@
 type
   PTopazGtkMenu = ^TTopazGtkMenu;
+
+  { TTopazGtkMenu }
+
   TTopazGtkMenu = record
     Widget: PGtkWidget;
     Accelerators: Pointer;
@@ -7,6 +10,9 @@ type
   end;
 
   PTopazGtkChoice = ^TTopazGtkChoice;
+
+  { TTopazGtkChoice }
+
   TTopazGtkChoice = record
     Item: PTopazUIContextMenuItem;
     Value: UnicodeString;
@@ -19,7 +25,8 @@ procedure GtkMenuActivated(AWidget, AData: Pointer); cdecl;
 var
   Item: PTopazUIContextMenuItem;
 begin
-  if GtkBuildingMenu then exit;
+  if GtkBuildingMenu then
+    exit;
   Item := PTopazUIContextMenuItem(AData);
   Item^.Activate;
 end;
@@ -28,7 +35,8 @@ procedure GtkChoiceActivated(AWidget, AData: Pointer); cdecl;
 var
   Choice: PTopazGtkChoice;
 begin
-  if GtkBuildingMenu then exit;
+  if GtkBuildingMenu then
+    exit;
   Choice := PTopazGtkChoice(AData);
   Choice^.Item^.Text := Choice^.Value;
   Choice^.Item^.Activate;
@@ -178,6 +186,8 @@ begin
   Window^.MenuMeta := Meta;
 end;
 
+{ TTopazUIMainMenu }
+
 procedure TTopazUIMainMenu.Init(AWindow: PTopazUIWindow);
 begin
   Metadata := nil;
@@ -206,6 +216,8 @@ begin
     for I := 0 to High(TopazApplication^.Windows) do
       GtkApplyMainMenu(TopazApplication^.Windows[I]);
 end;
+
+{ TTopazUIContextMenu }
 
 procedure TTopazUIContextMenu.Init;
 begin
@@ -264,6 +276,8 @@ begin
   gtk_menu_popup_at_rect(PTopazGtkMenu(Metadata)^.Widget,
     gtk_layout_get_bin_window(GtkWindowCanvas(Window)), @Rect, 1, 1, nil);
 end;
+
+{ TTopazUIApplication }
 
 procedure TTopazUIApplication.PublishTasks;
 begin

@@ -131,25 +131,46 @@ type
       AGetter: Boolean): TTopazXFunctionOverload; override;
   end;
 
-function StreamMemory_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function StreamMemory_FromText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function StreamMemory_ToText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_OpenFile(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_ReadText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_WriteText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_GetLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_GetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_SetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_Flush(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function TextReader_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function TextReaderLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function TextReader_ReadLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function TextReader_ReadAll(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function TextWriter_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_ReadBytes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_WriteBytes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
-function Stream_EndOfStream(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean; forward;
+function StreamMemory_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function StreamMemory_FromText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function StreamMemory_ToText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_OpenFile(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_ReadText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_WriteText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_GetLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_GetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_SetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_Flush(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function TextReader_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function TextReaderLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function TextReader_ReadLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function TextReader_ReadAll(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function TextWriter_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_ReadBytes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_WriteBytes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+function Stream_EndOfStream(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean; forward;
+
+{ TTopazNativeStreamData }
 
 destructor TTopazNativeStreamData.Destroy;
 begin
@@ -169,6 +190,8 @@ begin
     Data.Handle.AddReference;
   Result := Data;
 end;
+
+{ TTopazNativeTextData }
 
 destructor TTopazNativeTextData.Destroy;
 begin
@@ -193,6 +216,8 @@ begin
   Result := Data;
 end;
 
+{ TTopazNativeDialectData }
+
 function TTopazNativeDialectData.Clone(
   ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
@@ -208,6 +233,8 @@ begin
   Data.MaxRecordLength := MaxRecordLength;
   Result := Data;
 end;
+
+{ TTopazNativeCsvReaderData }
 
 destructor TTopazNativeCsvReaderData.Destroy;
 begin
@@ -253,6 +280,8 @@ begin
   Result := Data;
 end;
 
+{ TTopazNativeCsvWriterData }
+
 destructor TTopazNativeCsvWriterData.Destroy;
 begin
   FreeAndNil(Writer);
@@ -293,6 +322,8 @@ begin
   Result := Data;
 end;
 
+{ TTopazNativeRowData }
+
 function TTopazNativeRowData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
   Data: TTopazNativeRowData;
@@ -301,6 +332,8 @@ begin
   Data.Fields := Copy(Fields, 0, Length(Fields));
   Result := Data;
 end;
+
+{ TTopazXTypeNativeMemoryStream }
 
 constructor TTopazXTypeNativeMemoryStream.Create(AVM: TTopazXVirtualMachine);
 begin
@@ -352,6 +385,8 @@ begin
   inherited FinalizeObject(AObject);
 end;
 
+{ TTopazXTypeNativeFileStream }
+
 constructor TTopazXTypeNativeFileStream.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
@@ -400,6 +435,8 @@ begin
   inherited FinalizeObject(AObject);
 end;
 
+{ TTopazXTypeNativeTextReader }
+
 constructor TTopazXTypeNativeTextReader.Create(AVM: TTopazXVirtualMachine);
 begin
   inherited Create;
@@ -446,6 +483,8 @@ begin
   AObject.TypData := nil;
   inherited FinalizeObject(AObject);
 end;
+
+{ TTopazXTypeNativeTextWriter }
 
 constructor TTopazXTypeNativeTextWriter.Create(AVM: TTopazXVirtualMachine);
 begin
@@ -497,36 +536,41 @@ begin
   else if Assigned(AObject) and (AObject.TypData is TTopazNativeTextData) then
     Result := TTopazNativeTextData(AObject.TypData).Handle;
   if (Result = nil) or Result.Closed then
-    RaiseAssertionFailure(AVM, 'Stream is closed or uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmStreamIsClosedOrUninitialized));
 end;
 
 procedure StreamError(AVM: TTopazVirtualMachineBase; E: Exception);
 begin
-  RaiseAssertionFailure(AVM, 'Stream: ' + UnicodeString(E.Message));
+  RaiseAssertionFailure(AVM, TopazMessage(tmStream, [UnicodeString(E.Message)]));
 end;
 
-function StreamMemory_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function StreamMemory_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var Data: TTopazNativeStreamData;
 begin
   Data := TTopazNativeStreamData(AArguments[0].TypData);
-  if Assigned(Data.Handle) then Data.Handle.ReleaseReference;
+  if Assigned(Data.Handle) then
+    Data.Handle.ReleaseReference;
   Data.Handle := TTopazStreamHandle.Create(TMemoryStream.Create);
   AResult := AArguments[0];
   Result := True;
 end;
 
-function StreamMemory_FromText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function StreamMemory_FromText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var Bytes: RawByteString; H: TTopazStreamHandle;
 begin
   StreamMemory_New(AVM, AArguments, AResult);
   H := StreamHandle(AVM, AArguments[0]);
   Bytes := UTF8Encode(TextArg(AArguments, 1));
-  if Length(Bytes) > 0 then H.WriteBytes(Bytes[1], Length(Bytes));
+  if Length(Bytes) > 0 then
+    H.WriteBytes(Bytes[1], Length(Bytes));
   H.Stream.Position := 0;
   Result := True;
 end;
 
-function StreamMemory_ToText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function StreamMemory_ToText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; P: Int64; Text: UnicodeString;
 begin
   H := StreamHandle(AVM, AArguments[0]);
@@ -539,47 +583,65 @@ begin
       H.Stream.Position := P;
     end;
     AResult := SysStr(AVM, Text);
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   Result := True;
 end;
 
-function Stream_OpenFile(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_OpenFile(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var Mode, Path: UnicodeString; Flags: Word; S: TFileStream; Data: TTopazNativeStreamData;
 begin
   Path := TextArg(AArguments, 1);
   Mode := LowerCase(TextArg(AArguments, 2));
-  if (Mode = '') or (Mode = 'read') then Flags := fmOpenRead or fmShareDenyNone
-  else if Mode = 'write' then Flags := fmCreate
-  else if Mode = 'readwrite' then Flags := fmOpenReadWrite or fmShareDenyNone
+  if (Mode = '') or (Mode = 'read') then
+    Flags := fmOpenRead or fmShareDenyNone
+  else if Mode = 'write' then
+    Flags := fmCreate
+  else if Mode = 'readwrite' then
+    Flags := fmOpenReadWrite or fmShareDenyNone
   else if Mode = 'append' then begin
-    if FileExists(UTF8Encode(Path)) then Flags := fmOpenReadWrite or fmShareDenyNone
-    else Flags := fmCreate;
+    if FileExists(UTF8Encode(Path)) then
+      Flags := fmOpenReadWrite or fmShareDenyNone
+    else
+      Flags := fmCreate;
   end else begin
-    RaiseAssertionFailure(AVM, 'FileStream: expected read, write, readwrite or append mode.');
+    RaiseAssertionFailure(AVM, 
+        TopazMessage(tmFileStreamExpectedReadWriteReadwriteOrAppend));
     Exit(False);
   end;
   try
     S := TFileStream.Create(UTF8Encode(Path), Flags);
-    if Mode = 'append' then S.Position := S.Size;
+    if Mode = 'append' then
+      S.Position := S.Size;
     Data := TTopazNativeStreamData(AArguments[0].TypData);
-    if Assigned(Data.Handle) then Data.Handle.ReleaseReference;
+    if Assigned(Data.Handle) then
+      Data.Handle.ReleaseReference;
     Data.Handle := TTopazStreamHandle.Create(S);
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   AResult := AArguments[0];
   Result := True;
 end;
 
-function Stream_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; Data: TTopazNativeTextData;
 begin
   if AArguments[0].TypData is TTopazNativeStreamData then begin
     H := TTopazNativeStreamData(AArguments[0].TypData).Handle;
-    if Assigned(H) then H.Close;
+    if Assigned(H) then
+      H.Close;
   end else begin
     Data := TTopazNativeTextData(AArguments[0].TypData);
     H := Data.Handle;
     if Assigned(H) then begin
-      if not Data.LeaveOpen then H.Close;
+      if not Data.LeaveOpen then
+        H.Close;
       Data.Handle := nil;
       H.ReleaseReference;
     end;
@@ -587,67 +649,87 @@ begin
   Result := True;
 end;
 
-function Stream_ReadText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_ReadText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; Count: SizeInt;
 begin
   H := StreamHandle(AVM, AArguments[0]);
   Count := 0;
-  if Length(AArguments) > 1 then Count := SysIntArg(AArguments, 1);
+  if Length(AArguments) > 1 then
+    Count := SysIntArg(AArguments, 1);
   try
     AResult := SysStr(AVM, H.ReadText(Count, Length(AArguments) = 1));
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   Result := True;
 end;
 
-function Stream_WriteText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_WriteText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; Bytes: RawByteString;
 begin
   H := StreamHandle(AVM, AArguments[0]);
   Bytes := UTF8Encode(TextArg(AArguments, 1));
   try
-    if Length(Bytes) > 0 then H.WriteBytes(Bytes[1], Length(Bytes));
+    if Length(Bytes) > 0 then
+      H.WriteBytes(Bytes[1], Length(Bytes));
     AResult := SysInt(AVM, Length(Bytes));
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   Result := True;
 end;
 
-function Stream_GetLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_GetLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   AResult := SysInt(AVM, StreamHandle(AVM, AArguments[0]).Stream.Size);
   Result := True;
 end;
 
-function Stream_GetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_GetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   AResult := SysInt(AVM, StreamHandle(AVM, AArguments[0]).Stream.Position);
   Result := True;
 end;
 
-function Stream_SetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_SetPosition(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; P: Int64;
 begin
   H := StreamHandle(AVM, AArguments[0]);
   P := SysIntArg(AArguments, 1);
-  if P < 0 then RaiseAssertionFailure(AVM, 'Stream position cannot be negative.');
+  if P < 0 then
+    RaiseAssertionFailure(AVM, TopazMessage(tmStreamPositionCannotBeNegative));
   try
     H.Stream.Position := P;
     AResult := SysInt(AVM, H.Stream.Position);
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   Result := True;
 end;
 
-function Stream_Flush(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function Stream_Flush(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   StreamHandle(AVM, AArguments[0]);
   Result := True;
 end;
 
-function TextReader_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function TextReader_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; Data: TTopazNativeTextData;
 begin
   H := StreamHandle(AVM, AArguments[1]);
   Data := TTopazNativeTextData(AArguments[0].TypData);
-  if Assigned(Data.Handle) then Data.Handle.ReleaseReference;
+  if Assigned(Data.Handle) then
+    Data.Handle.ReleaseReference;
   H.AddReference;
   Data.Handle := H;
   Data.LeaveOpen := TTopazXTypeBoolean(AArguments[2].TargetType).AsBoolean(AArguments[2]);
@@ -655,24 +737,30 @@ begin
   Result := True;
 end;
 
-function TextWriter_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function TextWriter_New(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := TextReader_New(AVM, AArguments, AResult);
 end;
 
-function TextReader_ReadLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function TextReader_ReadLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 var H: TTopazStreamHandle; Line: UnicodeString;
 begin
   H := StreamHandle(AVM, AArguments[0]);
   try
     if not H.ReadLine(Line) then
-      RaiseAssertionFailure(AVM, 'TextReader has reached the end of the stream.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmTextReaderHasReachedTheEndOfThe));
     AResult := SysStr(AVM, Line);
-  except on E: Exception do StreamError(AVM, E); end;
+  except
+    on E: Exception do
+      StreamError(AVM, E);
+    end;
   Result := True;
 end;
 
-function TextReader_ReadAll(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function TextReader_ReadAll(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := Stream_ReadText(AVM, AArguments, AResult);
 end;
@@ -699,7 +787,7 @@ begin
   Handle := StreamHandle(AVM, AArguments[0]);
   Count := SysIntArg(AArguments, 1);
   if Count < 0 then
-    RaiseAssertionFailure(AVM, 'Read count cannot be negative.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmReadCountCannotBeNegative));
   Count := Min(Count, Max(Int64(0), Handle.Stream.Size - Handle.Stream.Position));
   SetLength(Bytes, Count);
   if Count > 0 then
@@ -741,7 +829,7 @@ var
   Data: TTopazNativeDialectData;
 begin
   if not (AObject.TypData is TTopazNativeDialectData) then
-    raise EArgumentException.Create('Expected a Csv.Dialect.');
+    raise EArgumentException.Create(TopazMessage(tmExpectedACsvDialect));
   Data := TTopazNativeDialectData(AObject.TypData);
   Result := TTopazCsvDialect.Standard;
   Result.Delimiter := AnsiChar(Data.Delimiter);
@@ -772,7 +860,7 @@ begin
     'GETMAXFIELDLENGTH': AResult := SysInt(AVM, Data.MaxFieldLength);
     'GETMAXRECORDLENGTH': AResult := SysInt(AVM, Data.MaxRecordLength);
   else
-    raise EInvalidOperation.Create('Unknown CSV dialect property.');
+    raise EInvalidOperation.Create(TopazMessage(tmUnknownCSVDialectProperty));
   end;
   Result := True;
 end;
@@ -792,7 +880,7 @@ begin
   else if (Name = 'SETMAXFIELDLENGTH') or (Name = 'SETMAXRECORDLENGTH') then begin
     Count := SysIntArg(AArguments, 1);
     if Count < 1 then
-      RaiseAssertionFailure(AVM, 'CSV size limits must be positive.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmCSVSizeLimitsMustBePositive));
     if Name = 'SETMAXFIELDLENGTH' then
       Data.MaxFieldLength := Count
     else
@@ -801,90 +889,104 @@ begin
     Text := TextArg(AArguments, 1);
     if Name = 'SETNEWLINE' then begin
       if (Text <> #10) and (Text <> #13) and (Text <> #13#10) then
-        RaiseAssertionFailure(AVM, 'CSV newline must be LF, CR or CRLF.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmCSVNewlineMustBeLFCROr));
       Data.NewLine := Text;
     end else begin
       if (Length(Text) <> 1) or (Ord(Text[1]) < 1) or
         (Ord(Text[1]) > 127) or (Text[1] in [#10, #13]) then
-        RaiseAssertionFailure(AVM, 'CSV syntax characters must be single non-newline ASCII characters.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmCSVSyntaxCharactersMustBeSingleNon));
       case Name of
         'SETDELIMITER': Data.Delimiter := Text[1];
         'SETQUOTE': Data.Quote := Text[1];
         'SETESCAPE': Data.Escape := Text[1];
       else
-        raise EInvalidOperation.Create('Unknown CSV dialect property.');
+        raise EInvalidOperation.Create(TopazMessage(tmUnknownCSVDialectProperty));
       end;
     end;
   end;
   Result := True;
 end;
 
-function CsvGetDelimiter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetDelimiter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETDELIMITER');
 end;
 
-function CsvSetDelimiter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetDelimiter(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETDELIMITER');
 end;
 
-function CsvGetQuote(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetQuote(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETQUOTE');
 end;
 
-function CsvSetQuote(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetQuote(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETQUOTE');
 end;
 
-function CsvGetEscape(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetEscape(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETESCAPE');
 end;
 
-function CsvSetEscape(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetEscape(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETESCAPE');
 end;
 
-function CsvGetNewLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetNewLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETNEWLINE');
 end;
 
-function CsvSetNewLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetNewLine(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETNEWLINE');
 end;
 
-function CsvGetHasHeader(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetHasHeader(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETHASHEADER');
 end;
 
-function CsvSetHasHeader(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetHasHeader(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETHASHEADER');
 end;
 
-function CsvGetMaxFieldLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetMaxFieldLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETMAXFIELDLENGTH');
 end;
 
-function CsvSetMaxFieldLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetMaxFieldLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETMAXFIELDLENGTH');
 end;
 
-function CsvGetMaxRecordLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvGetMaxRecordLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectGet(AVM, AArguments, AResult, 'GETMAXRECORDLENGTH');
 end;
 
-function CsvSetMaxRecordLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+function CsvSetMaxRecordLength(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
 begin
   Result := CsvDialectSet(AVM, AArguments, AResult, 'SETMAXRECORDLENGTH');
 end;
@@ -920,7 +1022,8 @@ begin
         for I := 0 to High(Reader.Header) do
           for J := 0 to I - 1 do
             if Reader.Header[I] = Reader.Header[J] then
-              RaiseAssertionFailure(AVM, 'Duplicate CSV header: ' + Reader.Header[I]);
+              RaiseAssertionFailure(AVM, 
+                  TopazMessage(tmDuplicateCSVHeader, [Reader.Header[I]]));
       end;
     end else begin
       Writer := TTopazNativeCsvWriterData(AArguments[0].TypData);
@@ -947,7 +1050,7 @@ var
 begin
   Data := TTopazNativeCsvReaderData(AArguments[0].TypData);
   if (Data.Handle = nil) or Data.Handle.Closed then
-    RaiseAssertionFailure(AVM, 'CSV reader is closed or uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmCSVReaderIsClosedOrUninitialized));
   Data.HasRow := Data.Parser.ReadRow(Data.Current);
   Data.RowNumber := Data.Parser.RowNumber;
   AResult := SysBool(AVM, Data.HasRow);
@@ -962,7 +1065,7 @@ var
 begin
   Data := TTopazNativeCsvReaderData(AArguments[0].TypData);
   if not Data.HasRow then
-    RaiseAssertionFailure(AVM, 'CSV reader has no current row.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmCSVReaderHasNoCurrentRow));
   AResult := TTopazXObject.New(VM, VM.Modules[Hash('CORE.CSV')].Types[Hash('ROW')]);
   TTopazNativeRowData(AResult.TypData).Fields := Copy(Data.Current);
   Result := True;
@@ -994,7 +1097,7 @@ begin
   Data := TTopazNativeRowData(AArguments[0].TypData);
   Index := SysIntArg(AArguments, 1);
   if (Index < 0) or (Index >= Length(Data.Fields)) then
-    RaiseAssertionFailure(AVM, 'CSV column index is out of range.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmCSVColumnIndexIsOutOfRange));
   AResult := SysStr(AVM, Data.Fields[Index]);
   Result := True;
 end;
@@ -1009,17 +1112,17 @@ var
 begin
   Data := TTopazNativeCsvWriterData(AArguments[0].TypData);
   if (Data.Handle = nil) or Data.Handle.Closed then
-    RaiseAssertionFailure(AVM, 'CSV writer is closed or uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmCSVWriterIsClosedOrUninitialized));
   if AArguments[1].TypData is TTopazNativeRowData then
     Fields := TTopazNativeRowData(AArguments[1].TypData).Fields
   else begin
     if not (AArguments[1].TypData is TTopazXTypeArrayData) then
-      RaiseAssertionFailure(AVM, 'WriteRow expects a Row or an array of Strings.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmWriteRowExpectsARowOrAnArray));
     ArrayData := TTopazXTypeArrayData(AArguments[1].TypData);
     SetLength(Fields, ArrayData.Size);
     for I := 0 to High(Fields) do begin
       if ArrayData[I].TargetType.Kind <> okUnicodeString then
-        RaiseAssertionFailure(AVM, 'CSV fields must be Strings.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmCSVFieldsMustBeStrings));
       Fields[I] := UnicodeString(ArrayData[I].Data);
     end;
   end;
@@ -1056,6 +1159,8 @@ begin
   end;
   Result := True;
 end;
+
+{ TTopazXTypeNativeCsv }
 
 constructor TTopazXTypeNativeCsv.Create(AVM: TTopazXVirtualMachine;
   const AName: UnicodeString);

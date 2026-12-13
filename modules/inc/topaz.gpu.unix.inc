@@ -1,6 +1,8 @@
 type
   TUnixBackend = (ubVulkan, ubOpenCL, ubCPU);
 
+  { TUnixKernelData }
+
   TUnixKernelData = record
     SourceCode: String;
     VulkanData: Pointer;
@@ -144,7 +146,7 @@ begin
     Source := KernelSourceSection(AData^.SourceCode, 2);
     if Source = '' then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel CPU program is unavailable.']);
+        [TopazMessage(tmGPUKernelCPUProgramIsUnavailable)]);
     AData^.CPUProgram := CPUParseProgram(Source);
   end;
   CPURunProgram(AData^.CPUProgram, AInputBuffer, AInputSize, AOutputBuffer,
@@ -157,14 +159,14 @@ var
   Backend: TUnixBackend;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingGPUKernel)]);
   if AKernel.SourceCode = '' then
-    raise ETopazRuntimeError.Create(recKernel, ['GPU kernel source is empty.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmGPUKernelSourceIsEmpty)]);
   if Assigned(AKernel.CompiledData) then begin
     if PUnixKernelData(AKernel.CompiledData)^.SourceCode <>
        AKernel.SourceCode then
       raise ETopazRuntimeError.Create(recKernel,
-        ['Compiled GPU kernel source has changed.']);
+        [TopazMessage(tmCompiledGPUKernelSourceHasChanged)]);
     exit;
   end;
   New(Data);
@@ -186,15 +188,15 @@ var
   LastError: String;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingGPUKernel)]);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid GPU kernel buffer.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmInvalidGPUKernelBuffer)]);
   if AKernel.WorkItemCount = 0 then
     exit;
   CompileKernelSource(AKernel);
   Data := PUnixKernelData(AKernel.CompiledData);
-  LastError := 'no backend is enabled';
+  LastError := TopazMessage(tmNoBackendIsEnabled);
   UnixGPULock.Acquire;
   try
     for I := 0 to High(UnixBackendOrder) do begin
@@ -232,7 +234,7 @@ begin
     UnixGPULock.Release;
   end;
   raise ETopazRuntimeError.Create(recKernel,
-    ['No GPU backend could run the kernel: ' + LastError]);
+    [TopazMessage(tmNoGPUBackendCouldRunTheKernel, [LastError])]);
 end;
 
 procedure FreeKernelCompiledData(AData: Pointer);
@@ -253,7 +255,7 @@ procedure CompileKernel(AStmt: TTopazKernelStatement;
 begin
   AKernel := nil;
   raise ETopazRuntimeError.Create(recKernel,
-    ['Standalone GPU kernel statements are not supported; use a @Kernel function.']);
+    [TopazMessage(tmStandaloneGPUKernelStatementsAreNotSupported)]);
 end;
 
 function GPUMemoryLimit: SizeUInt;

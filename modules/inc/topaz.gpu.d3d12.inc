@@ -1,5 +1,3 @@
-{ D3D12 (Windows) }
-
 const
   D3DCOMPILER_DLL = 'd3dcompiler_47.dll';
 
@@ -707,7 +705,9 @@ type
     D3D12_COLOR_WRITE_ENABLE_GREEN = 2,
     D3D12_COLOR_WRITE_ENABLE_BLUE = 4,
     D3D12_COLOR_WRITE_ENABLE_ALPHA = 8,
-    D3D12_COLOR_WRITE_ENABLE_ALL = (Ord(D3D12_COLOR_WRITE_ENABLE_RED) or Ord(D3D12_COLOR_WRITE_ENABLE_GREEN) or Ord(D3D12_COLOR_WRITE_ENABLE_BLUE) or Ord(D3D12_COLOR_WRITE_ENABLE_ALPHA))
+    D3D12_COLOR_WRITE_ENABLE_ALL = (Ord(D3D12_COLOR_WRITE_ENABLE_RED) or
+    Ord(D3D12_COLOR_WRITE_ENABLE_GREEN) or Ord(D3D12_COLOR_WRITE_ENABLE_BLUE) or
+    Ord(D3D12_COLOR_WRITE_ENABLE_ALPHA))
   );
 
   TD3D12_LOGIC_OP = (
@@ -1722,13 +1722,15 @@ type
     D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW) + 1),
     D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED) + 1),
     D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW) + 1),
+    D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_VERTEX_BUFFER_VIEW) +
+    1), D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_INDEX_BUFFER_VIEW) + 1),
     D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW) + 1),
-    D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS) + 1)
+    D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW = (
+    Ord(D3D12_INDIRECT_ARGUMENT_TYPE_CONSTANT_BUFFER_VIEW) + 1),
+    D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW = (
+    Ord(D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW) + 1),
+    D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_UNORDERED_ACCESS_VIEW) +
+    1), D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH = (Ord(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_RAYS) + 1)
   );
 
   { TD3D12_INDIRECT_ARGUMENT_DESC_VertexBuffer }
@@ -1901,9 +1903,12 @@ type
     procedure Unmap(Subresource: UINT; const pWrittenRange: PD3D12_RANGE); stdcall;
     function GetDesc(): TD3D12_RESOURCE_DESC; stdcall;
     function GetGPUVirtualAddress(): TD3D12_GPU_VIRTUAL_ADDRESS; stdcall;
-    function WriteToSubresource(DstSubresource: UINT; const pDstBox: TD3D12_BOX; pSrcData: pointer; SrcRowPitch: UINT; SrcDepthPitch: UINT): HResult; stdcall;
-    function ReadFromSubresource(out pDstData: pointer; DstRowPitch: UINT; DstDepthPitch: UINT; SrcSubresource: UINT; const pSrcBox: TD3D12_BOX): HResult; stdcall;
-    function GetHeapProperties(out pHeapProperties: TD3D12_HEAP_PROPERTIES; out pHeapFlags: TD3D12_HEAP_FLAGS): HResult; stdcall;
+    function WriteToSubresource(DstSubresource: UINT; const pDstBox: TD3D12_BOX; pSrcData: pointer;
+      SrcRowPitch: UINT; SrcDepthPitch: UINT): HResult; stdcall;
+    function ReadFromSubresource(out pDstData: pointer; DstRowPitch: UINT; DstDepthPitch: UINT;
+      SrcSubresource: UINT; const pSrcBox: TD3D12_BOX): HResult; stdcall;
+    function GetHeapProperties(out pHeapProperties: TD3D12_HEAP_PROPERTIES;
+      out pHeapFlags: TD3D12_HEAP_FLAGS): HResult; stdcall;
   end;
 
   { ID3D12CommandAllocator }
@@ -1945,13 +1950,16 @@ type
   ID3D12Device = interface(ID3D12Object)
     [IID_ID3D12Device]
     function GetNodeCount(): UINT; stdcall;
-    function CreateCommandQueue(const pDesc: TD3D12_COMMAND_QUEUE_DESC; const riid: TGUID; out ppCommandQueue): HResult; stdcall;
-    function CreateCommandAllocator(_type: TD3D12_COMMAND_LIST_TYPE; const riid: TGUID; out ppCommandAllocator): HResult; stdcall;
+    function CreateCommandQueue(const pDesc: TD3D12_COMMAND_QUEUE_DESC; const riid: TGUID;
+      out ppCommandQueue): HResult; stdcall;
+    function CreateCommandAllocator(_type: TD3D12_COMMAND_LIST_TYPE; const riid: TGUID;
+      out ppCommandAllocator): HResult; stdcall;
     function CreateGraphicsPipelineState(const pDesc: TD3D12_GRAPHICS_PIPELINE_STATE_DESC; const riid: TGUID;
         out ppPipelineState): HResult; stdcall;
     function CreateComputePipelineState(const pDesc: TD3D12_COMPUTE_PIPELINE_STATE_DESC; const riid: TGUID;
         out ppPipelineState): HResult; stdcall;
-    function CreateCommandList(nodeMask: UINT; _type: TD3D12_COMMAND_LIST_TYPE; pCommandAllocator: ID3D12CommandAllocator;
+    function CreateCommandList(nodeMask: UINT; _type: TD3D12_COMMAND_LIST_TYPE;
+      pCommandAllocator: ID3D12CommandAllocator;
         pInitialState: ID3D12PipelineState; const riid: TGUID; out ppCommandList): HResult; stdcall;
     function CheckFeatureSupport(Feature: TD3D12_FEATURE; var pFeatureSupportData: pointer;
         FeatureSupportDataSize: UINT): HResult; stdcall;
@@ -1962,7 +1970,8 @@ type
         const riid: TGUID; out ppvRootSignature): HResult; stdcall;
     procedure CreateConstantBufferView(const pDesc: TD3D12_CONSTANT_BUFFER_VIEW_DESC;
         DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
-    procedure CreateShaderResourceView(pResource: ID3D12Resource; const pDesc: TD3D12_SHADER_RESOURCE_VIEW_DESC;
+    procedure CreateShaderResourceView(pResource: ID3D12Resource;
+      const pDesc: TD3D12_SHADER_RESOURCE_VIEW_DESC;
         DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
     procedure CreateUnorderedAccessView(pResource: ID3D12Resource; pCounterResource: ID3D12Resource;
         const pDesc: TD3D12_UNORDERED_ACCESS_VIEW_DESC; DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
@@ -1970,16 +1979,21 @@ type
         DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
     procedure CreateDepthStencilView(pResource: ID3D12Resource; const pDesc: TD3D12_DEPTH_STENCIL_VIEW_DESC;
         DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
-    procedure CreateSampler(const pDesc: TD3D12_SAMPLER_DESC; DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
-    procedure CopyDescriptors(NumDestDescriptorRanges: UINT; pDestDescriptorRangeStarts: PD3D12_CPU_DESCRIPTOR_HANDLE;
+    procedure CreateSampler(const pDesc: TD3D12_SAMPLER_DESC;
+      DestDescriptor: TD3D12_CPU_DESCRIPTOR_HANDLE); stdcall;
+    procedure CopyDescriptors(NumDestDescriptorRanges: UINT;
+      pDestDescriptorRangeStarts: PD3D12_CPU_DESCRIPTOR_HANDLE;
         pDestDescriptorRangeSizes: PUINT; NumSrcDescriptorRanges: UINT; pSrcDescriptorRangeStarts: PD3D12_CPU_DESCRIPTOR_HANDLE;
         pSrcDescriptorRangeSizes: PUINT; DescriptorHeapsType: TD3D12_DESCRIPTOR_HEAP_TYPE); stdcall;
-    procedure CopyDescriptorsSimple(NumDescriptors: UINT; DestDescriptorRangeStart: TD3D12_CPU_DESCRIPTOR_HANDLE;
+    procedure CopyDescriptorsSimple(NumDescriptors: UINT;
+      DestDescriptorRangeStart: TD3D12_CPU_DESCRIPTOR_HANDLE;
         SrcDescriptorRangeStart: TD3D12_CPU_DESCRIPTOR_HANDLE; DescriptorHeapsType: TD3D12_DESCRIPTOR_HEAP_TYPE); stdcall;
     function GetResourceAllocationInfo(visibleMask: UINT; numResourceDescs: UINT;
         pResourceDescs: PD3D12_RESOURCE_DESC): TD3D12_RESOURCE_ALLOCATION_INFO; stdcall;
-    function GetCustomHeapProperties(nodeMask: UINT; heapType: TD3D12_HEAP_TYPE): TD3D12_HEAP_PROPERTIES; stdcall;
-    function CreateCommittedResource(const pHeapProperties: TD3D12_HEAP_PROPERTIES; HeapFlags: TD3D12_HEAP_FLAGS;
+    function GetCustomHeapProperties(nodeMask: UINT; heapType: TD3D12_HEAP_TYPE):
+      TD3D12_HEAP_PROPERTIES; stdcall;
+    function CreateCommittedResource(const pHeapProperties: TD3D12_HEAP_PROPERTIES;
+      HeapFlags: TD3D12_HEAP_FLAGS;
         const pResourceDesc: TD3D12_RESOURCE_DESC; InitialResourceState: TD3D12_RESOURCE_STATES;
         pOptimizedClearValue: Pointer; const riidResource: TGUID; out ppvResource): HResult; stdcall;
     function CreateHeap(const pDesc: TD3D12_HEAP_DESC; const riid: TGUID; out ppvHeap): HResult; stdcall;
@@ -1994,14 +2008,17 @@ type
     function OpenSharedHandleByName(Name: PWideChar; Access: DWORD; out pNTHandle: THANDLE): HResult; stdcall;
     function MakeResident(NumObjects: UINT; ppObjects: PID3D12Pageable): HResult; stdcall;
     function Evict(NumObjects: UINT; ppObjects: PID3D12Pageable): HResult; stdcall;
-    function CreateFence(InitialValue: UINT64; Flags: TD3D12_FENCE_FLAGS; const riid: TGUID; out ppFence): HResult; stdcall;
+    function CreateFence(InitialValue: UINT64; Flags: TD3D12_FENCE_FLAGS; const riid: TGUID; out ppFence):
+      HResult; stdcall;
     function GetDeviceRemovedReason(): HResult; stdcall;
     procedure GetCopyableFootprints(const pResourceDesc: TD3D12_RESOURCE_DESC; FirstSubresource: UINT;
         NumSubresources: UINT; BaseOffset: UINT64; out pLayouts: PD3D12_PLACED_SUBRESOURCE_FOOTPRINT;
         out pNumRows: PUINT; out pRowSizeInBytes: PUINT64; out pTotalBytes: UINT64); stdcall;
-    function CreateQueryHeap(const pDesc: TD3D12_QUERY_HEAP_DESC; const riid: TGUID; out ppvHeap): HResult; stdcall;
+    function CreateQueryHeap(const pDesc: TD3D12_QUERY_HEAP_DESC; const riid: TGUID; out ppvHeap):
+      HResult; stdcall;
     function SetStablePowerState(Enable: boolean): HResult; stdcall;
-    function CreateCommandSignature(const pDesc: TD3D12_COMMAND_SIGNATURE_DESC; pRootSignature: ID3D12RootSignature;
+    function CreateCommandSignature(const pDesc: TD3D12_COMMAND_SIGNATURE_DESC;
+      pRootSignature: ID3D12RootSignature;
         const riid: TGUID; out ppvCommandSignature): HResult; stdcall;
     procedure GetResourceTiling(pTiledResource: ID3D12Resource; out pNumTilesForEntireResource: UINT;
         out pPackedMipDesc: TD3D12_PACKED_MIP_INFO; out pStandardTileShapeForNonPackedMips: TD3D12_TILE_SHAPE;
@@ -2145,7 +2162,8 @@ type
   { ID3DInclude }
 
   ID3DInclude = interface
-    function Open(IncludeType: TD3D_INCLUDE_TYPE; pFileName: PAnsiChar; pParentData: Pointer; out ppData: Pointer;
+    function Open(IncludeType: TD3D_INCLUDE_TYPE; pFileName: PAnsiChar; pParentData: Pointer;
+      out ppData: Pointer;
       var pBytes: UINT): HResult; stdcall;
     function Close(pData: pointer): HResult; stdcall;
   end;
@@ -2408,13 +2426,17 @@ type
     ['{c0bfa96c-e089-44fb-8eaf-26f8796190da}']
     procedure VSSetConstantBuffers(StartSlot, NumBuffers: UINT; ppConstantBuffers: Pointer); stdcall;
     procedure PSSetShaderResources(StartSlot, NumViews: UINT; ppShaderResourceViews: Pointer); stdcall;
-    procedure PSSetShader(pPixelShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
+    procedure PSSetShader(pPixelShader: IUnknown; ppClassInstances: Pointer;
+      NumClassInstances: UINT); stdcall;
     procedure PSSetSamplers(StartSlot, NumSamplers: UINT; ppSamplers: Pointer); stdcall;
-    procedure VSSetShader(pVertexShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
+    procedure VSSetShader(pVertexShader: IUnknown; ppClassInstances: Pointer;
+      NumClassInstances: UINT); stdcall;
 
     procedure Draw(IndexCount, StartIndexLocation: UINT; BaseVertexLocation: Integer); stdcall;
-    procedure DrawInstanced(VertexCountPerInstance, InstanceCount, StartVertexLocation, StartInstanceLocation: UINT); stdcall;
-    procedure DrawIndexedInstanced(IndexCountPerInstance, InstanceCount, StartIndexLocation: UINT; BaseVertexLocation: Integer; StartInstanceLocation: UINT); stdcall;
+    procedure DrawInstanced(VertexCountPerInstance, InstanceCount, StartVertexLocation,
+      StartInstanceLocation: UINT); stdcall;
+    procedure DrawIndexedInstanced(IndexCountPerInstance, InstanceCount, StartIndexLocation: UINT;
+      BaseVertexLocation: Integer; StartInstanceLocation: UINT); stdcall;
 
     procedure GSSetConstantBuffers(StartSlot, NumBuffers: UINT; ppConstantBuffers: Pointer); stdcall;
     procedure GSSetShader(pShader: IUnknown; ppClassInstances: Pointer; NumClassInstances: UINT); stdcall;
@@ -2423,7 +2445,8 @@ type
     procedure VSSetShaderResources(StartSlot, NumViews: UINT; ppShaderResourceViews: Pointer); stdcall;
     procedure VSSetSamplers(StartSlot, NumSamplers: UINT; ppSamplers: Pointer); stdcall;
 
-    procedure OMSetRenderTargets(NumViews: UINT; ppRenderTargetViews: Pointer; pDepthStencilView: IUnknown); stdcall;
+    procedure OMSetRenderTargets(NumViews: UINT; ppRenderTargetViews: Pointer;
+      pDepthStencilView: IUnknown); stdcall;
 
     procedure ClearRenderTargetView(pRenderTargetView: IUnknown; const ColorRGBA: PSingle); stdcall;
 
@@ -2450,10 +2473,14 @@ type
     function CreateTexture2D(pDesc, pInitialData: Pointer; out ppTexture2D: IUnknown): HRESULT; stdcall;
     function CreateTexture3D(pDesc, pInitialData: Pointer; out ppTexture3D: IUnknown): HRESULT; stdcall;
 
-    function CreateShaderResourceView(pResource: IUnknown; pDesc: Pointer; out ppSRView: IUnknown): HRESULT; stdcall;
-    function CreateUnorderedAccessView(pResource: IUnknown; pDesc: Pointer; out ppUAView: IUnknown): HRESULT; stdcall;
-    function CreateRenderTargetView(pResource: IUnknown; pDesc: Pointer; out ppRTView: ID3D11RenderTargetView): HRESULT; stdcall;
-    function CreateDepthStencilView(pResource: IUnknown; pDesc: Pointer; out ppDepthStencilView: IUnknown): HRESULT; stdcall;
+    function CreateShaderResourceView(pResource: IUnknown; pDesc: Pointer; out ppSRView: IUnknown):
+      HRESULT; stdcall;
+    function CreateUnorderedAccessView(pResource: IUnknown; pDesc: Pointer; out ppUAView: IUnknown):
+      HRESULT; stdcall;
+    function CreateRenderTargetView(pResource: IUnknown; pDesc: Pointer;
+      out ppRTView: ID3D11RenderTargetView): HRESULT; stdcall;
+    function CreateDepthStencilView(pResource: IUnknown; pDesc: Pointer; out ppDepthStencilView: IUnknown):
+      HRESULT; stdcall;
 
     function CreateInputLayout(pInputElementDescs: Pointer; NumElements: UINT;
       pShaderBytecodeWithInputSignature: Pointer; BytecodeLength: SIZE_T;
@@ -2487,8 +2514,10 @@ type
     function CreateClassLinkage(out ppLinkage: IUnknown): HRESULT; stdcall;
 
     function CreateBlendState(pBlendStateDesc: Pointer; out ppBlendState: IUnknown): HRESULT; stdcall;
-    function CreateDepthStencilState(pDepthStencilDesc: Pointer; out ppDepthStencilState: IUnknown): HRESULT; stdcall;
-    function CreateRasterizerState(pRasterizerDesc: Pointer; out ppRasterizerState: IUnknown): HRESULT; stdcall;
+    function CreateDepthStencilState(pDepthStencilDesc: Pointer; out ppDepthStencilState: IUnknown):
+      HRESULT; stdcall;
+    function CreateRasterizerState(pRasterizerDesc: Pointer; out ppRasterizerState: IUnknown):
+      HRESULT; stdcall;
     function CreateSamplerState(pSamplerDesc: Pointer; out ppSamplerState: IUnknown): HRESULT; stdcall;
 
     function CreateQuery(pQueryDesc: Pointer; out ppQuery: IUnknown): HRESULT; stdcall;
@@ -2497,10 +2526,12 @@ type
 
     function CreateDeferredContext(ContextFlags: UINT; out ppDeferredContext: IUnknown): HRESULT; stdcall;
 
-    function OpenSharedResource(hResource: Pointer; const ReturnedInterface: TGUID; out ppResource): HRESULT; stdcall;
+    function OpenSharedResource(hResource: Pointer; const ReturnedInterface: TGUID; out ppResource):
+      HRESULT; stdcall;
 
     function CheckFormatSupport(Format: UINT; pFormatSupport: Pointer): HRESULT; stdcall;
-    function CheckMultisampleQualityLevels(Format: UINT; SampleCount: UINT; pNumQualityLevels: Pointer): HRESULT; stdcall;
+    function CheckMultisampleQualityLevels(Format: UINT; SampleCount: UINT; pNumQualityLevels: Pointer):
+      HRESULT; stdcall;
 
     procedure CheckCounterInfo(pCounterInfo: Pointer); stdcall;
 
@@ -2508,7 +2539,8 @@ type
       szName: PAnsiChar; pNameLength: Pointer; szUnits: PAnsiChar; pUnitsLength: Pointer;
       szDescription: PAnsiChar; pDescriptionLength: Pointer): HRESULT; stdcall;
 
-    function CheckFeatureSupport(Feature: UINT; pFeatureSupportData: Pointer; FeatureSupportDataSize: UINT): HRESULT; stdcall;
+    function CheckFeatureSupport(Feature: UINT; pFeatureSupportData: Pointer; FeatureSupportDataSize: UINT):
+      HRESULT; stdcall;
 
     function GetPrivateData(const guid: TGUID; pDataSize: Pointer; pData: Pointer): HRESULT; stdcall;
     function SetPrivateData(const guid: TGUID; DataSize: UINT; pData: Pointer): HRESULT; stdcall;
@@ -2526,6 +2558,8 @@ type
 
 {$ifndef D3D12_HEADER_ONLY}
 
+  { TComputeAdapterDesc }
+
   TComputeAdapterDesc = record
     Description: array[0..127] of WideChar;
     VendorId, DeviceId, SubSysId, Revision: UINT;
@@ -2534,7 +2568,6 @@ type
     Flags: UINT;
   end;
 
-  { Unused methods preserve the native COM vtable order. }
   IComputeDXGIObject = interface(IUnknown)
     ['{aec22fb8-76f3-4639-9be0-28eb43a67a2e}']
     procedure SetPrivateData; stdcall;
@@ -2561,7 +2594,8 @@ type
     function EnumAdapters1(Index: UINT; out Adapter: IComputeAdapter): HRESULT; stdcall;
   end;
 
-  { The root descriptor occupies the aligned union of D3D12_ROOT_PARAMETER. }
+  { TComputeRootParameter }
+
   TComputeRootParameter = record
     ParameterType: UINT;
     {$ifdef CPU64}AlignmentPadding: UINT;{$endif}
@@ -2574,6 +2608,8 @@ type
   end;
   PComputeRootParameter = ^TComputeRootParameter;
 
+  { TComputeRootSignatureDesc }
+
   TComputeRootSignatureDesc = record
     NumParameters: UINT;
     Parameters: PComputeRootParameter;
@@ -2581,6 +2617,8 @@ type
     StaticSamplers: Pointer;
     Flags: UINT;
   end;
+
+  { TComputeResourceBarrier }
 
   TComputeResourceBarrier = record
     BarrierType, Flags: UINT;
@@ -2689,7 +2727,8 @@ var
 
   D3DDevice: ID3D12Device = nil;
 
-  D3DCompile: function (pSrcData: Pointer; SrcDataSize: SIZE_T; pSourceName: PAnsiChar; pDefines: PD3D_SHADER_MACRO;
+  D3DCompile: function (pSrcData: Pointer; SrcDataSize: SIZE_T; pSourceName: PAnsiChar;
+    pDefines: PD3D_SHADER_MACRO;
     pInclude: ID3DInclude; pEntrypoint: PAnsiChar; pTarget: PAnsiChar; Flags1: UINT; Flags2: UINT; out ppCode: ID3DBlob;
     out ppErrorMsgs: ID3DBlob): HResult; stdcall;
   D3DReflect: function (pSrcData: Pointer; SrcDataSize: SIZE_T;
@@ -2719,7 +2758,7 @@ procedure CheckD3DResult(AResult: HRESULT; const AOperation: String);
 begin
   if Failed(AResult) then
     raise ETopazRuntimeError.Create(recKernel,
-      [Format('%s failed (HRESULT 0x%.8x).', [AOperation, Cardinal(AResult)])]);
+      [TopazMessage(tmFailedHRESULT0x8x, [AOperation, Cardinal(AResult)])]);
 end;
 
 function CreateHardwareComputeDevice: ID3D12Device;
@@ -2739,7 +2778,8 @@ begin
   while True do begin
     Adapter := nil;
     HR := Factory.EnumAdapters1(Index, Adapter);
-    if Cardinal(HR) = $887A0002 then Break;
+    if Cardinal(HR) = $887A0002 then
+      Break;
     CheckD3DResult(HR, 'EnumAdapters1');
     CheckD3DResult(Adapter.GetDesc1(Desc), 'GetDesc1');
     if (Desc.Flags and 2) = 0 then begin
@@ -2748,7 +2788,8 @@ begin
         IID_ComputeDevice, Result);
       if not Failed(HR) then begin
         if not Assigned(Result) then
-          raise ETopazRuntimeError.Create(recKernel, ['Direct3D device creation returned no device.']);
+          raise ETopazRuntimeError.Create(recKernel, [
+              TopazMessage(tmDirect3DDeviceCreationReturnedNoDevice)]);
         Exit;
       end;
       LastDeviceError := HR;
@@ -2756,8 +2797,9 @@ begin
     Inc(Index);
   end;
   if HardwareFound then
-    CheckD3DResult(LastDeviceError, 'Creating a hardware Direct3D 12 device');
-  raise ETopazRuntimeError.Create(recKernel, ['No hardware Direct3D 12 compute device is available.']);
+    CheckD3DResult(LastDeviceError, TopazMessage(tmCreatingAHardwareDirect3D12Device));
+  raise ETopazRuntimeError.Create(recKernel, [
+      TopazMessage(tmNoHardwareDirect3D12ComputeDeviceIs)]);
 end;
 
 function GetHardwareComputeDevice: ID3D12Device;
@@ -2793,6 +2835,9 @@ begin
 end;
 
 type
+
+  { TComputeContext }
+
   TComputeContext = record
     Queue: ID3D12CommandQueue;
     Allocator: ID3D12CommandAllocator;
@@ -2852,13 +2897,13 @@ begin
     CheckD3DResult(ADevice.CreateCommandList(0,
       D3D12_COMMAND_LIST_TYPE_COMPUTE, ComputeContext.Allocator, APipeline,
       IID_ComputeList, ComputeContext.CommandList), 'CreateCommandList');
-    CheckD3DResult(ComputeContext.CommandList.Close, 'Close command list');
+    CheckD3DResult(ComputeContext.CommandList.Close, TopazMessage(tmCloseCommandList));
     CheckD3DResult(ADevice.CreateFence(0, D3D12_FENCE_FLAG_NONE,
       IID_ComputeFence, ComputeContext.Fence), 'CreateFence');
     ComputeContext.EventHandle := CreateEvent(nil, False, False, nil);
     if ComputeContext.EventHandle = 0 then
       raise ETopazRuntimeError.Create(recKernel,
-        ['Direct3D fence event creation failed.']);
+        [TopazMessage(tmDirect3DFenceEventCreationFailed)]);
   end;
   if ComputeContext.InputCapacity < AInputSize then begin
     Capacity := ComputeCapacity(AInputSize);
@@ -2882,9 +2927,24 @@ begin
       D3D12_RESOURCE_FLAG_NONE);
     ComputeContext.OutputCapacity := Capacity;
   end;
-  CheckD3DResult(ComputeContext.Allocator.Reset(), 'Reset command allocator');
+  CheckD3DResult(ComputeContext.Allocator.Reset(), TopazMessage(tmResetCommandAllocator));
   CheckD3DResult(ComputeContext.CommandList.Reset(ComputeContext.Allocator,
-    APipeline), 'Reset command list');
+    APipeline), TopazMessage(tmResetCommandList));
+end;
+
+procedure SpinForFence(const AFence: ID3D12Fence; AValue: UInt64);
+var
+  Frequency, Started, Current: Int64;
+begin
+  if not QueryPerformanceFrequency(Frequency) or
+     not QueryPerformanceCounter(Started) then
+    exit;
+  repeat
+    if AFence.GetCompletedValue >= AValue then
+      exit;
+    if not QueryPerformanceCounter(Current) then
+      exit;
+  until (Current - Started) * 4000 > Frequency;
 end;
 
 procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
@@ -2903,10 +2963,11 @@ var
   WaitResult: DWORD;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Direct3D kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingDirect3DKernel)]);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid Direct3D kernel buffer.']);
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmInvalidDirect3DKernelBuffer)]);
   GroupCountX := KernelDispatchGroupCountX(AKernel);
   if GroupCountX = 0 then
     exit;
@@ -2916,8 +2977,10 @@ begin
   Pipeline := PKernelCompiledData(AKernel.CompiledData)^.Pipeline;
   InputSize := AInputSize;
   OutputSize := AOutputSize;
-  if InputSize < 4 then InputSize := 4;
-  if OutputSize < 4 then OutputSize := 4;
+  if InputSize < 4 then
+    InputSize := 4;
+  if OutputSize < 4 then
+    OutputSize := 4;
   EnterCriticalSection(ComputeLock);
   try
   try
@@ -2927,13 +2990,12 @@ begin
   Output := ComputeContext.Output;
   OutputInit := ComputeContext.OutputInit;
   Readback := ComputeContext.Readback;
-  CheckD3DResult(Input.Map(0, nil, Mapped), 'Map input buffer');
-  FillChar(Mapped^, InputSize, 0);
-  if AInputSize > 0 then Move(AInputBuffer^, Mapped^, AInputSize);
+  CheckD3DResult(Input.Map(0, nil, Mapped), TopazMessage(tmMapInputBuffer));
+  if AInputSize > 0 then
+    Move(AInputBuffer^, Mapped^, AInputSize);
+  if InputSize > AInputSize then
+    FillChar((PByte(Mapped) + AInputSize)^, InputSize - AInputSize, 0);
   Input.Unmap(0, nil);
-  CheckD3DResult(OutputInit.Map(0, nil, Mapped), 'Map output initialization buffer');
-  FillChar(Mapped^, OutputSize, 0);
-  OutputInit.Unmap(0, nil);
   CommandList.CopyBufferRegion(Output, 0, OutputInit, 0, OutputSize);
   FillChar(Barrier, SizeOf(Barrier), 0);
   Barrier.Resource := Pointer(Output);
@@ -2949,7 +3011,7 @@ begin
   Barrier.StateAfter := D3D12_RESOURCE_STATE_COPY_SOURCE;
   CommandList.ResourceBarrier(1, Barrier);
   CommandList.CopyBufferRegion(Readback, 0, Output, 0, OutputSize);
-  CheckD3DResult(CommandList.Close, 'Close command list');
+  CheckD3DResult(CommandList.Close, TopazMessage(tmCloseCommandList));
   Inc(ComputeContext.FenceValue);
   CheckD3DResult(ComputeContext.Fence.SetEventOnCompletion(
     ComputeContext.FenceValue, ComputeContext.EventHandle),
@@ -2957,18 +3019,20 @@ begin
   BaseList := CommandList;
   ComputeContext.Queue.ExecuteCommandLists(1, @BaseList);
   CheckD3DResult(ComputeContext.Queue.Signal(ComputeContext.Fence,
-    ComputeContext.FenceValue), 'Signal command queue');
+    ComputeContext.FenceValue), TopazMessage(tmSignalCommandQueue));
+  SpinForFence(ComputeContext.Fence, ComputeContext.FenceValue);
   WaitResult := WaitForSingleObject(ComputeContext.EventHandle, INFINITE);
   if WaitResult <> WAIT_OBJECT_0 then
     raise ETopazRuntimeError.Create(recKernel,
-      [Format('Waiting for Direct3D execution failed (wait status 0x%.8x, error %d).',
-        [WaitResult, GetLastError])]);
+      [
+          TopazMessage(tmWaitingForDirect3DExecutionFailedWaitStatus, [WaitResult, GetLastError])]);
   if ComputeContext.Fence.GetCompletedValue = High(UINT64) then begin
-    CheckD3DResult(Device.GetDeviceRemovedReason, 'Direct3D device removed');
-    raise ETopazRuntimeError.Create(recKernel, ['Direct3D device was removed during execution.']);
+    CheckD3DResult(Device.GetDeviceRemovedReason, TopazMessage(tmDirect3DDeviceRemoved));
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmDirect3DDeviceWasRemovedDuringExecution)]);
   end;
     if AOutputSize > 0 then begin
-      CheckD3DResult(Readback.Map(0, nil, Mapped), 'Map readback buffer');
+      CheckD3DResult(Readback.Map(0, nil, Mapped), TopazMessage(tmMapReadbackBuffer));
       Move(Mapped^, AOutputBuffer^, AOutputSize);
       Readback.Unmap(0, nil);
     end;
@@ -2981,37 +3045,195 @@ begin
   end;
 end;
 
-procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+type
+  TTopazDxcBuffer = record
+    Data: Pointer;
+    Size: SIZE_T;
+    Encoding: UINT;
+  end;
+
+  ITopazDxcCompiler3 = interface(IUnknown)
+    ['{228B4687-5A6A-4730-900C-9702B2203F54}']
+    function Compile(constref ASource: TTopazDxcBuffer; AArguments: PPWideChar;
+      AArgumentCount: UInt32; AIncludeHandler: Pointer; constref AIID: TGUID;
+      out AResult): HRESULT; stdcall;
+  end;
+
+  ITopazDxcResult = interface(IUnknown)
+    ['{CEDB484A-D4E9-445A-B991-CA21CA157DC2}']
+    function GetStatus(out AStatus: HRESULT): HRESULT; stdcall;
+    function GetResult(out ABlob: ID3DBlob): HRESULT; stdcall;
+    function GetErrorBuffer(out AErrors: ID3DBlob): HRESULT; stdcall;
+  end;
+
+var
+  DxcLib: TLibHandle = NilHandle;
+  DxilLib: TLibHandle = NilHandle;
+  DxcSearched: Boolean = False;
+  DxcCreateInstance: function (constref AClass, AIID: TGUID;
+    out AObject): HRESULT; stdcall = nil;
+
+procedure LoadShaderCompiler6;
+const
+  {$ifdef CPUAARCH64}
+  SDKArchitecture = 'arm64';
+  {$else}
+  SDKArchitecture = 'x64';
+  {$endif}
+var
+  Folders: array[0..1] of String;
+  Folder: String;
+begin
+  if DxcSearched then
+    exit;
+  DxcSearched := True;
+  Folders[0] := ExtractFilePath(ParamStr(0));
+  Folders[1] := SysUtils.GetEnvironmentVariable('ProgramFiles(x86)');
+  if Folders[1] <> '' then
+    Folders[1] := Folders[1] + '\Windows Kits\10\Redist\D3D\' +
+      SDKArchitecture + '\';
+  for Folder in Folders do begin
+    if (Folder = '') or not FileExists(Folder + 'dxcompiler.dll') or
+       not FileExists(Folder + 'dxil.dll') then
+      continue;
+    DxilLib := SafeLoadLibrary(Folder + 'dxil.dll');
+    DxcLib := SafeLoadLibrary(Folder + 'dxcompiler.dll');
+    if DxcLib <> NilHandle then
+      Pointer(DxcCreateInstance) := GetProcedureAddress(DxcLib, 'DxcCreateInstance');
+    if Assigned(DxcCreateInstance) then
+      exit;
+  end;
+end;
+
+function DeviceSupportsShaderInt64(ADevice: ID3D12Device): Boolean;
+var
+  ShaderModel: UINT;
+  Options: record
+    WaveOps: LongBool;
+    WaveLaneCountMin, WaveLaneCountMax, TotalLaneCount: UINT;
+    ExpandedComputeResourceStates, Int64ShaderOps: LongBool;
+  end;
+begin
+  ShaderModel := $60;
+  if Failed(ADevice.CheckFeatureSupport(TD3D12_FEATURE(7),
+       PPointer(@ShaderModel)^, SizeOf(ShaderModel))) or (ShaderModel < $60) then
+    exit(False);
+  FillChar(Options, SizeOf(Options), 0);
+  Result := Succeeded(ADevice.CheckFeatureSupport(TD3D12_FEATURE(8),
+    PPointer(@Options)^, SizeOf(Options))) and Options.Int64ShaderOps;
+end;
+
+function CompileWithShaderModel6(const ASource: String; out ACode: ID3DBlob): Boolean;
+const
+  CompilerClass: TGUID = '{73E22D93-E6CE-47F3-B5BF-F0664F39C1B0}';
+  Arguments: array[0..6] of PWideChar = ('-E', 'TopazKernelMain', '-T',
+    'cs_6_0', '-HV', '2018', '-O3');
+var
+  Compiler: ITopazDxcCompiler3;
+  Outcome: ITopazDxcResult;
+  Source: TTopazDxcBuffer;
+  Status: HRESULT;
+  Mask: TFPUExceptionMask;
+begin
+  ACode := nil;
+  Result := False;
+  LoadShaderCompiler6;
+  if not Assigned(DxcCreateInstance) then
+    exit;
+  Mask := GetExceptionMask;
+  SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow,
+    exUnderflow, exPrecision]);
+  try
+    try
+      if Failed(DxcCreateInstance(CompilerClass, ITopazDxcCompiler3, Compiler)) then
+        exit;
+      Source.Data := PAnsiChar(ASource);
+      Source.Size := Length(ASource);
+      Source.Encoding := 65001;
+      if Failed(Compiler.Compile(Source, @Arguments[0], Length(Arguments), nil,
+           ITopazDxcResult, Outcome)) then
+        exit;
+      if Failed(Outcome.GetStatus(Status)) or Failed(Status) then
+        exit;
+      Result := Succeeded(Outcome.GetResult(ACode)) and Assigned(ACode);
+    except
+      Result := False;
+    end;
+  finally
+    Outcome := nil;
+    Compiler := nil;
+    ClearExceptions(False);
+    SetExceptionMask(Mask);
+  end;
+end;
+
+function CreateKernelPipeline(ADevice: ID3D12Device; AData: PKernelCompiledData;
+  ARaise: Boolean = False): Boolean;
 var
   res: HRESULT;
   ErrorBlob, RootBlob: ID3DBlob;
-  Data: PKernelCompiledData;
-  Reflection: ID3D11ShaderReflection;
-  Device: ID3D12Device;
   Parameters: array[0..1] of TComputeRootParameter;
   RootDesc: TComputeRootSignatureDesc;
   PipelineDesc: TD3D12_COMPUTE_PIPELINE_STATE_DESC;
+begin
+  FillChar(Parameters, SizeOf(Parameters), 0);
+  Parameters[0].ParameterType := 3;
+  Parameters[1].ParameterType := 4;
+  FillChar(RootDesc, SizeOf(RootDesc), 0);
+  RootDesc.NumParameters := Length(Parameters);
+  RootDesc.Parameters := @Parameters[0];
+  res := D3D12SerializeRootSignature(RootDesc, 1, RootBlob, ErrorBlob);
+  if Failed(res) and Assigned(ErrorBlob) then
+    raise ETopazRuntimeError.Create(recKernel,
+      [PChar(ErrorBlob.GetBufferPointer)]);
+  CheckD3DResult(res, 'D3D12SerializeRootSignature');
+  CheckD3DResult(ADevice.CreateRootSignature(0, RootBlob.GetBufferPointer,
+    RootBlob.GetBufferSize, IID_ComputeRootSignature, AData^.RootSignature),
+    'CreateRootSignature');
+  FillChar(PipelineDesc, SizeOf(PipelineDesc), 0);
+  PipelineDesc.pRootSignature := AData^.RootSignature;
+  PipelineDesc.CS.pShaderBytecode := AData^.ShaderBlob.GetBufferPointer;
+  PipelineDesc.CS.BytecodeLength := AData^.ShaderBlob.GetBufferSize;
+  res := ADevice.CreateComputePipelineState(PipelineDesc,
+    IID_ComputePipeline, AData^.Pipeline);
+  if ARaise then
+    CheckD3DResult(res, 'CreateComputePipelineState');
+  Result := Succeeded(res);
+end;
+
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+var
+  UsesShaderModel6: Boolean;
+  res: HRESULT;
+  ErrorBlob: ID3DBlob;
+  Data: PKernelCompiledData;
+  Reflection: ID3D11ShaderReflection;
+  Device: ID3D12Device;
   ThreadX, ThreadY, ThreadZ, CompileFlags: UINT;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Direct3D 12 kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingDirect3D12Kernel)]);
   if (AKernel.NumThreads.Z > 64) or (AKernel.NumThreads.Count > 1024) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Direct3D threadgroup dimensions exceed shader model 5 limits.']);
+      [TopazMessage(tmDirect3DThreadgroupDimensionsExceedShaderModel5)]);
   if Assigned(AKernel.CompiledData) then begin
     if PKernelCompiledData(AKernel.CompiledData)^.SourceCode <> AKernel.SourceCode then
-      raise ETopazRuntimeError.Create(recKernel, ['Compiled Direct3D kernel source has changed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmCompiledDirect3DKernelSourceHasChanged)]);
     if (PKernelCompiledData(AKernel.CompiledData)^.NumThreads.X <> AKernel.NumThreads.X) or
        (PKernelCompiledData(AKernel.CompiledData)^.NumThreads.Y <> AKernel.NumThreads.Y) or
        (PKernelCompiledData(AKernel.CompiledData)^.NumThreads.Z <> AKernel.NumThreads.Z) then
-      raise ETopazRuntimeError.Create(recKernel, ['Compiled Direct3D kernel thread dimensions have changed.']);
+      raise ETopazRuntimeError.Create(recKernel,
+        [TopazMessage(tmCompiledDirect3DKernelThreadDimensionsHaveChanged)]);
     exit;
   end;
   if AKernel.SourceCode = '' then
-    raise ETopazRuntimeError.Create(recKernel, ['Direct3D kernel source is empty.']);
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmDirect3DKernelSourceIsEmpty)]);
 
   if (D3DLib = NilHandle) or not Assigned(D3DCompile) or not Assigned(D3DReflect) then
-    raise ETopazRuntimeError.Create(recKernel, ['Direct3D 12 environment cannot be loaded.']);
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmDirect3D12EnvironmentCannotBeLoaded)]);
 
   if Pos('double ', AKernel.SourceCode) > 0 then
     CompileFlags := D3D12_SKIP_SHADER_OPTIMIZATION
@@ -3019,7 +3241,19 @@ begin
     CompileFlags := D3DCOMPILE_OPTIMIZATION_LEVEL3;
   Device := GetHardwareComputeDevice;
   New(Data);
+
+  UsesShaderModel6 := (Pos('#define TOPAZ_INT64', AKernel.SourceCode) > 0) and
+    (SysUtils.GetEnvironmentVariable('TOPAZ_GPU_EMULATE_INT64') <> '1') and
+    DeviceSupportsShaderInt64(Device) and
+    CompileWithShaderModel6(AKernel.SourceCode, Data^.ShaderBlob);
   try
+    if UsesShaderModel6 then begin
+      if not CreateKernelPipeline(Device, Data) then begin
+        UsesShaderModel6 := False;
+        Data^.ShaderBlob := nil;
+      end;
+    end;
+    if not UsesShaderModel6 then begin
     res := D3DCompile(
              PChar(AKernel.SourceCode), Length(AKernel.SourceCode),
              nil, nil, nil,
@@ -3033,39 +3267,26 @@ begin
       if Assigned(ErrorBlob) then
         raise ETopazRuntimeError.Create(recKernel, [PChar(ErrorBlob.GetBufferPointer())])
       else
-        raise ETopazRuntimeError.Create(recKernel, ['D3D12 Shader compilation failed.']);
+        raise ETopazRuntimeError.Create(recKernel, [
+            TopazMessage(tmD3D12ShaderCompilationFailed)]);
     end;
     if not Assigned(Data^.ShaderBlob) then
-      raise ETopazRuntimeError.Create(recKernel, ['Direct3D shader compilation returned no bytecode.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmDirect3DShaderCompilationReturnedNoBytecode)]);
     res := D3DReflect(Data^.ShaderBlob.GetBufferPointer,
       Data^.ShaderBlob.GetBufferSize, IID_ID3D11ShaderReflection, Reflection);
     if Failed(res) or not Assigned(Reflection) then
-      raise ETopazRuntimeError.Create(recKernel, ['Direct3D shader reflection failed.']);
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmDirect3DShaderReflectionFailed)]);
     Reflection.GetThreadGroupSize(ThreadX, ThreadY, ThreadZ);
     if (ThreadX <> AKernel.NumThreads.X) or (ThreadY <> AKernel.NumThreads.Y) or
        (ThreadZ <> AKernel.NumThreads.Z) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['Direct3D shader thread dimensions do not match the kernel configuration.']);
-    FillChar(Parameters, SizeOf(Parameters), 0);
-    Parameters[0].ParameterType := 3;
-    Parameters[1].ParameterType := 4;
-    FillChar(RootDesc, SizeOf(RootDesc), 0);
-    RootDesc.NumParameters := Length(Parameters);
-    RootDesc.Parameters := @Parameters[0];
-    res := D3D12SerializeRootSignature(RootDesc, 1, RootBlob, ErrorBlob);
-    if Failed(res) and Assigned(ErrorBlob) then
-      raise ETopazRuntimeError.Create(recKernel,
-        [PChar(ErrorBlob.GetBufferPointer)]);
-    CheckD3DResult(res, 'D3D12SerializeRootSignature');
-    CheckD3DResult(Device.CreateRootSignature(0, RootBlob.GetBufferPointer,
-      RootBlob.GetBufferSize, IID_ComputeRootSignature, Data^.RootSignature),
-      'CreateRootSignature');
-    FillChar(PipelineDesc, SizeOf(PipelineDesc), 0);
-    PipelineDesc.pRootSignature := Data^.RootSignature;
-    PipelineDesc.CS.pShaderBytecode := Data^.ShaderBlob.GetBufferPointer;
-    PipelineDesc.CS.BytecodeLength := Data^.ShaderBlob.GetBufferSize;
-    CheckD3DResult(Device.CreateComputePipelineState(PipelineDesc,
-      IID_ComputePipeline, Data^.Pipeline), 'CreateComputePipelineState');
+        [TopazMessage(tmDirect3DShaderThreadDimensionsDoNotMatch)]);
+    if not CreateKernelPipeline(Device, Data, True) then
+      raise ETopazRuntimeError.Create(recKernel, [
+          TopazMessage(tmD3D12ShaderCompilationFailed)]);
+    end;
     Data^.Device := Device;
     Data^.SourceCode := AKernel.SourceCode;
     Data^.NumThreads := AKernel.NumThreads;
@@ -3079,7 +3300,8 @@ end;
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);
 begin
   AKernel := nil;
-  raise ETopazRuntimeError.Create(recKernel, ['Direct3D 12 kernel translation is not implemented.']);
+  raise ETopazRuntimeError.Create(recKernel, [
+      TopazMessage(tmDirect3D12KernelTranslationIsNotImplemented)]);
 end;
 
 function GPUMemoryLimit: SizeUInt;
@@ -3131,6 +3353,10 @@ begin
   D3DDevice := nil;
   if D3DLib <> NilHandle then
     FreeLibrary(D3DLib);
+  if DxcLib <> NilHandle then
+    FreeLibrary(DxcLib);
+  if DxilLib <> NilHandle then
+    FreeLibrary(DxilLib);
 end;
 
 {$endif}

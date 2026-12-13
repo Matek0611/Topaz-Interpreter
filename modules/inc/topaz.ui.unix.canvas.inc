@@ -1,5 +1,8 @@
 type
   PTopazGtkImage = ^TTopazGtkImage;
+
+  { TTopazGtkImage }
+
   TTopazGtkImage = record
     Surface: Pointer;
     Canvas: TTopazUIElementCanvas;
@@ -124,9 +127,12 @@ begin
   R := TTopazUIRect.Empty;
   for I := 0 to High(APath) do
     with APath[I] do begin
-      if Kind <> cpClose then Add(X1, Y1);
-      if Kind in [cpQuad, cpCubic] then Add(X2, Y2);
-      if Kind = cpCubic then Add(X3, Y3);
+      if Kind <> cpClose then
+        Add(X1, Y1);
+      if Kind in [cpQuad, cpCubic] then
+        Add(X2, Y2);
+      if Kind = cpCubic then
+        Add(X3, Y3);
     end;
   Result := R;
 end;
@@ -332,12 +338,15 @@ begin
   cairo_stroke(GtkCr(ACanvas));
 end;
 
+{ TTopazUIElementCanvas }
+
 procedure TTopazUIElementCanvas.Save;
 var
   C: PTopazGtkContext;
 begin
   C := PTopazGtkContext(Context);
-  if C = nil then exit;
+  if C = nil then
+    exit;
   Insert(C^.State, C^.Stack, Length(C^.Stack));
   cairo_save(C^.Cr);
 end;
@@ -347,7 +356,8 @@ var
   C: PTopazGtkContext;
 begin
   C := PTopazGtkContext(Context);
-  if (C = nil) or (Length(C^.Stack) = 0) then exit;
+  if (C = nil) or (Length(C^.Stack) = 0) then
+    exit;
   C^.State := C^.Stack[High(C^.Stack)];
   SetLength(C^.Stack, High(C^.Stack));
   cairo_restore(C^.Cr);
@@ -355,7 +365,8 @@ end;
 
 procedure TTopazUIElementCanvas.Translate(AX, AY: Double);
 begin
-  if Assigned(Context) then cairo_translate(GtkCr(Self), AX, AY);
+  if Assigned(Context) then
+    cairo_translate(GtkCr(Self), AX, AY);
 end;
 
 function TTopazUIElementCanvas.PixelRatio: Double;
@@ -365,20 +376,28 @@ end;
 
 procedure TTopazUIElementCanvas.ScaleBy(ASX, ASY: Double);
 begin
-  if Assigned(Context) and (ASX <> 0) and (ASY <> 0) then cairo_scale(GtkCr(Self), ASX, ASY);
+  if Assigned(Context) and (ASX <> 0) and (ASY <> 0) then
+    cairo_scale(GtkCr(Self), ASX, ASY);
 end;
 
 procedure TTopazUIElementCanvas.Rotate(ARadians: Double);
 begin
-  if Assigned(Context) then cairo_rotate(GtkCr(Self), ARadians);
+  if Assigned(Context) then
+    cairo_rotate(GtkCr(Self), ARadians);
 end;
 
 procedure TTopazUIElementCanvas.Transform(AA, AB, AC, AD, AE, AF: Double);
 var
   M: array[0..5] of Double;
 begin
-  if not Assigned(Context) or (AA * AD - AB * AC = 0) then exit;
-  M[0] := AA; M[1] := AB; M[2] := AC; M[3] := AD; M[4] := AE; M[5] := AF;
+  if not Assigned(Context) or (AA * AD - AB * AC = 0) then
+    exit;
+  M[0] := AA;
+  M[1] := AB;
+  M[2] := AC;
+  M[3] := AD;
+  M[4] := AE;
+  M[5] := AF;
   cairo_transform(GtkCr(Self), @M[0]);
 end;
 
@@ -388,7 +407,8 @@ var
   Dashes: array of Double;
   I: SizeInt;
 begin
-  if not Assigned(Context) then exit;
+  if not Assigned(Context) then
+    exit;
   cairo_set_line_cap(GtkCr(Self), Math.Min(ALineCap, 2));
   cairo_set_line_join(GtkCr(Self), Math.Min(ALineJoin, 2));
   SetLength(Dashes, Length(ADashes));
@@ -410,7 +430,8 @@ end;
 procedure TTopazUIElementCanvas.SetShadow(AColor: TTopazUIColor; ABlur, AOffsetX,
   AOffsetY: Double);
 begin
-  if not Assigned(Context) then exit;
+  if not Assigned(Context) then
+    exit;
   with PTopazGtkContext(Context)^.State do begin
     Shadow := True;
     ShadowColor := AColor;
@@ -422,7 +443,8 @@ end;
 
 procedure TTopazUIElementCanvas.ClearShadow;
 begin
-  if Assigned(Context) then PTopazGtkContext(Context)^.State.Shadow := False;
+  if Assigned(Context) then
+    PTopazGtkContext(Context)^.State.Shadow := False;
 end;
 
 procedure TTopazUIElementCanvas.ClipRect(const ARect: TTopazUIRect);
@@ -432,7 +454,8 @@ end;
 
 procedure TTopazUIElementCanvas.ClipRoundRect(const ARect: TTopazUIRect; ARadius: Double);
 begin
-  if not Assigned(Context) then exit;
+  if not Assigned(Context) then
+    exit;
   cairo_new_path(GtkCr(Self));
   GtkRoundRectPath(GtkCr(Self), ARect, ARadius);
   cairo_clip(GtkCr(Self));
@@ -440,7 +463,8 @@ end;
 
 procedure TTopazUIElementCanvas.ClipPath;
 begin
-  if not Assigned(Context) then exit;
+  if not Assigned(Context) then
+    exit;
   GtkReplayPath(GtkCr(Self), Path);
   cairo_clip(GtkCr(Self));
 end;
@@ -489,7 +513,8 @@ end;
 procedure TTopazUIElementCanvas.DrawLine(AX1, AY1, AX2, AY2: Double; AColor: TTopazUIColor;
   AWidth: Double);
 begin
-  if not Assigned(Context) then exit;
+  if not Assigned(Context) then
+    exit;
   cairo_new_path(GtkCr(Self));
   cairo_move_to(GtkCr(Self), AX1, AY1);
   cairo_line_to(GtkCr(Self), AX2, AY2);
@@ -714,7 +739,7 @@ begin
   if cairo_surface_status(Result^.Surface) <> 0 then begin
     cairo_surface_destroy(Result^.Surface);
     Dispose(Result);
-    raise EOutOfMemory.Create('Cannot create the graphic canvas.');
+    raise EOutOfMemory.Create(TopazMessage(tmCannotCreateTheGraphicCanvas));
   end;
   GtkBeginCanvas(Result^.Context, cairo_create(Result^.Surface), nil, Result^.Canvas);
   Result^.Canvas.Width := Math.Max(1, AWidth);
@@ -745,7 +770,8 @@ begin
   LoadGtkLibraries;
   Pixbuf := gdk_pixbuf_new_from_file(PAnsiChar(GtkText(AFileName)), nil);
   if Pixbuf = nil then
-    raise EInvalidOperation.Create('Cannot load the image: ' + UTF8Encode(AFileName));
+    raise EInvalidOperation.Create(
+        TopazMessage(tmCannotLoadTheImage, [UTF8Encode(AFileName)]));
   try
     Result := GtkImageFromPixbuf(Pixbuf);
   finally
@@ -760,14 +786,14 @@ var
 begin
   LoadGtkLibraries;
   if Length(ABytes) = 0 then
-    raise EInvalidOperation.Create('Cannot decode an empty image.');
+    raise EInvalidOperation.Create(TopazMessage(tmCannotDecodeAnEmptyImage));
   Loader := gdk_pixbuf_loader_new();
   try
     Ok := gdk_pixbuf_loader_write(Loader, @ABytes[0], Length(ABytes), nil) <> 0;
     Ok := (gdk_pixbuf_loader_close(Loader, nil) <> 0) and Ok;
     Pixbuf := gdk_pixbuf_loader_get_pixbuf(Loader);
     if not Ok or (Pixbuf = nil) then
-      raise EInvalidOperation.Create('Cannot decode the image data.');
+      raise EInvalidOperation.Create(TopazMessage(tmCannotDecodeTheImageData));
     Result := GtkImageFromPixbuf(Pixbuf);
   finally
     g_object_unref(Loader);
@@ -819,14 +845,15 @@ begin
     '.tif', '.tiff': Kind := 'tiff';
     '.png', '': Kind := 'png';
     else
-      raise EInvalidOperation.Create('Unsupported image format: ' + UTF8Encode(AFileName));
+      raise EInvalidOperation.Create(
+          TopazMessage(tmUnsupportedImageFormat, [UTF8Encode(AFileName)]));
   end;
   Pixbuf := GtkImagePixbuf(AImage);
   if Pixbuf = nil then
-    raise EInvalidOperation.Create('There is no image to save.');
+    raise EInvalidOperation.Create(TopazMessage(tmThereIsNoImageToSave));
   try
     if gdk_pixbuf_save(Pixbuf, PAnsiChar(GtkText(AFileName)), PAnsiChar(Kind), nil, nil) = 0 then
-      raise EInOutError.Create('Cannot save the image: ' + UTF8Encode(AFileName));
+      raise EInOutError.Create(TopazMessage(tmCannotSaveTheImage, [UTF8Encode(AFileName)]));
   finally
     g_object_unref(Pixbuf);
   end;

@@ -44,7 +44,6 @@ begin
   for I := 0 to High(ANames) do
     if I >= Length(ANames) - ADefaults then begin
       DefaultValue := ATypes[I].DefaultValue;
-      // The prototype retains a raw pointer, so managed defaults must outlive it.
       if Assigned(DefaultValue) and DefaultValue.IsManaged then
         AType.VM.GC.AddRoot(DefaultValue);
       Proto.AddParam(ANames[I], TTopazFunctionPrototypeParamProperty.Create(

@@ -1,4 +1,7 @@
 type
+
+  { TTopazLoopBuilder }
+
   TTopazLoopBuilder = class
   private
     FVM: TTopazVirtualMachineBase;
@@ -31,6 +34,8 @@ begin
   SetLength(ANames, Length(ANames) + 1);
   ANames[High(ANames)] := AName;
 end;
+
+{ TTopazLoopBuilder }
 
 constructor TTopazLoopBuilder.Create(AVM: TTopazVirtualMachineBase);
 begin
@@ -203,7 +208,25 @@ var
   Used, Inner: TTopazLoopNames;
   Each, EachCopy: TTopazForeachStatement;
   I, LocalCount: SizeInt;
+  Decl: TTopazVarConstDeclStatement;
+  CaseCopy: TTopazCaseStatement;
+  CasePart: TTopazCaseStatementPart;
   Progress: Boolean;
+
+  procedure BeginCounter(const ACounter: TTopazSourceToken; ACustom: Boolean);
+  var
+    Index: SizeInt;
+  begin
+    if not ACustom then begin
+      AddVariable(ACounter, True);
+      exit;
+    end;
+    for Index := 0 to High(FLoop.Variables) do
+      if FLoop.Variables[Index].Name = TopazUpperCase(ACounter.Term) then
+        FFailed := True;
+    LoopNameAdd(FLocals, TopazUpperCase(ACounter.Term));
+  end;
+
 begin
   Result := nil;
   if FFailed or not Assigned(AStmt) then
@@ -216,16 +239,74 @@ begin
   case AStmt.Kind of
     skBlock, skPack: begin
       List := TTopazStatements.Create;
+      LocalCount := Length(FLocals);
       for I := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do begin
         Child := Statement(TTopazBlockStatement(AStmt).Statements[I],
           AAssigned, AHasLoop);
         if Assigned(Child) then
           List.Add(Child);
       end;
+      SetLength(FLocals, LocalCount);
       if not FFailed then
         Result := TTopazBlockStatement.Create(List)
       else
         List.Free;
+    end;
+    skVarConstDecl: begin
+      Decl := TTopazVarConstDeclStatement(AStmt);
+      Value := nil;
+      if Assigned(Decl.Expression) then
+        Value := Expression(Decl.Expression);
+      for I := 0 to High(FLoop.Variables) do
+        if FLoop.Variables[I].Name = TopazUpperCase(Decl.Name.Term) then
+          FFailed := True;
+      LoopNameAdd(FLocals, TopazUpperCase(Decl.Name.Term));
+      if not FFailed then
+        Result := TTopazVarConstDeclStatement.Create(Decl.Name,
+          SafeClone(Decl.Typ), Value, Decl.IsConst)
+      else
+        Value.Free;
+    end;
+    skRepeat: begin
+      Used := nil;
+      Inner := nil;
+      CollectNames(TTopazRepeatStatement(AStmt).Condition, Used);
+      Child := Statement(TTopazRepeatStatement(AStmt).Body, Inner, AHasLoop);
+      Condition := Expression(TTopazRepeatStatement(AStmt).Condition);
+      Progress := False;
+      for I := 0 to High(Inner) do begin
+        Progress := Progress or LoopNameListed(Used, Inner[I]);
+        LoopNameAdd(AAssigned, Inner[I]);
+      end;
+      FFailed := FFailed or not Progress or not (Child is TTopazBlockStatement);
+      if not FFailed then
+        Result := TTopazRepeatStatement.Create(Condition,
+          TTopazBlockStatement(Child))
+      else begin
+        Condition.Free;
+        Child.Free;
+      end;
+    end;
+    skCase: begin
+      CaseCopy := TTopazCaseStatement.Create;
+      CaseCopy.Value := Expression(TTopazCaseStatement(AStmt).Value);
+      for I := 0 to TTopazCaseStatement(AStmt).Cases.Count - 1 do begin
+        if FFailed then
+          Break;
+        CasePart := TTopazCaseStatement(AStmt).Cases[I];
+        Value := Expression(CasePart.Conditions);
+        Child := Statement(CasePart.Statement, AAssigned, AHasLoop);
+        CaseCopy.Cases.Add(TTopazCaseStatementPart.Create(Value, Child));
+      end;
+      if not FFailed and Assigned(TTopazCaseStatement(AStmt).DefaultCase) then begin
+        Child := Statement(TTopazCaseStatement(AStmt).DefaultCase.Statement,
+          AAssigned, AHasLoop);
+        CaseCopy.DefaultCase := TTopazCaseStatementPart.Create(nil, Child);
+      end;
+      if not FFailed then
+        Result := CaseCopy
+      else
+        CaseCopy.Free;
     end;
     skExpression:
       if TTopazExpressionStatement(AStmt).Expression.Kind in
@@ -283,21 +364,42 @@ begin
     end;
     skForSimple: begin
       Source := TTopazSimpleForStatement(AStmt);
-      if not (Source.IsDownto or Source.CustomCounter or
-         Assigned(Source.CounterType)) then begin
-        AddVariable(Source.Counter, True);
+      if not (Source.IsDownto or
+         (Assigned(Source.CounterType) and not Source.CustomCounter)) then begin
         Loop := TTopazSimpleForStatement.Create;
+        Loop.CounterType := SafeClone(Source.CounterType);
+        Loop.CustomCounter := Source.CustomCounter;
         Loop.Counter := Source.Counter;
         Loop.InitValue := Expression(Source.InitValue);
         Loop.FinalValue := Expression(Source.FinalValue);
         Loop.Step := Expression(Source.Step);
+        LocalCount := Length(FLocals);
+        BeginCounter(Source.Counter, Source.CustomCounter);
         Loop.Body := Statement(Source.Body, AAssigned, AHasLoop);
+        SetLength(FLocals, LocalCount);
         Result := Loop;
       end;
     end;
     skForeach: begin
       Each := TTopazForeachStatement(AStmt);
       if not Assigned(Each.CounterType) and
+         (Each.Collection.Kind = ekTypeDeclRange) then begin
+        Loop := TTopazSimpleForStatement.Create;
+        Loop.CustomCounter := Each.CustomCounter;
+        Loop.Counter := Each.Counter;
+        Loop.InitValue := Expression(
+          TTopazTypeDeclRangeExpression(Each.Collection).FromValue);
+        Loop.FinalValue := Expression(
+          TTopazTypeDeclRangeExpression(Each.Collection).ToValue);
+        Value := TTopazXLiteralExpression.Create(Default(TTopazSourceToken), nil);
+        TTopazXLiteralExpression(Value).ObjectPtr := FVM.CreateObjectInteger(1);
+        Loop.Step := Value;
+        LocalCount := Length(FLocals);
+        BeginCounter(Each.Counter, Each.CustomCounter);
+        Loop.Body := Statement(Each.Body, AAssigned, AHasLoop);
+        SetLength(FLocals, LocalCount);
+        Result := Loop;
+      end else if not Assigned(Each.CounterType) and
          (Each.Collection.Kind = ekCall) and
          (TTopazCallExpression(Each.Collection).Callee.Kind = ekVarConst) and
          not TTopazCallExpression(Each.Collection).ArrayStyled then begin
@@ -461,7 +563,8 @@ begin
         Emitter.Free;
       end;
     except
-      on E: Exception do exit;
+      on E: Exception do
+        exit;
     end;
   finally
     Context.Free;

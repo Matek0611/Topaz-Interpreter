@@ -9,6 +9,8 @@ type
 
   PTopazCocoaTrayMeta = ^TTopazCocoaTrayMeta;
 
+  { TTopazCocoaTrayMeta }
+
   TTopazCocoaTrayMeta = record
     Item: NSStatusItem;
     Target: TTopazCocoaTrayTarget;
@@ -18,6 +20,8 @@ type
 const
   COCOA_STATUS_ITEM_VARIABLE = -1.0;
   COCOA_STATUS_ICON_SIZE = 18;
+
+{ TTopazCocoaTrayTarget }
 
 procedure TTopazCocoaTrayTarget.trayClicked(sender: id);
 var
@@ -77,6 +81,8 @@ begin
     Round(Visible.origin.x + Visible.size.width),
     Round(Frame.size.height - Visible.origin.y));
 end;
+
+{ TTopazUITray }
 
 procedure TTopazUITray.Init;
 var
@@ -175,6 +181,8 @@ function TopazUIToastSupported: Boolean;
 begin
   Result := False;
 end;
+
+{ TTopazUIToast }
 
 procedure TTopazUIToast.Init;
 begin

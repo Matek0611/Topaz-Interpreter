@@ -6,7 +6,7 @@ unit Topaz.Value.Primitives;
 interface
 
 uses
-  SysUtils, Math;
+  SysUtils, Math, Topaz.ErrorMessages;
 
 type
 
@@ -122,11 +122,11 @@ var
   procedure CheckToken(AAvailable: Boolean; AMaxWidth: SizeInt);
   begin
     if not AAvailable then
-      raise EArgumentException.Create('Format token requires unavailable fields: ' +
-        UTF8Encode(Copy(APattern, Start, Count)));
+      raise EArgumentException.Create(
+          TopazMessage(tmFormatTokenRequiresUnavailableFields, [UTF8Encode(Copy(APattern, Start, Count))]));
     if Count > AMaxWidth then
-      raise EArgumentException.Create('Unsupported temporal format token width: ' +
-        UTF8Encode(Copy(APattern, Start, Count)));
+      raise EArgumentException.Create(
+          TopazMessage(tmUnsupportedTemporalFormatTokenWidth, [UTF8Encode(Copy(APattern, Start, Count))]));
   end;
 
 begin
@@ -160,7 +160,8 @@ begin
         Inc(I);
       end;
       if not Closed then
-        raise EArgumentException.Create('Unterminated quoted temporal format literal.');
+        raise EArgumentException.Create(
+            TopazMessage(tmUnterminatedQuotedTemporalFormatLiteral));
       continue;
     end;
 
@@ -168,7 +169,8 @@ begin
       ((Token < 'a') or (Token > 'z')) then begin
       case Token of
         '[', ']', '{', '}', '#':
-          raise EArgumentException.Create('Unsupported reserved temporal format character.');
+          raise EArgumentException.Create(
+              TopazMessage(tmUnsupportedReservedTemporalFormatCharacter));
       end;
       Result := Result + Token;
       Inc(I);
@@ -236,8 +238,8 @@ begin
           Text := 'PM';
       end;
     else
-      raise EArgumentException.Create('Unsupported temporal format token: ' +
-        UTF8Encode(Copy(APattern, Start, Count)));
+      raise EArgumentException.Create(
+          TopazMessage(tmUnsupportedTemporalFormatToken, [UTF8Encode(Copy(APattern, Start, Count))]));
     end;
     Result := Result + Text;
   end;
@@ -248,7 +250,7 @@ var
   I: Integer;
 begin
   if AExponent > 18 then
-    raise ERangeError.Create('Decimal scale must be between 0 and 18.');
+    raise ERangeError.Create(TopazMessage(tmDecimalScaleMustBeBetween0And));
   Result := 1;
   for I := 1 to AExponent do
     Result := Result * 10;
@@ -258,7 +260,7 @@ function TopazCheckedAdd(A, B: Int64): Int64;
 begin
   if ((B > 0) and (A > High(Int64) - B)) or
     ((B < 0) and (A < Low(Int64) - B)) then
-    raise ERangeError.Create('Signed 64-bit overflow.');
+    raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   Result := A + B;
 end;
 
@@ -266,7 +268,7 @@ function TopazCheckedSubtract(A, B: Int64): Int64;
 begin
   if ((B > 0) and (A < Low(Int64) + B)) or
     ((B < 0) and (A > High(Int64) + B)) then
-    raise ERangeError.Create('Signed 64-bit overflow.');
+    raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   Result := A - B;
 end;
 
@@ -276,17 +278,17 @@ begin
     exit(0);
   if ((A = -1) and (B = Low(Int64))) or
     ((B = -1) and (A = Low(Int64))) then
-    raise ERangeError.Create('Signed 64-bit overflow.');
+    raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   if A > 0 then begin
     if (B > 0) and (A > High(Int64) div B) then
-      raise ERangeError.Create('Signed 64-bit overflow.');
+      raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
     if (B < 0) and (B < Low(Int64) div A) then
-      raise ERangeError.Create('Signed 64-bit overflow.');
+      raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   end else begin
     if (B > 0) and (A < Low(Int64) div B) then
-      raise ERangeError.Create('Signed 64-bit overflow.');
+      raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
     if (B < 0) and (A < High(Int64) div B) then
-      raise ERangeError.Create('Signed 64-bit overflow.');
+      raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   end;
   Result := A * B;
 end;
@@ -373,7 +375,7 @@ var
   I, Borrow, DigitA, DigitB, Value: Integer;
 begin
   if DecimalCompare(A, B) < 0 then
-    raise ERangeError.Create('Internal Decimal subtraction underflow.');
+    raise ERangeError.Create(TopazMessage(tmInternalDecimalSubtractionUnderflow));
   SetLength(Result, Length(A));
   Borrow := 0;
   for I := Length(A) downto 1 do begin
@@ -399,7 +401,7 @@ var
   I, Digit, Multiplier: SizeInt;
 begin
   if DecimalCompare(ADenominator, '0') = 0 then
-    raise EDivByZero.Create('Division by zero.');
+    raise EDivByZero.Create(TopazMessage(tmDivisionByZero2));
   AQuotient := '';
   ARemainder := '0';
   for I := 1 to Length(ANumerator) do begin
@@ -448,7 +450,7 @@ begin
     end;
   if RoundUp then begin
     if DecimalCompare(Quotient, '9223372036854775808') >= 0 then
-      raise ERangeError.Create('Signed 64-bit overflow.');
+      raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
     Magnitude := StrToQWord(Quotient) + 1;
     Quotient := UIntToStr(Magnitude);
   end;
@@ -457,7 +459,7 @@ begin
   else
     Limit := '9223372036854775807';
   if DecimalCompare(Quotient, Limit) > 0 then
-    raise ERangeError.Create('Signed 64-bit overflow.');
+    raise ERangeError.Create(TopazMessage(tmSigned64BitOverflow));
   Magnitude := StrToQWord(Quotient);
   if ANegative then begin
     if Magnitude = UInt64(High(Int64)) + 1 then
@@ -472,7 +474,7 @@ function TopazRoundQuotient(ANumerator, ADenominator: Int64;
   ARounding: TTopazRoundingMode): Int64;
 begin
   if ADenominator = 0 then
-    raise EDivByZero.Create('Division by zero.');
+    raise EDivByZero.Create(TopazMessage(tmDivisionByZero2));
   Result := DecimalRoundText(DecimalAbsText(ANumerator),
     DecimalAbsText(ADenominator),
     (ANumerator < 0) xor (ADenominator < 0), ARounding);
@@ -483,10 +485,10 @@ var
   Limit: Int64;
 begin
   if (APrecision < 1) or (APrecision > 18) or (AScale > APrecision) then
-    raise ERangeError.Create('Decimal precision must be 1..18 and scale cannot exceed precision.');
+    raise ERangeError.Create(TopazMessage(tmDecimalPrecisionMustBe118And));
   Limit := TopazPow10(APrecision) - 1;
   if (ACoefficient > Limit) or (ACoefficient < -Limit) then
-    raise ERangeError.Create('Decimal precision overflow.');
+    raise ERangeError.Create(TopazMessage(tmDecimalPrecisionOverflow));
   Result.Coefficient := ACoefficient;
   Result.Precision := APrecision;
   Result.Scale := AScale;
@@ -557,10 +559,10 @@ var
   CoefficientText, Denominator: string;
 begin
   if (APrecision < 1) or (APrecision > 18) or (AScale > APrecision) then
-    raise ERangeError.Create('Decimal precision must be 1..18 and scale cannot exceed precision.');
+    raise ERangeError.Create(TopazMessage(tmDecimalPrecisionMustBe118And));
   Text := Trim(AText);
   if Text = '' then
-    raise EConvertError.Create('Empty Decimal value.');
+    raise EConvertError.Create(TopazMessage(tmEmptyDecimalValue));
   I := 1;
   Negative := False;
   if Text[I] in ['+', '-'] then begin
@@ -568,7 +570,7 @@ begin
     Inc(I);
   end;
   if I > Length(Text) then
-    raise EConvertError.Create('Invalid Decimal value.');
+    raise EConvertError.Create(TopazMessage(tmInvalidDecimalValue));
   DotFound := False;
   Digits := 0;
   SourceScale := 0;
@@ -576,19 +578,19 @@ begin
   for I := I to Length(Text) do begin
     if Text[I] = '.' then begin
       if DotFound then
-        raise EConvertError.Create('Invalid Decimal value.');
+        raise EConvertError.Create(TopazMessage(tmInvalidDecimalValue));
       DotFound := True;
       continue;
     end;
     if not (Text[I] in ['0'..'9']) then
-      raise EConvertError.Create('Invalid Decimal value.');
+      raise EConvertError.Create(TopazMessage(tmInvalidDecimalValue));
     CoefficientText := CoefficientText + Text[I];
     Inc(Digits);
     if DotFound then
       Inc(SourceScale);
   end;
   if Digits = 0 then
-    raise EConvertError.Create('Invalid Decimal value.');
+    raise EConvertError.Create(TopazMessage(tmInvalidDecimalValue));
   Denominator := '1';
   if SourceScale > AScale then
     Denominator := Denominator + StringOfChar('0', SourceScale - AScale)
@@ -649,7 +651,7 @@ var
   Numerator: string;
 begin
   if AValue.Coefficient = 0 then
-    raise EDivByZero.Create('Decimal division by zero.');
+    raise EDivByZero.Create(TopazMessage(tmDecimalDivisionByZero));
   Numerator := DecimalAbsText(Coefficient) + StringOfChar('0', AValue.Scale);
   Result := DecimalResult(DecimalRoundText(Numerator,
     DecimalAbsText(AValue.Coefficient),
@@ -667,9 +669,9 @@ const
   MonthDays: array[1..12] of Byte = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
 begin
   if (AYear < 1) or (AYear > 9999) then
-    raise ERangeError.Create('Date year must be between 1 and 9999.');
+    raise ERangeError.Create(TopazMessage(tmDateYearMustBeBetween1And));
   if (AMonth < 1) or (AMonth > 12) then
-    raise ERangeError.Create('Date month must be between 1 and 12.');
+    raise ERangeError.Create(TopazMessage(tmDateMonthMustBeBetween1And));
   Result := MonthDays[AMonth];
   if (AMonth = 2) and TopazIsLeapYear(AYear) then
     Inc(Result);
@@ -678,9 +680,9 @@ end;
 class function TTopazDate.Create(AYear, AMonth, ADay: Integer): TTopazDate;
 begin
   if (AYear < 1) or (AYear > 9999) then
-    raise ERangeError.Create('Date year must be between 1 and 9999.');
+    raise ERangeError.Create(TopazMessage(tmDateYearMustBeBetween1And));
   if (ADay < 1) or (ADay > TopazDaysInMonth(AYear, AMonth)) then
-    raise ERangeError.Create('Invalid Gregorian date.');
+    raise ERangeError.Create(TopazMessage(tmInvalidGregorianDate));
   Result.Year := AYear;
   Result.Month := AMonth;
   Result.Day := ADay;
@@ -719,7 +721,7 @@ var
   AdjustedDay: Int64;
 begin
   if (ADayNumber < 0) or (ADayNumber > 3652058) then
-    raise ERangeError.Create('Date arithmetic outside supported years 1..9999.');
+    raise ERangeError.Create(TopazMessage(tmDateArithmeticOutsideSupportedYears19999));
   AdjustedDay := ADayNumber + 306;
   Era := AdjustedDay div 146097;
   DayOfEra := AdjustedDay - Era * 146097;
@@ -737,7 +739,7 @@ begin
     Inc(Y);
   end;
   if (Y < 1) or (Y > 9999) then
-    raise ERangeError.Create('Date arithmetic outside supported years 1..9999.');
+    raise ERangeError.Create(TopazMessage(tmDateArithmeticOutsideSupportedYears19999));
   Result := TTopazDate.Create(Y, M, D);
 end;
 
@@ -753,13 +755,13 @@ var
 begin
   MonthIndex := TopazCheckedAdd((Int64(Year) - 1) * 12 + Month - 1, AMonths);
   if (MonthIndex < 0) or (MonthIndex >= 9999 * 12) then
-    raise ERangeError.Create('Date arithmetic outside supported years 1..9999.');
+    raise ERangeError.Create(TopazMessage(tmDateArithmeticOutsideSupportedYears19999));
   Y := Integer(MonthIndex div 12) + 1;
   M := Integer(MonthIndex mod 12) + 1;
   D := Day;
   if D > TopazDaysInMonth(Y, M) then begin
     if not AClamp then
-      raise ERangeError.Create('Target month does not contain the source day.');
+      raise ERangeError.Create(TopazMessage(tmTargetMonthDoesNotContainTheSource));
     D := TopazDaysInMonth(Y, M);
   end;
   Result := TTopazDate.Create(Y, M, D);
@@ -772,11 +774,11 @@ var
 begin
   TargetYear := TopazCheckedAdd(Year, AYears);
   if (TargetYear < 1) or (TargetYear > 9999) then
-    raise ERangeError.Create('Date arithmetic outside supported years 1..9999.');
+    raise ERangeError.Create(TopazMessage(tmDateArithmeticOutsideSupportedYears19999));
   TargetDay := Day;
   if TargetDay > TopazDaysInMonth(TargetYear, Month) then begin
     if not AClamp then
-      raise ERangeError.Create('Target year does not contain the source day.');
+      raise ERangeError.Create(TopazMessage(tmTargetYearDoesNotContainTheSource));
     TargetDay := TopazDaysInMonth(TargetYear, Month);
   end;
   Result := TTopazDate.Create(TargetYear, Month, TargetDay);
@@ -796,13 +798,13 @@ class function TTopazTime.Create(AHour, AMinute, ASecond: Integer;
   ANanosecond: Int64): TTopazTime;
 begin
   if (AHour < 0) or (AHour > 23) then
-    raise ERangeError.Create('Time hour must be between 0 and 23.');
+    raise ERangeError.Create(TopazMessage(tmTimeHourMustBeBetween0And));
   if (AMinute < 0) or (AMinute > 59) then
-    raise ERangeError.Create('Time minute must be between 0 and 59.');
+    raise ERangeError.Create(TopazMessage(tmTimeMinuteMustBeBetween0And));
   if (ASecond < 0) or (ASecond > 59) then
-    raise ERangeError.Create('Leap seconds are not supported.');
+    raise ERangeError.Create(TopazMessage(tmLeapSecondsAreNotSupported));
   if (ANanosecond < 0) or (ANanosecond >= NanosecondsPerSecond) then
-    raise ERangeError.Create('Nanoseconds must be between 0 and 999999999.');
+    raise ERangeError.Create(TopazMessage(tmNanosecondsMustBeBetween0And999999999));
   Result.Hour := AHour;
   Result.Minute := AMinute;
   Result.Second := ASecond;

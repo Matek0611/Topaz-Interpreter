@@ -20,7 +20,8 @@ def step(name, command, env=None):
 
 
 for script, extra in [("fuzz.py", ["300"]), ("fuzz.py", ["100", "native"]), ("fuzzloops.py", ["500"]),
-                      ("fuzzarrays.py", ["600"])]:
+                      ("fuzzarrays.py", ["600"]), ("fuzzblocks.py", ["300"]),
+                      ("fuzzkernels.py", ["40"]), ("fuzz64.py", ["40"])]:
     name = " ".join([script] + extra)
     output, code = step(name, [sys.executable, str(here / script), exe] + extra)
     lines = output.strip().splitlines()

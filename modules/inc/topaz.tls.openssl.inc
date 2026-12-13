@@ -67,7 +67,7 @@ begin
   if OsslLoaded then
     exit;
   if OsslFailed then
-    raise ETopazTls.Create('OpenSSL could not be loaded');
+    raise ETopazTls.Create(TopazMessage(tmOpenSSLCouldNotBeLoaded));
   OsslSsl := OsslTryLoad(['libssl.so.3', 'libssl.so.1.1', 'libssl.so', 'libssl.3.dylib',
     'libssl.1.1.dylib', 'libssl.dylib', '/opt/homebrew/lib/libssl.3.dylib',
     '/usr/local/lib/libssl.dylib']);
@@ -76,7 +76,7 @@ begin
     '/opt/homebrew/lib/libcrypto.3.dylib', '/usr/local/lib/libcrypto.dylib']);
   if (OsslSsl = NilHandle) or (OsslCrypto = NilHandle) then begin
     OsslFailed := True;
-    raise ETopazTls.Create('OpenSSL (libssl/libcrypto) is not installed');
+    raise ETopazTls.Create(TopazMessage(tmOpenSSLLibsslLibcryptoIsNotInstalled));
   end;
   Pointer(OsslClientMethod) := OsslSym(OsslSsl, 'TLS_client_method');
   Pointer(OsslServerMethod) := OsslSym(OsslSsl, 'TLS_server_method');
@@ -126,7 +126,7 @@ begin
     (OsslNew = nil) or (OsslSetFd = nil) or (OsslConnect = nil) or (OsslAccept = nil) or
     (OsslRead = nil) or (OsslWrite = nil) or (OsslGetError = nil) then begin
     OsslFailed := True;
-    raise ETopazTls.Create('The installed OpenSSL is missing required functions');
+    raise ETopazTls.Create(TopazMessage(tmTheInstalledOpenSSLIsMissingRequiredFunctions));
   end;
   fpSignal(SIGPIPE, SignalHandler(SIG_IGN));
   OsslLoaded := True;
@@ -159,12 +159,17 @@ begin
 end;
 
 type
+
+  { TOpenSslCredentials }
+
   TOpenSslCredentials = class(TTopazTlsCredentials)
   public
     Ctx: Pointer;
     Password: AnsiString;
     destructor Destroy; override;
   end;
+
+  { TOpenSslSession }
 
   TOpenSslSession = class(TTopazTlsSession)
   private
@@ -180,12 +185,16 @@ type
     procedure Close; override;
   end;
 
+{ TOpenSslCredentials }
+
 destructor TOpenSslCredentials.Destroy;
 begin
   if (Ctx <> nil) and (OsslCtxFree <> nil) then
     OsslCtxFree(Ctx);
   inherited Destroy;
 end;
+
+{ TOpenSslSession }
 
 constructor TOpenSslSession.CreateClient(ASocket: TSocket; const AHost: String; AVerify: Boolean);
 var
@@ -196,7 +205,7 @@ begin
   FCtx := OsslCtxNew(OsslClientMethod());
   FOwnCtx := True;
   if FCtx = nil then
-    raise ETopazTls.Create('SSL_CTX_new failed: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmSSLCTXNewFailed, [OsslLastError]));
   if AVerify then begin
     OsslDefaultPaths(FCtx);
     OsslSetVerify(FCtx, 1, nil);
@@ -204,7 +213,7 @@ begin
     OsslSetVerify(FCtx, 0, nil);
   FSsl := OsslNew(FCtx);
   if FSsl = nil then
-    raise ETopazTls.Create('SSL_new failed: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmSSLNewFailed, [OsslLastError]));
   OsslSetFd(FSsl, cint(ASocket));
   Name := AnsiString(AHost);
   if not LooksLikeIp(AHost) then begin
@@ -213,7 +222,7 @@ begin
       OsslSetHost(FSsl, PAnsiChar(Name));
   end;
   if OsslConnect(FSsl) <> 1 then
-    raise ETopazTls.Create('TLS handshake failed: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmTLSHandshakeFailed, [OsslLastError]));
 end;
 
 constructor TOpenSslSession.CreateServer(ASocket: TSocket; ACredentials: TOpenSslCredentials);
@@ -224,10 +233,10 @@ begin
   FOwnCtx := False;
   FSsl := OsslNew(FCtx);
   if FSsl = nil then
-    raise ETopazTls.Create('SSL_new failed: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmSSLNewFailed, [OsslLastError]));
   OsslSetFd(FSsl, cint(ASocket));
   if OsslAccept(FSsl) <> 1 then
-    raise ETopazTls.Create('TLS handshake failed: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmTLSHandshakeFailed, [OsslLastError]));
 end;
 
 destructor TOpenSslSession.Destroy;
@@ -246,7 +255,7 @@ begin
   Err := OsslGetError(FSsl, Got);
   if (Err = 6) or ((Err = 5) and (Got = 0)) then
     exit(0);
-  raise ETopazTls.Create('TLS read failed: ' + OsslLastError);
+  raise ETopazTls.Create(TopazMessage(tmTLSReadFailed, [OsslLastError]));
 end;
 
 function TOpenSslSession.Write(const ABuffer; ACount: Integer): Integer;
@@ -257,7 +266,7 @@ begin
   while Sent < ACount do begin
     Got := OsslWrite(FSsl, PByte(@ABuffer) + Sent, ACount - Sent);
     if Got <= 0 then
-      raise ETopazTls.Create('TLS write failed: ' + OsslLastError);
+      raise ETopazTls.Create(TopazMessage(tmTLSWriteFailed, [OsslLastError]));
     Inc(Sent, Got);
   end;
   Result := ACount;
@@ -282,10 +291,10 @@ var
 begin
   Result := False;
   if (OsslRsaGen = nil) or (OsslX509New = nil) then
-    raise ETopazTls.Create('Generating a certificate needs OpenSSL 3; pass a certificate and key instead');
+    raise ETopazTls.Create(TopazMessage(tmGeneratingACertificateNeedsOpenSSL3Pass));
   Key := OsslRsaGen(2048);
   if Key = nil then
-    raise ETopazTls.Create('Cannot generate an RSA key: ' + OsslLastError);
+    raise ETopazTls.Create(TopazMessage(tmCannotGenerateAnRSAKey, [OsslLastError]));
   Cert := OsslX509New();
   OsslX509SetVersion(Cert, 2);
   OsslAsn1SetInt(OsslX509Serial(Cert), 1);
@@ -300,7 +309,8 @@ begin
   OsslX509Free(Cert);
   OsslPkeyFree(Key);
   if not Result then
-    raise ETopazTls.Create('Cannot create a self-signed certificate: ' + OsslLastError);
+    raise ETopazTls.Create(
+        TopazMessage(tmCannotCreateASelfSignedCertificate, [OsslLastError]));
 end;
 
 function TlsClientSession(ASocket: TSocket; const AHost: String;
@@ -320,7 +330,7 @@ begin
   try
     Creds.Ctx := OsslCtxNew(OsslServerMethod());
     if Creds.Ctx = nil then
-      raise ETopazTls.Create('SSL_CTX_new failed: ' + OsslLastError);
+      raise ETopazTls.Create(TopazMessage(tmSSLCTXNewFailed, [OsslLastError]));
     if ACertFile = '' then
       OsslSelfSigned(Creds.Ctx)
     else begin
@@ -328,12 +338,12 @@ begin
       if (APassword <> '') and (OsslSetPasswd <> nil) then
         OsslSetPasswd(Creds.Ctx, PAnsiChar(Creds.Password));
       if OsslUseCertChainFile(Creds.Ctx, PAnsiChar(AnsiString(ACertFile))) <> 1 then
-        raise ETopazTls.Create('Cannot load the certificate: ' + OsslLastError);
+        raise ETopazTls.Create(TopazMessage(tmCannotLoadTheCertificate, [OsslLastError]));
       KeyFile := AKeyFile;
       if KeyFile = '' then
         KeyFile := ACertFile;
       if OsslUseKeyFile(Creds.Ctx, PAnsiChar(AnsiString(KeyFile)), 1) <> 1 then
-        raise ETopazTls.Create('Cannot load the private key: ' + OsslLastError);
+        raise ETopazTls.Create(TopazMessage(tmCannotLoadThePrivateKey, [OsslLastError]));
     end;
   except
     Creds.Free;

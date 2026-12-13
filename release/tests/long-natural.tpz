@@ -1,0 +1,31 @@
+use Core.Diagnostics(AssertTrue);
+use Core.GPU(*);
+
+{** Squares a value and divides it, mixing in an Integer constant. *}
+function Plain(A: LongNatural, B: LongNatural): LongNatural;
+  Result := (A * A) div 85005 + (A * A) mod B;
+end;
+
+@Native
+function Compiled(A: LongNatural, B: LongNatural): LongNatural;
+  Result := (A * A) div 85005 + (A * A) mod B;
+end;
+
+@Kernel([1, 1, 1])
+function Kernel(A: LongNatural, B: LongNatural): LongNatural;
+  Result := (A * A) div 85005 + (A * A) mod B;
+end;
+
+var A: LongNatural := 4294967295;
+var B: LongNatural := 85005;
+var Square: LongNatural := A * A;
+var Divisor: Integer := 85005;
+AssertTrue(Square div 85005 = 217007753251216, 'Division by a constant is unsigned.');
+AssertTrue(Square div Divisor = 217007753251216, 'Division by an Integer is unsigned.');
+AssertTrue(Square div B = 217007753251216, 'Division of two LongNatural values is unsigned.');
+AssertTrue(Square mod 85005 = 945, 'Modulo is unsigned.');
+AssertTrue(Plain(A, B) = 217007753252161, 'A function divides unsigned.');
+AssertTrue(Compiled(A, B) = 217007753252161, 'Native code divides unsigned.');
+AssertTrue(Kernel(A, B) = 217007753252161, 'A kernel divides unsigned.');
+
+PrintLine('LongNatural tests passed.');

@@ -1,5 +1,3 @@
-{ Win32: main menu and popup menus built on HMENU, ribbon }
-
 type
   PTopazWin32MenuDrawing = ^TTopazWin32MenuDrawing;
 
@@ -53,7 +51,8 @@ var
 begin
   if AMeta.Background = 0 then begin
     AMeta.Background := CreateSolidBrush($202020);
-    if AMeta.Background = 0 then RaiseLastOSError;
+    if AMeta.Background = 0 then
+      RaiseLastOSError;
   end;
   if AMeta.Font = 0 then begin
     Win32LoadSystemFont;
@@ -61,22 +60,26 @@ begin
       FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
       TPZ_CLEARTYPE_NATURAL_QUALITY, DEFAULT_PITCH or FF_DONTCARE,
       PWideChar(Win32SystemFontName));
-    if AMeta.Font = 0 then RaiseLastOSError;
+    if AMeta.Font = 0 then
+      RaiseLastOSError;
   end;
   FillChar(MenuInfo, SizeOf(MenuInfo), 0);
   MenuInfo.cbSize := SizeOf(MenuInfo);
   MenuInfo.fMask := MIM_BACKGROUND;
   MenuInfo.hbrBack := AMeta.Background;
-  if not SetMenuInfo(AMenu, @MenuInfo) then RaiseLastOSError;
+  if not SetMenuInfo(AMenu, @MenuInfo) then
+    RaiseLastOSError;
   for I := 0 to GetMenuItemCount(AMenu) - 1 do begin
     FillChar(Info, SizeOf(Info), 0);
     Info.cbSize := SizeOf(Info);
     Info.fMask := MIIM_FTYPE or MIIM_STRING or MIIM_SUBMENU or MIIM_BITMAP;
-    if not GetMenuItemInfoW(AMenu, I, True, @Info) then RaiseLastOSError;
+    if not GetMenuItemInfoW(AMenu, I, True, @Info) then
+      RaiseLastOSError;
     SetLength(Caption, Info.cch + 1);
     Info.dwTypeData := PWideChar(Caption);
     Info.cch := Length(Caption);
-    if not GetMenuItemInfoW(AMenu, I, True, @Info) then RaiseLastOSError;
+    if not GetMenuItemInfoW(AMenu, I, True, @Info) then
+      RaiseLastOSError;
     SetLength(Caption, Info.cch);
     New(Drawing);
     Drawing^.Caption := Caption;
@@ -88,11 +91,13 @@ begin
     Drawing^.Submenu := Info.hSubMenu <> 0;
     Drawing^.Scale := AScale;
     Insert(Drawing, AMeta.Drawings, Length(AMeta.Drawings));
-    if Drawing^.Submenu then Win32DarkMenu(Info.hSubMenu, AMeta, False, AScale);
+    if Drawing^.Submenu then
+      Win32DarkMenu(Info.hSubMenu, AMeta, False, AScale);
     Info.fMask := MIIM_FTYPE or MIIM_DATA;
     Info.fType := Info.fType or MFT_OWNERDRAW;
     Info.dwItemData := ULONG_PTR(Drawing);
-    if not SetMenuItemInfoW(AMenu, I, True, @Info) then RaiseLastOSError;
+    if not SetMenuItemInfoW(AMenu, I, True, @Info) then
+      RaiseLastOSError;
   end;
 end;
 
@@ -105,22 +110,27 @@ var
   Bounds: TRect;
 begin
   Result := False;
-  if ALParam = 0 then exit;
+  if ALParam = 0 then
+    exit;
   Item := PMeasureItemStruct(ALParam);
-  if (Item^.CtlType <> ODT_MENU) or (Item^.itemData = 0) then exit;
+  if (Item^.CtlType <> ODT_MENU) or (Item^.itemData = 0) then
+    exit;
   Drawing := PTopazWin32MenuDrawing(Item^.itemData);
   DC := GetDC(0);
-  if DC = 0 then RaiseLastOSError;
+  if DC = 0 then
+    RaiseLastOSError;
   Font := SelectObject(DC, Drawing^.Font);
   try
     Bounds := Rect(0, 0, 0, 0);
     DrawTextW(DC, PWideChar(Drawing^.Caption), Length(Drawing^.Caption), Bounds,
       DT_CALCRECT or DT_SINGLELINE or DT_EXPANDTABS);
     Item^.itemWidth := Bounds.Width + Round(56 * Drawing^.Scale);
-    if Drawing^.TopLevel then Item^.itemWidth := Bounds.Width + Round(16 * Drawing^.Scale);
+    if Drawing^.TopLevel then
+      Item^.itemWidth := Bounds.Width + Round(16 * Drawing^.Scale);
     Item^.itemHeight := Math.Max(GetSystemMetrics(SM_CYMENU),
       Bounds.Height + Round(10 * Drawing^.Scale));
-    if Drawing^.Separator then Item^.itemHeight := Round(8 * Drawing^.Scale);
+    if Drawing^.Separator then
+      Item^.itemHeight := Round(8 * Drawing^.Scale);
   finally
     SelectObject(DC, Font);
     ReleaseDC(0, DC);
@@ -139,15 +149,18 @@ var
   OldBitmap: HGDIOBJ;
 begin
   Result := False;
-  if ALParam = 0 then exit;
+  if ALParam = 0 then
+    exit;
   Item := PDrawItemStruct(ALParam);
-  if (Item^.CtlType <> ODT_MENU) or (Item^.itemData = 0) then exit;
+  if (Item^.CtlType <> ODT_MENU) or (Item^.itemData = 0) then
+    exit;
   Drawing := PTopazWin32MenuDrawing(Item^.itemData);
   Saved := SaveDC(Item^.hDC);
   try
     Bounds := Item^.rcItem;
     SetDCBrushColor(Item^.hDC, $202020);
-    if (Item^.itemState and ODS_SELECTED) <> 0 then SetDCBrushColor(Item^.hDC, $404040);
+    if (Item^.itemState and ODS_SELECTED) <> 0 then
+      SetDCBrushColor(Item^.hDC, $404040);
     if FillRect(Item^.hDC, Bounds, HBRUSH(GetStockObject(TPZ_DC_BRUSH))) = 0 then
       RaiseLastOSError;
     SetBkMode(Item^.hDC, TRANSPARENT);
@@ -183,14 +196,16 @@ begin
         DT_SINGLELINE or DT_VCENTER or DT_RIGHT);
       if Drawing^.Bitmap <> 0 then begin
         ImageDC := CreateCompatibleDC(Item^.hDC);
-        if ImageDC = 0 then RaiseLastOSError;
+        if ImageDC = 0 then
+          RaiseLastOSError;
         OldBitmap := SelectObject(ImageDC, Drawing^.Bitmap);
         try
           if not TopazMenuAlphaBlend(Item^.hDC, Bounds.Left + 3,
             Bounds.Top + (Bounds.Height - GetSystemMetrics(SM_CYMENUCHECK)) div 2,
             GetSystemMetrics(SM_CXMENUCHECK), GetSystemMetrics(SM_CYMENUCHECK),
             ImageDC, 0, 0, GetSystemMetrics(SM_CXMENUCHECK),
-            GetSystemMetrics(SM_CYMENUCHECK), $01FF0000) then RaiseLastOSError;
+            GetSystemMetrics(SM_CYMENUCHECK), $01FF0000) then
+            RaiseLastOSError;
         finally
           SelectObject(ImageDC, OldBitmap);
           DeleteDC(ImageDC);
@@ -199,8 +214,10 @@ begin
       else if (Item^.itemState and ODS_CHECKED) <> 0 then begin
         TextBounds := Bounds;
         TextBounds.Right := TextBounds.Left + Gutter;
-        if Drawing^.Radio then Mark := WideChar($2022)
-        else Mark := WideChar($2713);
+        if Drawing^.Radio then
+          Mark := WideChar($2022)
+        else
+          Mark := WideChar($2713);
         DrawTextW(Item^.hDC, PWideChar(Mark), Length(Mark), TextBounds,
           DT_SINGLELINE or DT_VCENTER or DT_CENTER);
       end;
@@ -317,7 +334,8 @@ var
 
   procedure ApplyImage;
   begin
-    if Item^.Icon = nil then exit;
+    if Item^.Icon = nil then
+      exit;
     Bitmap := Win32ImageBitmap(Item^.Icon,
       GetSystemMetrics(SM_CXMENUCHECK), GetSystemMetrics(SM_CYMENUCHECK));
     Insert(Bitmap, AMeta.Bitmaps, Length(AMeta.Bitmaps));
@@ -333,7 +351,8 @@ begin
     Result := CreateMenu
   else
     Result := CreatePopupMenu;
-  if Result = 0 then RaiseLastOSError;
+  if Result = 0 then
+    RaiseLastOSError;
   Sub := 0;
   try
   for I := 0 to High(AItems) do begin
@@ -343,7 +362,8 @@ begin
       continue;
 
     if Item^.Kind = mikSeparator then begin
-      if not AppendMenuW(Result, MF_SEPARATOR, 0, nil) then RaiseLastOSError;
+      if not AppendMenuW(Result, MF_SEPARATOR, 0, nil) then
+        RaiseLastOSError;
       continue;
     end;
 
@@ -355,7 +375,8 @@ begin
     if (Item^.Kind = mikCombobox) or ((Item^.Kind = mikNormal) and (Length(Item^.Subitems) > 0)) then begin
       if Item^.Kind = mikCombobox then begin
         Sub := CreatePopupMenu;
-        if Sub = 0 then RaiseLastOSError;
+        if Sub = 0 then
+          RaiseLastOSError;
 
         for J := 0 to High(Item^.Values) do begin
           SubFlags := MF_STRING;
@@ -364,13 +385,15 @@ begin
             SubFlags := SubFlags or MF_CHECKED;
 
           if not AppendMenuW(Sub, SubFlags, Win32AddMenuCommand(AMeta, Item, J),
-            PWideChar(Win32MenuEscape(Item^.Values[J]))) then RaiseLastOSError;
+            PWideChar(Win32MenuEscape(Item^.Values[J]))) then
+            RaiseLastOSError;
         end;
       end else
         Sub := Win32BuildMenu(Item^.Subitems, AMeta, False);
 
       if not AppendMenuW(Result, Flags or MF_POPUP, UINT_PTR(Sub),
-        PWideChar(Win32MenuCaption(Item))) then RaiseLastOSError;
+        PWideChar(Win32MenuCaption(Item))) then
+        RaiseLastOSError;
       Sub := 0;
       ApplyImage;
       continue;
@@ -380,11 +403,13 @@ begin
       Flags := Flags or MF_CHECKED;
 
     if not AppendMenuW(Result, Flags, Win32AddMenuCommand(AMeta, Item, -1),
-      PWideChar(Win32MenuCaption(Item))) then RaiseLastOSError;
+      PWideChar(Win32MenuCaption(Item))) then
+      RaiseLastOSError;
     ApplyImage;
   end;
   except
-    if Sub <> 0 then DestroyMenu(Sub);
+    if Sub <> 0 then
+      DestroyMenu(Sub);
     DestroyMenu(Result);
     raise;
   end;
@@ -404,12 +429,16 @@ begin
     DestroyMenu(Meta^.Menu);
 
   Meta^.Commands := nil;
-  for I := 0 to High(Meta^.Bitmaps) do DeleteObject(Meta^.Bitmaps[I]);
+  for I := 0 to High(Meta^.Bitmaps) do
+    DeleteObject(Meta^.Bitmaps[I]);
   Meta^.Bitmaps := nil;
-  for I := 0 to High(Meta^.Drawings) do Dispose(Meta^.Drawings[I]);
+  for I := 0 to High(Meta^.Drawings) do
+    Dispose(Meta^.Drawings[I]);
   Meta^.Drawings := nil;
-  if Meta^.Background <> 0 then DeleteObject(Meta^.Background);
-  if Meta^.Font <> 0 then DeleteObject(Meta^.Font);
+  if Meta^.Background <> 0 then
+    DeleteObject(Meta^.Background);
+  if Meta^.Font <> 0 then
+    DeleteObject(Meta^.Font);
   Dispose(Meta);
   AMetadata := nil;
 end;
@@ -465,7 +494,8 @@ begin
   Result := Win32RunMenuCommand(AWindow^.MainMenu.Metadata, ACommand);
 end;
 
-function Win32FindShortcut(var AItems: array of TTopazUIContextMenuItem; AMods, AKey: Integer): PTopazUIContextMenuItem;
+function Win32FindShortcut(var AItems: array of TTopazUIContextMenuItem; AMods, AKey: Integer):
+  PTopazUIContextMenuItem;
 var
   I: Integer;
   Mods, Key: Integer;
@@ -547,7 +577,6 @@ var
 begin
   if not Assigned(Window) or (Window^.Base.Handle = 0) then
     exit;
-  // Nothing to install and nothing installed: skip SetMenu/DrawMenuBar.
   if (Length(Items) = 0) and not Assigned(Metadata) then
     exit;
 

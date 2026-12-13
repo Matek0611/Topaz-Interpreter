@@ -155,6 +155,7 @@ type
   TTopazStatement = class(TTopazAbstractElement)
   private
     FIsPublic: Boolean;
+    FIsStatic: Boolean;
   protected
     FKind: TTopazStatementKind;
 
@@ -168,6 +169,7 @@ type
 
     property Kind: TTopazStatementKind read FKind;
     property IsPublic: Boolean read FIsPublic write FIsPublic;
+    property IsStatic: Boolean read FIsStatic write FIsStatic;
   end;
 
   ITopazExpressionVisitor = interface;
@@ -449,6 +451,9 @@ end;
 procedure TTopazStatement.CloneBasics(AStmt: TTopazStatement);
 begin
   inherited CloneBasics(AStmt);
+
+  AStmt.FIsPublic := FIsPublic;
+  AStmt.FIsStatic := FIsStatic;
 end;
 
 constructor TTopazStatement.Create;

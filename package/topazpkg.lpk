@@ -29,7 +29,7 @@
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
     <Version Major="1"/>
-    <Files Count="98">
+    <Files Count="100">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
         <UnitName Value="Topaz.SourceUtils"/>
@@ -431,6 +431,14 @@
         <AddToUsesPkgSection Value="False"/>
         <UnitName Value="Topaz.TLS"/>
       </Item98>
+      <Item99>
+        <Filename Value="..\modules\topaz.errormessages.pas"/>
+        <UnitName Value="Topaz.ErrorMessages"/>
+      </Item99>
+      <Item100>
+        <Filename Value="..\modules\topaz.translations.pas"/>
+        <UnitName Value="Topaz.Translations"/>
+      </Item100>
     </Files>
     <CompatibilityMode Value="True"/>
     <RequiredPkgs Count="2">

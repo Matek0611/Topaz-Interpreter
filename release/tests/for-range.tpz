@@ -1,0 +1,118 @@
+{** Regression checks for `for ... in lo..hi` loops, including locals declared in the body. *}
+use Core.Diagnostics(AssertTrue);
+
+function Plain(): String;
+  result := '';
+  for var I in 1..3 do
+    result := result + String(I);
+end;
+
+function InferredLocal(): String;
+  result := '';
+  for var I in 1..3 do begin
+    var W := 'x';
+    result := result + W + String(I);
+  end;
+end;
+
+function ConstLocal(): String;
+  result := '';
+  for var I in 1..3 do begin
+    const W := 'x';
+    result := result + W + String(I);
+  end;
+end;
+
+function TypedLocal(): String;
+  result := '';
+  for var I in 1..3 do begin
+    var W: String;
+    W := 'x';
+    result := result + W + String(I);
+  end;
+end;
+
+function SingleStatementLocal(): String;
+  var Count := 0;
+  for var I in 1..3 do
+    var W := 'x';
+  for var I in 1..3 do
+    Count += 1;
+  result := String(Count);
+end;
+
+function ExpressionBounds(): String;
+  var N := 2;
+  result := '';
+  for var I in N - 1 .. N + 1 do begin
+    var W := I * 10;
+    result := result + String(W) + ';';
+  end;
+end;
+
+function ExistingCounter(): String;
+  var I := 0;
+  result := '';
+  for I in 4..6 do begin
+    var W := I;
+    result := result + String(W);
+  end;
+end;
+
+function TypedCounter(): String;
+  result := '';
+  for var I: Integer in 1..3 do begin
+    var W := I;
+    result := result + String(W);
+  end;
+end;
+
+function EmptyRange(): String;
+  result := 'none';
+  for var I in 3..1 do
+    result := 'ran';
+end;
+
+function Controls(): String;
+  result := '';
+  for var I in 1..6 do begin
+    var W := I;
+    if W = 2 then continue;
+    if W = 5 then break;
+    result := result + String(W);
+  end;
+end;
+
+function Nested(): String;
+  result := '';
+  for var I in 1..2 do begin
+    var A := I;
+    for var J in 1..2 do begin
+      var B := J;
+      result := result + String(A) + String(B) + ';';
+    end;
+  end;
+end;
+
+begin
+  AssertTrue(Plain() = '123', 'Plain');
+  AssertTrue(InferredLocal() = 'x1x2x3', 'InferredLocal');
+  AssertTrue(ConstLocal() = 'x1x2x3', 'ConstLocal');
+  AssertTrue(TypedLocal() = 'x1x2x3', 'TypedLocal');
+  AssertTrue(SingleStatementLocal() = '3', 'SingleStatementLocal');
+  AssertTrue(ExpressionBounds() = '10;20;30;', 'ExpressionBounds');
+  AssertTrue(ExistingCounter() = '456', 'ExistingCounter');
+  AssertTrue(TypedCounter() = '123', 'TypedCounter');
+  AssertTrue(EmptyRange() = 'none', 'EmptyRange');
+  AssertTrue(Controls() = '134', 'Controls');
+  AssertTrue(Nested() = '11;12;21;22;', 'Nested');
+
+  var Seen := '';
+  for var I in 1..3 do begin
+    var W := 'x';
+    Seen := Seen + W;
+  end;
+  AssertTrue(Seen = 'xxx', 'Seen');
+
+  PrintLine('for-range: OK');
+end;

@@ -22,7 +22,7 @@ uses
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX, ShlObj,
   {$endif}
-  Classes, SysUtils, Math, Variants, base64, DOM, XMLRead;
+  Classes, SysUtils, Math, Variants, base64, DOM, XMLRead, Topaz.ErrorMessages, Topaz.Translations;
 
 {$packenum 1}
 {$undef IMPLEMENTATION_SECTION}
@@ -1376,6 +1376,7 @@ type
   {$endif}
   function TopazUIText(AText: TTopazUIText; const ALanguage: UnicodeString): UnicodeString;
   function TopazEditorText(const AKey, ALanguage: UnicodeString; out AText: UnicodeString): Boolean;
+  function TopazUITranslationEntries(const ALanguage: UnicodeString): UnicodeString;
   function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
     AMaxWidth: Double): TPointF;
   function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
@@ -2130,22 +2131,24 @@ begin
     Result := Polish[AText]
   else
     Result := English[AText];
+  if TopazTranslationLoaded and (ALanguage = TopazTranslationLanguage) then
+    Result := TopazTranslated(TopazUITextKeys[AText], Result);
 end;
 
 const
   TopazEditorTexts: array[0..173, 0..2] of UnicodeString = (
-    ('editor.diag.unknown', 'Unknown identifier "{0}"', 'Nieznany identyfikator "{0}"'),
-    ('editor.diag.unknownMember', 'Unknown identifier "{0}" (did you mean "Self.{0}"?)', 'Nieznany identyfikator "{0}" (czy chodziło o "Self.{0}"?)'),
-    ('editor.diag.argType', 'Type mismatch: parameter "{0}" expects {1}, got {2}', 'Niezgodność typów: parametr "{0}" wymaga {1}, a otrzymuje {2}'),
-    ('editor.diag.assignType', 'Type mismatch: "{0}" is {1}, but the value is {2}', 'Niezgodność typów: "{0}" to {1}, a wartość to {2}'),
-    ('editor.diag.unusedParam', 'Parameter "{0}" is never used', 'Parametr "{0}" nie jest używany'),
-    ('editor.diag.unusedVar', 'Variable "{0}" is never used', 'Zmienna "{0}" nie jest używana'),
-    ('editor.diag.neverRead', 'Value assigned to "{0}" is never read', 'Wartość przypisana do "{0}" nie jest odczytywana'),
-    ('editor.diag.unusedField', 'Private field "{0}" is never used', 'Prywatne pole "{0}" nie jest używane'),
-    ('editor.diag.unusedMethod', 'Private method "{0}" is never used', 'Prywatna metoda "{0}" nie jest używana'),
-    ('editor.diag.unusedImport', 'Unused import "{0}"', 'Nieużywany import "{0}"'),
-    ('editor.diag.unreachable', 'Unreachable code after "{0}"', 'Nieosiągalny kod po "{0}"'),
-    ('editor.diag.selfAssign', '"{0}" is assigned to itself', '"{0}" jest przypisywane do samego siebie'),
+    ('editor.diag.unknown', 'Unknown identifier "{0}"', 'Nieznany identyfikator „{0}”'),
+    ('editor.diag.unknownMember', 'Unknown identifier "{0}" (did you mean "Self.{0}"?)', 'Nieznany identyfikator „{0}” (czy chodziło o „Self.{0}”?)'),
+    ('editor.diag.argType', 'Type mismatch: parameter "{0}" expects "{1}", got "{2}"', 'Niezgodność typów: parametr „{0}” wymaga „{1}”, a otrzymuje „{2}”'),
+    ('editor.diag.assignType', 'Type mismatch: "{0}" is "{1}", but the value is "{2}"', 'Niezgodność typów: „{0}” to „{1}”, a wartość to „{2}”'),
+    ('editor.diag.unusedParam', 'Parameter "{0}" is never used', 'Parametr „{0}” nie jest używany'),
+    ('editor.diag.unusedVar', 'Variable "{0}" is never used', 'Zmienna „{0}” nie jest używana'),
+    ('editor.diag.neverRead', 'Value assigned to "{0}" is never read', 'Wartość przypisana do „{0}” nie jest odczytywana'),
+    ('editor.diag.unusedField', 'Private field "{0}" is never used', 'Prywatne pole „{0}” nie jest używane'),
+    ('editor.diag.unusedMethod', 'Private method "{0}" is never used', 'Prywatna metoda „{0}” nie jest używana'),
+    ('editor.diag.unusedImport', 'Unused import "{0}"', 'Nieużywany import „{0}”'),
+    ('editor.diag.unreachable', 'Unreachable code after "{0}"', 'Nieosiągalny kod po „{0}”'),
+    ('editor.diag.selfAssign', '"{0}" is assigned to itself', '„{0}” jest przypisywane do samego siebie'),
     ('editor.diag.boolCompare', 'Comparison with a boolean constant can be simplified', 'Porównanie ze stałą logiczną można uprościć'),
     ('editor.action.more', 'More actions...', 'Więcej akcji...'),
     ('editor.action.commentLine', 'Comment out this line', 'Zakomentuj tę linię'),
@@ -2201,7 +2204,7 @@ const
     ('editor.type.boolean', 'Truth value: `True` or `False`. `and` / `or` evaluate both operands.', 'Wartość logiczna: `True` lub `False`. `and` / `or` obliczają oba argumenty.'),
     ('editor.type.char', 'Single 8-bit character.', 'Pojedynczy znak 8-bitowy.'),
     ('editor.type.widechar', 'Single 16-bit (UTF-16) character.', 'Pojedynczy znak 16-bitowy (UTF-16).'),
-    ('editor.type.string', 'Unicode text, an alias of `UnicodeString`. Characters are indexed from 0; use `Length`, `Copy` and `Find` to work with it.', 'Tekst Unicode, alias `UnicodeString`. Znaki są indeksowane od 0; użyj `Length`, `Copy` i `Find`.'),
+    ('editor.type.string', 'Unicode text, an alias of `UnicodeString`. Characters are indexed from 0. Use `Length`, `Copy` and `Find` to work with it.', 'Tekst Unicode, alias `UnicodeString`. Znaki są indeksowane od 0. Użyj `Length`, `Copy` i `Find`.'),
     ('editor.type.unicodestring', 'UTF-16 text. Characters are indexed from 0.', 'Tekst UTF-16. Znaki są indeksowane od 0.'),
     ('editor.type.ansistring', '8-bit code page text.', 'Tekst w 8-bitowej stronie kodowej.'),
     ('editor.type.widestring', 'UTF-16 text managed by the system allocator, used by COM-style interfaces.', 'Tekst UTF-16 zarządzany przez alokator systemowy, używany przez interfejsy w stylu COM.'),
@@ -2210,13 +2213,13 @@ const
     ('editor.type.cwidestring', 'Pointer to a null-terminated UTF-16 C string, used when calling native libraries.', 'Wskaźnik na napis C w UTF-16 zakończony zerem, używany przy wywoływaniu bibliotek natywnych.'),
     ('editor.type.pointer', 'Untyped memory address, used when calling native libraries.', 'Nietypowany adres pamięci, używany przy wywoływaniu bibliotek natywnych.'),
     ('editor.type.auto', 'Dynamic type: a variable keeps whatever type of value it was assigned.', 'Typ dynamiczny: zmienna przechowuje wartość dowolnego przypisanego typu.'),
-    ('editor.type.array', 'Resizable list. Declare as `array of Type`; use `Add`, `Insert`, `Remove`, `Size()` and `Resize`. Indexed from 0.', 'Lista o zmiennym rozmiarze. Deklaracja: `array of Typ`; dostępne `Add`, `Insert`, `Remove`, `Size()` i `Resize`. Indeksowana od 0.'),
+    ('editor.type.array', 'Resizable list. Declare as `array of Type`. Use `Add`, `Insert`, `Remove`, `Size()` and `Resize`. Indexed from 0.', 'Lista o zmiennym rozmiarze. Deklaracja: `array of Typ`. Dostępne `Add`, `Insert`, `Remove`, `Size()` i `Resize`. Indeksowana od 0.'),
     ('editor.type.bytes', 'Array of raw bytes.', 'Tablica surowych bajtów.'),
     ('editor.type.map', 'Key/value dictionary. A literal is written `#[key: value]`.', 'Słownik klucz/wartość. Literał zapisuje się jako `#[klucz: wartość]`.'),
     ('editor.type.attribute', 'Base type of declaration attributes such as `[Inspectable]`.', 'Typ bazowy atrybutów deklaracji, takich jak `[Inspectable]`.'),
     ('editor.type.exception', 'Base feature of every exception type. Raise one and catch it with `except of Type`.', 'Cecha bazowa każdego typu wyjątku. Zgłoś go i przechwyć przez `except of Typ`.'),
     ('editor.type.generator', 'Lazy sequence produced by a function that yields its values one at a time.', 'Leniwa sekwencja tworzona przez funkcję, która zwraca wartości po jednej.'),
-    ('editor.type.task', 'Handle to an asynchronous operation; reports its status and result.', 'Uchwyt operacji asynchronicznej; udostępnia jej stan i wynik.'),
+    ('editor.type.task', 'Handle to an asynchronous operation. Reports its status and result.', 'Uchwyt operacji asynchronicznej. Udostępnia jej stan i wynik.'),
     ('editor.type.object', 'Base type of component instances.', 'Typ bazowy instancji komponentów.'),
     ('editor.type.unicodechar', 'A single Unicode character.', 'Pojedynczy znak Unicode.'),
     ('editor.array.add', 'Appends a value to the end.', 'Dodaje wartość na końcu.'),
@@ -2226,13 +2229,13 @@ const
     ('editor.array.size', 'Number of elements.', 'Liczba elementów.'),
     ('editor.array.resize', 'Grows or shrinks the array to `Size` elements.', 'Zwiększa lub zmniejsza tablicę do `Size` elementów.'),
     ('editor.array.clear', 'Removes all elements.', 'Usuwa wszystkie elementy.'),
-    ('editor.array.fill', 'Sets elements to `Value`; an optional start and end limit the range.', 'Ustawia elementy na `Value`; opcjonalny początek i koniec ograniczają zakres.'),
-    ('editor.array.get', 'Element at `Index`; an optional second argument is the default.', 'Element o indeksie `Index`; opcjonalny drugi argument to wartość domyślna.'),
-    ('editor.diag.packageNotFound', 'Package "{0}" not found', 'Nie znaleziono pakietu "{0}"'),
+    ('editor.array.fill', 'Sets elements to `Value`. An optional start and end limit the range.', 'Ustawia elementy na `Value`. Opcjonalny początek i koniec ograniczają zakres.'),
+    ('editor.array.get', 'Element at `Index`. An optional second argument is the default.', 'Element o indeksie `Index`. Opcjonalny drugi argument to wartość domyślna.'),
+    ('editor.diag.packageNotFound', 'Package "{0}" not found', 'Nie znaleziono pakietu „{0}”'),
     ('editor.doc.aliasOf', '**{0}** is an alias of `{1}`.', '**{0}** to alias dla `{1}`.'),
     ('editor.kind.import', 'Import', 'Import'),
     ('editor.doc.unknownReceiver', 'The type of the object before the dot is not known here.', 'Typ obiektu przed kropką nie jest tu znany.'),
-    ('editor.doc.unknownReceiverDeclared', 'The type of the object is not known here; members of this name are declared by {0}.', 'Typ obiektu nie jest tu znany; składowe o tej nazwie deklarują {0}.'),
+    ('editor.doc.unknownReceiverDeclared', 'The type of the object is not known here. Members of this name are declared by {0}.', 'Typ obiektu nie jest tu znany. Składowe o tej nazwie deklarują {0}.'),
     ('editor.doc.varargs', 'The list of all arguments of a function marked @VarArgs.', 'Lista wszystkich argumentów funkcji oznaczonej @VarArgs.'),
     ('editor.kind.member', 'Member', 'Składowa'),
     ('editor.kind.directive', 'Preprocessor', 'Preprocesor'),
@@ -2304,10 +2307,10 @@ const
     ('editor.kind.module', 'Module', 'Moduł'),
     ('editor.kind.enummember', 'Enum member', 'Element wyliczenia'),
     ('editor.kind.keyword', 'Keyword', 'Słowo kluczowe'),
-    ('editor.diag.unknownField', 'Attribute "{0}" has no field "{1}"', 'Atrybut "{0}" nie ma pola "{1}"'),
+    ('editor.diag.unknownField', 'Attribute "{0}" has no field "{1}"', 'Atrybut „{0}” nie ma pola „{1}”'),
     ('editor.doc.attributeField', 'Field of attribute **{0}**.', 'Pole atrybutu **{0}**.'),
-    ('editor.diag.moduleNotFound', 'Module "{0}" was not found', 'Nie znaleziono modułu "{0}"'),
-    ('editor.diag.importName', 'Module "{0}" has no "{1}"', 'Moduł "{0}" nie zawiera "{1}"')
+    ('editor.diag.moduleNotFound', 'Module "{0}" was not found', 'Nie znaleziono modułu „{0}”'),
+    ('editor.diag.importName', 'Module "{0}" has no "{1}"', 'Moduł „{0}” nie zawiera „{1}”')
   );
 
 function TopazEditorText(const AKey, ALanguage: UnicodeString; out AText: UnicodeString): Boolean;
@@ -2320,8 +2323,33 @@ begin
   for I := 0 to High(TopazEditorTexts) do
     if TopazEditorTexts[I, 0] = AKey then begin
       AText := TopazEditorTexts[I, Column];
+      if TopazTranslationLoaded and (ALanguage = TopazTranslationLanguage) then
+        AText := TopazTranslated(AKey, AText);
       exit(True);
     end;
+end;
+
+function TopazUITranslationEntries(const ALanguage: UnicodeString): UnicodeString;
+var
+  Text: TTopazUIText;
+  Source, Translation: UnicodeString;
+  I: Integer;
+begin
+  Result := '';
+  for Text in TTopazUIText do begin
+    Source := TopazUIText(Text, 'en');
+    Translation := TopazUIText(Text, ALanguage);
+    if Translation = Source then
+      Translation := '';
+    Result := Result + TopazPOEntry(TopazUITextKeys[Text], Source, Translation);
+  end;
+
+  for I := 0 to High(TopazEditorTexts) do begin
+    Source := TopazEditorTexts[I, 1];
+    if not TopazEditorText(TopazEditorTexts[I, 0], ALanguage, Translation) or (Translation = Source) then
+      Translation := '';
+    Result := Result + TopazPOEntry(TopazEditorTexts[I, 0], Source, Translation);
+  end;
 end;
 
 procedure TTopazUIApplication.SetLanguage(const AValue: UnicodeString);

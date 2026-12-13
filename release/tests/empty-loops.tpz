@@ -1,0 +1,42 @@
+use Core.Diagnostics(*);
+use Core.Language(Diagnostics);
+use Core.Text(Find);
+
+var Count := 0;
+for var I := 1 .. 3 do;
+for var I in [1, 2] do;
+while False do;
+for var I := 1 .. 3 do begin end;
+while False do begin end;
+for var I := 1 .. 3 do Count := Count + 1;
+AssertTrue(Count = 3, 'Empty loops leave the following statements intact.');
+
+if Count = 3 then;
+if Count = 3 then begin end else begin end;
+if Count = 0 then Count := 1 else;
+AssertTrue(Count = 3, 'Empty branches leave the following statements intact.');
+
+{** Returns True when the source reports exactly one syntax error that mentions "begin". }
+function RejectsLoopBody(ASource: String): Boolean;
+  var Errors := Diagnostics(ASource);
+  Result := (Errors.Size() = 1) and (Find(String(Errors[0]), 'begin', 0) >= 0);
+end;
+
+AssertTrue(RejectsLoopBody('for var I := 1 .. 3 do end;'), 'A counting loop rejects a bare end.');
+AssertTrue(RejectsLoopBody('for var I in [1, 2] do end;'), 'A collection loop rejects a bare end.');
+AssertTrue(RejectsLoopBody('while False do end;'), 'A while loop rejects a bare end.');
+AssertTrue(RejectsLoopBody('if True then end;'), 'A then branch rejects a bare end.');
+AssertTrue(RejectsLoopBody('if True then begin end else end;'), 'An else branch rejects a bare end.');
+AssertTrue(RejectsLoopBody('begin for var I := 1 .. 3 do end;'), 'An enclosing end is not taken as a loop body.');
+
+AssertTrue(Diagnostics('function F(); begin synchronized begin var Z := ; end; end;').Size() > 0,
+  'A syntax error inside a synchronized block is reported.');
+AssertTrue(Diagnostics('function F(); begin synchronized begin for var I := 1 .. 3 do end; end; end;').Size() > 0,
+  'A bad loop inside a synchronized block is reported.');
+
+AssertTrue(Diagnostics('type TA = feature 5; end;').Size() > 0,
+  'A bad feature member is reported.');
+AssertTrue(Diagnostics('type TA = component 5; end;').Size() > 0,
+  'A bad component member is reported.');
+
+PrintLine('Empty loop tests passed.');

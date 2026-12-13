@@ -206,13 +206,20 @@ end;
 
 function TopazLogLevel(const ALevel: UnicodeString): Integer;
 begin
-  if SameText(ALevel, 'Trace') then Result := 0
-  else if SameText(ALevel, 'Debug') then Result := 1
-  else if SameText(ALevel, 'Info') then Result := 2
-  else if SameText(ALevel, 'Warn') then Result := 3
-  else if SameText(ALevel, 'Error') then Result := 4
-  else if SameText(ALevel, 'Fatal') then Result := 5
-  else raise EArgumentException.Create('Unknown log level: ' + UTF8Encode(ALevel));
+  if SameText(ALevel, 'Trace') then
+    Result := 0
+  else if SameText(ALevel, 'Debug') then
+    Result := 1
+  else if SameText(ALevel, 'Info') then
+    Result := 2
+  else if SameText(ALevel, 'Warn') then
+    Result := 3
+  else if SameText(ALevel, 'Error') then
+    Result := 4
+  else if SameText(ALevel, 'Fatal') then
+    Result := 5
+  else
+    raise EArgumentException.Create(TopazMessage(tmUnknownLogLevel, [UTF8Encode(ALevel)]));
 end;
 
 function TopazLogLevelName(ALevel: Integer): UnicodeString;
@@ -258,7 +265,8 @@ var
   Value: TTopazXObject;
 begin
   if ADepth > 32 then
-    raise EArgumentException.Create('Structured log values exceed maximum JSON depth.');
+    raise EArgumentException.Create(
+        TopazMessage(tmStructuredLogValuesExceedMaximumJSONDepth));
   if (AObject = nil) then begin
     Result := TJSONNull.Create;
     exit;
@@ -276,7 +284,8 @@ begin
     okDouble:
       begin
         if IsNan(PDouble(AObject.Data)^) or IsInfinite(PDouble(AObject.Data)^) then
-          raise EArgumentException.Create('Non-finite floating point values are not valid JSON fields.');
+          raise EArgumentException.Create(
+              TopazMessage(tmNonFiniteFloatingPointValuesAreNot));
         Result := TJSONFloatNumber.Create(PDouble(AObject.Data)^);
       end;
     else begin
@@ -307,8 +316,8 @@ begin
         end;
         Result := Obj;
       end else
-        raise EArgumentException.Create('Unsupported structured log value type: ' +
-          UTF8Encode(AObject.Typ.Name));
+        raise EArgumentException.Create(
+            TopazMessage(tmUnsupportedStructuredLogValueType, [UTF8Encode(AObject.Typ.Name)]));
     end;
   end;
 end;
@@ -340,7 +349,7 @@ var
   I: SizeInt;
 begin
   if not (ASink.TypData is TTopazLogSinkData) then
-    raise EArgumentException.Create('Logger.AddSink expects a logging sink.');
+    raise EArgumentException.Create(TopazMessage(tmLoggerAddSinkExpectsALoggingSink));
   AData.Lock.Acquire;
   try
     for I := 0 to High(AData.Sinks) do
@@ -375,7 +384,7 @@ begin
   Data := TTopazLoggerData(AArguments[0].TypData);
   Key := UnicodeString(AArguments[1].Data);
   if Key = '' then
-    raise EArgumentException.Create('Redaction key must not be empty.');
+    raise EArgumentException.Create(TopazMessage(tmRedactionKeyMustNotBeEmpty));
   Data.Lock.Acquire;
   try
     for I := 0 to High(Data.RedactedKeys) do
@@ -412,12 +421,14 @@ begin
           FieldObj.Add(AFields[I].Key, TopazObjectToJSON(AFields[I].Value));
       if (AExtraFields <> nil) then begin
         if not (AExtraFields.TypData is TTopazXTypeMapData) then
-          raise EArgumentException.Create('LogFields expects a map of structured fields.');
+          raise EArgumentException.Create(
+              TopazMessage(tmLogFieldsExpectsAMapOfStructuredFields));
         Map := TTopazXTypeMapData(AExtraFields.TypData);
         for I := 0 to High(Map.Entries) do
           if Map.Entries[I].Key <> nil then begin
             if Map.Entries[I].Key.TargetType.Kind <> okUnicodeString then
-              raise EArgumentException.Create('Structured log maps must use String keys.');
+              raise EArgumentException.Create(
+                  TopazMessage(tmStructuredLogMapsMustUseStringKeys));
             if TopazIsRedacted(UnicodeString(Map.Entries[I].Key.Data), ARedactedKeys) then
               continue;
             if FieldObj.IndexOfName(UnicodeString(Map.Entries[I].Key.Data)) >= 0 then
@@ -469,12 +480,12 @@ begin
   if AExtraFields = nil then
     exit;
   if not (AExtraFields.TypData is TTopazXTypeMapData) then
-    raise EArgumentException.Create('LogFields expects a map of structured fields.');
+    raise EArgumentException.Create(TopazMessage(tmLogFieldsExpectsAMapOfStructuredFields));
   Map := TTopazXTypeMapData(AExtraFields.TypData);
   for I := 0 to High(Map.Entries) do
     if Map.Entries[I].Key <> nil then begin
       if Map.Entries[I].Key.Typ.Kind <> okUnicodeString then
-        raise EArgumentException.Create('Structured log maps must use String keys.');
+        raise EArgumentException.Create(TopazMessage(tmStructuredLogMapsMustUseStringKeys));
       Value := Map.Entries[I].Value;
       Key := UnicodeString(Map.Entries[I].Key.Data);
       if TopazIsRedacted(Key, ARedactedKeys) then
@@ -566,7 +577,7 @@ begin
   MinValue := TTopazXTypeInteger(AArguments[1].TargetType).AsLongInteger(AArguments[1]);
   MaxValue := TTopazXTypeInteger(AArguments[2].TargetType).AsLongInteger(AArguments[2]);
   if MinValue > MaxValue then
-    raise EArgumentException.Create('NextInt minimum must not exceed maximum.');
+    raise EArgumentException.Create(TopazMessage(tmNextIntMinimumMustNotExceedMaximum));
   Span := QWord(MaxValue) - QWord(MinValue) + 1;
   Offset := TopazRandomBounded(TTopazRandomGeneratorData(AArguments[0].TypData), Span);
   AResult := SysInt(AVM, Int64(QWord(MinValue) + Offset));
@@ -593,7 +604,8 @@ begin
   MaxValue := PDouble(AArguments[2].Data)^;
   if IsNan(MinValue) or IsNan(MaxValue) or
     IsInfinite(MinValue) or IsInfinite(MaxValue) or (MinValue >= MaxValue) then
-    raise EArgumentException.Create('Float interval must have finite strictly increasing bounds.');
+    raise EArgumentException.Create(
+        TopazMessage(tmFloatIntervalMustHaveFiniteStrictlyIncreasing));
   Value := Double(TopazNextRandom(TTopazRandomGeneratorData(AArguments[0].TypData)) shr 11) /
     9007199254740992.0;
   Value := MinValue * (1.0 - Value) + MaxValue * Value;
@@ -611,7 +623,7 @@ var
   I: SizeInt;
 begin
   if not (AArguments[1].TypData is TTopazXTypeArrayData) then
-    raise EArgumentException.Create('Fill expects a Bytes array.');
+    raise EArgumentException.Create(TopazMessage(tmFillExpectsABytesArray));
   Data := TTopazXTypeArrayData(AArguments[1].TypData);
   VM := TTopazXVirtualMachine(AVM);
   for I := 0 to Data.Size - 1 do
@@ -629,7 +641,7 @@ var
   Swap: TTopazXObject;
 begin
   if not (AArguments[1].TypData is TTopazXTypeArrayData) then
-    raise EArgumentException.Create('Shuffle expects an array.');
+    raise EArgumentException.Create(TopazMessage(tmShuffleExpectsAnArray));
   Data := TTopazXTypeArrayData(AArguments[1].TypData);
   for I := Data.Size - 1 downto 1 do begin
     J := SizeInt(TopazRandomBounded(TTopazRandomGeneratorData(AArguments[0].TypData), QWord(I + 1)));
@@ -648,10 +660,10 @@ var
   I: SizeInt;
 begin
   if not (AArguments[1].TypData is TTopazXTypeArrayData) then
-    raise EArgumentException.Create('Choice expects an array.');
+    raise EArgumentException.Create(TopazMessage(tmChoiceExpectsAnArray));
   Data := TTopazXTypeArrayData(AArguments[1].TypData);
   if Data.Size = 0 then
-    raise EArgumentException.Create('Choice cannot select from an empty array.');
+    raise EArgumentException.Create(TopazMessage(tmChoiceCannotSelectFromAnEmptyArray));
   I := SizeInt(TopazRandomBounded(TTopazRandomGeneratorData(AArguments[0].TypData), QWord(Data.Size)));
   AResult := Data[I];
   Result := True;
@@ -677,7 +689,7 @@ var
   Data: TTopazLoggerData;
 begin
   if not (AArguments[1].TypData is TTopazLogFormatterData) then
-    raise EArgumentException.Create('SetFormatter expects a Formatter component.');
+    raise EArgumentException.Create(TopazMessage(tmSetFormatterExpectsAFormatterComponent));
   Data := TTopazLoggerData(AArguments[0].TypData);
   Data.Lock.Acquire;
   try
@@ -696,7 +708,7 @@ var
   Data: TTopazLoggerData;
 begin
   if not (AArguments[1].TypData is TTopazClockData) then
-    raise EArgumentException.Create('SetClock expects a Clock component.');
+    raise EArgumentException.Create(TopazMessage(tmSetClockExpectsAClockComponent));
   Data := TTopazLoggerData(AArguments[0].TypData);
   Data.Lock.Acquire;
   try
@@ -761,8 +773,10 @@ begin
       ChildData.RedactedKeys := Copy(ParentData.RedactedKeys);
       ChildData.Formatter := ParentData.Formatter;
       ChildData.Clock := ParentData.Clock;
-      if ChildData.Formatter <> nil then AResult.AddChild(ChildData.Formatter);
-      if ChildData.Clock <> nil then AResult.AddChild(ChildData.Clock);
+      if ChildData.Formatter <> nil then
+        AResult.AddChild(ChildData.Formatter);
+      if ChildData.Clock <> nil then
+        AResult.AddChild(ChildData.Clock);
       for I := 0 to High(ParentData.Sinks) do
         TopazLoggerAddSink(ChildData, ParentData.Sinks[I]);
       for I := 0 to High(ParentData.Fields) do begin
@@ -915,7 +929,7 @@ begin
   Data.Lock.Acquire;
   try
     if (Index < 0) or (Index >= Length(Data.Lines)) then
-      raise EArgumentOutOfRangeException.Create('Memory sink line index is out of range.');
+      raise EArgumentOutOfRangeException.Create(TopazMessage(tmMemorySinkLineIndexIsOutOf));
     AResult := SysStr(AVM, Data.Lines[Index]);
   finally
     Data.Lock.Release;
@@ -964,17 +978,20 @@ var
 begin
   Count := TTopazXTypeInteger(AArguments[0].TargetType).AsLongInteger(AArguments[0]);
   if (Count < 0) or (Count > High(SizeInt)) then
-    raise EArgumentException.Create('RandomBytes count is outside supported range.');
+    raise EArgumentException.Create(
+        TopazMessage(tmRandomBytesCountIsOutsideSupportedRange));
   {$ifdef Windows}
   if QWord(Count) > High(LongWord) then
-    raise EArgumentException.Create('RandomBytes count exceeds the Windows entropy provider limit.');
+    raise EArgumentException.Create(
+        TopazMessage(tmRandomBytesCountExceedsTheWindowsEntropyProvider));
   {$endif}
   SetLength(Bytes, SizeInt(Count));
   if Length(Bytes) > 0 then begin
     {$if defined(Windows)}
     Status := BCryptGenRandom(nil, @Bytes[0], Length(Bytes), $00000002);
     if Status < 0 then
-      raise EInOutError.CreateFmt('BCryptGenRandom failed with status %d.', [Status]);
+      raise EInOutError.Create(
+          TopazMessage(tmBCryptGenRandomFailedWithStatus, [Status]));
     {$elseif defined(Unix)}
     Stream := TFileStream.Create('/dev/urandom', fmOpenRead or fmShareDenyNone);
     try
@@ -983,7 +1000,7 @@ begin
       Stream.Free;
     end;
     {$else}
-    raise EInOutError.Create('No operating-system secure entropy provider is available.');
+    raise EInOutError.Create(TopazMessage(tmNoOperatingSystemSecureEntropyProviderIs));
     {$endif}
   end;
   VM := TTopazXVirtualMachine(AVM);
@@ -999,6 +1016,8 @@ begin
   Result := True;
 end;
 
+{ TTopazRandomGeneratorData }
+
 function TTopazRandomGeneratorData.Clone(
   ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
@@ -1008,6 +1027,8 @@ begin
   for I := 0 to 3 do
     TTopazRandomGeneratorData(Result).State[I] := State[I];
 end;
+
+{ TTopazLoggerData }
 
 constructor TTopazLoggerData.Create(AObject: TTopazXObject);
 begin
@@ -1033,13 +1054,17 @@ begin
   TTopazLoggerData(Result).Sinks := Copy(Sinks);
   TTopazLoggerData(Result).Formatter := Formatter;
   TTopazLoggerData(Result).Clock := Clock;
-  if Formatter <> nil then ANewHost.AddChild(Formatter);
-  if Clock <> nil then ANewHost.AddChild(Clock);
+  if Formatter <> nil then
+    ANewHost.AddChild(Formatter);
+  if Clock <> nil then
+    ANewHost.AddChild(Clock);
   for I := 0 to High(Sinks) do
     ANewHost.AddChild(Sinks[I]);
   for I := 0 to High(Fields) do
     ANewHost.AddChild(Fields[I].Value);
 end;
+
+{ TTopazLogSinkData }
 
 constructor TTopazLogSinkData.Create(AObject: TTopazXObject);
 begin
@@ -1067,6 +1092,8 @@ begin
     TTopazLogSinkData(Result).Lines[I] := Lines[I];
 end;
 
+{ TTopazLogFormatterData }
+
 function TTopazLogFormatterData.Clone(
   ANewHost: TTopazXObject): TTopazXObjectTypData;
 begin
@@ -1074,12 +1101,16 @@ begin
   TTopazLogFormatterData(Result).Kind := Kind;
 end;
 
+{ TTopazClockData }
+
 function TTopazClockData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 begin
   Result := TTopazClockData.Create(ANewHost);
   TTopazClockData(Result).Fixed := Fixed;
   TTopazClockData(Result).Milliseconds := Milliseconds;
 end;
+
+{ TTopazXTypeRandomGenerator }
 
 constructor TTopazXTypeRandomGenerator.Create(AVM: TTopazXVirtualMachine);
 begin
@@ -1130,6 +1161,8 @@ function TTopazXTypeRandomGenerator.DefaultValue: TTopazXObject;
 begin
   Result := TTopazXObject.New(VM, Self);
 end;
+
+{ TTopazXTypeLogger }
 
 constructor TTopazXTypeLogger.Create(AVM: TTopazXVirtualMachine);
 begin
@@ -1188,6 +1221,8 @@ begin
   Result := TTopazXObject.New(VM, Self);
 end;
 
+{ TTopazXTypeLogSink }
+
 constructor TTopazXTypeLogSink.Create(AVM: TTopazXVirtualMachine;
   ASinkKind: TTopazLogSinkKind; const AName: UnicodeString);
 begin
@@ -1235,6 +1270,8 @@ begin
   Result := TTopazXObject.New(VM, Self);
 end;
 
+{ TTopazXTypeLogFormatter }
+
 constructor TTopazXTypeLogFormatter.Create(AVM: TTopazXVirtualMachine;
   AFormatKind: TTopazLogFormatKind; const AName: UnicodeString);
 begin
@@ -1269,6 +1306,8 @@ function TTopazXTypeLogFormatter.DefaultValue: TTopazXObject;
 begin
   Result := TTopazXObject.New(VM, Self);
 end;
+
+{ TTopazXTypeClock }
 
 constructor TTopazXTypeClock.Create(AVM: TTopazXVirtualMachine;
   AFixed: Boolean; const AName: UnicodeString);

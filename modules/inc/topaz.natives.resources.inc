@@ -57,6 +57,8 @@ type
       TTopazXFunctionOverload; override;
   end;
 
+{ TResourceJsonDocumentData }
+
 destructor TResourceJsonDocumentData.Destroy;
 begin
   Root.Free;
@@ -72,6 +74,8 @@ begin
     Data.Root := Root.Clone;
   Result := Data;
 end;
+
+{ TResourceJsonNodeData }
 
 function TResourceJsonNodeData.Clone(ANewHost: TTopazXObject): TTopazXObjectTypData;
 var
@@ -93,7 +97,7 @@ var
 begin
   if (AData = nil) or (AData.Document = nil) or
     not (AData.Document.TypData is TResourceJsonDocumentData) then
-    RaiseAssertionFailure(AVM, 'Json.Node: node has no document.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeNodeHasNoDocument));
 
   Result := TResourceJsonDocumentData(AData.Document.TypData).Root;
   for I := 0 to ALength - 1 do begin
@@ -101,19 +105,19 @@ begin
     if Step.IsIndex then begin
       if not (Result is TJSONArray) or (Step.Index < 0) or
         (Step.Index >= Result.Count) then
-        RaiseAssertionFailure(AVM, 'Json.Node: array index is invalid.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeArrayIndexIsInvalid));
       Result := Result.Items[Step.Index];
     end else begin
       if not (Result is TJSONObject) then
-        RaiseAssertionFailure(AVM, 'Json.Node: expected an object.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeExpectedAnObject));
       Index := TJSONObject(Result).IndexOfName(Step.Key);
       if Index < 0 then
-        RaiseAssertionFailure(AVM, 'Json.Node: object key is missing.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeObjectKeyIsMissing));
       Result := Result.Items[Index];
     end;
   end;
   if Result = nil then
-    RaiseAssertionFailure(AVM, 'Json.Node: document is uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeDocumentIsUninitialized));
 end;
 
 function ResourceJsonNode(AVM: TTopazVirtualMachineBase; ADocument: TTopazXObject;
@@ -140,7 +144,8 @@ begin
     Root := GetJSON(String(SysUtf8(AArguments, 1)));
   except
     on E: Exception do begin
-      RaiseAssertionFailure(AVM, 'Json.Document.Parse: ' + UnicodeString(E.Message));
+      RaiseAssertionFailure(AVM, 
+          TopazMessage(tmJsonDocumentParse, [UnicodeString(E.Message)]));
       exit(False);
     end;
   end;
@@ -158,7 +163,7 @@ var
 begin
   Path := nil;
   if TResourceJsonDocumentData(AArguments[0].TypData).Root = nil then
-    RaiseAssertionFailure(AVM, 'Json.Document.Root: document is uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonDocumentRootDocumentIsUninitialized));
   AResult := ResourceJsonNode(AVM, AArguments[0], Path);
   Result := True;
 end;
@@ -170,7 +175,7 @@ var
 begin
   Data := TResourceJsonDocumentData(AArguments[0].TypData);
   if Data.Root = nil then
-    RaiseAssertionFailure(AVM, 'Json.Document.ToJson: document is uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonDocumentToJsonDocumentIsUninitialized));
   AResult := SysStr(AVM, UTF8Decode(Data.Root.AsJSON));
   Result := True;
 end;
@@ -182,7 +187,7 @@ var
 begin
   Source := TResourceJsonDocumentData(AArguments[0].TypData);
   if Source.Root = nil then
-    RaiseAssertionFailure(AVM, 'Json.Document.Clone: document is uninitialized.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonDocumentCloneDocumentIsUninitialized));
   AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), AArguments[0].Typ);
   Target := TResourceJsonDocumentData(AResult.TypData);
   Target.Root := Source.Root.Clone;
@@ -208,20 +213,20 @@ begin
   SetLength(Path, I + 1);
   if IsStringKind(Kind) then begin
     if not (Parent is TJSONObject) then
-      RaiseAssertionFailure(AVM, 'Json.Node: string indexing requires an object.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeStringIndexingRequiresAnObject));
     Path[I].Key := String(SysUtf8(AArguments, 1));
     if TJSONObject(Parent).IndexOfName(Path[I].Key) < 0 then
-      RaiseAssertionFailure(AVM, 'Json.Node: object key is missing.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeObjectKeyIsMissing));
   end else if Kind in [okShortInt, okSmallInt, okLongInt, okInt64,
     okByte, okWord, okLongWord, okQWord] then begin
     if not (Parent is TJSONArray) then
-      RaiseAssertionFailure(AVM, 'Json.Node: integer indexing requires an array.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeIntegerIndexingRequiresAnArray));
     Path[I].IsIndex := True;
     Path[I].Index := SysIntArg(AArguments, 1);
     if (Path[I].Index < 0) or (Path[I].Index >= Parent.Count) then
-      RaiseAssertionFailure(AVM, 'Json.Node: array index is invalid.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeArrayIndexIsInvalid));
   end else
-    RaiseAssertionFailure(AVM, 'Json.Node: index must be a string or integer.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeIndexMustBeAString));
   AResult := ResourceJsonNode(AVM, Data.Document, Path);
   Result := True;
 end;
@@ -235,7 +240,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONObject) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Contains: expected an object.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeContainsExpectedAnObject));
   AResult := SysBool(AVM, TJSONObject(Node).IndexOfName(String(SysUtf8(AArguments, 1))) >= 0);
   Result := True;
 end;
@@ -249,7 +254,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node.JSONType in [jtObject, jtArray]) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Count: expected an object or array.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeCountExpectedAnObjectOr));
   AResult := SysInt(AVM, Node.Count);
   Result := True;
 end;
@@ -265,7 +270,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONObject) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Keys: expected an object.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeKeysExpectedAnObject));
   SetLength(Items, Node.Count);
   for I := 0 to Node.Count - 1 do
     Items[I] := UTF8Decode(TJSONObject(Node).Names[I]);
@@ -296,7 +301,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if Node.JSONType <> jtString then
-    RaiseAssertionFailure(AVM, 'Json.Node.AsString: expected a string.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAsStringExpectedAString));
   AResult := SysStr(AVM, UTF8Decode(Node.AsString));
   Result := True;
 end;
@@ -311,7 +316,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if (Node.JSONType <> jtNumber) or not TryStrToInt64(Node.AsJSON, Value) then
-    RaiseAssertionFailure(AVM, 'Json.Node.AsInteger: expected a signed 64-bit integer.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAsIntegerExpectedASigned64));
   AResult := SysInt(AVM, Value);
   Result := True;
 end;
@@ -325,7 +330,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if Node.JSONType <> jtNumber then
-    RaiseAssertionFailure(AVM, 'Json.Node.AsFloat: expected a number.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAsFloatExpectedANumber));
   AResult := TTopazXObject(NewDouble(AVM, Node.AsFloat));
   Result := True;
 end;
@@ -339,7 +344,7 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if Node.JSONType <> jtBoolean then
-    RaiseAssertionFailure(AVM, 'Json.Node.AsBoolean: expected a boolean.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAsBooleanExpectedABoolean));
   AResult := SysBool(AVM, Node.AsBoolean);
   Result := True;
 end;
@@ -394,7 +399,7 @@ var
 begin
   Value := PDouble(AArguments[1].Data)^;
   if IsNan(Value) or IsInfinite(Value) then
-    RaiseAssertionFailure(AVM, 'Json.Node.SetFloat: value must be finite.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeSetFloatValueMustBeFinite));
   ResourceJsonReplace(AVM, TResourceJsonNodeData(AArguments[0].TypData),
     TJSONFloatNumber.Create(Value));
   Result := True;
@@ -425,7 +430,7 @@ begin
   Other := TResourceJsonNodeData(AArguments[1].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONArray) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Add: expected an array.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAddExpectedAnArray));
   Value := ResourceJsonResolve(AVM, Other, Length(Other.Path)).Clone;
   TJSONArray(Node).Add(Value);
   Result := True;
@@ -442,10 +447,10 @@ begin
   Other := TResourceJsonNodeData(AArguments[2].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONObject) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Add: expected an object.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAddExpectedAnObject));
   Key := String(SysUtf8(AArguments, 1));
   if TJSONObject(Node).IndexOfName(Key) >= 0 then
-    RaiseAssertionFailure(AVM, 'Json.Node.Add: object key already exists.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAddObjectKeyAlreadyExists));
   Value := ResourceJsonResolve(AVM, Other, Length(Other.Path)).Clone;
   TJSONObject(Node).Add(Key, Value);
   Result := True;
@@ -461,10 +466,10 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONObject) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Remove: expected an object.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeRemoveExpectedAnObject));
   Index := TJSONObject(Node).IndexOfName(String(SysUtf8(AArguments, 1)));
   if Index < 0 then
-    RaiseAssertionFailure(AVM, 'Json.Node.Remove: object key is missing.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeRemoveObjectKeyIsMissing));
   TJSONObject(Node).Delete(Index);
   Result := True;
 end;
@@ -479,10 +484,10 @@ begin
   Data := TResourceJsonNodeData(AArguments[0].TypData);
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if not (Node is TJSONArray) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Remove: expected an array.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeRemoveExpectedAnArray));
   Index := SysIntArg(AArguments, 1);
   if (Index < 0) or (Index >= Node.Count) then
-    RaiseAssertionFailure(AVM, 'Json.Node.Remove: array index is invalid.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeRemoveArrayIndexIsInvalid));
   TJSONArray(Node).Delete(Index);
   Result := True;
 end;
@@ -499,10 +504,12 @@ begin
     okByte, okWord, okLongWord, okQWord] then
     Result := ResourceJsonRemoveIndex(AVM, AArguments, AResult)
   else begin
-    RaiseAssertionFailure(AVM, 'Json.Node.Remove: key must be a string or integer.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeRemoveKeyMustBeA));
     Result := False;
   end;
 end;
+
+{ TResourceJsonDocumentType }
 
 constructor TResourceJsonDocumentType.Create(AVM: TTopazXVirtualMachine);
 begin
@@ -542,6 +549,8 @@ function TResourceJsonDocumentType.DefaultValue: TTopazXObject;
 begin
   Result := TTopazXObject.New(VM, Self);
 end;
+
+{ TResourceJsonNodeType }
 
 constructor TResourceJsonNodeType.Create(AVM: TTopazXVirtualMachine);
 begin

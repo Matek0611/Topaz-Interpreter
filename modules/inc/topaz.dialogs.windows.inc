@@ -3,11 +3,17 @@
 {$PACKRECORDS C}
 
 type
+
+  { TTopazFilterSpec }
+
   TTopazFilterSpec = record
     Name, Pattern: UnicodeString;
   end;
   TTopazFilterSpecArray = array of TTopazFilterSpec;
   PTopazComDlgFilterSpec = ^TTopazComDlgFilterSpec;
+
+  { TTopazComDlgFilterSpec }
+
   TTopazComDlgFilterSpec = record
     pszName: PWideChar;
     pszSpec: PWideChar;
@@ -84,6 +90,8 @@ type
       hwnd: HWND; pfProgressSink: Pointer): HRESULT; stdcall;
   end;
 
+  { TTopazLogFontW }
+
   TTopazLogFontW = record
     lfHeight, lfWidth, lfEscapement, lfOrientation, lfWeight: LongInt;
     lfItalic, lfUnderline, lfStrikeOut, lfCharSet, lfOutPrecision,
@@ -91,6 +99,8 @@ type
     lfFaceName: array[0..31] of WideChar;
   end;
   PTopazLogFontW = ^TTopazLogFontW;
+
+  { TTopazChooseColorW }
 
   TTopazChooseColorW = record
     lStructSize: LongWord;
@@ -103,6 +113,8 @@ type
     lpfnHook: Pointer;
     lpTemplateName: PWideChar;
   end;
+
+  { TTopazChooseFontW }
 
   TTopazChooseFontW = record
     lStructSize: LongWord;
@@ -121,6 +133,8 @@ type
     nSizeMin, nSizeMax: LongInt;
   end;
 
+  { TTopazPrintDlgW }
+
   TTopazPrintDlgW = record
     lStructSize: LongWord;
     hwndOwner: HWND;
@@ -135,6 +149,9 @@ type
     hPrintTemplate, hSetupTemplate: THandle;
   end;
   PTopazDevNames = ^TTopazDevNames;
+
+  { TTopazDevNames }
+
   TTopazDevNames = packed record
     wDriverOffset, wDeviceOffset, wOutputOffset, wDefault: Word;
   end;
@@ -302,15 +319,15 @@ begin
   else begin
     App := TopazApplication;
     if App = nil then
-      raise Exception.Create('Could not initialize the Topaz UI application.');
+      raise Exception.Create(TopazMessage(tmCouldNotInitializeTheTopazUIApplication));
   end;
 end;
 
 procedure TopazCheckHRESULT(hr: HRESULT; const operation: UnicodeString);
 begin
   if hr < 0 then
-    raise Exception.Create(Format('%s failed (HRESULT 0x%s).',
-      [string(operation), IntToHex(LongWord(hr), 8)]));
+    raise Exception.Create(
+        TopazMessage(tmFailedHRESULT0x, [string(operation), IntToHex(LongWord(hr), 8)]));
 end;
 
 function TopazParseFilters(const filter: UnicodeString): TTopazFilterSpecArray;
@@ -337,22 +354,24 @@ begin
   Fields[Count] := Part;
   Inc(Count);
   if (Count < 2) or Odd(Count) then
-    raise EArgumentException.Create('Filter must contain label|pattern pairs.');
+    raise EArgumentException.Create(TopazMessage(tmFilterMustContainLabelPatternPairs));
   SetLength(Result, Count div 2);
   for I := 0 to High(Result) do begin
     Result[I].Name := Fields[I * 2];
     Result[I].Pattern := Fields[I * 2 + 1];
     if (Result[I].Name = '') or (Result[I].Pattern = '') then
-      raise EArgumentException.Create('Filter labels and patterns must not be empty.');
+      raise EArgumentException.Create(TopazMessage(tmFilterLabelsAndPatternsMustNotBe));
     if Result[I].Pattern[Length(Result[I].Pattern)] = ';' then
-      raise EArgumentException.Create('Filter patterns must not contain empty entries.');
+      raise EArgumentException.Create(
+          TopazMessage(tmFilterPatternsMustNotContainEmptyEntries));
     StartAt := 1;
     while StartAt <= Length(Result[I].Pattern) do begin
       Count := Pos(';', Copy(Result[I].Pattern, StartAt, MaxInt));
       if Count = 0 then
         Count := Length(Result[I].Pattern) - StartAt + 2;
       if Count = 1 then
-        raise EArgumentException.Create('Filter patterns must not contain empty entries.');
+        raise EArgumentException.Create(
+            TopazMessage(tmFilterPatternsMustNotContainEmptyEntries));
       Inc(StartAt, Count);
     end;
   end;
@@ -361,7 +380,7 @@ end;
 function TopazCreateShellItem(const path: UnicodeString): ITopazShellItem;
 begin
   TopazCheckHRESULT(TopazSHCreateItemFromParsingName(PWideChar(path), nil,
-    TOPAZ_IID_ShellItem, Result), 'Creating shell item for path');
+    TOPAZ_IID_ShellItem, Result), TopazMessage(tmCreatingShellItemForPath));
 end;
 
 function TopazReadShellItemPath(const item: ITopazShellItem): UnicodeString;
@@ -370,11 +389,11 @@ var
 begin
   NativePath := nil;
   TopazCheckHRESULT(item.GetDisplayName(TOPAZ_SIGDN_FILESYSPATH, NativePath),
-    'Reading selected filesystem path');
+    TopazMessage(tmReadingSelectedFilesystemPath));
   try
     Result := UnicodeString(NativePath);
     if Result = '' then
-      raise Exception.Create('The native dialog returned an empty path.');
+      raise Exception.Create(TopazMessage(tmTheNativeDialogReturnedAnEmptyPath));
   finally
     TopazCoTaskMemFree(NativePath);
   end;
@@ -390,23 +409,23 @@ begin
     Exit;
   if folderSelection then begin
     Item := TopazCreateShellItem(path);
-    TopazCheckHRESULT(dialog.SetFolder(Item), 'Setting initial folder');
+    TopazCheckHRESULT(dialog.SetFolder(Item), TopazMessage(tmSettingInitialFolder));
     Exit;
   end;
   if DirectoryExists(path) or (IncludeTrailingPathDelimiter(path) = path) then begin
     Item := TopazCreateShellItem(path);
-    TopazCheckHRESULT(dialog.SetFolder(Item), 'Setting initial folder');
+    TopazCheckHRESULT(dialog.SetFolder(Item), TopazMessage(tmSettingInitialFolder));
     Exit;
   end;
   ParentPath := ExtractFileDir(path);
   FileName := ExtractFileName(path);
   if ParentPath <> '' then begin
     Item := TopazCreateShellItem(ParentPath);
-    TopazCheckHRESULT(dialog.SetFolder(Item), 'Setting initial folder');
+    TopazCheckHRESULT(dialog.SetFolder(Item), TopazMessage(tmSettingInitialFolder));
   end;
   if FileName <> '' then
     TopazCheckHRESULT(dialog.SetFileName(PWideChar(FileName)),
-      'Setting initial filename');
+      TopazMessage(tmSettingInitialFilename));
 end;
 
 function NativeShowFileDialog(AKind: TTopazDialogKind;
@@ -433,11 +452,11 @@ begin
   IsSave := AKind in [dkSaveFile, dkSaveFolder];
   Filters := TopazParseFilters(AOptions.Filter);
   if IsFolder and (Length(Filters) <> 0) then
-    raise EArgumentException.Create('Filter is not supported by folder dialogs.');
+    raise EArgumentException.Create(TopazMessage(tmFilterIsNotSupportedByFolderDialogs));
   InitResult := TopazCoInitializeEx(nil, COINIT_APARTMENTTHREADED);
   DidInitialize := InitResult >= 0;
   if (InitResult < 0) and (InitResult <> HRESULT($80010106)) then
-    TopazCheckHRESULT(InitResult, 'Initializing COM');
+    TopazCheckHRESULT(InitResult, TopazMessage(tmInitializingCOM));
   try
     if IsSave and not IsFolder then begin
       SaveDialog := nil;
@@ -446,9 +465,9 @@ begin
       Unknown := nil;
       TopazCheckHRESULT(TopazCoCreateInstance(TOPAZ_CLSID_FileSaveDialog,
         nil, TOPAZ_CLSCTX_INPROC_SERVER, TOPAZ_IID_IUnknown,
-        Unknown), 'Creating native save dialog');
+        Unknown), TopazMessage(tmCreatingNativeSaveDialog));
       TopazCheckHRESULT(Unknown.QueryInterface(TOPAZ_IID_FileSaveDialog,
-        SaveDialog), 'Querying native save dialog');
+        SaveDialog), TopazMessage(tmQueryingNativeSaveDialog));
       Unknown := nil;
       Dialog := SaveDialog;
     end else begin
@@ -458,14 +477,15 @@ begin
       Unknown := nil;
       TopazCheckHRESULT(TopazCoCreateInstance(TOPAZ_CLSID_FileOpenDialog,
         nil, TOPAZ_CLSCTX_INPROC_SERVER, TOPAZ_IID_IUnknown,
-        Unknown), 'Creating native open dialog');
+        Unknown), TopazMessage(tmCreatingNativeOpenDialog));
       TopazCheckHRESULT(Unknown.QueryInterface(TOPAZ_IID_FileOpenDialog,
-        OpenDialog), 'Querying native open dialog');
+        OpenDialog), TopazMessage(tmQueryingNativeOpenDialog));
       Unknown := nil;
       Dialog := OpenDialog;
     end;
 
-    TopazCheckHRESULT(Dialog.GetOptions(Options), 'Reading native dialog options');
+    TopazCheckHRESULT(Dialog.GetOptions(Options), 
+        TopazMessage(tmReadingNativeDialogOptions));
     NewOptions := Options or TOPAZ_FOS_FORCEFILESYSTEM or TOPAZ_FOS_NOCHANGEDIR;
     if IsFolder then
       NewOptions := NewOptions or TOPAZ_FOS_PICKFOLDERS or TOPAZ_FOS_PATHMUSTEXIST
@@ -475,7 +495,8 @@ begin
       NewOptions := NewOptions or TOPAZ_FOS_FILEMUSTEXIST or TOPAZ_FOS_PATHMUSTEXIST;
     if AOptions.Multiple then
       NewOptions := NewOptions or TOPAZ_FOS_ALLOWMULTISELECT;
-    TopazCheckHRESULT(Dialog.SetOptions(NewOptions), 'Setting native dialog options');
+    TopazCheckHRESULT(Dialog.SetOptions(NewOptions), 
+        TopazMessage(tmSettingNativeDialogOptions));
 
     if Length(Filters) > 0 then begin
       SetLength(NativeFilters, Length(Filters));
@@ -484,45 +505,45 @@ begin
         NativeFilters[I].pszSpec := PWideChar(Filters[I].Pattern);
       end;
       TopazCheckHRESULT(Dialog.SetFileTypes(Length(NativeFilters),
-        @NativeFilters[0]), 'Setting native file filters');
+        @NativeFilters[0]), TopazMessage(tmSettingNativeFileFilters));
     end;
     if AOptions.Title <> '' then
       TopazCheckHRESULT(Dialog.SetTitle(PWideChar(AOptions.Title)),
-        'Setting native dialog title');
+        TopazMessage(tmSettingNativeDialogTitle));
     TopazSetDialogPath(Dialog, AOptions.Path, IsFolder);
     if IsSave and not IsFolder and (AOptions.DefaultExtension <> '') then begin
       NativeExtension := AOptions.DefaultExtension;
       if (Length(NativeExtension) > 0) and (NativeExtension[1] = '.') then
         Delete(NativeExtension, 1, 1);
       TopazCheckHRESULT(Dialog.SetDefaultExtension(PWideChar(NativeExtension)),
-        'Setting default extension');
+        TopazMessage(tmSettingDefaultExtension));
     end;
 
     InitResult := Dialog.Show(TopazOwnerHandle(AOptions));
     if InitResult = TOPAZ_HRESULT_CANCELLED then
       Exit;
-    TopazCheckHRESULT(InitResult, 'Showing native file dialog');
+    TopazCheckHRESULT(InitResult, TopazMessage(tmShowingNativeFileDialog));
     if AOptions.Multiple then begin
       TopazCheckHRESULT(OpenDialog.GetResults(Items),
-        'Reading selected paths');
-      TopazCheckHRESULT(Items.GetCount(Count), 'Counting selected paths');
+        TopazMessage(tmReadingSelectedPaths));
+      TopazCheckHRESULT(Items.GetCount(Count), TopazMessage(tmCountingSelectedPaths));
       SetLength(Result.Paths, Count);
       if Count = 0 then
-        raise Exception.Create('The native dialog returned no selected paths.');
+        raise Exception.Create(TopazMessage(tmTheNativeDialogReturnedNoSelectedPaths));
       for I := 0 to Count - 1 do begin
         Item := nil;
-        TopazCheckHRESULT(Items.GetItemAt(I, Item), 'Reading selected path');
+        TopazCheckHRESULT(Items.GetItemAt(I, Item), TopazMessage(tmReadingSelectedPath));
         Result.Paths[I] := TopazReadShellItemPath(Item);
       end;
     end else begin
       Item := nil;
-      TopazCheckHRESULT(Dialog.GetResult(Item), 'Reading selected path');
+      TopazCheckHRESULT(Dialog.GetResult(Item), TopazMessage(tmReadingSelectedPath));
       SetLength(Result.Paths, 1);
       Result.Paths[0] := TopazReadShellItemPath(Item);
     end;
     for I := 0 to High(Result.Paths) do
       if Result.Paths[I] = '' then
-        raise Exception.Create('The native dialog returned an empty path.');
+        raise Exception.Create(TopazMessage(tmTheNativeDialogReturnedAnEmptyPath));
     Result.Accepted := True;
     Result.Status := 'accepted';
   finally
@@ -573,8 +594,8 @@ begin
     Result.Color := TopazColorRefToRgb(Dialog.rgbResult);
     Result.Status := 'accepted';
   end else if TopazCommDlgExtendedError <> 0 then
-    raise Exception.CreateFmt('ChooseColorW failed (common-dialog error 0x%s).',
-      [IntToHex(TopazCommDlgExtendedError, 8)]);
+    raise Exception.Create(
+        TopazMessage(tmChooseColorWFailedCommonDialogError0x, [IntToHex(TopazCommDlgExtendedError, 8)]));
 end;
 
 function NativeShowFontDialog(const AOptions: TTopazDialogOptions): TTopazDialogResult;
@@ -592,18 +613,18 @@ begin
   Dialog.hwndOwner := TopazOwnerHandle(AOptions);
   ScreenDC := GetDC(Dialog.hwndOwner);
   if ScreenDC = 0 then
-    raise Exception.Create('Could not obtain a device context for font sizing.');
+    raise Exception.Create(TopazMessage(tmCouldNotObtainADeviceContextFor));
   try
     DPI := GetDeviceCaps(ScreenDC, LOGPIXELSY);
   finally
     ReleaseDC(Dialog.hwndOwner, ScreenDC);
   end;
   if DPI <= 0 then
-    raise Exception.Create('Could not determine screen DPI for font sizing.');
+    raise Exception.Create(TopazMessage(tmCouldNotDetermineScreenDPIForFont));
   FillChar(LogFont, SizeOf(LogFont), 0);
   FaceLength := Length(AOptions.FontName);
   if FaceLength > High(LogFont.lfFaceName) then
-    raise EArgumentException.Create('FontName exceeds the native LOGFONT limit.');
+    raise EArgumentException.Create(TopazMessage(tmFontNameExceedsTheNativeLOGFONTLimit));
   for I := 0 to FaceLength - 1 do
     LogFont.lfFaceName[I] := WideChar(AOptions.FontName[I + 1]);
   LogFont.lfHeight := -Round(AOptions.FontSize * DPI / 72);
@@ -622,8 +643,8 @@ begin
     Result.Italic := LogFont.lfItalic <> 0;
     Result.Status := 'accepted';
   end else if TopazCommDlgExtendedError <> 0 then
-    raise Exception.CreateFmt('ChooseFontW failed (common-dialog error 0x%s).',
-      [IntToHex(TopazCommDlgExtendedError, 8)]);
+    raise Exception.Create(
+        TopazMessage(tmChooseFontWFailedCommonDialogError0x, [IntToHex(TopazCommDlgExtendedError, 8)]));
 end;
 
 function NativeShowPrintDialog(const AOptions: TTopazDialogOptions): TTopazDialogResult;
@@ -648,31 +669,31 @@ begin
     if not TopazPrintDlgW(Dialog) then begin
       ErrorCode := TopazCommDlgExtendedError;
       if ErrorCode <> 0 then
-        raise Exception.CreateFmt('PrintDlgW failed (common-dialog error 0x%s).',
-          [IntToHex(ErrorCode, 8)]);
+        raise Exception.Create(
+            TopazMessage(tmPrintDlgWFailedCommonDialogError0x, [IntToHex(ErrorCode, 8)]));
       Exit;
     end;
     if Dialog.hDevNames = 0 then
-      raise Exception.Create('PrintDlgW returned no printer information.');
+      raise Exception.Create(TopazMessage(tmPrintDlgWReturnedNoPrinterInformation));
     DevNames := PTopazDevNames(GlobalLock(Dialog.hDevNames));
     if DevNames = nil then
-      raise Exception.Create('Could not lock printer information.');
+      raise Exception.Create(TopazMessage(tmCouldNotLockPrinterInformation));
     try
       DeviceName := PWideChar(PByte(DevNames) +
         DevNames^.wDeviceOffset * SizeOf(WideChar));
       Result.Printer := UnicodeString(DeviceName);
       if Result.Printer = '' then
-        raise Exception.Create('PrintDlgW returned an empty printer name.');
+        raise Exception.Create(TopazMessage(tmPrintDlgWReturnedAnEmptyPrinterName));
     finally
       GlobalUnlock(Dialog.hDevNames);
     end;
     Result.Copies := Dialog.nCopies;
     if Result.Copies < 1 then
-      raise Exception.Create('PrintDlgW returned an invalid copy count.');
+      raise Exception.Create(TopazMessage(tmPrintDlgWReturnedAnInvalidCopyCount));
     Result.FromPage := Dialog.nFromPage;
     Result.ToPage := Dialog.nToPage;
     if (Result.FromPage < 1) or (Result.ToPage < Result.FromPage) then
-      raise Exception.Create('PrintDlgW returned an invalid page range.');
+      raise Exception.Create(TopazMessage(tmPrintDlgWReturnedAnInvalidPageRange));
     Result.Accepted := True;
     Result.Status := 'accepted';
   finally
@@ -693,12 +714,13 @@ var
 begin
   LibraryHandle := LoadLibrary('comctl32.dll');
   if LibraryHandle = 0 then
-    raise Exception.Create('Could not load comctl32.dll for TaskDialogIndirect (requires common-controls version 6 activation).');
+    raise Exception.Create(
+      TopazMessage(tmCouldNotLoadComctl32DllForTaskDialogIndirect));
   try
     Pointer(TaskDialogProc) := GetProcAddress(LibraryHandle, 'TaskDialogIndirect');
     if not Assigned(TaskDialogProc) then
       raise ENotSupportedException.Create(
-        'TaskDialogIndirect is unavailable; enable the common-controls version 6 manifest dependency.');
+        TopazMessage(tmTaskDialogIndirectIsUnavailableEnableTheCommonControls));
     Result := TaskDialogProc(pTaskConfig, pnButton, pnRadioButton,
       pfVerificationFlagChecked);
   finally
@@ -744,7 +766,8 @@ begin
      IntToHex(PtrUInt(Dialog.hwndParent), SizeOf(Pointer) * 2)])));
   if NativeButton = IDCANCEL then begin
     if AOptions.CancelButton < 0 then
-      raise Exception.Create('TaskDialogIndirect closed despite cancellation being disabled.');
+      raise Exception.Create(
+          TopazMessage(tmTaskDialogIndirectClosedDespiteCancellationBeingDisabled));
     Result.Button := AOptions.CancelButton;
     Result.Status := 'cancelled';
     Exit;
@@ -760,8 +783,8 @@ begin
       Result.Status := 'accepted';
       Exit;
     end;
-  raise Exception.CreateFmt('TaskDialogIndirect returned unknown button ID %d.',
-    [NativeButton]);
+  raise Exception.Create(
+      TopazMessage(tmTaskDialogIndirectReturnedUnknownButtonID, [NativeButton]));
 end;
 
 function TopazAwaitAsyncOperation(const operation: ITopazAsyncIntOperation;
@@ -778,11 +801,11 @@ begin
   asyncResult := -1;
   QuitCode := 0;
   TopazCheckHRESULT(operation.QueryInterface(TOPAZ_IID_AsyncInfo, AsyncInfo),
-    'Inspecting Windows Hello operation');
+    TopazMessage(tmInspectingWindowsHelloOperation));
   try
     repeat
       TopazCheckHRESULT(AsyncInfo.get_Status(Status),
-        'Reading Windows Hello operation status');
+        TopazMessage(tmReadingWindowsHelloOperationStatus));
       if Status = TOPAZ_ASYNC_STARTED then begin
         while PeekMessage(Msg, 0, 0, 0, PM_REMOVE) do begin
           if Msg.message = WM_QUIT then begin
@@ -793,7 +816,7 @@ begin
               if CancelResult < 0 then begin
                 PostQuitMessage(QuitCode);
                 TopazCheckHRESULT(CancelResult,
-                  'Cancelling Windows Hello during application shutdown');
+                  TopazMessage(tmCancellingWindowsHelloDuringApplicationShutdown));
               end;
             end else
               QuitCode := Msg.wParam;
@@ -813,15 +836,15 @@ begin
       Exit;
     if Status = TOPAZ_ASYNC_ERROR then begin
       TopazCheckHRESULT(AsyncInfo.get_ErrorCode(ErrorCode),
-        'Reading Windows Hello error');
-      TopazCheckHRESULT(ErrorCode, 'Windows Hello operation');
+        TopazMessage(tmReadingWindowsHelloError));
+      TopazCheckHRESULT(ErrorCode, TopazMessage(tmWindowsHelloOperation));
     end;
     if Status <> TOPAZ_ASYNC_COMPLETED then
-      raise Exception.CreateFmt('Windows Hello returned unknown async status %d.',
-        [Status]);
+      raise Exception.Create(
+          TopazMessage(tmWindowsHelloReturnedUnknownAsyncStatus, [Status]));
     MessageResult := -1;
     TopazCheckHRESULT(operation.GetResults(MessageResult),
-      'Reading Windows Hello result');
+      TopazMessage(tmReadingWindowsHelloResult));
     asyncResult := MessageResult;
     Result := True;
   finally
@@ -847,7 +870,7 @@ begin
 
   if not AOptions.AllowFallback then
     raise ENotSupportedException.Create(
-      'Windows UserConsentVerifier may permit PIN fallback and cannot guarantee biometric-only verification.');
+      TopazMessage(tmWindowsUserConsentVerifierMayPermitPINFallbackAnd));
   if not TopazLoadWinRT then
     exit;
 
@@ -861,11 +884,11 @@ begin
     DidInitialize := InitResult >= 0;
 
     if (InitResult < 0) and (InitResult <> HRESULT($80010106)) then
-      TopazCheckHRESULT(InitResult, 'Initializing Windows Runtime');
+      TopazCheckHRESULT(InitResult, TopazMessage(tmInitializingWindowsRuntime));
 
     ReasonText := RUNTIME_CLASS;
     TopazCheckHRESULT(TopazWindowsCreateStringProc(PWideChar(ReasonText),
-      Length(ReasonText), RuntimeName), 'Creating Windows Hello runtime name');
+      Length(ReasonText), RuntimeName), TopazMessage(tmCreatingWindowsHelloRuntimeName));
     InitResult := TopazRoGetActivationFactoryProc(RuntimeName,
       TOPAZ_IID_UserConsentVerifierStatics, Factory);
 
@@ -874,10 +897,10 @@ begin
       exit;
     end;
 
-    TopazCheckHRESULT(InitResult, 'Activating Windows Hello verifier');
+    TopazCheckHRESULT(InitResult, TopazMessage(tmActivatingWindowsHelloVerifier));
     Operation := nil;
     TopazCheckHRESULT(Factory.CheckAvailabilityAsync(Operation),
-      'Checking Windows Hello availability');
+      TopazMessage(tmCheckingWindowsHelloAvailability));
     Completed := TopazAwaitAsyncOperation(Operation, Availability, AppQuit);
     Operation := nil;
 
@@ -905,14 +928,14 @@ begin
         exit;
       end;
     else
-      raise Exception.CreateFmt('Unknown Windows Hello availability result %d.',
-        [Availability]);
+      raise Exception.Create(
+          TopazMessage(tmUnknownWindowsHelloAvailabilityResult, [Availability]));
     end;
 
     TopazCheckHRESULT(TopazWindowsCreateStringProc(PWideChar(AOptions.Text),
-      Length(AOptions.Text), ReasonString), 'Creating Windows Hello reason');
+      Length(AOptions.Text), ReasonString), TopazMessage(tmCreatingWindowsHelloReason));
     TopazCheckHRESULT(Factory.RequestVerificationAsync(ReasonString, Operation),
-      'Requesting Windows Hello verification');
+      TopazMessage(tmRequestingWindowsHelloVerification));
     TopazWindowsDeleteStringProc(ReasonString);
     ReasonString := nil;
     Completed := TopazAwaitAsyncOperation(Operation, Verification, AppQuit);
@@ -939,8 +962,8 @@ begin
       5: Result.Status := 'auth-denied:retries-exhausted';
       6: Result.Status := 'cancelled';
     else
-      raise Exception.CreateFmt('Unknown Windows Hello verification result %d.',
-        [Verification]);
+      raise Exception.Create(
+          TopazMessage(tmUnknownWindowsHelloVerificationResult, [Verification]));
     end;
   finally
     Operation := nil;
@@ -965,7 +988,7 @@ begin
   if not Assigned(AOptions.Owner) then begin
     App := TopazApplication;
     if App = nil then
-      raise Exception.Create('Could not initialize the Topaz UI application.');
+      raise Exception.Create(TopazMessage(tmCouldNotInitializeTheTopazUIApplication));
   end;
 
   case AKind of
@@ -982,7 +1005,7 @@ begin
     dkFont:
       Result := NativeShowFontDialog(AOptions);
   else
-    raise ENotSupportedException.Create('Unsupported native dialog kind.');
+    raise ENotSupportedException.Create(TopazMessage(tmUnsupportedNativeDialogKind));
   end;
 end;
 

@@ -5,7 +5,7 @@ unit Topaz.LSP.Rpc;
 interface
 
 uses
-  Classes, SysUtils, fpjson, jsonparser, Topaz.LSP.Protocol;
+  Classes, SysUtils, fpjson, jsonparser, Topaz.LSP.Protocol, Topaz.ErrorMessages;
 
 type
 
@@ -98,7 +98,7 @@ end;
 function IDKey(AID: TJSONData): String;
 begin
   if not LSPValidID(AID) then
-    raise ETopazLSPProtocolError.Create('LSP request ID must be a string or an integer.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPRequestIDMustBeAString));
   if AID.JSONType = jtString then Result := 's:' + AID.AsString
   else Result := 'i:' + AID.AsString;
 end;
@@ -106,9 +106,9 @@ end;
 procedure ValidateParams(const AMethod: UnicodeString; AParams: TJSONData);
 begin
   if AMethod = '' then
-    raise ETopazLSPProtocolError.Create('An LSP method is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnLSPMethodIsRequired));
   if (AParams <> nil) and not (AParams.JSONType in [jtObject, jtArray]) then
-    raise ETopazLSPProtocolError.Create('LSP params must be an object or array.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPParamsMustBeAnObjectOr));
 end;
 
 { TTopazLSPRequest }
@@ -159,7 +159,8 @@ end;
 procedure TTopazLSPRequest.Cancel;
 begin
   if (FState <> lrPending) or (FConnection = nil) then
-    raise ETopazLSPProtocolError.Create('Only pending LSP requests can be cancelled.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmOnlyPendingLSPRequestsCanBeCancelled));
   if not FCancelRequested then begin
     FConnection.Cancel(Self);
     FCancelRequested := True;
@@ -169,7 +170,7 @@ end;
 function TTopazLSPRequest.Response: TJSONObject;
 begin
   if FState = lrPending then
-    raise ETopazLSPProtocolError.Create('LSP response is not available yet; pump the connection.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPResponseIsNotAvailableYetPump));
   if FResponse = nil then
     raise ETopazLSPProtocolError.Create(UTF8Encode(FError));
   Result := TJSONObject(FResponse.Clone);
@@ -179,7 +180,7 @@ function TTopazLSPRequest.ResultValue: TJSONData;
 begin
   if FState <> lrSucceeded then begin
     if FState = lrPending then
-      raise ETopazLSPProtocolError.Create('LSP request is still pending.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPRequestIsStillPending));
     raise ETopazLSPProtocolError.Create(UTF8Encode(FError));
   end;
   Result := FResponse.Find('result').Clone;
@@ -227,7 +228,7 @@ end;
 procedure TTopazLSPRpcConnection.RequireOpen;
 begin
   if FClosed then
-    raise ETopazLSPProtocolError.Create('LSP connection is closed.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPConnectionIsClosed));
 end;
 
 procedure TTopazLSPRpcConnection.Close(const AReason: UnicodeString);
@@ -273,9 +274,9 @@ begin
   RequireOpen;
   ValidateParams(AMethod, AParams);
   if FPending.Count >= MaxPending then
-    raise ETopazLSPProtocolError.Create('Too many pending LSP requests.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmTooManyPendingLSPRequests));
   if FNextID = High(Integer) then
-    raise ETopazLSPProtocolError.Create('LSP request ID space exhausted.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPRequestIDSpaceExhausted));
   Inc(FNextID);
   Envelope := TJSONObject.Create(['jsonrpc', '2.0', 'id', FNextID,
     'method', UTF8Encode(AMethod)]);
@@ -351,7 +352,7 @@ begin
           ForwardToHandler(AMessage);
           exit;
         end;
-        raise ETopazLSPProtocolError.Create('Invalid LSP JSON: ' + E.Message);
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmInvalidLSPJSON, [E.Message]));
       end;
     end;
     if not (Data is TJSONObject) then begin
@@ -359,7 +360,7 @@ begin
         ForwardToHandler(AMessage);
         exit;
       end;
-      raise ETopazLSPProtocolError.Create('LSP envelopes must be objects.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPEnvelopesMustBeObjects));
     end;
     Envelope := TJSONObject(Data);
     if Assigned(FHandler) and ((Envelope.Find('method') <> nil) or
@@ -369,41 +370,43 @@ begin
     end;
     Value := Envelope.Find('jsonrpc');
     if (Value = nil) or (Value.JSONType <> jtString) or (Value.AsString <> '2.0') then
-      raise ETopazLSPProtocolError.Create('LSP jsonrpc must be 2.0.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPJsonrpcMustBe20));
     ID := Envelope.Find('id');
     Method := Envelope.Find('method');
     if Method <> nil then begin
       if Method.JSONType <> jtString then
-        raise ETopazLSPProtocolError.Create('LSP method must be a string.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPMethodMustBeAString));
       ValidateParams(Method.AsUnicodeString, Envelope.Find('params'));
       if (Envelope.Find('result') <> nil) or (Envelope.Find('error') <> nil) then
-        raise ETopazLSPProtocolError.Create('An LSP request cannot also be a response.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmAnLSPRequestCannotAlsoBeA));
       if ID <> nil then begin
         Key := IDKey(ID);
         if FInboundIDs.IndexOf(Key) >= 0 then
-          raise ETopazLSPProtocolError.Create('Duplicate pending inbound LSP request ID.');
+          raise ETopazLSPProtocolError.Create(
+              TopazMessage(tmDuplicatePendingInboundLSPRequestID));
       end;
       if (FMessages.Count >= MaxMessages) or
         ((ID <> nil) and (FInboundIDs.Count >= MaxPending)) then
-        raise ETopazLSPProtocolError.Create('LSP inbound message queue is full.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPInboundMessageQueueIsFull));
       if ID <> nil then FInboundIDs.Add(Key);
       FMessages.Add(Envelope);
       Data := nil;
     end else begin
       if not LSPValidID(ID) then
-        raise ETopazLSPProtocolError.Create('Unexpected LSP response ID.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmUnexpectedLSPResponseID));
       if (Envelope.Find('result') = nil) = (Envelope.Find('error') = nil) then
-        raise ETopazLSPProtocolError.Create('LSP response requires exactly one of result or error.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPResponseRequiresExactlyOneOfResult));
       ErrorData := Envelope.Find('error');
       if ErrorData <> nil then begin
         if not (ErrorData is TJSONObject) then
-          raise ETopazLSPProtocolError.Create('LSP error must be an object.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPErrorMustBeAnObject));
         Value := TJSONObject(ErrorData).Find('code');
         if not LSPValidID(Value) or (Value.JSONType <> jtNumber) then
-          raise ETopazLSPProtocolError.Create('LSP error code must be an integer.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPErrorCodeMustBeAnInteger));
         Value := TJSONObject(ErrorData).Find('message');
         if (Value = nil) or (Value.JSONType <> jtString) then
-          raise ETopazLSPProtocolError.Create('LSP error message must be a string.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPErrorMessageMustBeAString));
       end;
       if ID.JSONType = jtNumber then Index := FindPending(ID.AsInteger)
       else Index := -1;
@@ -412,7 +415,8 @@ begin
           ForwardToHandler(AMessage);
           exit;
         end;
-        raise ETopazLSPProtocolError.Create('LSP response does not match a pending request.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPResponseDoesNotMatchAPending));
       end;
       RequestObject := TTopazLSPRequest(FPending[Index]);
       RequestObject.Complete(Envelope);
@@ -441,11 +445,11 @@ var
 begin
   RequireOpen;
   if (ARequest = nil) or (AResult = nil) then
-    raise ETopazLSPProtocolError.Create('A request and result are required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmARequestAndResultAreRequired));
   Key := IDKey(ARequest.Find('id'));
   Index := FInboundIDs.IndexOf(Key);
   if Index < 0 then
-    raise ETopazLSPProtocolError.Create('Inbound LSP request was not received or was already answered.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmInboundLSPRequestWasNotReceivedOr));
   Envelope := TJSONObject.Create(['jsonrpc', '2.0']);
   try
     Envelope.Add('id', ARequest.Find('id').Clone);
@@ -465,10 +469,10 @@ var
 begin
   RequireOpen;
   if ARequest = nil then
-    raise ETopazLSPProtocolError.Create('An inbound LSP request is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnInboundLSPRequestIsRequired));
   Index := FInboundIDs.IndexOf(IDKey(ARequest.Find('id')));
   if Index < 0 then
-    raise ETopazLSPProtocolError.Create('Inbound LSP request was not received or was already answered.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmInboundLSPRequestWasNotReceivedOr));
   Envelope := TJSONObject.Create(['jsonrpc', '2.0']);
   try
     Envelope.Add('id', ARequest.Find('id').Clone);
@@ -487,7 +491,7 @@ begin
   if FClosed then exit(False);
   try
     if not FTransport.ReadMessage(Message) then begin
-      Close('LSP input reached EOF.');
+      Close(TopazMessage(tmLSPInputReachedEOF));
       exit(False);
     end;
     ProcessInbound(Message);
@@ -515,9 +519,9 @@ procedure TTopazLSPRpcConnection.AttachHandler(AHandler: TTopazLSPMessageHandler
 begin
   RequireOpen;
   if not Assigned(AHandler) then
-    raise ETopazLSPProtocolError.Create('An LSP message handler is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnLSPMessageHandlerIsRequired));
   if Assigned(FHandler) or (FMessages.Count <> 0) or (FInboundIDs.Count <> 0) then
-    raise ETopazLSPProtocolError.Create('LSP connection already has an owner or queued messages.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPConnectionAlreadyHasAnOwnerOr));
   FHandler := AHandler;
 end;
 

@@ -16,7 +16,7 @@ interface
 
 uses
   Classes, SysUtils, typinfo, math, Variants, Topaz.ErrorCodes,
-  Topaz.ByteCode.Types;
+  Topaz.ByteCode.Types, Topaz.ErrorMessages;
 
 type
 
@@ -136,6 +136,7 @@ type
   ETopazRuntimeError = class(ETopazError)
   private
     FDocPos: TTopazSourcePosition;
+    FDocPosInferred: Boolean;
   public
     constructor Create(const ACode: TTopazRuntimeErrorCode;
       ACodeParams: array of Variant); overload;
@@ -149,6 +150,7 @@ type
     function ToString: TTopazSourceString; override;
 
     property DocPos: TTopazSourcePosition read FDocPos write FDocPos;
+    property DocPosInferred: Boolean read FDocPosInferred write FDocPosInferred;
   end;
 
   { ETopazExit }
@@ -350,6 +352,9 @@ const
 var
   TopazVMFormatSettings: TFormatSettings;
   TopazFriendlyDiagnostics: Boolean;
+
+function TopazWithRuntimePosition(const AMessage: TTopazSourceString;
+  const APos: TTopazSourcePosition): TTopazSourceString;
 
 implementation
 
@@ -1085,9 +1090,12 @@ function ETopazSyntaxError.ToString: TTopazSourceString;
 var
   DiagnosticStart, DiagnosticEnd: TTopazSourcePosition;
 begin
-  Result := UnicodeFormat(TopazSyntaxErrorName, [FCode]) + ': ' +
-    UnicodeFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)],
-      VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+  Result := UnicodeFormat(TopazSyntaxErrorNames[TTopazSyntaxErrorCode(FCode)],
+    VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
+  if (TTopazSyntaxErrorCode(FCode) = secCustom) and TopazHasMessageCode(Result) then
+    Result := TopazErrorWord + ' ' + Result
+  else
+    Result := UnicodeFormat(TopazSyntaxErrorName, [FCode]) + ': ' + Result;
   if (FStartPos <> TTopazSourcePosition.Empty) and
     (FEndPos <> TTopazSourcePosition.Empty) then begin
     if not TopazFriendlyDiagnostics then
@@ -1140,24 +1148,35 @@ begin
   inherited Destroy;
 end;
 
-function ETopazRuntimeError.ToString: TTopazSourceString;
+function TopazWithRuntimePosition(const AMessage: TTopazSourceString;
+  const APos: TTopazSourcePosition): TTopazSourceString;
 var
   DiagnosticPos: TTopazSourcePosition;
+begin
+  Result := AMessage;
+  if (APos = TTopazSourcePosition.Empty) or (APos.Line <= 0) then
+    exit;
+
+  if not TopazFriendlyDiagnostics then
+    exit(UnicodeFormat(TopazErrorPositionDescription,
+      [APos.FileName, APos.Line, APos.Column]) + AMessage);
+
+  DiagnosticPos := NormalizeDiagnosticPosition(APos);
+  Result += LineEnding + '  --> ' +
+    IfThen(DiagnosticPos.FileName <> '', DiagnosticPos.FileName, '<source>') +
+    UnicodeFormat(':%d:%d', [DiagnosticPos.Line, DiagnosticPos.Column]) +
+    FormatDiagnosticSource(DiagnosticPos, DiagnosticPos);
+end;
+
+function ETopazRuntimeError.ToString: TTopazSourceString;
 begin
   Result := UnicodeFormat(TopazRuntimeErrorName, [FCode]) + ': ' +
     UnicodeFormat(TopazRuntimeErrorNames[TTopazRuntimeErrorCode(FCode)],
       VariantArrayOfConst(FCodeParams), TopazConvertFormatSettings);
-  if (FDocPos <> TTopazSourcePosition.Empty) and (FDocPos.Line > 0) then begin
-    if not TopazFriendlyDiagnostics then
-      Exit(UnicodeFormat(TopazErrorPositionDescription,
-        [FDocPos.FileName, FDocPos.Line, FDocPos.Column]) + Result);
-
-    DiagnosticPos := NormalizeDiagnosticPosition(FDocPos);
-    Result += LineEnding + '  --> ' +
-      IfThen(DiagnosticPos.FileName <> '', DiagnosticPos.FileName, '<source>') +
-      UnicodeFormat(':%d:%d', [DiagnosticPos.Line, DiagnosticPos.Column]) +
-      FormatDiagnosticSource(DiagnosticPos, DiagnosticPos);
-  end;
+  if (TTopazRuntimeErrorCode(FCode) = recInvalidOperation) and
+    (Length(FCodeParams) > 0) then
+    Result += ' ' + UnicodeString(FCodeParams[0]);
+  Result := TopazWithRuntimePosition(Result, FDocPos);
 end;
 
 { ETopazExit }

@@ -87,7 +87,11 @@ type
   end;
 
   TTopazIRParams = array of TTopazIRVariable;
-  TTopazIRVariables = class(specialize TTopazHashMap<UnicodeString, TTopazIRVariable, TTopazHashMapStringFunction>);
+
+  { TTopazIRVariables }
+
+  TTopazIRVariables = class(specialize TTopazHashMap<UnicodeString, TTopazIRVariable,
+    TTopazHashMapStringFunction>);
 
   { TTopazIRLoopContext }
 
@@ -237,7 +241,8 @@ begin
       Result := dtCString;
     okPWideChar:
       Result := dtCWideString;
-    else Result := dtInvalid;
+    else
+      Result := dtInvalid;
   end;
 
 end;
@@ -248,7 +253,8 @@ begin
     dtArrayInt32: Result := dtInt32;
     dtArraySingle: Result := dtSingle;
     dtArrayDouble: Result := dtDouble;
-    else Result := dtInvalid;
+    else
+      Result := dtInvalid;
   end;
 end;
 
@@ -408,7 +414,8 @@ begin
       SrcStr := UnicodeString(FloatToStr(FloatVal))
     else if AData.Typ = dtUInt64 then
       SrcStr := UnicodeString(UIntToStr(UIntVal))
-    else SrcStr := UnicodeString(IntToStr(IntVal));
+    else
+      SrcStr := UnicodeString(IntToStr(IntVal));
   end;
 
   case AType of
@@ -417,55 +424,64 @@ begin
         AData.Imm := UInt64(ShortInt(Trunc(FloatVal)))
       else if AData.Typ = dtUInt64 then
         AData.Imm := UInt64(ShortInt(UIntVal))
-      else AData.Imm := UInt64(ShortInt(IntVal));
+      else
+        AData.Imm := UInt64(ShortInt(IntVal));
     dtInt16:
       if SrcIsFloat then
         AData.Imm := UInt64(SmallInt(Trunc(FloatVal)))
       else if AData.Typ = dtUInt64 then
         AData.Imm := UInt64(SmallInt(UIntVal))
-      else AData.Imm := UInt64(SmallInt(IntVal));
+      else
+        AData.Imm := UInt64(SmallInt(IntVal));
     dtInt32:
       if SrcIsFloat then
         AData.Imm := UInt64(LongInt(Trunc(FloatVal)))
       else if AData.Typ = dtUInt64 then
         AData.Imm := UInt64(LongInt(UIntVal))
-      else AData.Imm := UInt64(LongInt(IntVal));
+      else
+        AData.Imm := UInt64(LongInt(IntVal));
     dtInt64:
       if SrcIsFloat then
         AData.Imm := UInt64(Int64(Trunc(FloatVal)))
       else if AData.Typ = dtUInt64 then
         AData.Imm := UInt64(Int64(UIntVal))
-      else AData.Imm := UInt64(Int64(IntVal));
+      else
+        AData.Imm := UInt64(Int64(IntVal));
     dtUInt8, dtChar:
       if SrcIsFloat then
         AData.Imm := Byte(Trunc(FloatVal))
       else if AData.Typ = dtUInt64 then
         AData.Imm := Byte(UIntVal)
-      else AData.Imm := Byte(IntVal);
+      else
+        AData.Imm := Byte(IntVal);
     dtUInt16, dtWideChar:
       if SrcIsFloat then
         AData.Imm := Word(Trunc(FloatVal))
       else if AData.Typ = dtUInt64 then
         AData.Imm := Word(UIntVal)
-      else AData.Imm := Word(IntVal);
+      else
+        AData.Imm := Word(IntVal);
     dtUInt32:
       if SrcIsFloat then
         AData.Imm := Cardinal(Trunc(FloatVal))
       else if AData.Typ = dtUInt64 then
         AData.Imm := Cardinal(UIntVal)
-      else AData.Imm := Cardinal(IntVal);
+      else
+        AData.Imm := Cardinal(IntVal);
     dtUInt64, dtPointer:
       if SrcIsFloat then
         AData.Imm := UInt64(Trunc(FloatVal))
       else if AData.Typ = dtUInt64 then
         AData.Imm := UInt64(UIntVal)
-      else AData.Imm := UInt64(IntVal);
+      else
+        AData.Imm := UInt64(IntVal);
     dtSingle: begin
       if SrcIsFloat then
         TmpSingle := Single(FloatVal)
       else if AData.Typ = dtUInt64 then
         TmpSingle := Single(UIntVal)
-      else TmpSingle := Single(IntVal);
+      else
+        TmpSingle := Single(IntVal);
 
       AData.Imm := 0;
       Move(TmpSingle, AData.Imm, SizeOf(Single));
@@ -475,7 +491,8 @@ begin
         FloatVal := Double(FloatVal)
       else if AData.Typ = dtUInt64 then
         FloatVal := Double(UIntVal)
-      else FloatVal := Double(IntVal);
+      else
+        FloatVal := Double(IntVal);
 
       Move(FloatVal, AData.Imm, SizeOf(Double));
     end;
@@ -486,14 +503,16 @@ begin
         AData.Imm := Ord(UIntVal <> 0)
       else if SrcIsString then
         AData.Imm := Ord(Length(SrcStr) > 0)
-      else AData.Imm := Ord(IntVal <> 0);
+      else
+        AData.Imm := Ord(IntVal <> 0);
     end;
     dtCurrency: begin
       if SrcIsFloat then
         IntVal := Trunc(FloatVal * 10000.0)
       else if AData.Typ = dtUInt64 then
         IntVal := Int64(UIntVal * 10000)
-      else IntVal := IntVal * 10000;
+      else
+        IntVal := IntVal * 10000;
 
       Move(IntVal, AData.Imm, SizeOf(Currency));
     end;
@@ -724,7 +743,8 @@ var
       opCmpLess: Inverse := opJumpGreaterEqual;
       opCmpLessEqual: Inverse := opJumpGreater;
       opCmpGreater: Inverse := opJumpLessEqual;
-      else Inverse := opJumpLess;
+      else
+        Inverse := opJumpLess;
     end;
     Jump.Code := Inverse;
     Jump.Src1 := Compare.Src1;
@@ -878,12 +898,14 @@ begin
       V.Data.Loc := dlRegister;
       V.Data.Imm := Length(FFloatRegisters);
       Insert(True, FFloatRegisters, Length(FFloatRegisters));
-    end else AddToStack;
+    end else
+      AddToStack;
   end else if Length(FIntegerRegisters) < INTEGER_REGISTERS then begin
     V.Data.Loc := dlRegister;
     V.Data.Imm := Length(FIntegerRegisters);
     Insert(True, FIntegerRegisters, Length(FIntegerRegisters));
-  end else AddToStack;
+  end else
+    AddToStack;
 
   FVariables[AName] := V;
   Insert(IRSlotKey(V.Data), FNamed, Length(FNamed));
@@ -973,7 +995,7 @@ begin
   if not Assigned(AStmt) then
     exit;
 
-  if FInferTypes and not Assigned(AStmt.Typ) and Assigned(AStmt.Expression) then begin
+  if not Assigned(AStmt.Typ) and Assigned(AStmt.Expression) then begin
     VNewData := CompileExpr(AStmt.Expression, ACtx);
     if not ACtx.NewVar(AStmt.Name.Term, VNewData.Typ, nil, AStmt.IsConst, False) then
       raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos,
@@ -991,7 +1013,7 @@ begin
     DVType := ObjectKindToIR(TTopazObjectKind(FVM.GetTypeKind(VType)));
   if DVType in IR_DATATYPE_ARRAYS then
     raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secCustom,
-      ['GPU kernels cannot allocate local dynamic arrays.']);
+      [TopazMessage(tmGPUKernelsCannotAllocateLocalDynamicArrays)]);
 
   if not ACtx.NewVar(Decl.Name.Term, DVType, VType, Decl.IsConst, False) then
     raise ETopazSyntaxError.Create(
@@ -1025,7 +1047,11 @@ begin
     ACtx.Instructions.Add(Ins);
 
     ACtx.FreeItem(VNewData);
-  end;
+  end else if DVType in [dtBoolean, dtInt32, dtUInt32, dtInt64, dtUInt64,
+    dtSingle, dtDouble] then
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore,
+      ACtx.GetVar(Decl.Name.Term, Decl).Data,
+      TTopazIRData.Create(DVType, dlImmediate, 0)));
 end;
 
 function TTopazIRCompiler.FindExternal(const AExpr: TTopazExpression;
@@ -1127,7 +1153,7 @@ var
 
     if LData.Typ in IR_DATATYPE_ARRAYS then
       raise ETopazSyntaxError.Create(Unary.StartPos, Unary.EndPos, secCustom,
-        ['GPU arrays do not support unary arithmetic.']);
+        [TopazMessage(tmGPUArraysDoNotSupportUnaryArithmetic)]);
     if Unary.Operation.Kind = stkPlus then begin
       Result := LData;
       exit;
@@ -1154,8 +1180,9 @@ var
         Instruction.Code := opNeg;
       stkNot:
         Instruction.Code := opNot;
-      else raise ETopazSyntaxError.Create(Unary.StartPos, Unary.EndPos,
-        secIllegalExpression, []);
+      else
+        raise ETopazSyntaxError.Create(Unary.StartPos, Unary.EndPos,
+          secIllegalExpression, []);
     end;
 
     ACtx.Instructions.Add(Instruction);
@@ -1220,8 +1247,9 @@ var
           Instruction.Code := opCmpGreater;
         stkGreaterEqual:
           Instruction.Code := opCmpGreaterEqual;
-        else raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos,
-          secIllegalExpression, []);
+        else
+          raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos,
+            secIllegalExpression, []);
       end;
       Instruction.Dest := Result;
       Instruction.Src1 := LData;
@@ -1286,7 +1314,7 @@ var
     RData := CompileExpr(Binary.Right, ACtx);
     if (LData.Typ in IR_DATATYPE_ARRAYS) or (RData.Typ in IR_DATATYPE_ARRAYS) then
       raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos, secCustom,
-        ['GPU arrays do not support scalar binary operations.']);
+        [TopazMessage(tmGPUArraysDoNotSupportScalarBinary)]);
     TargetTyp := GetExpressionDataType(Binary, ACtx);
 
     if IsComparison(Binary.Operation.Kind) then begin
@@ -1320,7 +1348,7 @@ var
     if (TargetTyp = dtSingle) and
        ((LData.Typ <> dtSingle) or (RData.Typ <> dtSingle)) then
       raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos, secCustom,
-        ['Mixed Single and integer native arithmetic is not supported.']);
+        [TopazMessage(tmMixedSingleAndIntegerNativeArithmeticIs)]);
 
     if not (Binary.Operation.Kind in [stkShl, stkShr]) then begin
       ConvertOperand(LData, TargetTyp);
@@ -1356,7 +1384,8 @@ var
         Instruction.Code := opShl;
       stkShr:
         Instruction.Code := opShr;
-      else raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos, secIllegalExpression, []);
+      else
+        raise ETopazSyntaxError.Create(Binary.StartPos, Binary.EndPos, secIllegalExpression, []);
     end;
 
     ACtx.Instructions.Add(Instruction);
@@ -1379,7 +1408,7 @@ var
       if (Vrbl.Name <> 'RESULT') or (Asgn.Operation.Kind <> stkAssign) or
          (VNewData.Typ <> Vrbl.Data.Typ) then
         raise ETopazSyntaxError.Create(Asgn.StartPos, Asgn.EndPos, secCustom,
-          ['Only assignment of a matching array to Result is supported.']);
+          [TopazMessage(tmOnlyAssignmentOfAMatchingArrayTo)]);
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opArrayCopy,
         Vrbl.Data, VNewData));
       ACtx.FreeItem(VNewData);
@@ -1388,12 +1417,12 @@ var
     end;
     if VNewData.Typ in IR_DATATYPE_ARRAYS then
       raise ETopazSyntaxError.Create(Asgn.StartPos, Asgn.EndPos, secCustom,
-        ['A GPU array cannot be assigned to a scalar.']);
+        [TopazMessage(tmAGPUArrayCannotBeAssignedTo)]);
 
     if Asgn.Operation.Kind <> stkAssign then begin
       if (Vrbl.Data.Typ = dtSingle) and (VNewData.Typ <> dtSingle) then
         raise ETopazSyntaxError.Create(Asgn.StartPos, Asgn.EndPos, secCustom,
-          ['Mixed Single compound native arithmetic is not supported.']);
+          [TopazMessage(tmMixedSingleCompoundNativeArithmeticIsNot)]);
       case Asgn.Operation.Kind of
         stkPlusEqual:
           Op := opAdd;
@@ -1409,8 +1438,9 @@ var
           Op := opShr;
         stkPowEqual:
           Op := opPow;
-        else raise ETopazSyntaxError.Create(Asgn.StartPos, Asgn.EndPos,
-          secIllegalExpression, []);
+        else
+          raise ETopazSyntaxError.Create(Asgn.StartPos, Asgn.EndPos,
+            secIllegalExpression, []);
       end;
 
       if VNewData.Typ <> Vrbl.Data.Typ then begin
@@ -1469,11 +1499,11 @@ var
   begin
     if not Assigned(ACall.Arguments) or (ACall.Arguments.Kind <> ekPack) then
       raise ETopazSyntaxError.Create(ACall.StartPos, ACall.EndPos,
-        secCustom, ['GPU array indexing requires one index.']);
+        secCustom, [TopazMessage(tmGPUArrayIndexingRequiresOneIndex)]);
     Pack := TTopazPackExpression(ACall.Arguments);
     if Pack.Elements.Count <> 1 then
       raise ETopazSyntaxError.Create(ACall.StartPos, ACall.EndPos,
-        secCustom, ['GPU array indexing requires one index.']);
+        secCustom, [TopazMessage(tmGPUArrayIndexingRequiresOneIndex)]);
     Result := Pack.Elements[0];
   end;
 
@@ -1567,11 +1597,11 @@ var
       ArrayData := CompileExpr(Call.Callee, ACtx);
       if not (ArrayData.Typ in IR_DATATYPE_ARRAYS) then
         raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-          secCustom, ['GPU indexing requires a numeric array.']);
+          secCustom, [TopazMessage(tmGPUIndexingRequiresANumericArray)]);
       IndexData := CompileExpr(ArrayCallIndex(Call), ACtx);
       if not (IndexData.Typ in [dtInt32, dtInt64]) then
         raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-          secCustom, ['GPU array index must be a signed integer.']);
+          secCustom, [TopazMessage(tmGPUArrayIndexMustBeASigned)]);
       Result := TTopazIRData.Create(IRArrayElementType(ArrayData.Typ));
       ACtx.ReserveItem(Result);
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opArrayRead,
@@ -1584,11 +1614,11 @@ var
          not Assigned(Call.Arguments) or (Call.Arguments.Kind <> ekPack) or
          (TTopazPackExpression(Call.Arguments).Elements.Count <> 0) then
         raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-          secCustom, ['Only Size() is supported on GPU arrays.']);
+          secCustom, [TopazMessage(tmOnlySizeIsSupportedOnGPUArrays)]);
       ArrayData := CompileExpr(Member.Element, ACtx);
       if not (ArrayData.Typ in IR_DATATYPE_ARRAYS) then
         raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-          secCustom, ['Size() requires a numeric GPU array.']);
+          secCustom, [TopazMessage(tmSizeRequiresANumericGPUArray)]);
       Result := TTopazIRData.Create(dtInt32);
       ACtx.ReserveItem(Result);
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opArraySize,
@@ -1661,20 +1691,20 @@ var
     Call := TTopazCallExpression(Assignment.Element);
     if not Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, ['GPU array writes require an array variable.']);
+        secCustom, [TopazMessage(tmGPUArrayWritesRequireAnArrayVariable)]);
     Variable := ACtx.GetVar(TTopazVarConstExpression(Call.Callee).Identifier.Term,
       Call.Callee);
     if not (Variable.Data.Typ in IR_DATATYPE_ARRAYS) or
        (Variable.Name <> 'RESULT') then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, ['GPU array writes are supported only on Result; input buffers are read-only.']);
+        secCustom, [TopazMessage(tmGPUArrayWritesAreSupportedOnlyOn)]);
     if Assignment.Operation.Kind <> stkAssign then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, ['GPU array compound assignments are not supported.']);
+        secCustom, [TopazMessage(tmGPUArrayCompoundAssignmentsAreNotSupported)]);
     IndexData := CompileExpr(ArrayCallIndex(Call), ACtx);
     if not (IndexData.Typ in [dtInt32, dtInt64]) then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, ['GPU array index must be a signed integer.']);
+        secCustom, [TopazMessage(tmGPUArrayIndexMustBeASigned)]);
     ValueData := CompileExpr(Assignment.Value, ACtx);
     if ValueData.Typ <> IRArrayElementType(Variable.Data.Typ) then begin
       if not (ValueData.Typ in [dtInt32, dtInt64, dtSingle, dtDouble]) then
@@ -1794,13 +1824,13 @@ var
     Arguments := TTopazPackExpression(Call.Arguments);
     if Arguments.Elements.Count <> 2 then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, [FunctionName + ' requires two array arguments.']);
+        secCustom, [TopazMessage(tmRequiresTwoArrayArguments, [FunctionName])]);
     ArrayA := CompileExpr(Arguments.Elements[0], ACtx);
     ArrayB := CompileExpr(Arguments.Elements[1], ACtx);
     if not (ArrayA.Typ in IR_DATATYPE_ARRAYS) or
        (ArrayB.Typ <> ArrayA.Typ) then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, [FunctionName + ' requires matching numeric arrays.']);
+        secCustom, [TopazMessage(tmRequiresMatchingNumericArrays, [FunctionName])]);
     ElementType := IRArrayElementType(ArrayA.Typ);
 
     if FunctionName = 'DOT' then begin
@@ -1848,7 +1878,7 @@ var
     if not ACtx.Variables.FindOnly('RESULT', ResultVariable) or
        (ResultVariable.Data.Typ <> ArrayA.Typ) then
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, [FunctionName + ' must return a matching numeric array.']);
+        secCustom, [TopazMessage(tmMustReturnAMatchingNumericArray, [FunctionName])]);
     ResultArray := ResultVariable.Data;
 
     if FunctionName = 'CROSS' then begin
@@ -2037,8 +2067,9 @@ begin
         AnalyzeArrayCall;
     ekComplexAssignment:
       AnalyzeArrayAssignment;
-    else raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-      secIllegalExpression, []);
+    else
+      raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+        secIllegalExpression, []);
   end;
 end;
 
@@ -2059,11 +2090,11 @@ var
   begin
     if not Assigned(ACondition) then
       raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secCustom,
-        ['Native conditions require a scalar boolean expression.']);
+        [TopazMessage(tmNativeConditionsRequireAScalarBooleanExpression)]);
     ConditionValue := CompileExpr(ACondition, ACtx);
     if ConditionValue.Typ <> dtBoolean then
       raise ETopazSyntaxError.Create(ACondition.StartPos, ACondition.EndPos,
-        secCustom, ['Native conditions require a scalar boolean expression.']);
+        secCustom, [TopazMessage(tmNativeConditionsRequireAScalarBooleanExpression)]);
     ZeroValue := TTopazIRData.Create(dtBoolean, dlImmediate, 0);
     Result := ACtx.Instructions.Size;
     ACtx.Instructions.Add(TTopazIRInstruction.Create(opJumpEqual,
@@ -2092,7 +2123,7 @@ var
     Index: SizeInt;
   begin
     if Length(FLoopContexts) = 0 then
-      raise EInvalidOperation.Create('Native loop context stack is empty.');
+      raise EInvalidOperation.Create(TopazMessage(tmNativeLoopContextStackIsEmpty));
     LoopContext := FLoopContexts[High(FLoopContexts)];
     SetLength(FLoopContexts, Length(FLoopContexts) - 1);
     for Index := 0 to High(LoopContext.BreakJumps) do
@@ -2177,10 +2208,11 @@ var
     case ABody.Kind of
       skVarConstDecl:
         raise ETopazSyntaxError.Create(ABody.StartPos, ABody.EndPos, secCustom,
-          ['Native declarations inside conditional blocks are not supported.']);
+          [TopazMessage(tmNativeDeclarationsInsideConditionalBlocksAreNot)]);
       skBlock, skPack:
         for Index := 0 to TTopazBlockStatement(ABody).Statements.Count - 1 do
-          CheckConditionalBody(TTopazBlockStatement(ABody).Statements[Index]);
+          if TTopazBlockStatement(ABody).Statements[Index].Kind <> skVarConstDecl then
+            CheckConditionalBody(TTopazBlockStatement(ABody).Statements[Index]);
       skIf: begin
         CheckConditionalBody(TTopazIfStatement(ABody).TrueBranch);
         CheckConditionalBody(TTopazIfStatement(ABody).ElseBranch);
@@ -2188,6 +2220,48 @@ var
       skWhile: CheckConditionalBody(TTopazWhileStatement(ABody).Body);
       skRepeat: CheckConditionalBody(TTopazRepeatStatement(ABody).Body);
       skForSimple: CheckConditionalBody(TTopazSimpleForStatement(ABody).Body);
+    end;
+  end;
+
+  procedure CompileScoped(ABody: TTopazStatement);
+  var
+    Names: array of TTopazSourceString;
+    Saved: array of TTopazIRVariable;
+    Existed: array of Boolean;
+    Previous: TTopazIRVariable;
+    Child: TTopazStatement;
+    Name: TTopazSourceString;
+    Index, Count: SizeInt;
+  begin
+    if not Assigned(ABody) or not (ABody.Kind in [skBlock, skPack]) then begin
+      CompileBlock(ABody, ACtx);
+      exit;
+    end;
+    Names := nil;
+    Saved := nil;
+    Existed := nil;
+    for Index := 0 to TTopazBlockStatement(ABody).Statements.Count - 1 do begin
+      Child := TTopazBlockStatement(ABody).Statements[Index];
+      if Child.Kind <> skVarConstDecl then
+        continue;
+      Name := TopazUpperCase(TTopazVarConstDeclStatement(Child).Name.Term);
+      Count := Length(Names);
+      SetLength(Names, Count + 1);
+      SetLength(Saved, Count + 1);
+      SetLength(Existed, Count + 1);
+      Names[Count] := Name;
+      Existed[Count] := ACtx.HasVar(Name, Saved[Count]);
+      if Existed[Count] then
+        ACtx.Variables.Remove(Name);
+    end;
+    CompileBlock(ABody, ACtx);
+    for Index := High(Names) downto 0 do begin
+      if ACtx.HasVar(Names[Index], Previous) then begin
+        ACtx.Variables.Remove(Names[Index]);
+        ACtx.FreeItem(Previous.Data);
+      end;
+      if Existed[Index] then
+        ACtx.Variables[Names[Index]] := Saved[Index];
     end;
   end;
 
@@ -2233,7 +2307,7 @@ var
         WidenInteger(LabelValue);
       if LabelValue.Typ <> Selector.Typ then
         raise ETopazSyntaxError.Create(AExpression.StartPos, AExpression.EndPos,
-          secCustom, ['GPU case labels must match the selector type.']);
+          secCustom, [TopazMessage(tmGPUCaseLabelsMustMatchTheSelector)]);
 
       SkipJump := ACtx.Instructions.Size;
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opJumpNotEqual,
@@ -2277,7 +2351,7 @@ var
       BodyStart := ACtx.Instructions.Size;
       for J := 0 to MatchCounts[I] - 1 do
         PatchJump(MatchJumps[MatchStarts[I] + J], BodyStart);
-      CompileBlock(ACase.Cases[I].Statement, ACtx);
+      CompileScoped(ACase.Cases[I].Statement);
       SetLength(ExitJumps, Length(ExitJumps) + 1);
       ExitJumps[High(ExitJumps)] := ACtx.Instructions.Size;
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opJump));
@@ -2286,7 +2360,7 @@ var
     if Assigned(ACase.DefaultCase) then begin
       BodyStart := ACtx.Instructions.Size;
       PatchJump(DefaultJump, BodyStart);
-      CompileBlock(ACase.DefaultCase.Statement, ACtx);
+      CompileScoped(ACase.DefaultCase.Statement);
     end;
 
     EndTarget := ACtx.Instructions.Size;
@@ -2457,7 +2531,8 @@ var
       case TTopazNativeLoop(FLoop).Callees[Callee].Params[I] of
         lkInteger: Stored := Converted(Value, dtInt32);
         lkDouble: Stored := Converted(Value, dtDouble);
-        else Stored := Converted(Value, dtBoolean);
+        else
+          Stored := Converted(Value, dtBoolean);
       end;
       StoreBuffer(Gen, 3 + I, Stored);
       ACtx.FreeItem(Stored);
@@ -2481,7 +2556,8 @@ var
       case TTopazNativeLoop(FLoop).Callees[Callee].ReturnKind of
         lkInteger: ACtx.NewVar(AEach.Counter.Term, dtInt32, nil);
         lkDouble: ACtx.NewVar(AEach.Counter.Term, dtDouble, nil);
-        else ACtx.NewVar(AEach.Counter.Term, dtBoolean, nil);
+        else
+          ACtx.NewVar(AEach.Counter.Term, dtBoolean, nil);
       end;
     Counter := ACtx.GetVar(AEach.Counter.Term, AEach).Data;
     LoadBuffer(Counter, Gen, 2);
@@ -2503,7 +2579,7 @@ begin
     exit;
 
   if AStmt.Breakpoint then
-    ACtx.Instructions.Add(TTopazIRInstruction.Create(opBp)); // todo: bp handling
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opBp));
 
   case AStmt.Kind of
     skBlock:
@@ -2531,12 +2607,12 @@ begin
       CheckConditionalBody(TTopazIfStatement(AStmt).TrueBranch);
       CheckConditionalBody(TTopazIfStatement(AStmt).ElseBranch);
       ZeroExit := CompileConditionFalse(TTopazIfStatement(AStmt).Condition);
-      CompileBlock(TTopazIfStatement(AStmt).TrueBranch, ACtx);
+      CompileScoped(TTopazIfStatement(AStmt).TrueBranch);
       if Assigned(TTopazIfStatement(AStmt).ElseBranch) then begin
         BodyJump := ACtx.Instructions.Size;
         ACtx.Instructions.Add(TTopazIRInstruction.Create(opJump));
         PatchJump(ZeroExit, ACtx.Instructions.Size);
-        CompileBlock(TTopazIfStatement(AStmt).ElseBranch, ACtx);
+        CompileScoped(TTopazIfStatement(AStmt).ElseBranch);
         PatchJump(BodyJump, ACtx.Instructions.Size);
       end else
         PatchJump(ZeroExit, ACtx.Instructions.Size);
@@ -2548,7 +2624,7 @@ begin
       LoopStart := ACtx.Instructions.Size;
       ZeroExit := CompileConditionFalse(TTopazWhileStatement(AStmt).Condition);
       BeginLoop;
-      CompileBlock(TTopazWhileStatement(AStmt).Body, ACtx);
+      CompileScoped(TTopazWhileStatement(AStmt).Body);
       Instr := TTopazIRInstruction.Create(opJump);
       Instr.Dest.Imm := LoopStart;
       ACtx.Instructions.Add(Instr);
@@ -2559,7 +2635,7 @@ begin
       CheckConditionalBody(TTopazRepeatStatement(AStmt).Body);
       LoopStart := ACtx.Instructions.Size;
       BeginLoop;
-      CompileBlock(TTopazRepeatStatement(AStmt).Body, ACtx);
+      CompileScoped(TTopazRepeatStatement(AStmt).Body);
       ContinueTarget := ACtx.Instructions.Size;
       ZeroExit := CompileConditionFalse(TTopazRepeatStatement(AStmt).Condition);
       PatchJump(ZeroExit, LoopStart);
@@ -2574,7 +2650,7 @@ begin
         not (FinalValue.Typ in [dtInt32, dtInt64]) or
         not (StepValue.Typ in [dtInt32, dtInt64]) then
         raise ETopazSyntaxError.Create(LoopStmt.StartPos, LoopStmt.EndPos,
-          secCustom, ['Native loop bounds and step must be signed integers.']);
+          secCustom, [TopazMessage(tmNativeLoopBoundsAndStepMustBe)]);
       HadPrevious := False;
       if LoopStmt.CustomCounter then begin
         HadPrevious := ACtx.HasVar(LoopStmt.Counter.Term, PreviousVariable);
@@ -2586,7 +2662,7 @@ begin
           CounterValue.Typ := InitialValue.Typ;
         if not (CounterValue.Typ in [dtInt32, dtInt64]) then
           raise ETopazSyntaxError.Create(LoopStmt.StartPos, LoopStmt.EndPos,
-            secCustom, ['Native loop counter must be a signed integer.']);
+            secCustom, [TopazMessage(tmNativeLoopCounterMustBeASigned)]);
         ACtx.NewVar(LoopStmt.Counter.Term, CounterValue.Typ, nil);
       end;
       CounterVariable := ACtx.GetVar(LoopStmt.Counter.Term, LoopStmt);
@@ -2619,7 +2695,7 @@ begin
       Instr.Dest.Imm := ACtx.Instructions.Size;
       ACtx.Instructions[BodyJump] := Instr;
       BeginLoop;
-      CompileBlock(LoopStmt.Body, ACtx);
+      CompileScoped(LoopStmt.Body);
       ContinueTarget := ACtx.Instructions.Size;
       ACtx.Instructions.Add(TTopazIRInstruction.Create(opAdd, CounterValue, CounterValue, StepValue));
       Instr := TTopazIRInstruction.Create(opJump);
@@ -2653,7 +2729,8 @@ begin
     skExit:
       CompileExit(TTopazExitStatement(AStmt));
 
-    else raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
+    else
+      raise ETopazSyntaxError.Create(AStmt.StartPos, AStmt.EndPos, secIllegalExpression, []);
   end;
 end;
 
@@ -2739,7 +2816,8 @@ begin
       end;
     end else if Assigned(AFuncStmt.Prototype.ReturnType) then begin
       ACtx.ReturnType := GetTypeKind(AFuncStmt.Prototype.ReturnType);
-      ACtx.NewVar('RESULT', ACtx.ReturnType, FEmitter.GetInternalType(AFuncStmt.Prototype.ReturnType, FModuleID));
+      ACtx.NewVar('RESULT', ACtx.ReturnType, FEmitter.GetInternalType(AFuncStmt.Prototype.ReturnType,
+        FModuleID));
     end;
 
     FExitJumps := nil;
@@ -2808,6 +2886,9 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
     if Ex.Operation.Kind = stkDivR then
       exit(dtDouble);
     if (Ex.Operation.Kind in [stkPlus, stkMinus, stkAsterisk, stkDivI, stkMod]) and
+       ((LKind = dtUInt64) or (RKind = dtUInt64)) then
+      exit(dtUInt64);
+    if (Ex.Operation.Kind in [stkPlus, stkMinus, stkAsterisk, stkDivI, stkMod]) and
        (LKind in [dtInt8, dtInt16, dtInt32, dtUInt8, dtUInt16]) and
        (RKind in [dtInt8, dtInt16, dtInt32, dtUInt8, dtUInt16]) then
       exit(dtInt32);
@@ -2817,7 +2898,8 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
   begin
     case AEx.Kind of
       ekLiteral:
-        Result := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(TTopazXLiteralExpression(AEx).ObjectPtr)));
+        Result := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(
+          TTopazXLiteralExpression(AEx).ObjectPtr)));
       ekVarConst:
         Result := ACtx.GetVar(TTopazVarConstExpression(AEx).Identifier.Term, AEx).Data.Typ;
       ekUnary:
@@ -2842,12 +2924,15 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
         else if (FKernel or FArrayParams) and TTopazCallExpression(AEx).ArrayStyled then
           Result := IRArrayElementType(GetExpressionKind(TTopazCallExpression(AEx).Callee))
         else if (FKernel or FArrayParams) and (TTopazCallExpression(AEx).Callee.Kind = ekRetrieve) and
-          (TopazUpperCase(TTopazRetrieveExpression(TTopazCallExpression(AEx).Callee).Identifier.Term) = 'SIZE') then
+          (TopazUpperCase(TTopazRetrieveExpression(TTopazCallExpression(
+          AEx).Callee).Identifier.Term) = 'SIZE') then
           Result := dtInt32
-        else Result := dtInvalid;
+        else
+          Result := dtInvalid;
       ekEnhancedString:
         Result := dtUnicodeString;
-      else Result := dtInvalid;
+      else
+        Result := dtInvalid;
     end;
   end;
 
@@ -2886,16 +2971,17 @@ begin
       else
         raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
           secCustom,
-          ['GPU array types must be numeric arrays or Core.GPU vector/matrix types.']);
+          [TopazMessage(tmGPUArrayTypesMustBeNumericArrays)]);
     end else
       raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secCustom,
-        ['GPU array types must be explicitly declared or use Core.GPU types.']);
+        [TopazMessage(tmGPUArrayTypesMustBeExplicitlyDeclared)]);
     case ElementKind of
       dtInt32: exit(dtArrayInt32);
       dtSingle: exit(dtArraySingle);
       dtDouble: exit(dtArrayDouble);
-      else raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
-        secCustom, ['GPU arrays require Integer, Single, or Double elements.']);
+      else
+        raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+          secCustom, [TopazMessage(tmGPUArraysRequireIntegerSingleOrDouble)]);
     end;
   end;
   Result := ObjectKindToIR(TTopazObjectKind(
@@ -2953,7 +3039,8 @@ function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
         AData.Imm := FEmitter.GetStringLiteral(UnicodeString(LData));
       dtInstance, dtPointer:
         AData.Imm := PtrUInt(LData);
-      else Result := False;
+      else
+        Result := False;
     end;
   end;
 
@@ -3071,14 +3158,16 @@ function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
     case Binary.Operation.Kind of
       stkIs: begin
         if Binary.Right.Kind <> ekVarConst then
-          raise ETopazSyntaxError.Create(Binary.Right.StartPos, Binary.Right.EndPos, secIllegalExpression, []);
+          raise ETopazSyntaxError.Create(Binary.Right.StartPos, Binary.Right.EndPos, secIllegalExpression,
+            []);
 
         Name := TTopazVarConstExpression(Binary.Right).Identifier;
         HName := Hash(TopazUpperCase(Name));
         LTypPtr := FVM.GetType(FModuleID, HName);
 
         if not Assigned(LTypPtr) then
-          raise ETopazSyntaxError.Create(Binary.Right.StartPos, Binary.Right.EndPos, secIdentifierNotFound, [Name]);
+          raise ETopazSyntaxError.Create(Binary.Right.StartPos, Binary.Right.EndPos, secIdentifierNotFound,
+            [Name]);
 
         AData.Typ := dtBoolean;
         AData.Loc := dlImmediate;
@@ -3162,7 +3251,12 @@ function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
           stkShl:
             PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ shl PInt64(@RData.Imm)^;
           stkShr:
-            PInt64(@AData.Imm)^ := PInt64(@LData.Imm)^ shr PInt64(@RData.Imm)^;
+            if DTyp = dtInt32 then
+              PInt64(@AData.Imm)^ := NativeShiftRight32(PInt64(@LData.Imm)^,
+                PInt64(@RData.Imm)^)
+            else
+              PInt64(@AData.Imm)^ := NativeShiftRightSigned64(
+                PInt64(@LData.Imm)^, PInt64(@RData.Imm)^);
         end;
 
         IRDataConv(AData, DTyp);
@@ -3197,7 +3291,6 @@ function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
         AData.Typ := dtBoolean;
 
         if (LData.Typ <> dtBoolean) and (RData.Typ <> dtBoolean) then begin
-          // todo
 
           exit;
         end;

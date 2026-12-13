@@ -30,7 +30,7 @@ uses
   Windows,
   {$endif}
   Classes, SysUtils, SyncObjs, ctypes,
-  Topaz.Parser.Statements, Topaz.ErrorCodes, Topaz.SourceUtils;
+  Topaz.Parser.Statements, Topaz.ErrorCodes, Topaz.SourceUtils, Topaz.ErrorMessages;
 
 type
 
@@ -110,7 +110,9 @@ const
 
 implementation
 
-{$ifndef Windows}
+{$ifdef Windows}
+  uses Math;
+{$else}
   {$ifndef Darwin}
     uses Dynlibs, Process, Math;
   {$endif}
@@ -178,7 +180,7 @@ var
   GroupCount, ThreadCount: QWord;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingGPUKernel)]);
   if AKernel.WorkItemCount = 0 then
     exit(0);
   ThreadCount := AKernel.NumThreads.Count;
@@ -186,7 +188,7 @@ begin
     ThreadCount;
   if GroupCount > 65535 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['GPU kernel dispatch exceeds the supported X group count.']);
+      [TopazMessage(tmGPUKernelDispatchExceedsTheSupportedX)]);
   Result := UInt32(GroupCount);
 end;
 
@@ -195,7 +197,7 @@ var
   I: SizeInt;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing GPU kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingGPUKernel)]);
 
   GPUKernelCacheLock.Acquire;
   try
@@ -213,7 +215,7 @@ begin
 
     if not Assigned(AKernel.CompiledData) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel compilation produced no reusable data.']);
+        [TopazMessage(tmGPUKernelCompilationProducedNoReusableData)]);
 
     for I := 0 to High(GPUKernelCache) do
       if GPUKernelCache[I].CompiledData = AKernel.CompiledData then
@@ -281,7 +283,7 @@ function TTopazGPUNumThreads.Count: UInt32;
 begin
   if (X = 0) or (Y = 0) or (Z = 0) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Kernel thread dimensions must be nonzero.']);
+      [TopazMessage(tmKernelThreadDimensionsMustBeNonzero)]);
   Result := UInt32(X) * UInt32(Y) * UInt32(Z);
 end;
 

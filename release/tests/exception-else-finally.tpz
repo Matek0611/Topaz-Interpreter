@@ -1,0 +1,112 @@
+use Core.Diagnostics(AssertTrue);
+
+{** `else` handles whatever no typed handler matched. *}
+var log := 0;
+
+try
+  AssertTrue(False, 'unmatched');
+except of Integer:
+  log := 1;
+else
+  log := 2;
+  AssertTrue(exception.&Message <> '', 'else should see the exception');
+end;
+
+AssertTrue(log = 2, 'else should run when nothing matched');
+
+{** A matching handler wins over `else`, and `finally` still runs. *}
+log := 0;
+
+try
+  AssertTrue(False, 'matched');
+except of ERuntimeException as e:
+  log += 1;
+else
+  log += 100;
+finally
+  log += 10;
+end;
+
+AssertTrue(log = 11, 'else should not run after a match');
+
+{** `else` inside a handler still belongs to its `if`. *}
+log := 0;
+
+try
+  AssertTrue(False, 'nested if');
+except of ERuntimeException:
+  if log = 1 then log := 5 else log := 7;
+else
+  log := 100;
+end;
+
+AssertTrue(log = 7, 'the if should keep its own else');
+
+{** An error handled inside `finally` does not swallow the one already in flight. *}
+var seen := 0;
+
+try
+  try
+    AssertTrue(False, 'first');
+  finally
+    try
+      AssertTrue(False, 'second');
+    except of ERuntimeException:
+      seen += 1;
+    end;
+  end;
+except of ERuntimeException as kept:
+  seen += 10;
+  AssertTrue(kept.&Message <> '', 'the first error should arrive');
+end;
+
+AssertTrue(seen = 11, 'the outer error should survive the nested try');
+
+{** The same holds through a nested `finally` and a call made from `finally`. *}
+method Noisy();
+  try
+    AssertTrue(False, 'inner call');
+  finally
+    seen += 1;
+  end;
+end;
+
+seen := 0;
+
+try
+  try
+    AssertTrue(False, 'first');
+  finally
+    try
+      Noisy();
+    except of ERuntimeException:
+      seen += 1;
+    end;
+  end;
+except of ERuntimeException:
+  seen += 10;
+end;
+
+AssertTrue(seen = 12, 'the outer error should survive a failing call');
+
+{** A new error that leaves `finally` replaces the old one. *}
+var first := '';
+var last := '';
+
+try
+  AssertTrue(False, 'old');
+except of ERuntimeException:
+  first := exception.&Message;
+end;
+
+try
+  try
+    AssertTrue(False, 'old');
+  finally
+    AssertTrue(False, 'new');
+  end;
+except of ERuntimeException:
+  last := exception.&Message;
+end;
+
+AssertTrue((last <> '') and (last <> first), 'the newer error should win');

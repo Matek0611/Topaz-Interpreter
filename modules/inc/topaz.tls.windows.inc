@@ -1,11 +1,16 @@
 {$packrecords C}
 
 type
+
+  { TSecHandle }
+
   TSecHandle = record
     Lower: PtrUInt;
     Upper: PtrUInt;
   end;
   PSecHandle = ^TSecHandle;
+
+  { TSecBuffer }
 
   TSecBuffer = record
     cbBuffer: LongWord;
@@ -14,11 +19,15 @@ type
   end;
   PSecBuffer = ^TSecBuffer;
 
+  { TSecBufferDesc }
+
   TSecBufferDesc = record
     ulVersion: LongWord;
     cBuffers: LongWord;
     pBuffers: PSecBuffer;
   end;
+
+  { TSChannelCred }
 
   TSChannelCred = record
     dwVersion: LongWord;
@@ -37,6 +46,8 @@ type
     dwCredFormat: LongWord;
   end;
 
+  { TSChannelStreamSizes }
+
   TSChannelStreamSizes = record
     cbHeader: LongWord;
     cbTrailer: LongWord;
@@ -45,15 +56,21 @@ type
     cbBlockSize: LongWord;
   end;
 
+  { TCryptBlob }
+
   TCryptBlob = record
     cbData: LongWord;
     pbData: PByte;
   end;
 
+  { TCryptAlgorithm }
+
   TCryptAlgorithm = record
     pszObjId: PAnsiChar;
     Parameters: TCryptBlob;
   end;
+
+  { TCryptKeyProvInfo }
 
   TCryptKeyProvInfo = record
     pwszContainerName: PWideChar;
@@ -65,6 +82,8 @@ type
     dwKeySpec: LongWord;
   end;
   PCryptKeyProvInfo = ^TCryptKeyProvInfo;
+
+  { TCryptPrivateKeyInfo }
 
   TCryptPrivateKeyInfo = record
     Version: LongWord;
@@ -182,6 +201,9 @@ const
   RECV_CHUNK = 16384;
 
 type
+
+  { TSChannelCredentials }
+
   TSChannelCredentials = class(TTopazTlsCredentials)
   public
     Cred: TSecHandle;
@@ -189,6 +211,8 @@ type
     Store: Pointer;
     destructor Destroy; override;
   end;
+
+  { TSChannelSession }
 
   TSChannelSession = class(TTopazTlsSession)
   private
@@ -243,6 +267,8 @@ begin
   ADesc.pBuffers := ABuffers;
 end;
 
+{ TSChannelCredentials }
+
 destructor TSChannelCredentials.Destroy;
 var
   Size: LongWord;
@@ -271,6 +297,8 @@ begin
     CertCloseStore(Store, 0);
   inherited Destroy;
 end;
+
+{ TSChannelSession }
 
 constructor TSChannelSession.CreateClient(ASocket: TSocket; const AHost: String; AVerify: Boolean);
 begin
@@ -305,7 +333,7 @@ begin
   while Sent < ALength do begin
     Chunk := fpsend(FSocket, PByte(@AData) + Sent, ALength - Sent, 0);
     if Chunk <= 0 then
-      raise ETopazTls.Create('TLS send failed');
+      raise ETopazTls.Create(TopazMessage(tmTLSSendFailed));
     Inc(Sent, Chunk);
   end;
 end;
@@ -318,7 +346,7 @@ begin
     SetLength(FEnc, Length(FEnc) + RECV_CHUNK);
   Got := fprecv(FSocket, @FEnc[FEncLen], Length(FEnc) - FEncLen, 0);
   if Got < 0 then
-    raise ETopazTls.Create('TLS receive failed or timed out');
+    raise ETopazTls.Create(TopazMessage(tmTLSReceiveFailedOrTimedOut));
   if Got = 0 then
     exit(False);
   Inc(FEncLen, Got);
@@ -362,7 +390,7 @@ begin
   Status := AcquireCredentialsHandleW(nil, 'Microsoft Unified Security Protocol Provider',
     SECPKG_CRED_OUTBOUND, nil, @Cred, nil, nil, @FCred, nil);
   if Status <> SEC_E_OK then
-    raise ETopazTls.Create('TLS credentials failed (' + SecError(Status) + ')');
+    raise ETopazTls.Create(TopazMessage(tmTLSCredentialsFailed, [SecError(Status)]));
   FOwnCred := True;
 
   Target := UnicodeString(AHost);
@@ -373,7 +401,7 @@ begin
   FEncLen := 0;
   repeat
     if NeedData and not RecvMore then
-      raise ETopazTls.Create('TLS handshake: connection closed by peer');
+      raise ETopazTls.Create(TopazMessage(tmTLSHandshakeConnectionClosedByPeer));
     SetSecBuffer(OutBufs[0], SECBUFFER_TOKEN, 0, nil);
     SetSecBuffer(OutBufs[1], SECBUFFER_ALERT, 0, nil);
     SetSecBuffer(OutBufs[2], SECBUFFER_EMPTY, 0, nil);
@@ -393,7 +421,7 @@ begin
     SendOutput(OutBufs);
     if First then begin
       if Status <> SEC_I_CONTINUE_NEEDED then
-        raise ETopazTls.Create('TLS handshake failed (' + SecError(Status) + ')');
+        raise ETopazTls.Create(TopazMessage(tmTLSHandshakeFailed2, [SecError(Status)]));
       First := False;
       NeedData := True;
       continue;
@@ -403,7 +431,7 @@ begin
       continue;
     end;
     if (Status <> SEC_E_OK) and (Status <> SEC_I_CONTINUE_NEEDED) then
-      raise ETopazTls.Create('TLS handshake failed (' + SecError(Status) + ')');
+      raise ETopazTls.Create(TopazMessage(tmTLSHandshakeFailed2, [SecError(Status)]));
     Extra := 0;
     if InBufs[1].BufferType = SECBUFFER_EXTRA then
       Extra := InBufs[1].cbBuffer;
@@ -433,7 +461,7 @@ begin
   FEncLen := 0;
   repeat
     if NeedData and not RecvMore then
-      raise ETopazTls.Create('TLS handshake: connection closed by peer');
+      raise ETopazTls.Create(TopazMessage(tmTLSHandshakeConnectionClosedByPeer));
     SetSecBuffer(InBufs[0], SECBUFFER_TOKEN, FEncLen, @FEnc[0]);
     SetSecBuffer(InBufs[1], SECBUFFER_EMPTY, 0, nil);
     SetSecDesc(InDesc, @InBufs[0], 2);
@@ -455,7 +483,7 @@ begin
       continue;
     end;
     if (Status <> SEC_E_OK) and (Status <> SEC_I_CONTINUE_NEEDED) then
-      raise ETopazTls.Create('TLS handshake failed (' + SecError(Status) + ')');
+      raise ETopazTls.Create(TopazMessage(tmTLSHandshakeFailed2, [SecError(Status)]));
     Extra := 0;
     if InBufs[1].BufferType = SECBUFFER_EXTRA then
       Extra := InBufs[1].cbBuffer;
@@ -472,7 +500,7 @@ var
 begin
   Status := QueryContextAttributesW(@FCtx, SECPKG_ATTR_STREAM_SIZES, @FSizes);
   if Status <> SEC_E_OK then
-    raise ETopazTls.Create('TLS stream sizes unavailable (' + SecError(Status) + ')');
+    raise ETopazTls.Create(TopazMessage(tmTLSStreamSizesUnavailable, [SecError(Status)]));
   FPlainPos := 0;
   FPlainLen := 0;
 end;
@@ -512,7 +540,7 @@ begin
       exit(0);
     end;
     if Status <> SEC_E_OK then
-      raise ETopazTls.Create('TLS decrypt failed (' + SecError(Status) + ')');
+      raise ETopazTls.Create(TopazMessage(tmTLSDecryptFailed, [SecError(Status)]));
     DataPtr := nil;
     DataLen := 0;
     Extra := 0;
@@ -563,7 +591,7 @@ begin
     SetSecDesc(Desc, @Bufs[0], 4);
     Status := EncryptMessage(@FCtx, 0, @Desc, 0);
     if Status <> SEC_E_OK then
-      raise ETopazTls.Create('TLS encrypt failed (' + SecError(Status) + ')');
+      raise ETopazTls.Create(TopazMessage(tmTLSEncryptFailed, [SecError(Status)]));
     SendAll(Tmp[0], Bufs[0].cbBuffer + Bufs[1].cbBuffer + Bufs[2].cbBuffer);
     Inc(Sent, Chunk);
   end;
@@ -615,17 +643,17 @@ begin
   Prov := 0;
   if not CryptAcquireContextW(@Prov, PWideChar(Container), TLS_PROVIDER_NAME,
     TLS_PROVIDER_TYPE, CRYPT_NEWKEYSET_FLAG) then
-    raise ETopazTls.Create('Cannot create a key container for the certificate');
+    raise ETopazTls.Create(TopazMessage(tmCannotCreateAKeyContainerForThe));
   try
     Key := 0;
     if not CryptGenKey(Prov, AT_KEYEXCHANGE_SPEC, (2048 shl 16) or CRYPT_EXPORTABLE_FLAG, @Key) then
-      raise ETopazTls.Create('Cannot generate an RSA key');
+      raise ETopazTls.Create(TopazMessage(tmCannotGenerateAnRSAKey2));
     CryptDestroyKey(Key);
     NameSize := 0;
     CertStrToNameW(TLS_ENCODING, 'CN=localhost', 3, nil, nil, @NameSize, nil);
     SetLength(NameBuf, NameSize);
     if not CertStrToNameW(TLS_ENCODING, 'CN=localhost', 3, nil, @NameBuf[0], @NameSize, nil) then
-      raise ETopazTls.Create('Cannot encode the certificate subject');
+      raise ETopazTls.Create(TopazMessage(tmCannotEncodeTheCertificateSubject));
     Name.cbData := NameSize;
     Name.pbData := @NameBuf[0];
     FillChar(Info, SizeOf(Info), 0);
@@ -642,7 +670,7 @@ begin
       Stop.wDay := 28;
     Result := CertCreateSelfSignCertificate(Prov, @Name, 0, @Info, @Alg, @Start, @Stop, nil);
     if Result = nil then
-      raise ETopazTls.Create('Cannot create a self-signed certificate');
+      raise ETopazTls.Create(TopazMessage(tmCannotCreateASelfSignedCertificate2));
   finally
     CryptReleaseContext(Prov, 0);
   end;
@@ -662,7 +690,7 @@ begin
   Wide := UnicodeString(APassword);
   AStore := PFXImportCertStore(@Blob, PWideChar(Wide), 0);
   if AStore = nil then
-    raise ETopazTls.Create('Cannot import the PFX file (wrong password or bad format)');
+    raise ETopazTls.Create(TopazMessage(tmCannotImportThePFXFileWrongPassword));
   Candidate := nil;
   Result := nil;
   repeat
@@ -676,7 +704,7 @@ begin
     end;
   until False;
   if Result = nil then
-    raise ETopazTls.Create('The PFX file holds no certificate with a private key');
+    raise ETopazTls.Create(TopazMessage(tmThePFXFileHoldsNoCertificateWith));
 end;
 
 function PemToDer(const ABlock: RawByteString): TBytes;
@@ -686,10 +714,10 @@ begin
   Result := nil;
   Size := 0;
   if not CryptStringToBinaryA(PAnsiChar(ABlock), Length(ABlock), 0, nil, @Size, nil, nil) then
-    raise ETopazTls.Create('Invalid PEM data');
+    raise ETopazTls.Create(TopazMessage(tmInvalidPEMData));
   SetLength(Result, Size);
   if not CryptStringToBinaryA(PAnsiChar(ABlock), Length(ABlock), 0, @Result[0], @Size, nil, nil) then
-    raise ETopazTls.Create('Invalid PEM data');
+    raise ETopazTls.Create(TopazMessage(tmInvalidPEMData));
   SetLength(Result, Size);
 end;
 
@@ -707,11 +735,11 @@ begin
   Text := ReadWholeFile(ACertFile);
   Block := PemBlock(Text, ['CERTIFICATE', 'TRUSTED CERTIFICATE'], Kind);
   if Block = '' then
-    raise ETopazTls.Create('No certificate found in ' + ACertFile);
+    raise ETopazTls.Create(TopazMessage(tmNoCertificateFoundIn, [ACertFile]));
   Der := PemToDer(Block);
   Result := CertCreateCertificateContext(TLS_ENCODING, @Der[0], Length(Der));
   if Result = nil then
-    raise ETopazTls.Create('Cannot parse the certificate');
+    raise ETopazTls.Create(TopazMessage(tmCannotParseTheCertificate));
 
   if AKeyFile = '' then
     Text := Text
@@ -720,7 +748,7 @@ begin
   Block := PemBlock(Text, ['RSA PRIVATE KEY', 'PRIVATE KEY'], Kind);
   if Block = '' then begin
     CertFreeCertificateContext(Result);
-    raise ETopazTls.Create('No RSA private key found (PKCS#1 or unencrypted PKCS#8 PEM expected)');
+    raise ETopazTls.Create(TopazMessage(tmNoRSAPrivateKeyFoundPKCS1));
   end;
   KeyDer := PemToDer(Block);
   if Kind = 'PRIVATE KEY' then begin
@@ -729,12 +757,12 @@ begin
     if not CryptDecodeObjectEx(TLS_ENCODING, PAnsiChar(PtrUInt(44)), @KeyDer[0], Length(KeyDer),
       DECODE_ALLOC_FLAG, nil, @Info, @InfoSize) then begin
       CertFreeCertificateContext(Result);
-      raise ETopazTls.Create('Cannot parse the PKCS#8 private key');
+      raise ETopazTls.Create(TopazMessage(tmCannotParseThePKCS8PrivateKey));
     end;
     try
       if StrComp(Info^.Algorithm.pszObjId, '1.2.840.113549.1.1.1') <> 0 then begin
         CertFreeCertificateContext(Result);
-        raise ETopazTls.Create('Only RSA private keys are supported on Windows');
+        raise ETopazTls.Create(TopazMessage(tmOnlyRSAPrivateKeysAreSupportedOn));
       end;
       SetLength(KeyDer, Info^.PrivateKey.cbData);
       Move(Info^.PrivateKey.pbData^, KeyDer[0], Info^.PrivateKey.cbData);
@@ -747,7 +775,7 @@ begin
   if not CryptDecodeObjectEx(TLS_ENCODING, PAnsiChar(PtrUInt(43)), @KeyDer[0], Length(KeyDer),
     DECODE_ALLOC_FLAG, nil, @Blob, @BlobSize) then begin
     CertFreeCertificateContext(Result);
-    raise ETopazTls.Create('Cannot parse the RSA private key');
+    raise ETopazTls.Create(TopazMessage(tmCannotParseTheRSAPrivateKey));
   end;
   Container := NewKeyContainerName;
   Prov := 0;
@@ -755,18 +783,18 @@ begin
     if not CryptAcquireContextW(@Prov, PWideChar(Container), TLS_PROVIDER_NAME,
       TLS_PROVIDER_TYPE, CRYPT_NEWKEYSET_FLAG) then begin
       CertFreeCertificateContext(Result);
-      raise ETopazTls.Create('Cannot create a key container');
+      raise ETopazTls.Create(TopazMessage(tmCannotCreateAKeyContainer));
     end;
     Key := 0;
     if not CryptImportKey(Prov, Blob, BlobSize, 0, CRYPT_EXPORTABLE_FLAG, @Key) then begin
       CertFreeCertificateContext(Result);
-      raise ETopazTls.Create('Cannot import the private key');
+      raise ETopazTls.Create(TopazMessage(tmCannotImportThePrivateKey));
     end;
     CryptDestroyKey(Key);
     CryptReleaseContext(Prov, 0);
     if not BindKey(Result, Container) then begin
       CertFreeCertificateContext(Result);
-      raise ETopazTls.Create('Cannot attach the private key to the certificate');
+      raise ETopazTls.Create(TopazMessage(tmCannotAttachThePrivateKeyToThe));
     end;
   finally
     LocalFree(HLOCAL(Blob));
@@ -806,7 +834,8 @@ begin
     Status := AcquireCredentialsHandleW(nil, 'Microsoft Unified Security Protocol Provider',
       SECPKG_CRED_INBOUND, nil, @Cred, nil, nil, @Creds.Cred, nil);
     if Status <> SEC_E_OK then
-      raise ETopazTls.Create('TLS server credentials failed (' + SecError(Status) + ')');
+      raise ETopazTls.Create(
+          TopazMessage(tmTLSServerCredentialsFailed, [SecError(Status)]));
   except
     Creds.Free;
     raise;

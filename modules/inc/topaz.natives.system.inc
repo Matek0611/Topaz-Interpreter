@@ -100,7 +100,8 @@ begin
       Stream.Free;
     end;
   except
-    on E: Exception do SysFail(E.Message);
+    on E: Exception do
+      SysFail(E.Message);
   end;
 end;
 
@@ -125,7 +126,8 @@ begin
       Stream.Free;
     end;
   except
-    on E: Exception do SysFail(E.Message);
+    on E: Exception do
+      SysFail(E.Message);
   end;
 end;
 
@@ -184,7 +186,8 @@ begin
   if FindFirst(IncludeTrailingPathDelimiter(APath) + '*', faAnyFile, Search) = 0 then begin
     try
       repeat
-        if (Search.Name = '.') or (Search.Name = '..') then continue;
+        if (Search.Name = '.') or (Search.Name = '..') then
+          continue;
         IsDir := (Search.Attr and faDirectory) <> 0;
         if IsDir = AWantDirs then
           AItems.Add(Search.Name);
@@ -193,7 +196,7 @@ begin
       SysUtils.FindClose(Search);
     end;
   end else
-    SysFail('Cannot list ' + APath);
+    SysFail(TopazMessage(tmCannotList, [APath]));
 end;
 
 function SysListResult(AVM: TTopazVirtualMachineBase; const APath: String;
@@ -238,7 +241,8 @@ var
 begin
   Result := True;
   Ok := ForceDirectories(SysPath(AArguments, 0));
-  if not Ok then SysFail('Cannot create ' + SysPath(AArguments, 0));
+  if not Ok then
+    SysFail(TopazMessage(tmCannotCreate, [SysPath(AArguments, 0)]));
   AResult := SysBool(AVM, Ok);
 end;
 
@@ -250,9 +254,12 @@ var
 begin
   Result := True;
   Path := SysPath(AArguments, 0);
-  if DirectoryExists(Path) then Ok := RemoveDir(Path)
-  else Ok := SysUtils.DeleteFile(Path);
-  if not Ok then SysFail('Cannot remove ' + Path);
+  if DirectoryExists(Path) then
+    Ok := RemoveDir(Path)
+  else
+    Ok := SysUtils.DeleteFile(Path);
+  if not Ok then
+    SysFail(TopazMessage(tmCannotRemove, [Path]));
   AResult := SysBool(AVM, Ok);
 end;
 
@@ -265,7 +272,8 @@ begin
   if FindFirst(IncludeTrailingPathDelimiter(APath) + '*', faAnyFile, Search) = 0 then begin
     try
       repeat
-        if (Search.Name = '.') or (Search.Name = '..') then continue;
+        if (Search.Name = '.') or (Search.Name = '..') then
+          continue;
         Full := IncludeTrailingPathDelimiter(APath) + Search.Name;
         if (Search.Attr and faDirectory) <> 0 then begin
           if (Search.Attr and faSymLink) <> 0 then
@@ -290,15 +298,15 @@ var
 begin
   Result := True;
   Path := ExpandFileName(SysPath(AArguments, 0));
-  { Refuse roots and very short paths: a typo must never wipe a drive. }
   if (Length(Path) < 4) or (ExtractFilePath(ExcludeTrailingPathDelimiter(Path)) = '') or
      (ExtractFilePath(ExcludeTrailingPathDelimiter(Path)) = ExcludeTrailingPathDelimiter(Path)) then begin
-    SysFail('Refusing to remove ' + Path);
+    SysFail(TopazMessage(tmRefusingToRemove, [Path]));
     AResult := SysBool(AVM, False);
     exit;
   end;
   Ok := (not DirectoryExists(Path)) or SysRemoveTree(Path);
-  if not Ok then SysFail('Cannot remove ' + Path);
+  if not Ok then
+    SysFail(TopazMessage(tmCannotRemove, [Path]));
   AResult := SysBool(AVM, Ok);
 end;
 
@@ -309,7 +317,8 @@ var
 begin
   Result := True;
   Ok := RenameFile(SysPath(AArguments, 0), SysPath(AArguments, 1));
-  if not Ok then SysFail('Cannot move ' + SysPath(AArguments, 0));
+  if not Ok then
+    SysFail(TopazMessage(tmCannotMove, [SysPath(AArguments, 0)]));
   AResult := SysBool(AVM, Ok);
 end;
 
@@ -403,7 +412,8 @@ var
 begin
   Result := True;
   Ext := SysPath(AArguments, 1);
-  if (Ext <> '') and (Ext[1] <> '.') then Ext := '.' + Ext;
+  if (Ext <> '') and (Ext[1] <> '.') then
+    Ext := '.' + Ext;
   AResult := SysStr(AVM, UTF8Decode(ChangeFileExt(SysPath(AArguments, 0), Ext)));
 end;
 
@@ -469,7 +479,8 @@ function OSSetEnv(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
 begin
   Result := True;
   {$ifdef Windows}
-  AResult := SysBool(AVM, SetEnvironmentVariableW(PWideChar(TextArg(AArguments, 0)), PWideChar(TextArg(AArguments, 1))));
+  AResult := SysBool(AVM, SetEnvironmentVariableW(PWideChar(TextArg(AArguments, 0)),
+    PWideChar(TextArg(AArguments, 1))));
   {$else}
   AResult := SysBool(AVM, fpSetEnv(PChar(SysPath(AArguments, 0)), PChar(SysPath(AArguments, 1)), 1) = 0);
   {$endif}
@@ -543,10 +554,12 @@ begin
     Name := UTF8Encode(UnicodeString(PWideChar(@Buffer[0])));
   {$else}
   Name := SysUtils.GetEnvironmentVariable('LANG');
-  if Pos('.', Name) > 0 then Name := Copy(Name, 1, Pos('.', Name) - 1);
+  if Pos('.', Name) > 0 then
+    Name := Copy(Name, 1, Pos('.', Name) - 1);
   Name := StringReplace(Name, '_', '-', []);
   {$endif}
-  if Name = '' then Name := 'en-US';
+  if Name = '' then
+    Name := 'en-US';
   AResult := SysStr(AVM, UTF8Decode(Name));
 end;
 
@@ -611,14 +624,14 @@ begin
   Result := False;
   while (AProc.Output <> nil) and (AProc.Output.NumBytesAvailable > 0) do begin
     Count := AProc.Output.Read(Buffer, SizeOf(Buffer));
-    if Count <= 0 then break;
+    if Count <= 0 then
+      break;
     SetString(Chunk, PChar(@Buffer[0]), Count);
     AOutput := AOutput + UTF8Decode(Chunk);
     Result := True;
   end;
 end;
 
-{ Execute(Exe, Args, Cwd) -> [exit code, output]; blocks until the process ends. }
 function OSExecute(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -695,7 +708,6 @@ begin
     Result := nil;
 end;
 
-{ Returns output produced since the previous call. }
 function OSReadOutput(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -750,7 +762,6 @@ begin
   AResult := SysBool(AVM, Assigned(Proc));
 end;
 
-{ Frees the handle; a still-running process is terminated. }
 function OSRelease(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -761,7 +772,8 @@ begin
   Proc := SysProcessAt(AArguments);
   if Assigned(Proc) then begin
     Handle := SysIntArg(AArguments, 0);
-    if Proc.Running then Proc.Terminate(1);
+    if Proc.Running then
+      Proc.Terminate(1);
     Proc.Free;
     SysProcesses[Handle] := nil;
     SysProcessOutput[Handle] := '';
@@ -794,7 +806,6 @@ begin
   AResult := SysStr(AVM, Path);
 end;
 
-{ MemoryUsed() -> bytes currently allocated from the Free Pascal heap. }
 function OSMemoryUsed(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -802,12 +813,12 @@ begin
   AResult := SysInt(AVM, GetHeapStatus.TotalAllocated);
 end;
 
-{ Collect() runs a full garbage collection of the running program. }
 function OSCollect(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
   TTopazXVirtualMachine(AVM).GC.Collect;
+  TTopazXVirtualMachine(AVM).RunPendingDestructors;
   AResult := SysInt(AVM, GetHeapStatus.TotalAllocated);
 end;
 
@@ -819,7 +830,8 @@ begin
   Result := True;
   Path := TextArg(AArguments, 0);
   {$ifdef Windows}
-  AResult := SysBool(AVM, (Path <> '') and (ShellExecuteW(0, 'open', PWideChar(Path), nil, nil, SW_SHOWNORMAL) > 32));
+  AResult := SysBool(AVM, (Path <> '') and (ShellExecuteW(0, 'open', PWideChar(Path), nil, nil,
+    SW_SHOWNORMAL) > 32));
   {$else}
   AResult := SysBool(AVM, False);
   {$endif}
@@ -985,7 +997,8 @@ begin
       TicksBase := GetTickCount64;
     end;
   end;
-  if TicksFrequency < 0 then exit(GetTickCount64);
+  if TicksFrequency < 0 then
+    exit(GetTickCount64);
   QueryPerformanceCounter(Counter);
   Result := TicksBase + QWord(((Counter - TicksCounterBase) * 1000) div TicksFrequency);
 end;
@@ -1064,7 +1077,8 @@ function XMonoTime(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(
+    AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
   Int64(AResult.Data^) := OSMonoTime;
 end;
 
@@ -1082,7 +1096,8 @@ function XCheckMonoTimer(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(
+    AVM.GetGlobalType(TopazInbuiltBasicHashes[okInt64])));
   Int64(AResult.Data^) := OSMonoTime - XMonoTimerValue;
 end;
 
@@ -1106,7 +1121,8 @@ var
   procedure AddUUIDType; inline;
   begin
     grec := TTopazXTypeRecord.Create('UUID', True);
-    grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 16));
+    grec.AddField(TTopazXTypeRecordField.Create(Hash('RAW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]],
+      16));
     grec.AddField(TTopazXTypeRecordField.Create(Hash('DATA'), [
       TTopazXTypeRecordField.Create(Hash('DATA1'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
       TTopazXTypeRecordField.Create(Hash('DATA2'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
@@ -1116,10 +1132,11 @@ var
     grec.AddField(TTopazXTypeRecordField.Create(Hash('RFC4122'), [
       TTopazXTypeRecordField.Create(Hash('TIME_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]]),
       TTopazXTypeRecordField.Create(Hash('TIME_MID'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-      TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[TopazInbuiltBasicHashes[okWord]]),
-      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
-      TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]),
-      TTopazXTypeRecordField.Create(Hash('NODE'), vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
+      TTopazXTypeRecordField.Create(Hash('TIME_HI_AND_VERSION'), vm.GlobalTypes[
+      TopazInbuiltBasicHashes[okWord]]), TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_HI_AND_RESERVED'),
+      vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]), TTopazXTypeRecordField.Create(Hash('CLOCK_SEQ_LOW'),
+      vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]]), TTopazXTypeRecordField.Create(Hash('NODE'),
+      vm.GlobalTypes[TopazInbuiltBasicHashes[okByte]], 6)
     ], False));
     sysm.AddType(grec);
   end;
@@ -1144,7 +1161,8 @@ var
     fvar := TTopazXFunction.Create('SLEEP');
     fov := TTopazXFunctionInbuiltOverload.Create(@XSleep);
     fproto.ReturnXType := nil;
-    fproto.AddParam('DURATION', TTopazFunctionPrototypeParamProperty.Create(vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]], prfConst));
+    fproto.AddParam('DURATION', TTopazFunctionPrototypeParamProperty.Create(
+      vm.GlobalTypes[TopazInbuiltBasicHashes[okLongWord]], prfConst));
     fov.Prototype := fproto;
     fvar.Overloads.Add(fov);
     sysm.AddVariable(fvar);

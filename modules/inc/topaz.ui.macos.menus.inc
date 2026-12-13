@@ -1,5 +1,3 @@
-{ macOS: main menu and popup menus built on NSMenu }
-
 const
   COCOA_MENU_ELEMENT_WIDTH = 240;
   COCOA_MENU_CONTROL_WIDTH = 220;
@@ -40,10 +38,14 @@ type
     procedure mouseUp(theEvent: NSEvent); message 'mouseUp:'; override;
   end;
 
+{ TTopazDockTaskTarget }
+
 procedure TTopazDockTaskTarget.activate(sender: id);
 begin
   PTopazUIApplication(Application)^.ExecuteTask(TaskID);
 end;
+
+{ TTopazUIApplication }
 
 procedure TTopazUIApplication.PublishTasks;
 var
@@ -76,6 +78,8 @@ begin
   CocoaDockTargets := Targets;
 end;
 
+{ TTopazCocoaMenuTarget }
+
 procedure TTopazCocoaMenuTarget.itemActivated(sender: id);
 var
   Item: PTopazUIContextMenuItem;
@@ -95,6 +99,8 @@ begin
 
   Item^.Activate;
 end;
+
+{ TTopazCocoaMenuElementView }
 
 function TTopazCocoaMenuElementView.acceptsFirstMouse(theEvent: NSEvent): ObjCBOOL;
 begin
@@ -126,7 +132,8 @@ begin
       Canvas.Save;
       Canvas.Translate(E^.Base.Box.Left, E^.Base.Box.Top);
       E^.Paint(Canvas, TTopazUIRect.Bounds(dirtyRect.origin.x - E^.Base.Box.Left,
-        H - dirtyRect.origin.y - dirtyRect.size.height - E^.Base.Box.Top, dirtyRect.size.width, dirtyRect.size.height));
+        H - dirtyRect.origin.y - dirtyRect.size.height - E^.Base.Box.Top, dirtyRect.size.width,
+        dirtyRect.size.height));
       Canvas.Restore;
     end;
   finally
@@ -304,7 +311,8 @@ begin
   case AItem^.Kind of
     mikCombobox: begin
       Holder := NSView.alloc.initWithFrame(NSMakeRect(0, 0, COCOA_MENU_CONTROL_WIDTH + 20, 28)).autorelease;
-      Pop := NSPopUpButton.alloc.initWithFrame_pullsDown(NSMakeRect(10, 2, COCOA_MENU_CONTROL_WIDTH, 24), False).autorelease;
+      Pop := NSPopUpButton.alloc.initWithFrame_pullsDown(NSMakeRect(10, 2, COCOA_MENU_CONTROL_WIDTH, 24),
+        False).autorelease;
       Idx := -1;
 
       for I := 0 to High(AItem^.Values) do begin
@@ -334,7 +342,8 @@ begin
 
     mikElement: begin
       H := CocoaLayoutMenuElements(AItem, COCOA_MENU_ELEMENT_WIDTH);
-      Host := TTopazCocoaMenuElementView.alloc.initWithFrame(NSMakeRect(0, 0, COCOA_MENU_ELEMENT_WIDTH, H)).autorelease;
+      Host := TTopazCocoaMenuElementView.alloc.initWithFrame(NSMakeRect(0, 0, COCOA_MENU_ELEMENT_WIDTH,
+        H)).autorelease;
       Host.ItemPtr := AItem;
       MI.setView(Host);
     end;
@@ -373,21 +382,26 @@ begin
     AMenu.removeItemAtIndex(0);
 
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString(TopazUIText(uitAbout, Language) + AName), objcselector('orderFrontStandardAboutPanel:'), NSStr('')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitAbout, Language) + AName),
+    objcselector('orderFrontStandardAboutPanel:'), NSStr('')).autorelease);
   AMenu.addItem(NSMenuItem.separatorItem);
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString(TopazUIText(uitHide, Language) + AName), objcselector('hide:'), NSStr('h')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitHide, Language) + AName), objcselector('hide:'),
+    NSStr('h')).autorelease);
 
   MI := NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString(TopazUIText(uitHideOthers, Language)), objcselector('hideOtherApplications:'), NSStr('h')).autorelease;
+    UnicodeStringToNSString(TopazUIText(uitHideOthers, Language)), objcselector('hideOtherApplications:'),
+    NSStr('h')).autorelease;
   MI.setKeyEquivalentModifierMask(NSCommandKeyMask or NSAlternateKeyMask);
   AMenu.addItem(MI);
 
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString(TopazUIText(uitShowAll, Language)), objcselector('unhideAllApplications:'), NSStr('')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitShowAll, Language)), objcselector('unhideAllApplications:'),
+    NSStr('')).autorelease);
   AMenu.addItem(NSMenuItem.separatorItem);
   AMenu.addItem(NSMenuItem.alloc.initWithTitle_action_keyEquivalent(
-    UnicodeStringToNSString(TopazUIText(uitQuit, Language) + AName), objcselector('terminate:'), NSStr('q')).autorelease);
+    UnicodeStringToNSString(TopazUIText(uitQuit, Language) + AName), objcselector('terminate:'),
+    NSStr('q')).autorelease);
 end;
 
 function CocoaBuildMainMenu(var AItems: TTopazUIContextMenuItems; const AName: UnicodeString;
@@ -441,14 +455,17 @@ var
   I: NSInteger;
   Item: NSMenuItem;
 begin
-  if not Assigned(Menu) then exit;
+  if not Assigned(Menu) then
+    exit;
   if not Menu.respondsToSelector(objcselector('setAppearance:')) then
-    raise EInvalidOperation.Create('Native menu appearance is unavailable.');
+    raise EInvalidOperation.Create(TopazMessage(tmNativeMenuAppearanceIsUnavailable));
   Menu.performSelector_withObject(objcselector('setAppearance:'), Appearance);
   for I := 0 to NSInteger(Menu.numberOfItems) - 1 do begin
     Item := Menu.itemAtIndex(I);
-    if Assigned(Item.submenu) then CocoaApplyMenuAppearance(Item.submenu, Appearance);
-    if Assigned(Item.view) then Item.view.setAppearance(Appearance);
+    if Assigned(Item.submenu) then
+      CocoaApplyMenuAppearance(Item.submenu, Appearance);
+    if Assigned(Item.view) then
+      Item.view.setAppearance(Appearance);
   end;
 end;
 
@@ -497,7 +514,8 @@ procedure TTopazUIMainMenu.Done;
 var I: SizeInt;
 begin
   CocoaMenuMetaFree(Metadata);
-  for I := 0 to High(Items) do Items[I].Done;
+  for I := 0 to High(Items) do
+    Items[I].Done;
   Items := nil;
 end;
 
@@ -517,7 +535,8 @@ begin
     Metadata := CocoaMenuMetaCreate(Menu, Targets);
   end;
 
-  if Assigned(NSApp) and (not Assigned(Window) or ((Window^.Base.Handle <> 0) and NSWindow(Pointer(Window^.Base.Handle)).isKeyWindow)) then
+  if Assigned(NSApp) and (not Assigned(Window) or ((Window^.Base.Handle <> 0) and
+    NSWindow(Pointer(Window^.Base.Handle)).isKeyWindow)) then
     CocoaApplyMainMenu(Window);
 end;
 
@@ -535,7 +554,8 @@ procedure TTopazUIContextMenu.Done;
 var I: SizeInt;
 begin
   CocoaMenuMetaFree(Metadata);
-  for I := 0 to High(Items) do Items[I].Done;
+  for I := 0 to High(Items) do
+    Items[I].Done;
   Items := nil;
 end;
 

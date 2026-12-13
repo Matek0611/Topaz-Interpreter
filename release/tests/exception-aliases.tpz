@@ -1,0 +1,89 @@
+use Core.Diagnostics(AssertTrue);
+
+{** An alias names the handled exception and keeps `exception` available. *}
+var seen := 0;
+
+try
+  AssertTrue(False, 'first');
+except of ERuntimeException as e:
+  AssertTrue(e.&Message = exception.&Message, 'alias and exception should match');
+  seen += 1;
+end;
+
+AssertTrue(seen = 1, 'handler with an alias should run');
+
+{** The outer alias stays usable inside a nested handler. *}
+try
+  AssertTrue(False, 'outer');
+except of ERuntimeException as first:
+  try
+    AssertTrue(False, 'inner');
+  except of ERuntimeException as second:
+    AssertTrue(first.&Message <> second.&Message, 'aliases should differ');
+    seen += 1;
+  end;
+end;
+
+AssertTrue(seen = 2, 'nested handler should run');
+
+{** A handler holds several statements, including a variable, without a block. *}
+try
+  AssertTrue(False, 'several');
+except of ERuntimeException:
+  var copy := exception.&Message;
+  var total := 1;
+  total += 1;
+  AssertTrue((copy <> '') and (total = 2), 'statements should share the handler');
+  seen += total;
+end;
+
+AssertTrue(seen = 4, 'every statement of the handler should run');
+
+{** A following handler is told apart from another statement, with or without an alias. *}
+var order := 0;
+
+try
+  AssertTrue(False, 'five');
+except of Integer as skipped:
+  order += 100;
+  order += 100;
+ERuntimeException as number:
+  order += 5;
+  order += 1;
+finally
+  order += 1000;
+end;
+
+AssertTrue(order = 1006, 'only the matching handler should run');
+
+try
+  AssertTrue(False, 'seven');
+except of Integer:
+  order := 0;
+  order += 1;
+Boolean, ERuntimeException:
+  order := 7;
+  order += 1;
+end;
+
+AssertTrue(order = 8, 'a handler with several types should be found');
+
+{** An alias works inside a method and with a block body, and can be raised again. *}
+var relayed := 0;
+
+method Relay();
+  try
+    try
+      AssertTrue(False, 'three');
+    except of ERuntimeException as inner:
+      begin
+        raise inner;
+      end;
+    end;
+  except of ERuntimeException as outer:
+    relayed += 1;
+  end;
+end;
+
+Relay();
+AssertTrue(relayed = 1, 'a raised alias should reach the outer handler');

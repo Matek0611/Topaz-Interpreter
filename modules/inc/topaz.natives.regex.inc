@@ -8,7 +8,8 @@ var
   Engine: TRegEx;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(
+    AVM.GetGlobalType(TopazInbuiltBasicHashes[okBoolean])));
 
   Engine := TRegEx.Create(UnicodeString(AArguments[0].Data));
   try
@@ -45,7 +46,8 @@ begin
         CurrObj := TTopazXObject.New(TTopazXVirtualMachine(AVM), TopazStrMap);
       end;
 
-      TTopazXTypeMapData(CurrObj.TypData).Element[TTopazXObject(NewText(AVM, Subs[I].Name))] := TTopazXObject(NewText(AVM, Subs[I].Value));
+      TTopazXTypeMapData(CurrObj.TypData).Element[TTopazXObject(NewText(AVM, Subs[I].Name))] :=
+        TTopazXObject(NewText(AVM, Subs[I].Value));
     end;
 
     if Assigned(CurrObj) then
@@ -61,12 +63,14 @@ var
   Engine: TRegEx;
 begin
   Result := True;
-  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])));
+  AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), TTopazXType(
+    AVM.GetGlobalType(TopazInbuiltBasicHashes[okUnicodeString])));
 
   Engine := TRegEx.Create(UnicodeString(AArguments[0].Data));
   try
     if Engine.Compile() then
-      TTopazXTypeString(AResult.Typ).UpdateValueUnicode(AResult, Engine.Replace(UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data), PInt64(AArguments[3].Data)^));
+      TTopazXTypeString(AResult.Typ).UpdateValueUnicode(AResult, Engine.Replace(
+        UnicodeString(AArguments[1].Data), UnicodeString(AArguments[2].Data), PInt64(AArguments[3].Data)^));
   finally
     Engine.Free;
   end;
@@ -82,15 +86,18 @@ var
 begin
   RXM := VM.Modules[Hash('CORE.REGEX')];
 
-  VM.AddMapType('REGEXMATCH', TopazInbuiltBasicHashes[okUnicodeString], TopazInbuiltBasicHashes[okUnicodeString], Hash('CORE.REGEX'));
+  VM.AddMapType('REGEXMATCH', TopazInbuiltBasicHashes[okUnicodeString],
+    TopazInbuiltBasicHashes[okUnicodeString], Hash('CORE.REGEX'));
   TopazStrMap := TTopazXTypeMap(AVM.GetType(Hash('CORE.REGEX'), Hash('REGEXMATCH')));
   VM.AddArrayType('REGEXMATCHES', TopazStrMap.NameHash, Hash('CORE.REGEX'));
   TopazRegexMatches := TTopazXTypeArray(VM.GetType(Hash('CORE.REGEX'), Hash('REGEXMATCHES')));
 
   FuncProto := Default(TTopazFunctionPrototype);
   FuncProto.Flags := [fpfInbuilt];
-  FuncProto.AddParam('PATTERN', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
-  FuncProto.AddParam('TEXT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
+  FuncProto.AddParam('PATTERN', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  FuncProto.AddParam('TEXT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString),
+    prfConst));
   FuncProto.ReturnXType := VM.BasicTypeByKind(okBoolean);
   FuncProto.UpdateHash;
 
@@ -110,8 +117,10 @@ begin
   RXM.AddVariable(Func);
 
   FuncProto.ReturnXType := VM.BasicTypeByKind(okUnicodeString);
-  FuncProto.AddParam('REPLACEMENT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okUnicodeString), prfConst));
-  FuncProto.AddParam('COUNT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okInt64), prfConst, VM.CreateObjectLongInteger(0)));
+  FuncProto.AddParam('REPLACEMENT', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  FuncProto.AddParam('COUNT', TTopazFunctionPrototypeParamProperty.Create(VM.BasicTypeByKind(okInt64),
+    prfConst, VM.CreateObjectLongInteger(0)));
   FuncProto.UpdateHash;
 
   Func := TTopazXFunction.Create('REPLACE');

@@ -18,7 +18,7 @@ interface
 
 uses
   Classes, SysUtils, Math, syncobjs, Topaz.SourceUtils, Topaz.FastContainers,
-  Topaz.Parser.Expressions;
+  Topaz.Parser.Expressions, Topaz.ErrorMessages;
 
 type
 
@@ -35,6 +35,8 @@ type
 
   TTopazXGarbageCollector = class;
 
+  TTopazXFinalizerFilter = function(AObject: TTopazXManagedObject): Boolean of object;
+
   { TTopazXManagedObject }
 
   TTopazXManagedObject = class(TTopazCloneableInterfacedObject)
@@ -42,6 +44,8 @@ type
     function GetCollector: TTopazXGarbageCollector; virtual;
     function GetIsLiteral: ByteBool; virtual;
     function GetIsYoung: ByteBool; virtual;
+    function GetIsFinalized: ByteBool; inline;
+    procedure SetIsFinalized(AValue: ByteBool); inline;
     procedure SetCollector(AValue: TTopazXGarbageCollector); virtual;
     procedure SetIsLiteral(AValue: ByteBool); virtual;
     procedure SetIsYoung(AValue: ByteBool); virtual;
@@ -98,6 +102,7 @@ type
     property Collector: TTopazXGarbageCollector read GetCollector write SetCollector;
     property IsLiteral: ByteBool read GetIsLiteral write SetIsLiteral;
     property IsYoung: ByteBool read GetIsYoung write SetIsYoung;
+    property IsFinalized: ByteBool read GetIsFinalized write SetIsFinalized;
     property Children[AID: SizeInt]: TTopazXManagedObject read GetChild;
   end;
 
@@ -125,10 +130,16 @@ type
     FGrayStackCount: SizeInt;
     FObjectCount: SizeInt;
     FAllocationsSinceCollection: SizeInt;
+    FBytesSinceCollection: SizeInt;
+    FCollectionDue: Boolean;
     FUnusedObjects: array of TTopazXManagedObject; // for TTopazXObject only!
     FUnusedObjectsSize: SizeInt;
     FClearing: Boolean;
+    FFinalizerFilter: TTopazXFinalizerFilter;
+    FPending: TTopazXManagedObjectArray;
+    FPendingCount: SizeInt;
 
+    procedure DeferFinalizers;
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
 
     procedure PushGray(AObject: TTopazXManagedObject);
@@ -156,9 +167,11 @@ type
     procedure Step;
     procedure Collect;
     procedure AutoCollect;
+    procedure AddMemoryPressure(ABytes: SizeInt);
     procedure CollectWhenIdle;
     procedure ListObjects(out AObjects: TTopazXManagedObjectArray);
     procedure Clear;
+    function TakePendingFinalizer: TTopazXManagedObject;
 
     procedure Track(AObject: TTopazXManagedObject);
     procedure Untrack(AObject: TTopazXManagedObject);
@@ -177,6 +190,8 @@ type
 
     property Root: TTopazXManagedObject read FRoot;
     property Clearing: Boolean read FClearing;
+    property CollectionDue: Boolean read FCollectionDue;
+    property FinalizerFilter: TTopazXFinalizerFilter read FFinalizerFilter write FFinalizerFilter;
   end;
 
 const
@@ -184,6 +199,7 @@ const
 
 var
   TopazGCFloor: SizeInt = 16384;
+  TopazGCByteFloor: SizeInt = 64 shl 20;
 
 implementation
 
@@ -197,6 +213,17 @@ end;
 function TTopazXManagedObject.GetIsLiteral: ByteBool;
 begin
   Result := FGCMeta and 1 <> 0;
+end;
+
+function TTopazXManagedObject.GetIsFinalized: ByteBool;
+begin
+  Result := FGCMeta and 4 <> 0;
+end;
+
+procedure TTopazXManagedObject.SetIsFinalized(AValue: ByteBool);
+begin
+  if AValue then FGCMeta := FGCMeta or 4
+  else FGCMeta := FGCMeta and not Byte(4);
 end;
 
 function TTopazXManagedObject.GetIsYoung: ByteBool;
@@ -534,7 +561,7 @@ begin
       if FChildrenCapacity = 0 then
         FChildrenCapacity := 4
       else if FChildrenCapacity > High(SizeInt) div 2 then
-        raise EOutOfMemory.Create('Managed object child capacity exceeded')
+        raise EOutOfMemory.Create(TopazMessage(tmManagedObjectChildCapacityExceeded))
       else
         FChildrenCapacity := FChildrenCapacity * 2;
       SetLength(FChildren, FChildrenCapacity);
@@ -801,7 +828,8 @@ begin
   try
     if FGrayStackCount >= Length(FGrayStack) then begin
       if Length(FGrayStack) > High(SizeInt) div 2 then
-        raise EOutOfMemory.Create('Garbage collector gray stack capacity exceeded');
+        raise EOutOfMemory.Create(
+            TopazMessage(tmGarbageCollectorGrayStackCapacityExceeded));
       SetLength(FGrayStack, Max(4, Length(FGrayStack) * 2));
     end;
 
@@ -956,7 +984,7 @@ procedure TTopazXGarbageCollector.EnsureRootCapacity;
 begin
   if FRootCount >= FRootCapacity then begin
     if FRootCapacity > High(SizeInt) div 2 then
-      raise EOutOfMemory.Create('Garbage collector root capacity exceeded');
+      raise EOutOfMemory.Create(TopazMessage(tmGarbageCollectorRootCapacityExceeded));
     FRootCapacity := Max(64, FRootCapacity * 2);
     SetLength(FRoots, FRootCapacity);
   end;
@@ -1156,6 +1184,9 @@ begin
     for i := 0 to FRootCount - 1 do
       DiscoverObject(FRoots[i]);
 
+    for i := 0 to FPendingCount - 1 do
+      DiscoverObject(FPending[i]);
+
     for k := Low(FLiterals) to High(FLiterals) do
       for i := Low(FLiterals[k]) to High(FLiterals[k]) do
         DiscoverObject(FLiterals[k, i]);
@@ -1189,16 +1220,63 @@ begin
       StartIncrementalCollection;
       FStale := True;
       Mark;
+      DeferFinalizers;
       ResetForeign;
 
       Sweep;
       FStale := False;
       FAllocationsSinceCollection := 0;
+      FBytesSinceCollection := 0;
+      FCollectionDue := False;
     finally
       FCollecting := False;
     end;
 
     Done:
+  finally
+    FCS.Leave;
+  end;
+end;
+
+procedure TTopazXGarbageCollector.DeferFinalizers;
+var
+  Current: TTopazXManagedObject;
+  First, I: SizeInt;
+begin
+  if not Assigned(FFinalizerFilter) or (FUnusedObjectsSize < 0) then
+    exit;
+
+  First := FPendingCount;
+  Current := FObjects;
+  while Assigned(Current) do begin
+    if (Current.FMarkState = gmsCandidateForCollection) and FFinalizerFilter(Current) then begin
+      if FPendingCount >= Length(FPending) then
+        SetLength(FPending, Max(16, Length(FPending) * 2));
+      FPending[FPendingCount] := Current;
+      Inc(FPendingCount);
+    end;
+    Current := Current.FNextObject;
+  end;
+
+  if FPendingCount = First then
+    exit;
+
+  for I := First to FPendingCount - 1 do
+    DiscoverObject(FPending[I]);
+  Mark;
+end;
+
+function TTopazXGarbageCollector.TakePendingFinalizer: TTopazXManagedObject;
+begin
+  Result := nil;
+  FCS.Enter;
+  try
+    if FPendingCount > 0 then begin
+      Dec(FPendingCount);
+      Result := FPending[FPendingCount];
+      FPending[FPendingCount] := nil;
+      AddRoot(Result);
+    end;
   finally
     FCS.Leave;
   end;
@@ -1210,14 +1288,28 @@ var
 begin
   FCS.Enter;
   try
-    DoCollect := FAllocationsSinceCollection >=
-      Max(TopazGCFloor, FObjectCount div 2);
+    DoCollect := (FAllocationsSinceCollection >=
+      Max(TopazGCFloor, FObjectCount div 2)) or
+      (FBytesSinceCollection >= TopazGCByteFloor);
   finally
     FCS.Leave;
   end;
 
   if DoCollect then
     Collect;
+end;
+
+procedure TTopazXGarbageCollector.AddMemoryPressure(ABytes: SizeInt);
+begin
+  FCS.Enter;
+  try
+    if FBytesSinceCollection < High(SizeInt) - ABytes then
+      Inc(FBytesSinceCollection, ABytes);
+    if FBytesSinceCollection >= TopazGCByteFloor then
+      FCollectionDue := True;
+  finally
+    FCS.Leave;
+  end;
 end;
 
 procedure TTopazXGarbageCollector.CollectWhenIdle;

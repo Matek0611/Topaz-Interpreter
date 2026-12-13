@@ -1,4 +1,7 @@
 type
+
+  { TTopazGtkState }
+
   TTopazGtkState = record
     Opacity: Double;
     Shadow: Boolean;
@@ -7,6 +10,9 @@ type
   end;
 
   PTopazGtkContext = ^TTopazGtkContext;
+
+  { TTopazGtkContext }
+
   TTopazGtkContext = record
     Cr: PCairo;
     State: TTopazGtkState;
@@ -14,6 +20,9 @@ type
   end;
 
   PTopazGtkWindow = ^TTopazGtkWindow;
+
+  { TTopazGtkWindow }
+
   TTopazGtkWindow = record
     Owner: PTopazUIWindow;
     Window, Box, Canvas, Header: PGtkWidget;
@@ -246,8 +255,9 @@ begin
     cairo_clip_extents(ACr, @X1, @Y1, @X2, @Y2);
     if AData^.Clear then begin
       cairo_set_operator(ACr, 1);
-      cairo_set_source_rgba(ACr, ((Window^.Color shr 24) and $FF) / 255, ((Window^.Color shr 16) and $FF) / 255,
-        ((Window^.Color shr 8) and $FF) / 255, (Window^.Color and $FF) / 255);
+      cairo_set_source_rgba(ACr, ((Window^.Color shr 24) and $FF) / 255,
+        ((Window^.Color shr 16) and $FF) / 255, ((Window^.Color shr 8) and $FF) / 255,
+        (Window^.Color and $FF) / 255);
       cairo_paint(ACr);
       cairo_set_operator(ACr, 2);
     end else begin
@@ -345,9 +355,12 @@ begin
   AEvent.CtrlKey := State and 4 <> 0;
   AEvent.AltKey := State and 8 <> 0;
   AEvent.MetaKey := State and (1 shl 26) <> 0;
-  if State and 256 <> 0 then AEvent.MouseButtons := AEvent.MouseButtons or 1;
-  if State and 1024 <> 0 then AEvent.MouseButtons := AEvent.MouseButtons or 2;
-  if State and 512 <> 0 then AEvent.MouseButtons := AEvent.MouseButtons or 4;
+  if State and 256 <> 0 then
+    AEvent.MouseButtons := AEvent.MouseButtons or 1;
+  if State and 1024 <> 0 then
+    AEvent.MouseButtons := AEvent.MouseButtons or 2;
+  if State and 512 <> 0 then
+    AEvent.MouseButtons := AEvent.MouseButtons or 4;
 end;
 
 function GtkRoute(AData: PTopazGtkWindow; var AEvent: TTopazUIEvent): Boolean;
@@ -390,7 +403,8 @@ begin
     3: Result := 2;
     8: Result := 8;
     9: Result := 16;
-    else Result := 0;
+    else
+      Result := 0;
   end;
 end;
 
@@ -463,7 +477,10 @@ var
 begin
   Name := 'default';
   if AData^.Owner^.DragActive then begin
-    if AData^.Owner^.DragAccepted then Name := 'move' else Name := 'not-allowed';
+    if AData^.Owner^.DragAccepted then
+      Name := 'move'
+    else
+      Name := 'not-allowed';
   end else begin
     Element := AData^.Owner^.HitTestElements(AX, AY);
     while Assigned(Element) do begin
@@ -573,7 +590,8 @@ begin
     $FFE9, $FFEA: Result := 18;
     $FFBE..$FFC9: Result := 112 + Integer(AKeyval - $FFBE);
     $FFB0..$FFB9: Result := 96 + Integer(AKeyval - $FFB0);
-    else Result := 0;
+    else
+      Result := 0;
   end;
 end;
 
@@ -850,6 +868,8 @@ begin
   GtkDestroyWindow(Window);
 end;
 
+{ TTopazUIWindow }
+
 procedure TTopazUIWindow.Init(ASelf: PTopazUIWindow; AApplication: PTopazUIApplication;
   AParent: PTopazUIWindow);
 var
@@ -972,20 +992,21 @@ begin
   Bar := 'headerbar#topazh' + IntToStr(Meta^.Serial);
   Frame := 'window#topazw' + IntToStr(Meta^.Serial) + ' decoration';
   Css := Bar + ' { min-height: 30px; padding: 0 6px; box-shadow: none; }' +
-    Bar + ' button { min-height: 24px; min-width: 28px; padding: 0; margin: 0; background: none; border: none; box-shadow: none; font-size: 15px; }' +
-    Bar + ' button:hover { background-color: rgba(128,128,128,0.35); }';
+    Bar + ' button { min-height: 24px; min-width: 28px; padding: 0; margin: 0; background: none; border: none; box-shadow: none; font-size: 15px; }' + Bar + ' button:hover { background-color: rgba(128,128,128,0.35); }';
   if (AWindow^.Effects * [weBlur, weBackdrop, weDark] = []) and
     not AWindow^.Titlebar.Color.IsTransparent then begin
       Text := GtkContrastColor(AWindow^.Titlebar.Color);
       Css += Bar + ', ' + Bar + ':backdrop { background-image: none; background-color: ' +
         GtkCssColor(AWindow^.Titlebar.Color) + '; border-color: ' + GtkCssColor(AWindow^.Titlebar.Color) +
         '; color: ' + Text + '; }' +
-        Bar + ' .title, ' + Bar + ' button, ' + Bar + ' button label, ' + Bar + ' button image { color: ' + Text + '; text-shadow: none; }';
+        Bar + ' .title, ' + Bar + ' button, ' + Bar + ' button label, ' + Bar + ' button image { color: ' +
+        Text + '; text-shadow: none; }';
     end;
   Solid := 'window#topazw' + IntToStr(Meta^.Serial) + '.solid-csd decoration';
   if AWindow^.Border.Visible and not AWindow^.Border.Color.IsTransparent then
-    Css += Frame + ', ' + Frame + ':backdrop { border: 1px solid ' + GtkCssColor(AWindow^.Border.Color) + '; }' +
-      Solid + ', ' + Solid + ':backdrop { border: none; padding: 1px; box-shadow: none; background-color: ' +
+    Css += Frame + ', ' + Frame + ':backdrop { border: 1px solid ' + GtkCssColor(AWindow^.Border.Color) +
+      '; }' + Solid + ', ' + Solid +
+      ':backdrop { border: none; padding: 1px; box-shadow: none; background-color: ' +
       GtkCssColor(AWindow^.Border.Color) + '; }'
   else
     Css += Frame + ', ' + Frame + ':backdrop { border: none; }' +
@@ -1015,7 +1036,8 @@ begin
   gtk_window_close(AData^.Window);
 end;
 
-function GtkHeaderButton(AMeta: PTopazGtkWindow; const AIcon, AGlyph: UTF8String; AHandler: Pointer): PGtkWidget;
+function GtkHeaderButton(AMeta: PTopazGtkWindow; const AIcon, AGlyph: UTF8String; AHandler: Pointer):
+  PGtkWidget;
 begin
   if gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), PAnsiChar(AIcon)) <> 0 then
     Result := gtk_button_new_from_icon_name(PAnsiChar(AIcon), 1)
@@ -1052,7 +1074,8 @@ begin
   gtk_widget_set_visible(Meta^.BtnMin, Ord((wtbMinimize in AWindow^.Titlebar.Buttons) and
     (AWindow^.Border.Style = wbsNormal)));
   gtk_header_bar_set_title(Meta^.Header, PAnsiChar(GtkText(AWindow^.Titlebar.Title)));
-  gtk_widget_set_visible(Meta^.Header, Ord((AWindow^.Border.Style <> wbsPlain) and AWindow^.Titlebar.Visible));
+  gtk_widget_set_visible(Meta^.Header, Ord((AWindow^.Border.Style <> wbsPlain) and
+    AWindow^.Titlebar.Visible));
   GtkStyleWindow(AWindow);
 end;
 
@@ -1339,14 +1362,16 @@ begin
   if (AData = nil) or AData^.Closing or (AData^.Window = nil) then
     exit;
   T := (GetTickCount64 - AData^.SlideStart) / 160;
-  if T > 1 then T := 1;
+  if T > 1 then
+    T := 1;
   E := 1 - (1 - T) * (1 - T) * (1 - T);
   Off := -Round(12 * (1 - E));
   gtk_window_move(AData^.Window, AData^.SlideX, AData^.SlideY + Off);
   if AData^.SlideComp then begin
     gtk_widget_set_opacity(AData^.Window, E);
     if AData^.ShadowWin <> nil then begin
-      gtk_window_move(AData^.ShadowWin, AData^.SlideX - GTK_SHADOW_MARGIN, AData^.SlideY - GTK_SHADOW_MARGIN + Off);
+      gtk_window_move(AData^.ShadowWin, AData^.SlideX - GTK_SHADOW_MARGIN, AData^.SlideY - GTK_SHADOW_MARGIN +
+        Off);
       gtk_widget_set_opacity(AData^.ShadowWin, E);
     end;
   end;
@@ -1431,7 +1456,8 @@ begin
   Final := Surface;
   if not Comp then begin
     Root := gdk_get_default_root_window();
-    if (X < 0) or (Y < 0) or (X + SW > gdk_window_get_width(Root)) or (Y + SH > gdk_window_get_height(Root)) then begin
+    if (X < 0) or (Y < 0) or (X + SW > gdk_window_get_width(Root)) or
+      (Y + SH > gdk_window_get_height(Root)) then begin
       cairo_surface_destroy(Surface);
       GtkHideShadow(Meta);
       exit;
@@ -1532,7 +1558,8 @@ begin
     Meta^.SlideY := Base.Box.Top;
     Meta^.SlideStart := GetTickCount64;
     Meta^.ShadowPending := False;
-    if (Meta^.ShadowWin <> nil) and not Meta^.SlideComp and (gtk_widget_get_visible(Meta^.ShadowWin) <> 0) then begin
+    if (Meta^.ShadowWin <> nil) and not Meta^.SlideComp and (gtk_widget_get_visible(
+      Meta^.ShadowWin) <> 0) then begin
       gtk_widget_hide(Meta^.ShadowWin);
       Meta^.ShadowPending := True;
     end;
@@ -1540,7 +1567,8 @@ begin
     if Meta^.SlideComp then begin
       gtk_widget_set_opacity(Meta^.Window, 0);
       if Meta^.ShadowWin <> nil then begin
-        gtk_window_move(Meta^.ShadowWin, Meta^.SlideX - GTK_SHADOW_MARGIN, Meta^.SlideY - GTK_SHADOW_MARGIN - 12);
+        gtk_window_move(Meta^.ShadowWin, Meta^.SlideX - GTK_SHADOW_MARGIN,
+          Meta^.SlideY - GTK_SHADOW_MARGIN - 12);
         gtk_widget_set_opacity(Meta^.ShadowWin, 0);
       end;
     end;
@@ -1568,7 +1596,7 @@ var
 begin
   if not Base.Initialized or not Assigned(AAnchor) or not Assigned(AAnchor^.Window) or
     not AAnchor^.Window^.Base.Initialized then
-      raise EInvalidOperation.Create('The popup anchor must belong to an open window.');
+      raise EInvalidOperation.Create(TopazMessage(tmThePopupAnchorMustBelongToAn));
   Anchor := AAnchor^.Window;
   Parent := Anchor;
   OX := 0;
@@ -1655,7 +1683,8 @@ var
   Meta: PTopazGtkWindow;
   Due: QWord;
 begin
-  if not Base.Initialized then exit;
+  if not Base.Initialized then
+    exit;
   Meta := PTopazGtkWindow(Base.Metadata);
   Due := GetTickCount64 + QWord(ADelay);
   if (Meta^.DelayedFrameDue = 0) or (Due < Meta^.DelayedFrameDue) then
@@ -1709,6 +1738,8 @@ begin
   IconHandle := nil;
 end;
 
+{ TTopazUIApplication }
+
 procedure TTopazUIApplication.SetName(const AValue: UnicodeString);
 begin
   FName := AValue;
@@ -1727,7 +1758,7 @@ begin
   end;
   Animations := TTopazUIAnimationManager.Create;
   FReportingError := False;
-  FLanguage := 'en';
+  FLanguage := TopazDefaultUILanguage;
   FIcon := '';
   FIconHandle := nil;
   FIconImage := nil;

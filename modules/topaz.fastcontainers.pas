@@ -2574,7 +2574,7 @@ end;
 generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T;
   const AParams: array of Pointer);
 var
-  i, j, pos, pt, pstart, pend, bsize, bstart, bend, elength, delta: SizeInt;
+  i, j, pos, pt, pstart, pend, bsize, bstart, bend, delta: SizeInt;
   key: T;
   extra: array of T = nil;
 begin
@@ -2603,11 +2603,11 @@ begin
 
   if High(AData) - Low(AData) < BlockSize then exit;
 
-  SetLength(extra, MaxBlockSize);
+  SetLength(extra, Min(MaxBlockSize, Length(AData)));
   bsize := BlockSize;
-  pt := Trunc(Log2(BlockSize));
+  pt := 1;
 
-  while bsize <= MaxBlockSize do begin
+  while (bsize < Length(AData)) and (bsize <= MaxBlockSize) do begin
     bstart := Low(AData);
 
     while bstart <= High(AData) do begin
@@ -2616,20 +2616,20 @@ begin
       else
         bend := Min(High(AData), bstart - 1 + (bsize shl pt));
 
-      pstart := bstart + bsize;
-      pend := pstart + bsize;
+      if bend - bstart < bsize then break;
 
-      if pend > bend + 1 then begin
-        pend := bend + 1;
-        elength := pend - pstart;
-      end else elength := bsize;
+      pstart := bstart + bsize;
+      pend := Min(pstart + bsize, bend + 1);
+
+      for pos := 0 to bsize - 1 do
+        extra[pos] := AData[bstart + pos];
 
       for pos := pstart to pend - 1 do
-        extra[pos - pstart] := AData[pos];
+        AData[pos - bsize] := AData[pos];
 
+      j := pend - 1 - bsize;
       pstart := bstart + (bsize shl 1);
       pend := pstart + bsize;
-      j := bstart - 1 + bsize;
 
       while pstart <= bend do begin
         if pend > bend + 1 then begin
@@ -2649,18 +2649,18 @@ begin
           Dec(delta);
         end;
 
-        j := pstart - 1;
+        j := pend - 1 - bsize;
         pstart := pend;
         pend += bsize;
       end;
 
-      delta := elength;
+      delta := bsize;
       j := bend - delta;
 
       for i := delta - 1 downto 0 do begin
         key := extra[i];
 
-        while (j >= bstart) and (key.IsSmaller(AData[j], AParams)) do begin
+        while (j >= bstart) and not (AData[j].IsSmaller(key, AParams)) do begin
           AData[j + delta] := AData[j];
           Dec(j);
         end;
@@ -2682,7 +2682,7 @@ generic class procedure TTopazArraySorter.Sort<T>(var AData: array of T;
   ASmallerCompare: specialize TTopazArraySorterCompare<T>;
   const AParams: array of Pointer);
 var
-  i, j, pos, pt, pstart, pend, bsize, bstart, bend, elength, delta: SizeInt;
+  i, j, pos, pt, pstart, pend, bsize, bstart, bend, delta: SizeInt;
   key: T;
   extra: array of T = nil;
 begin
@@ -2711,11 +2711,11 @@ begin
 
   if High(AData) - Low(AData) < BlockSize then exit;
 
-  SetLength(extra, MaxBlockSize);
+  SetLength(extra, Min(MaxBlockSize, Length(AData)));
   bsize := BlockSize;
-  pt := Trunc(Log2(BlockSize));
+  pt := 1;
 
-  while bsize <= MaxBlockSize do begin
+  while (bsize < Length(AData)) and (bsize <= MaxBlockSize) do begin
     bstart := Low(AData);
 
     while bstart <= High(AData) do begin
@@ -2724,20 +2724,20 @@ begin
       else
         bend := Min(High(AData), bstart - 1 + (bsize shl pt));
 
-      pstart := bstart + bsize;
-      pend := pstart + bsize;
+      if bend - bstart < bsize then break;
 
-      if pend > bend + 1 then begin
-        pend := bend + 1;
-        elength := pend - pstart;
-      end else elength := bsize;
+      pstart := bstart + bsize;
+      pend := Min(pstart + bsize, bend + 1);
+
+      for pos := 0 to bsize - 1 do
+        extra[pos] := AData[bstart + pos];
 
       for pos := pstart to pend - 1 do
-        extra[pos - pstart] := AData[pos];
+        AData[pos - bsize] := AData[pos];
 
+      j := pend - 1 - bsize;
       pstart := bstart + (bsize shl 1);
       pend := pstart + bsize;
-      j := bstart - 1 + bsize;
 
       while pstart <= bend do begin
         if pend > bend + 1 then begin
@@ -2757,18 +2757,18 @@ begin
           Dec(delta);
         end;
 
-        j := pstart - 1;
+        j := pend - 1 - bsize;
         pstart := pend;
         pend += bsize;
       end;
 
-      delta := elength;
+      delta := bsize;
       j := bend - delta;
 
       for i := delta - 1 downto 0 do begin
         key := extra[i];
 
-        while (j >= bstart) and (ASmallerCompare(key, AData[j], AParams)) do begin
+        while (j >= bstart) and not (ASmallerCompare(AData[j], key, AParams)) do begin
           AData[j + delta] := AData[j];
           Dec(j);
         end;

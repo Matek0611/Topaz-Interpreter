@@ -20,7 +20,7 @@ uses
   BaseUnix, {$ifdef Darwin} MacOSAll, {$endif}
   {$endif}
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Regex, Topaz.ErrorCodes,
-  Topaz.ByteCode.Types;
+  Topaz.ByteCode.Types, Topaz.ErrorMessages, Topaz.Translations;
 
 procedure RegisterStdSystem(AVM: TTopazVirtualMachineBase);
 procedure RegisterStdIO(AVM: TTopazVirtualMachineBase);
@@ -128,6 +128,7 @@ initialization
   XMonoTimerValue := OSMonoTime;
 
 finalization
+  FreeAndNil(TopazTUITerminal);
   for LocI := 0 to High(LocCatalogs) do LocCatalogs[LocI].Free;
   LocCatalogs := nil;
   FreeAndNil(LangNatives);

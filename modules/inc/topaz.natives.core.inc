@@ -1,5 +1,5 @@
 var
-  LangNatives: TStringList = nil;      { module|name|signature|params|return }
+  LangNatives: TStringList = nil;
   LangNativeSeen: TStringList = nil;
   LangProject: TTopazASTProject = nil;
   LangExitRegistered: Boolean = False;
@@ -18,7 +18,8 @@ var
   Params, Sig: UnicodeString;
   I: SizeInt;
 begin
-  if LangNatives = nil then LangNatives := TStringList.Create;
+  if LangNatives = nil then
+    LangNatives := TStringList.Create;
   if LangNativeSeen = nil then begin
     LangNativeSeen := TStringList.Create;
     LangNativeSeen.Sorted := True;
@@ -27,11 +28,13 @@ begin
   end;
   Params := '';
   for I := 0 to High(ANames) do begin
-    if I > 0 then Params := Params + ', ';
+    if I > 0 then
+      Params := Params + ', ';
     Params := Params + LangPretty(ANames[I]) + ': ' + ATypes[I];
   end;
   Sig := 'function ' + AName + '(' + Params + ')';
-  if AReturn <> '' then Sig := Sig + ': ' + AReturn;
+  if AReturn <> '' then
+    Sig := Sig + ': ' + AReturn;
   Sig := AModule + '|' + AName + '|' + Sig + '|' + Params + '|' + AReturn;
   I := LangNativeSeen.Count;
   LangNativeSeen.Add(UTF8Encode(Sig));
@@ -39,30 +42,35 @@ begin
     LangNatives.Add(UTF8Encode(Sig));
 end;
 
-
 function SysTypeLabel(AVM: TTopazXVirtualMachine; AType: TTopazXType): UnicodeString;
 begin
   Result := '';
   if AType = nil then
     exit;
 
-  if AType = AVM.BasicTypeByKind(okUnicodeString) then Result := 'String'
-  else if AType = AVM.BasicTypeByKind(okInt64) then Result := 'Integer'
-  else if AType = AVM.BasicTypeByKind(okBoolean) then Result := 'Boolean'
-  else if AType = TTopazXType(AVM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))) then Result := 'array of String'
-  else if AType.SourceName <> '' then Result := AType.SourceName
-  else Result := LangPretty(AType.Name);
+  if AType = AVM.BasicTypeByKind(okUnicodeString) then
+    Result := 'String'
+  else if AType = AVM.BasicTypeByKind(okInt64) then
+    Result := 'Integer'
+  else if AType = AVM.BasicTypeByKind(okBoolean) then
+    Result := 'Boolean'
+  else if AType = TTopazXType(AVM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))) then
+    Result := 'array of String'
+  else if AType.SourceName <> '' then
+    Result := AType.SourceName
+  else
+    Result := LangPretty(AType.Name);
 end;
 
-{ Registers one native function on a module; shared by every Core.* module below. }
 procedure SysAddFunc(AVM: TTopazVirtualMachineBase; const AModule, AName: UnicodeString;
   ACode: TTopazXFunctionOverloadCodePtr; const ANames: array of UnicodeString;
-  const ATypes: array of TTopazXType; AReturn: TTopazXType);
+  const ATypes: array of TTopazXType; AReturn: TTopazXType; ADefaults: SizeInt = 0);
 var
   VM: TTopazXVirtualMachine;
   Proto: TTopazFunctionPrototype;
   Func: TTopazXFunction;
   Overload: TTopazXFunctionInbuiltOverload;
+  DefaultValue: TTopazXObject;
   K: SizeInt;
   Labels: array of UnicodeString;
 begin
@@ -72,7 +80,14 @@ begin
   Labels := nil;
   SetLength(Labels, Length(ANames));
   for K := 0 to High(ANames) do begin
-    Proto.AddParam(ANames[K], TTopazFunctionPrototypeParamProperty.Create(ATypes[K], prfConst));
+    if K >= Length(ANames) - ADefaults then begin
+      DefaultValue := ATypes[K].DefaultValue;
+      if Assigned(DefaultValue) and DefaultValue.IsManaged then
+        VM.GC.AddRoot(DefaultValue);
+      Proto.AddParam(ANames[K], TTopazFunctionPrototypeParamProperty.Create(ATypes[K], prfConst,
+        DefaultValue));
+    end else
+      Proto.AddParam(ANames[K], TTopazFunctionPrototypeParamProperty.Create(ATypes[K], prfConst));
     Labels[K] := SysTypeLabel(VM, ATypes[K]);
   end;
   LangRegisterNative(AModule, LangPretty(AName), ANames, Labels, SysTypeLabel(VM, AReturn));
@@ -189,7 +204,10 @@ begin
       Text := Text + Chr(Value);
       Inc(I, 3);
     end else begin
-      if Raw[I] = '+' then Text := Text + ' ' else Text := Text + Raw[I];
+      if Raw[I] = '+' then
+        Text := Text + ' '
+      else
+        Text := Text + Raw[I];
       Inc(I);
     end;
   end;
@@ -269,8 +287,14 @@ var
   end;
 
 begin
-  H[0] := $6a09e667; H[1] := $bb67ae85; H[2] := $3c6ef372; H[3] := $a54ff53a;
-  H[4] := $510e527f; H[5] := $9b05688c; H[6] := $1f83d9ab; H[7] := $5be0cd19;
+  H[0] := $6a09e667;
+  H[1] := $bb67ae85;
+  H[2] := $3c6ef372;
+  H[3] := $a54ff53a;
+  H[4] := $510e527f;
+  H[5] := $9b05688c;
+  H[6] := $1f83d9ab;
+  H[7] := $5be0cd19;
   BitLen := QWord(Length(AData)) * 8;
   Msg := AData + #$80;
   while (Length(Msg) mod 64) <> 56 do
@@ -286,13 +310,34 @@ begin
     for I := 16 to 63 do
       W[I] := (Rotr(W[I - 2], 17) xor Rotr(W[I - 2], 19) xor (W[I - 2] shr 10)) + W[I - 7] +
               (Rotr(W[I - 15], 7) xor Rotr(W[I - 15], 18) xor (W[I - 15] shr 3)) + W[I - 16];
-    A := H[0]; B := H[1]; C := H[2]; D := H[3]; E := H[4]; F := H[5]; G := H[6]; HH := H[7];
+    A := H[0];
+    B := H[1];
+    C := H[2];
+    D := H[3];
+    E := H[4];
+    F := H[5];
+    G := H[6];
+    HH := H[7];
     for I := 0 to 63 do begin
       T1 := HH + (Rotr(E, 6) xor Rotr(E, 11) xor Rotr(E, 25)) + ((E and F) xor ((not E) and G)) + K[I] + W[I];
       T2 := (Rotr(A, 2) xor Rotr(A, 13) xor Rotr(A, 22)) + ((A and B) xor (A and C) xor (B and C));
-      HH := G; G := F; F := E; E := D + T1; D := C; C := B; B := A; A := T1 + T2;
+      HH := G;
+      G := F;
+      F := E;
+      E := D + T1;
+      D := C;
+      C := B;
+      B := A;
+      A := T1 + T2;
     end;
-    H[0] += A; H[1] += B; H[2] += C; H[3] += D; H[4] += E; H[5] += F; H[6] += G; H[7] += HH;
+    H[0] += A;
+    H[1] += B;
+    H[2] += C;
+    H[3] += D;
+    H[4] += E;
+    H[5] += F;
+    H[6] += G;
+    H[7] += HH;
   end;
   for I := 0 to 7 do
     for J := 0 to 3 do
@@ -347,12 +392,14 @@ begin
   end else if AAlgorithm = 'sha1' then begin
     Sha1Digest := SHA1String(AData);
     SetLength(Bytes, 20);
-    for I := 0 to 19 do Bytes[I] := Sha1Digest[I];
+    for I := 0 to 19 do
+      Bytes[I] := Sha1Digest[I];
     Result := CryptoHex(Bytes);
   end else if AAlgorithm = 'md5' then begin
     Md5Digest := MD5String(AData);
     SetLength(Bytes, 16);
-    for I := 0 to 15 do Bytes[I] := Md5Digest[I];
+    for I := 0 to 15 do
+      Bytes[I] := Md5Digest[I];
     Result := CryptoHex(Bytes);
   end;
 end;
@@ -396,7 +443,8 @@ var
 begin
   Result := True;
   Algo := LowerCase(String(SysUtf8(AArguments, 1)));
-  if (Algo <> 'md5') and (Algo <> 'sha1') then Algo := 'sha256';
+  if (Algo <> 'md5') and (Algo <> 'sha1') then
+    Algo := 'sha256';
   if SysReadFile(SysPath(AArguments, 0), Raw) then
     AResult := SysStr(AVM, CryptoDigestOf(Algo, Raw))
   else
@@ -421,8 +469,10 @@ var
 begin
   Result := True;
   Count := TextInt(AArguments, 0);
-  if Count < 0 then Count := 0;
-  if Count > 4096 then Count := 4096;
+  if Count < 0 then
+    Count := 0;
+  if Count > 4096 then
+    Count := 4096;
   Text := '';
   for I := 1 to Count do
     Text := Text + UnicodeString(LowerCase(IntToHex(Random(256), 2)));
@@ -472,7 +522,8 @@ begin
   Pattern := String(SysUtf8(AArguments, 1));
   if LowerCase(String(SysUtf8(AArguments, 2))) <> 'utc' then
     Moment := UniversalTimeToLocal(Moment);
-  if Pattern = '' then Pattern := 'yyyy-mm-dd hh:nn:ss';
+  if Pattern = '' then
+    Pattern := 'yyyy-mm-dd hh:nn:ss';
   AResult := SysStr(AVM, UTF8Decode(FormatDateTime(Pattern, Moment)));
 end;
 
@@ -493,7 +544,8 @@ begin
   Result := True;
   Text := String(SysUtf8(AArguments, 0));
   Pattern := String(SysUtf8(AArguments, 1));
-  if Pattern = '' then Pattern := 'yyyy-mm-dd hh:nn:ss';
+  if Pattern = '' then
+    Pattern := 'yyyy-mm-dd hh:nn:ss';
   try
     Moment := ScanDateTime(Pattern, Text);
     AResult := SysInt(AVM, DTFromDateTime(LocalTimeToUniversal(Moment)));
@@ -514,16 +566,26 @@ begin
   Name := LowerCase(String(SysUtf8(AArguments, 1)));
   DecodeDate(Moment, Y, M, D);
   DecodeTime(Moment, H, N, S, MS);
-  if Name = 'year' then AResult := SysInt(AVM, Y)
-  else if Name = 'month' then AResult := SysInt(AVM, M)
-  else if Name = 'day' then AResult := SysInt(AVM, D)
-  else if Name = 'hour' then AResult := SysInt(AVM, H)
-  else if Name = 'minute' then AResult := SysInt(AVM, N)
-  else if Name = 'second' then AResult := SysInt(AVM, S)
-  else if Name = 'millisecond' then AResult := SysInt(AVM, MS)
-  else if Name = 'weekday' then AResult := SysInt(AVM, DayOfWeek(Moment) - 1)
-  else if Name = 'dayofyear' then AResult := SysInt(AVM, DayOfTheYear(Moment))
-  else AResult := SysInt(AVM, -1);
+  if Name = 'year' then
+    AResult := SysInt(AVM, Y)
+  else if Name = 'month' then
+    AResult := SysInt(AVM, M)
+  else if Name = 'day' then
+    AResult := SysInt(AVM, D)
+  else if Name = 'hour' then
+    AResult := SysInt(AVM, H)
+  else if Name = 'minute' then
+    AResult := SysInt(AVM, N)
+  else if Name = 'second' then
+    AResult := SysInt(AVM, S)
+  else if Name = 'millisecond' then
+    AResult := SysInt(AVM, MS)
+  else if Name = 'weekday' then
+    AResult := SysInt(AVM, DayOfWeek(Moment) - 1)
+  else if Name = 'dayofyear' then
+    AResult := SysInt(AVM, DayOfTheYear(Moment))
+  else
+    AResult := SysInt(AVM, -1);
 end;
 
 function DTAdd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -537,13 +599,20 @@ begin
   Moment := DTToDateTime(TextInt(AArguments, 0));
   Name := LowerCase(String(SysUtf8(AArguments, 1)));
   Count := TextInt(AArguments, 2);
-  if Name = 'year' then Moment := IncYear(Moment, Count)
-  else if Name = 'month' then Moment := IncMonth(Moment, Count)
-  else if Name = 'day' then Moment := Moment + Count
-  else if Name = 'hour' then Moment := Moment + Count / 24
-  else if Name = 'minute' then Moment := Moment + Count / 1440
-  else if Name = 'second' then Moment := Moment + Count / 86400
-  else if Name = 'millisecond' then Moment := Moment + Count / 86400000.0;
+  if Name = 'year' then
+    Moment := IncYear(Moment, Count)
+  else if Name = 'month' then
+    Moment := IncMonth(Moment, Count)
+  else if Name = 'day' then
+    Moment := Moment + Count
+  else if Name = 'hour' then
+    Moment := Moment + Count / 24
+  else if Name = 'minute' then
+    Moment := Moment + Count / 1440
+  else if Name = 'second' then
+    Moment := Moment + Count / 86400
+  else if Name = 'millisecond' then
+    Moment := Moment + Count / 86400000.0;
   AResult := SysInt(AVM, DTFromDateTime(Moment));
 end;
 
@@ -576,10 +645,14 @@ var
 begin
   Name := '';
   for I := 1 to Length(AApp) do
-    if AApp[I] in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.'] then Name := Name + AApp[I]
-    else Name := Name + '_';
-  if Name = '' then Name := 'app';
-  Result := IncludeTrailingPathDelimiter(ExcludeTrailingPathDelimiter(GetAppConfigDir(False))) + Name + '.cfg';
+    if AApp[I] in ['A'..'Z', 'a'..'z', '0'..'9', '-', '_', '.'] then
+      Name := Name + AApp[I]
+    else
+      Name := Name + '_';
+  if Name = '' then
+    Name := 'app';
+  Result := IncludeTrailingPathDelimiter(ExcludeTrailingPathDelimiter(GetAppConfigDir(False))) + Name +
+    '.cfg';
 end;
 
 function StorageEscape(const AText: String): String;
@@ -693,7 +766,8 @@ begin
   try
     StorageLoad(App, List);
     for I := List.Count - 1 downto 0 do
-      if Copy(List[I], 1, Length(Key)) = Key then List.Delete(I);
+      if Copy(List[I], 1, Length(Key)) = Key then
+        List.Delete(I);
     AResult := SysBool(AVM, StorageSave(App, List));
   finally
     List.Free;
@@ -714,8 +788,10 @@ begin
     SetLength(Items, List.Count);
     for I := 0 to List.Count - 1 do begin
       P := Pos('=', List[I]);
-      if P > 0 then Items[I] := UTF8Decode(StorageUnescape(Copy(List[I], 1, P - 1)))
-      else Items[I] := UTF8Decode(List[I]);
+      if P > 0 then
+        Items[I] := UTF8Decode(StorageUnescape(Copy(List[I], 1, P - 1)))
+      else
+        Items[I] := UTF8Decode(List[I]);
     end;
     AResult := SysStringArray(AVM, Items);
   finally

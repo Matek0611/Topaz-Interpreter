@@ -25,7 +25,7 @@ uses
   {$endif}
   Classes, SysUtils, CustApp, Math, SyncObjs, IniFiles,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.TUI, Topaz.UI,
-  Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types;
+  Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types, Topaz.ErrorMessages, Topaz.Translations;
 
 {$R *.res}
 
@@ -293,12 +293,51 @@ end;
 
 { TTopazXApplication }
 
+function IsBuiltInLanguage(const ALanguage: UnicodeString): Boolean;
+var
+  Code: UnicodeString;
+  P: SizeInt;
+begin
+  Code := ALanguage;
+  P := Pos('-', Code);
+  if P > 0 then
+    Delete(Code, P, Length(Code));
+  Result := UnicodeSameText(Code, 'en') or UnicodeSameText(Code, 'pl') or
+    UnicodeSameText(Code, 'auto');
+end;
+
+function UITextLanguage(const ALanguage: UnicodeString): UnicodeString;
+begin
+  if TopazTranslationLoaded then
+    Result := TopazTranslationLanguage
+  else if TopazMessageLanguage = tmlPolish then
+    Result := 'pl'
+  else
+    Result := 'en';
+end;
+
 procedure TTopazXApplication.DoRun;
 var
+  Export: TStringStream;
   Txt: UnicodeString;
   OptionValue: String;
   InputEnd: 0..2 = 0;
 begin
+  if HasOption('export-translations') then begin
+    if not HasOption('l', 'language') then
+      Language := 'en';
+    TranslateErrorsRes(Language);
+    Export := TStringStream.Create(UTF8Encode(TopazExportTranslation(Language) +
+      TopazUITranslationEntries(UITextLanguage(Language))));
+    try
+      Export.SaveToFile(GetOptionValue('export-translations').DeQuotedString);
+    finally
+      Export.Free;
+    end;
+    Terminate;
+    exit;
+  end;
+
   if HasOption('friendly-errors') then begin
     OptionValue := LowerCase(Trim(GetOptionValue('friendly-errors')).DeQuotedString);
     if OptionValue = 'true' then
@@ -307,7 +346,7 @@ begin
       TopazFriendlyDiagnostics := False
     else
       raise Exception.Create(
-        'Option --friendly-errors expects "true" or "false".');
+        TopazMessage(tmOptionFriendlyErrorsExpectsTrueOrFalse));
   end;
 
   if Interactive then begin
@@ -372,15 +411,15 @@ begin
 
       if HasOption('c', 'code') then
         VM.Run(TOPAZ_CONSOLE_ARG_NAME, Txt)
-      else if not VM.RunFromFile(Txt) and (VM.LastError.Code = -2) then
-        raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secReadFile, [Txt]);
+      else
+        VM.RunFromFile(Txt);
 
     finally
       if VM.LastError.Occured then begin
         if VM.LastError.Kind = ETopazExit then
           Terminate(VM.LastError.Code)
         else begin
-          WriteLn(StdErr, VM.LastError.Message);
+          ConsoleErrorLine(VM.LastError.Message, '');
           Terminate(1);
         end;
       end
@@ -602,10 +641,10 @@ begin
     ModulePath := Trim(GetOptionValue('m', 'module')).DeQuotedString;
     try
       if ModulePath = '' then
-        raise Exception.Create('A module file path is required.');
+        raise Exception.Create(TopazMessage(tmAModuleFilePathIsRequired));
       ModulePath := ExpandFileName(ModulePath);
       if not FileExists(ModulePath) then
-        raise Exception.CreateFmt('File not found: %s', [ModulePath]);
+        raise Exception.Create(TopazMessage(tmFileNotFound, [ModulePath]));
       NewEditor := Editor.ActiveEditor;
       ReuseEditor := False;
       if Assigned(NewEditor) then
@@ -616,7 +655,7 @@ begin
       else begin
         NewEditor := Editor.AddScript(ExtractFileName(ModulePath));
         if not Assigned(NewEditor) then
-          raise Exception.Create('Unable to open module in a new tab.');
+          raise Exception.Create(TopazMessage(tmUnableToOpenModuleInANew));
         NewTabIndex := Editor.ActiveIndex;
       end;
       ConfigureEditor(NewEditor);
@@ -639,7 +678,7 @@ begin
     Code := GetOptionValue('c', 'code');
     NewEditor := Editor.AddScript(TTUIStrings.Commands.Untitled, Code);
     if not Assigned(NewEditor) then
-      raise Exception.Create('Unable to add command-line code in a new tab.');
+      raise Exception.Create(TopazMessage(tmUnableToAddCommandLineCodeIn));
     ConfigureEditor(NewEditor);
     NewEditor.Focused := True;
   end;
@@ -724,8 +763,8 @@ var
   Settings: TIniFile;
 begin
   if not ForceDirectories(ExtractFileDir(FSettingsFileName)) then
-    raise Exception.CreateFmt('Unable to create settings directory "%s".',
-      [ExtractFileDir(FSettingsFileName)]);
+    raise Exception.Create(
+        TopazMessage(tmUnableToCreateSettingsDirectory, [ExtractFileDir(FSettingsFileName)]));
 
   Settings := TIniFile.Create(FSettingsFileName);
   try
@@ -800,7 +839,7 @@ var
   Window: TTUIWindow;
 begin
   if FRunActive then begin
-    AddTUIMessage('A program is already running.', tmkWarning);
+    AddTUIMessage(TopazMessage(tmAProgramIsAlreadyRunning), tmkWarning);
     exit;
   end;
 
@@ -895,7 +934,7 @@ begin
         TTUIStrings.Commands.Pause;
       if Assigned(TUI.DebugWnd) then
         TUI.DebugWnd.Closable := True;
-      AddTUIMessage('Unable to start the program: ' + E.Message, tmkError);
+      AddTUIMessage(TopazMessage(tmUnableToStartTheProgram, [E.Message]), tmkError);
     end;
   end;
 end;
@@ -1149,7 +1188,7 @@ begin
     else
       RuntimeSnapshot.Add(TTUIStrings.Windows.DebuggerAsync + ': ' +
         TTUIStrings.Windows.DebuggerNo);
-    if AState^.CS then
+    if AState^.CSDepth > 0 then
       RuntimeSnapshot.Add(TTUIStrings.Windows.DebuggerCriticalSection +
         ': ' + TTUIStrings.Windows.DebuggerYes)
     else
@@ -1665,8 +1704,7 @@ begin
       TUI.AutoSaveStates[i].LastSavedText := CurrentText;
     except
       on E: Exception do
-        AddTUIMessage('Autosave failed for ' + TargetFileName + ': ' +
-          E.Message, tmkError);
+        AddTUIMessage(TopazMessage(tmAutosaveFailedFor, [TargetFileName, E.Message]), tmkError);
     end;
   end;
 end;
@@ -1787,7 +1825,7 @@ begin
     SaveTUISettings;
   except
     on E: Exception do
-      AddTUIMessage('Unable to save settings: ' + E.Message, tmkError);
+      AddTUIMessage(TopazMessage(tmUnableToSaveSettings, [E.Message]), tmkError);
   end;
 end;
 
@@ -1856,6 +1894,9 @@ begin
     'topazx.ini';
   LoadTUISettings;
   TranslateErrorsRes(Language);
+  if HasOption('l', 'language') and not TopazTranslationLoaded and
+    not IsBuiltInLanguage(Language) then
+      ConsoleErrorLine(TopazMessage(tmCannotLoadTranslation, [Language]), '');
   TUI.SourceWnd := nil;
   TUI.MessagesWnd := nil;
   TUI.RunWnd := nil;

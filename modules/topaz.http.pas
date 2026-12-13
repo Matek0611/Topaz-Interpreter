@@ -13,7 +13,7 @@ unit Topaz.HTTP;
 interface
 
 uses
-  Classes, SysUtils, sockets, syncobjs, Topaz.TLS;
+  Classes, SysUtils, sockets, syncobjs, Topaz.TLS, Topaz.ErrorMessages;
 
 type
   EHttpError = class(Exception);
@@ -169,7 +169,7 @@ begin
   else
     Got := fprecv(FSocket, @FBuffer[0], SizeOf(FBuffer), 0);
   if Got < 0 then
-    raise EHttpError.Create('Connection error or timeout while reading');
+    raise EHttpError.Create(TopazMessage(tmConnectionErrorOrTimeoutWhileReading));
   if Got = 0 then
     exit(False);
   FLen := Got;
@@ -198,7 +198,7 @@ begin
     end;
     Inc(Count);
     if Count > MaxLineLength then
-      raise EHttpError.Create('Header line too long');
+      raise EHttpError.Create(TopazMessage(tmHeaderLineTooLong));
     ALine := ALine + Char(Ch);
   end;
 end;
@@ -208,13 +208,13 @@ var
   Done, Chunk: Int64;
 begin
   if ACount < 0 then
-    raise EHttpError.Create('Invalid length');
+    raise EHttpError.Create(TopazMessage(tmInvalidLength));
   SetLength(Result, ACount);
   Done := 0;
   while Done < ACount do begin
     if FPos >= FLen then
       if not Fill then
-        raise EHttpError.Create('Connection closed before the body was complete');
+        raise EHttpError.Create(TopazMessage(tmConnectionClosedBeforeTheBodyWasComplete));
     Chunk := FLen - FPos;
     if Chunk > ACount - Done then
       Chunk := ACount - Done;
@@ -237,7 +237,7 @@ begin
     Chunk := FLen - FPos;
     Old := Length(Result);
     if Old + Chunk > AMax then
-      raise EHttpError.Create('Response body too large');
+      raise EHttpError.Create(TopazMessage(tmResponseBodyTooLarge));
     SetLength(Result, Old + Chunk);
     Move(FBuffer[FPos], Result[Old + 1], Chunk);
     FPos := FLen;
@@ -258,7 +258,7 @@ begin
   while Sent < Length(AData) do begin
     Got := fpsend(FSocket, @AData[Sent + 1], Length(AData) - Sent, 0);
     if Got <= 0 then
-      raise EHttpError.Create('Connection error while writing');
+      raise EHttpError.Create(TopazMessage(tmConnectionErrorWhileWriting));
     Inc(Sent, Got);
   end;
 end;
@@ -448,7 +448,7 @@ begin
       exit(True);
     Inc(Count);
     if Count > MaxHeaderLines then
-      raise EHttpError.Create('Too many header lines');
+      raise EHttpError.Create(TopazMessage(tmTooManyHeaderLines));
     if (Line[1] in [' ', #9]) and (AHeaders.Count > 0) then
       AHeaders[AHeaders.Count - 1] := AHeaders[AHeaders.Count - 1] + ' ' + Trim(Line)
     else if Pos(':', Line) > 1 then
@@ -465,14 +465,14 @@ begin
   Result := '';
   while True do begin
     if not AConn.ReadLine(Line) then
-      raise EHttpError.Create('Connection closed inside a chunked body');
+      raise EHttpError.Create(TopazMessage(tmConnectionClosedInsideAChunkedBody));
     P := Pos(';', Line);
     if P > 0 then
       SizeText := Trim(System.Copy(Line, 1, P - 1))
     else
       SizeText := Trim(Line);
     if not TryStrToInt64('$' + SizeText, Size) or (Size < 0) then
-      raise EHttpError.Create('Invalid chunk size');
+      raise EHttpError.Create(TopazMessage(tmInvalidChunkSize));
     if Size = 0 then begin
       while AConn.ReadLine(Line) and (Line <> '') do
         if (AHeaders <> nil) and (Pos(':', Line) > 1) then
@@ -480,10 +480,10 @@ begin
       exit;
     end;
     if Length(Result) + Size > AMax then
-      raise EHttpError.Create('Body too large');
+      raise EHttpError.Create(TopazMessage(tmBodyTooLarge));
     Result := Result + AConn.ReadExact(Size);
     if not AConn.ReadLine(Line) then
-      raise EHttpError.Create('Connection closed inside a chunked body');
+      raise EHttpError.Create(TopazMessage(tmConnectionClosedInsideAChunkedBody));
   end;
 end;
 
@@ -535,7 +535,7 @@ begin
     exit(AData);
   if (Enc = 'gzip') or (Enc = 'x-gzip') then begin
     if (Length(AData) < 18) or (AData[1] <> #$1F) or (AData[2] <> #$8B) then
-      raise EHttpError.Create('Invalid gzip body');
+      raise EHttpError.Create(TopazMessage(tmInvalidGzipBody));
     Flags := Ord(AData[4]);
     Pos0 := 10;
     if (Flags and 4) <> 0 then begin
@@ -553,7 +553,7 @@ begin
     if (Flags and 2) <> 0 then
       Inc(Pos0, 2);
     if not RawInflate(AData, Pos0, -15, Output) then
-      raise EHttpError.Create('Cannot decompress the gzip body');
+      raise EHttpError.Create(TopazMessage(tmCannotDecompressTheGzipBody));
     exit(Output);
   end;
   if Enc = 'deflate' then begin
@@ -561,7 +561,7 @@ begin
       exit(Output);
     if RawInflate(AData, 0, -15, Output) then
       exit(Output);
-    raise EHttpError.Create('Cannot decompress the deflate body');
+    raise EHttpError.Create(TopazMessage(tmCannotDecompressTheDeflateBody));
   end;
   Result := AData;
 end;
@@ -582,7 +582,7 @@ begin
   Rest := Trim(AUrl);
   P := Pos('://', Rest);
   if P < 2 then
-    raise EHttpError.Create('Invalid URL: ' + AUrl);
+    raise EHttpError.Create(TopazMessage(tmInvalidURL, [AUrl]));
   Result.Scheme := LowerCase(System.Copy(Rest, 1, P - 1));
   Rest := System.Copy(Rest, P + 3, MaxInt);
   P := Pos('#', Rest);
@@ -601,7 +601,7 @@ begin
     Result.Secure := False;
     Result.Port := 80;
   end else
-    raise EHttpError.Create('Unsupported URL scheme: ' + Result.Scheme);
+    raise EHttpError.Create(TopazMessage(tmUnsupportedURLScheme, [Result.Scheme]));
   P := LastDelimiter('@', Authority);
   if P > 0 then begin
     Result.UserInfo := HttpUrlDecode(System.Copy(Authority, 1, P - 1));
@@ -612,7 +612,7 @@ begin
   if (HostPort <> '') and (HostPort[1] = '[') then begin
     P := Pos(']', HostPort);
     if P = 0 then
-      raise EHttpError.Create('Invalid URL host');
+      raise EHttpError.Create(TopazMessage(tmInvalidURLHost));
     Result.Host := System.Copy(HostPort, 2, P - 2);
     HostPort := System.Copy(HostPort, P + 1, MaxInt);
     if (HostPort <> '') and (HostPort[1] = ':') then
@@ -626,7 +626,7 @@ begin
       Result.Host := HostPort;
   end;
   if Result.Host = '' then
-    raise EHttpError.Create('The URL has no host');
+    raise EHttpError.Create(TopazMessage(tmTheURLHasNoHost));
 end;
 
 function ResolveIPv4(const AHost: String): LongWord;
@@ -659,11 +659,11 @@ begin
   {$ifdef Windows}
   Entry := gethostbyname(PAnsiChar(AnsiString(AHost)));
   if (Entry = nil) or (Entry^.AddrList = nil) or (Entry^.AddrList^ = nil) then
-    raise EHttpError.Create('Cannot resolve host: ' + AHost);
+    raise EHttpError.Create(TopazMessage(tmCannotResolveHost, [AHost]));
   Result := PLongWord(Entry^.AddrList^)^;
   {$else}
   if not GetHostByName(AHost, Entry) then
-    raise EHttpError.Create('Cannot resolve host: ' + AHost);
+    raise EHttpError.Create(TopazMessage(tmCannotResolveHost, [AHost]));
   Result := Entry.Addr.s_addr;
   {$endif}
 end;
@@ -675,7 +675,7 @@ var
 begin
   Result := fpsocket(AF_INET, SOCK_STREAM, 0);
   if Result = TSocket(-1) then
-    raise EHttpError.Create('Cannot create a socket');
+    raise EHttpError.Create(TopazMessage(tmCannotCreateASocket));
   try
     SetSocketTimeouts(Result, ATimeoutMs);
     FillChar(Addr, SizeOf(Addr), 0);
@@ -683,7 +683,7 @@ begin
     Addr.sin_port := htons(Word(APort));
     Addr.sin_addr.s_addr := ResolveIPv4(AHost);
     if fpconnect(Result, @Addr, SizeOf(Addr)) <> 0 then
-      raise EHttpError.Create('Cannot connect to ' + AHost + ':' + IntToStr(APort));
+      raise EHttpError.Create(TopazMessage(tmCannotConnectTo, [AHost, IntToStr(APort)]));
     Flag := 1;
     fpsetsockopt(Result, IPPROTO_TCP, TCP_NODELAY, @Flag, SizeOf(Flag));
   except
@@ -804,13 +804,14 @@ begin
 
         while True do begin
           if not Conn.ReadLine(StatusLine) then
-            raise EHttpError.Create('The server closed the connection without a response');
+            raise EHttpError.Create(TopazMessage(tmTheServerClosedTheConnectionWithoutA));
           if StatusLine <> '' then
             break;
         end;
         P := Pos(' ', StatusLine);
         if (System.Copy(StatusLine, 1, 5) <> 'HTTP/') or (P = 0) then
-          raise EHttpError.Create('Invalid HTTP response: ' + System.Copy(StatusLine, 1, 40));
+          raise EHttpError.Create(
+              TopazMessage(tmInvalidHTTPResponse, [System.Copy(StatusLine, 1, 40)]));
         Result.Version := System.Copy(StatusLine, 1, P - 1);
         StatusLine := System.Copy(StatusLine, P + 1, MaxInt);
         P := Pos(' ', StatusLine);
@@ -822,15 +823,16 @@ begin
           Result.Reason := System.Copy(StatusLine, P + 1, MaxInt);
         end;
         if Code < 100 then
-          raise EHttpError.Create('Invalid HTTP status line');
+          raise EHttpError.Create(TopazMessage(tmInvalidHTTPStatusLine));
         while (Code >= 100) and (Code < 200) and (Code <> 101) do begin
           RespHeaders.Clear;
           ParseHeaderBlock(Conn, RespHeaders);
           if not Conn.ReadLine(StatusLine) then
-            raise EHttpError.Create('Connection closed after an informational response');
+            raise EHttpError.Create(
+                TopazMessage(tmConnectionClosedAfterAnInformationalResponse));
           P := Pos(' ', StatusLine);
           if P = 0 then
-            raise EHttpError.Create('Invalid HTTP status line');
+            raise EHttpError.Create(TopazMessage(tmInvalidHTTPStatusLine));
           StatusLine := System.Copy(StatusLine, P + 1, MaxInt);
           P := Pos(' ', StatusLine);
           if P = 0 then Code := StrToIntDef(StatusLine, -1)
@@ -838,7 +840,7 @@ begin
         end;
         RespHeaders.Clear;
         if not ParseHeaderBlock(Conn, RespHeaders) then
-          raise EHttpError.Create('Truncated response headers');
+          raise EHttpError.Create(TopazMessage(tmTruncatedResponseHeaders));
 
         NoBody := (Method = 'HEAD') or (Code = 204) or (Code = 304) or (Code = 101);
         RawBody := '';
@@ -849,7 +851,7 @@ begin
           else if HttpHeaderValue(RespHeaders, 'Content-Length') <> '' then begin
             Length0 := StrToInt64Def(HttpHeaderValue(RespHeaders, 'Content-Length'), -1);
             if (Length0 < 0) or (Length0 > MaxBodyBytes) then
-              raise EHttpError.Create('Invalid Content-Length');
+              raise EHttpError.Create(TopazMessage(tmInvalidContentLength));
             RawBody := Conn.ReadExact(Length0);
           end else
             RawBody := Conn.ReadToEnd(MaxBodyBytes);
@@ -1178,7 +1180,7 @@ var
 begin
   FListener := fpsocket(AF_INET, SOCK_STREAM, 0);
   if FListener = TSocket(-1) then begin
-    FFailure := 'Cannot create a socket';
+    FFailure := TopazMessage(tmCannotCreateASocket);
     FReady.SetEvent;
     exit;
   end;
@@ -1191,7 +1193,7 @@ begin
   Addr.sin_port := htons(FPort);
   Addr.sin_addr.s_addr := HToNL($7F000001);
   if (fpbind(FListener, @Addr, SizeOf(Addr)) <> 0) or (fplisten(FListener, 128) <> 0) then begin
-    FFailure := 'Cannot listen on port ' + IntToStr(FPort);
+    FFailure := TopazMessage(tmCannotListenOnPort, [IntToStr(FPort)]);
     CloseSocket(FListener);
     FListener := TSocket(-1);
     FReady.SetEvent;

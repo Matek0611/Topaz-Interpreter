@@ -1,0 +1,18 @@
+var Values: array of Integer;
+for var I := 0..299999 do
+  Values.Add(I mod 1000);
+
+var Total := 0;
+for var Round := 0..9 do
+  for var I := 0..Values.Size() - 1 do
+    Total := (Total + Values[I] + Round) mod 1000003;
+
+function Pairs(N: Integer): Integer;
+  var Sum := 0;
+  for var A := 0..N - 1 do
+    for var B := A..N - 1 do
+      Sum := (Sum + A * B) mod 100003;
+  Result := Sum;
+end;
+
+PrintLine(Total, ' ', Pairs(1500));

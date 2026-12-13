@@ -708,42 +708,42 @@ end;
 
 procedure LNPlusTI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ + PShortInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ + QWord(Int64(PShortInt(AParams[1])^));
 end;
 
 procedure TIPlusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PShortInt(AParams[0])^ + PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PShortInt(AParams[0])^)) + PQWord(AParams[1])^;
 end;
 
 procedure LNPlusSI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ + PSmallInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ + QWord(Int64(PSmallInt(AParams[1])^));
 end;
 
 procedure SIPlusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PSmallInt(AParams[0])^ + PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PSmallInt(AParams[0])^)) + PQWord(AParams[1])^;
 end;
 
 procedure LNPlusNI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ + PLongint(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ + QWord(Int64(PLongint(AParams[1])^));
 end;
 
 procedure NIPlusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PLongint(AParams[0])^ + PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PLongint(AParams[0])^)) + PQWord(AParams[1])^;
 end;
 
 procedure LNPlusLI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ + PInt64(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ + QWord(Int64(PInt64(AParams[1])^));
 end;
 
 procedure LIPlusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PInt64(AParams[0])^ + PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PInt64(AParams[0])^)) + PQWord(AParams[1])^;
 end;
 
 procedure LNPlusS_S(AParams: array of Pointer; var AResult: Pointer);
@@ -2033,42 +2033,42 @@ end;
 
 procedure LNMinusTI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ - PShortInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ - QWord(Int64(PShortInt(AParams[1])^));
 end;
 
 procedure TIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PShortInt(AParams[0])^ - PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PShortInt(AParams[0])^)) - PQWord(AParams[1])^;
 end;
 
 procedure LNMinusSI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ - PSmallInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ - QWord(Int64(PSmallInt(AParams[1])^));
 end;
 
 procedure SIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PSmallInt(AParams[0])^ - PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PSmallInt(AParams[0])^)) - PQWord(AParams[1])^;
 end;
 
 procedure LNMinusNI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ - PLongint(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ - QWord(Int64(PLongint(AParams[1])^));
 end;
 
 procedure NIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PLongint(AParams[0])^ - PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PLongint(AParams[0])^)) - PQWord(AParams[1])^;
 end;
 
 procedure LNMinusLI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ - PInt64(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ - QWord(Int64(PInt64(AParams[1])^));
 end;
 
 procedure LIMinusLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PInt64(AParams[0])^ - PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PInt64(AParams[0])^)) - PQWord(AParams[1])^;
 end;
 
 procedure LNMinusS_S(AParams: array of Pointer; var AResult: Pointer);
@@ -2978,42 +2978,42 @@ end;
 
 procedure LNMulTI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ * PShortInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ * QWord(Int64(PShortInt(AParams[1])^));
 end;
 
 procedure TIMulLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PShortInt(AParams[0])^ * PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PShortInt(AParams[0])^)) * PQWord(AParams[1])^;
 end;
 
 procedure LNMulSI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ * PSmallInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ * QWord(Int64(PSmallInt(AParams[1])^));
 end;
 
 procedure SIMulLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PSmallInt(AParams[0])^ * PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PSmallInt(AParams[0])^)) * PQWord(AParams[1])^;
 end;
 
 procedure LNMulNI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ * PLongint(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ * QWord(Int64(PLongint(AParams[1])^));
 end;
 
 procedure NIMulLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PLongint(AParams[0])^ * PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PLongint(AParams[0])^)) * PQWord(AParams[1])^;
 end;
 
 procedure LNMulLI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ * PInt64(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ * QWord(Int64(PInt64(AParams[1])^));
 end;
 
 procedure LIMulLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PInt64(AParams[0])^ * PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PInt64(AParams[0])^)) * PQWord(AParams[1])^;
 end;
 
 procedure LNMulS_S(AParams: array of Pointer; var AResult: Pointer);
@@ -4828,42 +4828,42 @@ end;
 
 procedure LNDivITI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ div PShortInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ div QWord(Int64(PShortInt(AParams[1])^));
 end;
 
 procedure TIDivILN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PShortInt(AParams[0])^ div PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PShortInt(AParams[0])^)) div PQWord(AParams[1])^;
 end;
 
 procedure LNDivISI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ div PSmallInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ div QWord(Int64(PSmallInt(AParams[1])^));
 end;
 
 procedure SIDivILN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PSmallInt(AParams[0])^ div PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PSmallInt(AParams[0])^)) div PQWord(AParams[1])^;
 end;
 
 procedure LNDivINI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ div PLongint(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ div QWord(Int64(PLongint(AParams[1])^));
 end;
 
 procedure NIDivILN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PLongint(AParams[0])^ div PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PLongint(AParams[0])^)) div PQWord(AParams[1])^;
 end;
 
 procedure LNDivILI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ div PInt64(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ div QWord(Int64(PInt64(AParams[1])^));
 end;
 
 procedure LIDivILN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PInt64(AParams[0])^ div PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PInt64(AParams[0])^)) div PQWord(AParams[1])^;
 end;
 
 procedure LNDivIS_S(AParams: array of Pointer; var AResult: Pointer);
@@ -6478,42 +6478,42 @@ end;
 
 procedure LNModTI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ mod PShortInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ mod QWord(Int64(PShortInt(AParams[1])^));
 end;
 
 procedure TIModLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PShortInt(AParams[0])^ mod PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PShortInt(AParams[0])^)) mod PQWord(AParams[1])^;
 end;
 
 procedure LNModSI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ mod PSmallInt(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ mod QWord(Int64(PSmallInt(AParams[1])^));
 end;
 
 procedure SIModLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PSmallInt(AParams[0])^ mod PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PSmallInt(AParams[0])^)) mod PQWord(AParams[1])^;
 end;
 
 procedure LNModNI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ mod PLongint(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ mod QWord(Int64(PLongint(AParams[1])^));
 end;
 
 procedure NIModLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PLongint(AParams[0])^ mod PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PLongint(AParams[0])^)) mod PQWord(AParams[1])^;
 end;
 
 procedure LNModLI_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PQWord(AParams[0])^ mod PInt64(AParams[1])^;
+  PQWord(AResult)^ := PQWord(AParams[0])^ mod QWord(Int64(PInt64(AParams[1])^));
 end;
 
 procedure LIModLN_LI(AParams: array of Pointer; var AResult: Pointer);
 begin
-  PInt64(AResult)^ := PInt64(AParams[0])^ mod PQWord(AParams[1])^;
+  PQWord(AResult)^ := QWord(Int64(PInt64(AParams[0])^)) mod PQWord(AParams[1])^;
 end;
 
 procedure LNModS_S(AParams: array of Pointer; var AResult: Pointer);
@@ -7118,6 +7118,8 @@ begin
         ShiftCount := Integer(RightValue);
         if Op = stkShl then
           Value := LeftValue shl ShiftCount
+        else if ResultKind in [okShortInt, okSmallInt, okLongInt, okInt64] then
+          Value := QWord(SarInt64(Int64(LeftValue), ShiftCount))
         else
           Value := LeftValue shr ShiftCount;
       end;
@@ -7368,14 +7370,14 @@ begin
   Add(@NNPlusUSTR_USTR, stkPlus, okLongWord, okUnicodeString, okUnicodeString);
   Add(@USTRPlusNN_USTR, stkPlus, okUnicodeString, okLongWord, okUnicodeString);
   Add(@LNPlusLN_LN, stkPlus, okQWord, okQWord, okQWord);
-  Add(@LNPlusTI_LI, stkPlus, okQWord, okShortInt, okInt64);
-  Add(@TIPlusLN_LI, stkPlus, okShortInt, okQWord, okInt64);
-  Add(@LNPlusSI_LI, stkPlus, okQWord, okSmallInt, okInt64);
-  Add(@SIPlusLN_LI, stkPlus, okSmallInt, okQWord, okInt64);
-  Add(@LNPlusNI_LI, stkPlus, okQWord, okLongInt, okInt64);
-  Add(@NIPlusLN_LI, stkPlus, okLongInt, okQWord, okInt64);
-  Add(@LNPlusLI_LI, stkPlus, okQWord, okInt64, okInt64);
-  Add(@LIPlusLN_LI, stkPlus, okInt64, okQWord, okInt64);
+  Add(@LNPlusTI_LI, stkPlus, okQWord, okShortInt, okQWord);
+  Add(@TIPlusLN_LI, stkPlus, okShortInt, okQWord, okQWord);
+  Add(@LNPlusSI_LI, stkPlus, okQWord, okSmallInt, okQWord);
+  Add(@SIPlusLN_LI, stkPlus, okSmallInt, okQWord, okQWord);
+  Add(@LNPlusNI_LI, stkPlus, okQWord, okLongInt, okQWord);
+  Add(@NIPlusLN_LI, stkPlus, okLongInt, okQWord, okQWord);
+  Add(@LNPlusLI_LI, stkPlus, okQWord, okInt64, okQWord);
+  Add(@LIPlusLN_LI, stkPlus, okInt64, okQWord, okQWord);
   Add(@LNPlusS_S, stkPlus, okQWord, okSingle, okSingle);
   Add(@SPlusLN_S, stkPlus, okSingle, okQWord, okSingle);
   Add(@LNPlusD_D, stkPlus, okQWord, okDouble, okDouble);
@@ -7634,14 +7636,14 @@ begin
   Add(@NNMinusWCHR_NN, stkMinus, okLongWord, okWideChar, okLongWord);
   Add(@WCHRMinusNN_NN, stkMinus, okWideChar, okLongWord, okLongWord);
   Add(@LNMinusLN_LN, stkMinus, okQWord, okQWord, okQWord);
-  Add(@LNMinusTI_LI, stkMinus, okQWord, okShortInt, okInt64);
-  Add(@TIMinusLN_LI, stkMinus, okShortInt, okQWord, okInt64);
-  Add(@LNMinusSI_LI, stkMinus, okQWord, okSmallInt, okInt64);
-  Add(@SIMinusLN_LI, stkMinus, okSmallInt, okQWord, okInt64);
-  Add(@LNMinusNI_LI, stkMinus, okQWord, okLongInt, okInt64);
-  Add(@NIMinusLN_LI, stkMinus, okLongInt, okQWord, okInt64);
-  Add(@LNMinusLI_LI, stkMinus, okQWord, okInt64, okInt64);
-  Add(@LIMinusLN_LI, stkMinus, okInt64, okQWord, okInt64);
+  Add(@LNMinusTI_LI, stkMinus, okQWord, okShortInt, okQWord);
+  Add(@TIMinusLN_LI, stkMinus, okShortInt, okQWord, okQWord);
+  Add(@LNMinusSI_LI, stkMinus, okQWord, okSmallInt, okQWord);
+  Add(@SIMinusLN_LI, stkMinus, okSmallInt, okQWord, okQWord);
+  Add(@LNMinusNI_LI, stkMinus, okQWord, okLongInt, okQWord);
+  Add(@NIMinusLN_LI, stkMinus, okLongInt, okQWord, okQWord);
+  Add(@LNMinusLI_LI, stkMinus, okQWord, okInt64, okQWord);
+  Add(@LIMinusLN_LI, stkMinus, okInt64, okQWord, okQWord);
   Add(@LNMinusS_S, stkMinus, okQWord, okSingle, okSingle);
   Add(@SMinusLN_S, stkMinus, okSingle, okQWord, okSingle);
   Add(@LNMinusD_D, stkMinus, okQWord, okDouble, okDouble);
@@ -7824,14 +7826,14 @@ begin
   Add(@NNMulUSTR_USTR, stkAsterisk, okLongWord, okUnicodeString, okUnicodeString);
   Add(@USTRMulNN_USTR, stkAsterisk, okUnicodeString, okLongWord, okUnicodeString);
   Add(@LNMulLN_LN, stkAsterisk, okQWord, okQWord, okQWord);
-  Add(@LNMulTI_LI, stkAsterisk, okQWord, okShortInt, okInt64);
-  Add(@TIMulLN_LI, stkAsterisk, okShortInt, okQWord, okInt64);
-  Add(@LNMulSI_LI, stkAsterisk, okQWord, okSmallInt, okInt64);
-  Add(@SIMulLN_LI, stkAsterisk, okSmallInt, okQWord, okInt64);
-  Add(@LNMulNI_LI, stkAsterisk, okQWord, okLongInt, okInt64);
-  Add(@NIMulLN_LI, stkAsterisk, okLongInt, okQWord, okInt64);
-  Add(@LNMulLI_LI, stkAsterisk, okQWord, okInt64, okInt64);
-  Add(@LIMulLN_LI, stkAsterisk, okInt64, okQWord, okInt64);
+  Add(@LNMulTI_LI, stkAsterisk, okQWord, okShortInt, okQWord);
+  Add(@TIMulLN_LI, stkAsterisk, okShortInt, okQWord, okQWord);
+  Add(@LNMulSI_LI, stkAsterisk, okQWord, okSmallInt, okQWord);
+  Add(@SIMulLN_LI, stkAsterisk, okSmallInt, okQWord, okQWord);
+  Add(@LNMulNI_LI, stkAsterisk, okQWord, okLongInt, okQWord);
+  Add(@NIMulLN_LI, stkAsterisk, okLongInt, okQWord, okQWord);
+  Add(@LNMulLI_LI, stkAsterisk, okQWord, okInt64, okQWord);
+  Add(@LIMulLN_LI, stkAsterisk, okInt64, okQWord, okQWord);
   Add(@LNMulS_S, stkAsterisk, okQWord, okSingle, okSingle);
   Add(@SMulLN_S, stkAsterisk, okSingle, okQWord, okSingle);
   Add(@LNMulD_D, stkAsterisk, okQWord, okDouble, okDouble);
@@ -8196,14 +8198,14 @@ begin
   Add(@NNDivIWCHR_NN, stkDivI, okLongWord, okWideChar, okLongWord);
   Add(@WCHRDivINN_NN, stkDivI, okWideChar, okLongWord, okLongWord);
   Add(@LNDivILN_LN, stkDivI, okQWord, okQWord, okQWord);
-  Add(@LNDivITI_LI, stkDivI, okQWord, okShortInt, okInt64);
-  Add(@TIDivILN_LI, stkDivI, okShortInt, okQWord, okInt64);
-  Add(@LNDivISI_LI, stkDivI, okQWord, okSmallInt, okInt64);
-  Add(@SIDivILN_LI, stkDivI, okSmallInt, okQWord, okInt64);
-  Add(@LNDivINI_LI, stkDivI, okQWord, okLongInt, okInt64);
-  Add(@NIDivILN_LI, stkDivI, okLongInt, okQWord, okInt64);
-  Add(@LNDivILI_LI, stkDivI, okQWord, okInt64, okInt64);
-  Add(@LIDivILN_LI, stkDivI, okInt64, okQWord, okInt64);
+  Add(@LNDivITI_LI, stkDivI, okQWord, okShortInt, okQWord);
+  Add(@TIDivILN_LI, stkDivI, okShortInt, okQWord, okQWord);
+  Add(@LNDivISI_LI, stkDivI, okQWord, okSmallInt, okQWord);
+  Add(@SIDivILN_LI, stkDivI, okSmallInt, okQWord, okQWord);
+  Add(@LNDivINI_LI, stkDivI, okQWord, okLongInt, okQWord);
+  Add(@NIDivILN_LI, stkDivI, okLongInt, okQWord, okQWord);
+  Add(@LNDivILI_LI, stkDivI, okQWord, okInt64, okQWord);
+  Add(@LIDivILN_LI, stkDivI, okInt64, okQWord, okQWord);
   Add(@LNDivIS_S, stkDivI, okQWord, okSingle, okSingle);
   Add(@SDivILN_S, stkDivI, okSingle, okQWord, okSingle);
   Add(@LNDivID_D, stkDivI, okQWord, okDouble, okDouble);
@@ -8528,14 +8530,14 @@ begin
   Add(@NNModWCHR_NN, stkMod, okLongWord, okWideChar, okLongWord);
   Add(@WCHRModNN_NN, stkMod, okWideChar, okLongWord, okLongWord);
   Add(@LNModLN_LN, stkMod, okQWord, okQWord, okQWord);
-  Add(@LNModTI_LI, stkMod, okQWord, okShortInt, okInt64);
-  Add(@TIModLN_LI, stkMod, okShortInt, okQWord, okInt64);
-  Add(@LNModSI_LI, stkMod, okQWord, okSmallInt, okInt64);
-  Add(@SIModLN_LI, stkMod, okSmallInt, okQWord, okInt64);
-  Add(@LNModNI_LI, stkMod, okQWord, okLongInt, okInt64);
-  Add(@NIModLN_LI, stkMod, okLongInt, okQWord, okInt64);
-  Add(@LNModLI_LI, stkMod, okQWord, okInt64, okInt64);
-  Add(@LIModLN_LI, stkMod, okInt64, okQWord, okInt64);
+  Add(@LNModTI_LI, stkMod, okQWord, okShortInt, okQWord);
+  Add(@TIModLN_LI, stkMod, okShortInt, okQWord, okQWord);
+  Add(@LNModSI_LI, stkMod, okQWord, okSmallInt, okQWord);
+  Add(@SIModLN_LI, stkMod, okSmallInt, okQWord, okQWord);
+  Add(@LNModNI_LI, stkMod, okQWord, okLongInt, okQWord);
+  Add(@NIModLN_LI, stkMod, okLongInt, okQWord, okQWord);
+  Add(@LNModLI_LI, stkMod, okQWord, okInt64, okQWord);
+  Add(@LIModLN_LI, stkMod, okInt64, okQWord, okQWord);
   Add(@LNModS_S, stkMod, okQWord, okSingle, okSingle);
   Add(@SModLN_S, stkMod, okSingle, okQWord, okSingle);
   Add(@LNModD_D, stkMod, okQWord, okDouble, okDouble);

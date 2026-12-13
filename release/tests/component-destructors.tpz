@@ -1,0 +1,55 @@
+use Core.Diagnostics(AssertTrue);
+
+var closed := 0;
+var damaged := 0;
+var left := 0;
+
+{** A component whose destructor allocates and reads its own fields. *}
+type Box = component
+  var Id: Integer;
+  var Name: String;
+
+  destructor();
+    var parts := [Self.Name, 'x' + String(Self.Id)];
+    if parts[0] <> 'n' + String(Self.Id) then damaged += 1;
+    closed += 1;
+  end;
+end;
+
+{** A destructor that leaves early from inside a nested block. *}
+type Quick = component
+  destructor();
+    for var i := 0..3 do begin
+      if i = 1 then begin
+        left += 1;
+        exit;
+      end;
+    end;
+    left += 1000;
+  end;
+end;
+
+method Make(AId: Integer);
+  var item := Box();
+  item.Id := AId;
+  item.Name := 'n' + String(AId);
+  var other := Quick();
+end;
+
+var kept := Box();
+kept.Id := 7;
+kept.Name := 'n7';
+
+for var i := 1..40000 do begin
+  Make(i);
+  var noise := ['a' + String(i), 'b' + String(i)];
+end;
+
+var after := 5;
+
+AssertTrue(closed > 0, 'Destructors run for collected instances.');
+AssertTrue(closed <= 40000, 'Every destructor runs at most once.');
+AssertTrue(damaged = 0, 'A destructor sees the fields of its instance.');
+AssertTrue((left > 0) and (left <= 40000), 'Exit ends a destructor where it is called.');
+AssertTrue(kept.Name = 'n7', 'A referenced instance is not destructed.');
+AssertTrue(after = 5, 'The caller continues normally after destructors ran.');

@@ -6,7 +6,7 @@ unit topaz.streams;
 interface
 
 uses
-  Classes, Math, SysUtils;
+  Classes, Math, SysUtils, Topaz.ErrorMessages;
 
 type
 
@@ -109,19 +109,19 @@ begin
       Minimum := $10000;
       CodePoint := B and $07;
     end else
-      raise EConvertError.Create('Invalid UTF-8 leading byte.');
+      raise EConvertError.Create(TopazMessage(tmInvalidUTF8LeadingByte));
 
     if I + Count > Length(ABytes) then
-      raise EConvertError.Create('Incomplete UTF-8 sequence.');
+      raise EConvertError.Create(TopazMessage(tmIncompleteUTF8Sequence));
     for J := 1 to Count do begin
       B := Ord(ABytes[I + J]);
       if (B and $C0) <> $80 then
-        raise EConvertError.Create('Invalid UTF-8 continuation byte.');
+        raise EConvertError.Create(TopazMessage(tmInvalidUTF8ContinuationByte));
       CodePoint := (CodePoint shl 6) or (B and $3F);
     end;
     if (CodePoint < Minimum) or (CodePoint > $10FFFF) or
       ((CodePoint >= $D800) and (CodePoint <= $DFFF)) then
-      raise EConvertError.Create('Invalid UTF-8 code point.');
+      raise EConvertError.Create(TopazMessage(tmInvalidUTF8CodePoint));
     Inc(I, Count + 1);
   end;
   Result := UTF8Decode(ABytes);
@@ -139,7 +139,7 @@ end;
 procedure TTopazStreamHandle.AddReference;
 begin
   if FClosed then
-    raise EInvalidOperation.Create('Stream is closed.');
+    raise EInvalidOperation.Create(TopazMessage(tmStreamIsClosed));
   Inc(FReferences);
 end;
 
@@ -164,14 +164,14 @@ end;
 function TTopazStreamHandle.ReadByte(out AByte: Byte): Boolean;
 begin
   if FClosed or (Stream = nil) then
-    raise EInvalidOperation.Create('Stream is closed.');
+    raise EInvalidOperation.Create(TopazMessage(tmStreamIsClosed));
   Result := Stream.Read(AByte, SizeOf(AByte)) = SizeOf(AByte);
 end;
 
 procedure TTopazStreamHandle.WriteBytes(const ABytes; ACount: SizeInt);
 begin
   if FClosed or (Stream = nil) then
-    raise EInvalidOperation.Create('Stream is closed.');
+    raise EInvalidOperation.Create(TopazMessage(tmStreamIsClosed));
   if ACount < 0 then
     raise EArgumentOutOfRangeException.Create('ACount');
   if ACount > 0 then
@@ -187,7 +187,7 @@ var
   B: Byte;
 begin
   if FClosed or (Stream = nil) then
-    raise EInvalidOperation.Create('Stream is closed.');
+    raise EInvalidOperation.Create(TopazMessage(tmStreamIsClosed));
   if ACount < 0 then
     raise EArgumentOutOfRangeException.Create('ACount');
 
@@ -200,10 +200,10 @@ begin
       else if B in [$C2..$DF] then Extra := 1
       else if B in [$E0..$EF] then Extra := 2
       else if B in [$F0..$F4] then Extra := 3
-      else raise EConvertError.Create('Invalid UTF-8 leading byte.');
+      else raise EConvertError.Create(TopazMessage(tmInvalidUTF8LeadingByte));
       for I := 1 to Extra do begin
         if not ReadByte(B) then
-          raise EConvertError.Create('Incomplete UTF-8 sequence.');
+          raise EConvertError.Create(TopazMessage(tmIncompleteUTF8Sequence));
         Buffer.WriteBuffer(B, 1);
       end;
       Inc(Count);
@@ -223,7 +223,7 @@ var
   B: Byte;
 begin
   if FClosed or (Stream = nil) then
-    raise EInvalidOperation.Create('Stream is closed.');
+    raise EInvalidOperation.Create(TopazMessage(tmStreamIsClosed));
   Bytes := '';
   Result := False;
   while ReadByte(B) do begin
@@ -255,17 +255,17 @@ end;
 procedure TTopazCsvDialect.Validate;
 begin
   if (Delimiter = #0) or (Quote = #0) or (Escape = #0) then
-    raise EArgumentException.Create('CSV delimiter, quote and escape must be nonzero.');
+    raise EArgumentException.Create(TopazMessage(tmCSVDelimiterQuoteAndEscapeMustBe));
   if (Delimiter in [#10, #13]) or (Quote in [#10, #13]) or
     (Escape in [#10, #13]) then
-    raise EArgumentException.Create('CSV syntax characters cannot be newlines.');
+    raise EArgumentException.Create(TopazMessage(tmCSVSyntaxCharactersCannotBeNewlines));
   if (Delimiter = Quote) or (Delimiter = Escape) then
-    raise EArgumentException.Create('CSV delimiter must differ from quote and escape.');
+    raise EArgumentException.Create(TopazMessage(tmCSVDelimiterMustDifferFromQuoteAnd));
   if (MaxFieldLength < 1) or (MaxRecordLength < 1) or
      (MaxFieldLength > MaxRecordLength) then
-    raise EArgumentOutOfRangeException.Create('CSV size limits are invalid.');
+    raise EArgumentOutOfRangeException.Create(TopazMessage(tmCSVSizeLimitsAreInvalid));
   if (NewLine <> #10) and (NewLine <> #13) and (NewLine <> #13#10) then
-    raise EArgumentException.Create('CSV newline must be LF, CR or CRLF.');
+    raise EArgumentException.Create(TopazMessage(tmCSVNewlineMustBeLFCROr));
 end;
 
 constructor TTopazCsvReader.Create(AHandle: TTopazStreamHandle;
@@ -288,11 +288,11 @@ procedure TTopazCsvReader.AppendByte(ABuffer: TMemoryStream; AByte: Byte;
   ARecordBytes: SizeInt);
 begin
   if ABuffer.Size >= FDialect.MaxFieldLength then
-    raise EInvalidOperation.CreateFmt('CSV field exceeds its limit at row %d.',
-      [FRowNumber + 1]);
+    raise EInvalidOperation.Create(
+        TopazMessage(tmCSVFieldExceedsItsLimitAtRow, [FRowNumber + 1]));
   if ARecordBytes > FDialect.MaxRecordLength then
-    raise EInvalidOperation.CreateFmt('CSV record exceeds its limit at row %d.',
-      [FRowNumber + 1]);
+    raise EInvalidOperation.Create(
+        TopazMessage(tmCSVRecordExceedsItsLimitAtRow, [FRowNumber + 1]));
   ABuffer.WriteBuffer(AByte, SizeOf(AByte));
 end;
 
@@ -324,8 +324,8 @@ var
         if NextByte = 10 then begin
           Inc(RecordBytes);
           if RecordBytes > FDialect.MaxRecordLength then
-            raise EInvalidOperation.CreateFmt('CSV record exceeds its limit at row %d.',
-              [FRowNumber + 1]);
+            raise EInvalidOperation.Create(
+                TopazMessage(tmCSVRecordExceedsItsLimitAtRow, [FRowNumber + 1]));
         end else
           FHandle.Stream.Position := FHandle.Stream.Position - 1;
     end;
@@ -350,8 +350,8 @@ begin
       SawByte := True;
       Inc(RecordBytes);
       if RecordBytes > FDialect.MaxRecordLength then
-        raise EInvalidOperation.CreateFmt('CSV record exceeds its limit at row %d.',
-          [FRowNumber + 1]);
+        raise EInvalidOperation.Create(
+            TopazMessage(tmCSVRecordExceedsItsLimitAtRow, [FRowNumber + 1]));
 
       AtStart := True;
       InQuotes := False;
@@ -372,8 +372,8 @@ begin
       while not FieldDone do begin
         if not FHandle.ReadByte(B) then begin
           if InQuotes then
-            raise EInvalidOperation.CreateFmt('Unterminated quoted CSV field at row %d, column %d.',
-              [FRowNumber + 1, FieldCount + 1]);
+            raise EInvalidOperation.Create(
+                TopazMessage(tmUnterminatedQuotedCSVFieldAtRowColumn, [FRowNumber + 1, FieldCount + 1]));
           FinishField;
           RecordDone := True;
           FieldDone := True;
@@ -381,8 +381,8 @@ begin
         end;
         Inc(RecordBytes);
         if RecordBytes > FDialect.MaxRecordLength then
-          raise EInvalidOperation.CreateFmt('CSV record exceeds its limit at row %d.',
-            [FRowNumber + 1]);
+          raise EInvalidOperation.Create(
+              TopazMessage(tmCSVRecordExceedsItsLimitAtRow, [FRowNumber + 1]));
 
         if InQuotes then begin
           if B = Ord(FDialect.Escape) then begin
@@ -394,13 +394,13 @@ begin
                 FieldDone := True;
                 Continue;
               end;
-              raise EInvalidOperation.CreateFmt('Unterminated escape at row %d, column %d.',
-                [FRowNumber + 1, FieldCount + 1]);
+              raise EInvalidOperation.Create(
+                  TopazMessage(tmUnterminatedEscapeAtRowColumn, [FRowNumber + 1, FieldCount + 1]));
             end;
             Inc(RecordBytes);
             if RecordBytes > FDialect.MaxRecordLength then
-              raise EInvalidOperation.CreateFmt('CSV record exceeds its limit at row %d.',
-                [FRowNumber + 1]);
+              raise EInvalidOperation.Create(
+                  TopazMessage(tmCSVRecordExceedsItsLimitAtRow, [FRowNumber + 1]));
             if (FDialect.Escape = FDialect.Quote) and
                (NextByte = Ord(FDialect.Quote)) then begin
               AppendByte(FieldBuffer, NextByte, RecordBytes);
@@ -421,8 +421,8 @@ begin
               else if NextByte = Ord(FDialect.Escape) then
                 AppendByte(FieldBuffer, NextByte, RecordBytes)
               else
-                raise EInvalidOperation.CreateFmt('Unexpected character after quoted CSV field at row %d, column %d.',
-                  [FRowNumber + 1, FieldCount + 1]);
+                raise EInvalidOperation.Create(
+                    TopazMessage(tmUnexpectedCharacterAfterQuotedCSVFieldAt, [FRowNumber + 1, FieldCount + 1]));
             end;
           end else if B = Ord(FDialect.Quote) then begin
             InQuotes := False;
@@ -439,8 +439,8 @@ begin
             RecordDone := True;
             FieldDone := True;
           end else
-            raise EInvalidOperation.CreateFmt('Unexpected character after quoted CSV field at row %d, column %d.',
-              [FRowNumber + 1, FieldCount + 1]);
+            raise EInvalidOperation.Create(
+                TopazMessage(tmUnexpectedCharacterAfterQuotedCSVFieldAt, [FRowNumber + 1, FieldCount + 1]));
         end else if B = Ord(FDialect.Delimiter) then begin
           FinishField;
           FieldDone := True;
@@ -450,8 +450,8 @@ begin
           RecordDone := True;
           FieldDone := True;
         end else if B = Ord(FDialect.Quote) then
-          raise EInvalidOperation.CreateFmt('Quote inside unquoted CSV field at row %d, column %d.',
-            [FRowNumber + 1, FieldCount + 1])
+          raise EInvalidOperation.Create(
+              TopazMessage(tmQuoteInsideUnquotedCSVFieldAtRow, [FRowNumber + 1, FieldCount + 1]))
         else
           AppendByte(FieldBuffer, B, RecordBytes);
       end;
@@ -497,7 +497,7 @@ begin
   end;
   Encoded := UTF8Encode(Value);
   if Length(Encoded) > FDialect.MaxFieldLength then
-    raise EInvalidOperation.Create('CSV field exceeds its limit.');
+    raise EInvalidOperation.Create(TopazMessage(tmCSVFieldExceedsItsLimit));
   NeedsQuote := (Pos(FDialect.Delimiter, Encoded) > 0) or
     (Pos(FDialect.Quote, Encoded) > 0) or (Pos(#10, Encoded) > 0) or
     (Pos(#13, Encoded) > 0);
@@ -526,7 +526,7 @@ begin
     Field := EscapeField(AFields[I], AMitigateFormula);
     if Length(Line) + Length(Field) + Length(FDialect.NewLine) >
       FDialect.MaxRecordLength then
-      raise EInvalidOperation.Create('CSV record exceeds its limit.');
+      raise EInvalidOperation.Create(TopazMessage(tmCSVRecordExceedsItsLimit));
     Line := Line + Field;
   end;
   Line := Line + FDialect.NewLine;

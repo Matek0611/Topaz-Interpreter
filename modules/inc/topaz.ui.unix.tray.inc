@@ -2,6 +2,8 @@
 type
   PTopazGtkTrayMeta = ^TTopazGtkTrayMeta;
 
+  { TTopazGtkTrayMeta }
+
   TTopazGtkTrayMeta = record
     Icon: Pointer;
     Tray: PTopazUITray;
@@ -76,6 +78,8 @@ begin
   gdk_screen_get_monitor_workarea(gdk_screen_get_default(), 0, @Area);
   Result := TRect.Create(Area.x, Area.y, Area.x + Area.width, Area.y + Area.height);
 end;
+
+{ TTopazUITray }
 
 procedure TTopazUITray.Init;
 var
@@ -162,6 +166,8 @@ function TopazUIToastSupported: Boolean;
 begin
   Result := False;
 end;
+
+{ TTopazUIToast }
 
 procedure TTopazUIToast.Init;
 begin

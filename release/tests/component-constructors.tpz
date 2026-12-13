@@ -1,0 +1,54 @@
+use Core.Diagnostics(AssertTrue);
+
+{** A component whose default constructor runs on every plain instantiation. *}
+type Box = component
+  var Data: Integer;
+
+  constructor();
+    var seed := 5;
+    Self.Data := seed;
+  end;
+
+  public method Diff(AOther: auto): Integer;
+    exit(Self.Data - AOther.Data);
+  end;
+end;
+
+{** A default constructor that leaves quick from inside a nested block. *}
+type Early = component
+  var Data: Integer;
+
+  constructor();
+    for var i := 0..3 do begin
+      Self.Data := i;
+      if i = 1 then exit;
+    end;
+    Self.Data := 100;
+  end;
+end;
+
+var first := Box();
+var second := Box();
+var marker := 7;
+
+AssertTrue(first.Data = 5, 'The first module variable holds the new component.');
+AssertTrue(second.Data = 5, 'A second instance holds its own component.');
+AssertTrue(marker = 7, 'Variables declared after a construction keep their values.');
+AssertTrue(first.Diff(second) = 0, 'Methods are reachable on constructed components.');
+
+var typed: Box := Box();
+AssertTrue(typed.Data = 5, 'A typed declaration constructs exactly once.');
+
+var quick := Early();
+var after := 9;
+AssertTrue(quick.Data = 1, 'Exit ends the constructor where it is called.');
+AssertTrue(after = 9, 'The caller continues once after an quick exit.');
+
+method Build();
+  var made := Box();
+  var other := 3;
+  AssertTrue(made.Data = 5, 'Construction works inside a procedure.');
+  AssertTrue(other = 3, 'Procedure locals keep their values.');
+end;
+
+Build();

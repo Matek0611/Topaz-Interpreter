@@ -1,5 +1,3 @@
-{ Platform independent UI elements: events, layout, hit testing and default painting }
-
 function TopazUISvgLength(const AValue: String; ARelative,
   AFontSize: Double): Double; forward;
 function TopazUISvgTokens(const AData: String): TStringArray; forward;
@@ -155,7 +153,8 @@ begin
     Name := LowerCase(Trim(Copy(S, 1, P - 1)));
     Delete(S, 1, P);
     Q := Pos(')', S);
-    if Q = 0 then exit;
+    if Q = 0 then
+      exit;
     Values := TStringList.Create;
     try
       Values.Delimiter := ' ';
@@ -171,7 +170,8 @@ begin
       else if Name = 'translate' then
         ACanvas.Translate(V[0], V[1])
       else if Name = 'scale' then begin
-        if Values.Count < 2 then V[1] := V[0];
+        if Values.Count < 2 then
+          V[1] := V[0];
         ACanvas.ScaleBy(V[0], V[1]);
       end else if Name = 'rotate' then begin
         if Values.Count > 2 then begin
@@ -233,13 +233,19 @@ var
   I: SizeInt;
 begin
   S := TopazUISvgInheritedValue(ANode, 'stroke-linecap', 'butt');
-  if S = 'round' then Cap := 2
-  else if S = 'square' then Cap := 1
-  else Cap := 0;
+  if S = 'round' then
+    Cap := 2
+  else if S = 'square' then
+    Cap := 1
+  else
+    Cap := 0;
   S := TopazUISvgInheritedValue(ANode, 'stroke-linejoin', 'miter');
-  if S = 'round' then Join := 2
-  else if S = 'bevel' then Join := 1
-  else Join := 0;
+  if S = 'round' then
+    Join := 2
+  else if S = 'bevel' then
+    Join := 1
+  else
+    Join := 0;
   S := TopazUISvgInheritedValue(ANode, 'stroke-dasharray', 'none');
   if S <> 'none' then begin
     Tokens := TopazUISvgTokens(S);
@@ -397,8 +403,14 @@ begin
   Tokens := TopazUISvgTokens(AData);
   ACanvas.BeginPath;
   I := 0;
-  X := 0; Y := 0; StartX := 0; StartY := 0;
-  X1 := 0; Y1 := 0; X2 := 0; Y2 := 0;
+  X := 0;
+  Y := 0;
+  StartX := 0;
+  StartY := 0;
+  X1 := 0;
+  Y1 := 0;
+  X2 := 0;
+  Y2 := 0;
   Command := #0;
   Previous := #0;
   while I < Length(Tokens) do begin
@@ -728,7 +740,8 @@ begin
     Y := TopazUISvgNumber(String(ANode.getAttribute('cy')), '0');
     if Name = 'circle' then begin
       R := TopazUISvgNumber(String(ANode.getAttribute('r')), '0');
-      W := R; H := R;
+      W := R;
+      H := R;
     end else begin
       W := TopazUISvgNumber(String(ANode.getAttribute('rx')), '0');
       H := TopazUISvgNumber(String(ANode.getAttribute('ry')), '0');
@@ -758,7 +771,10 @@ var
   Blur, DX, DY, Opacity: Double;
   Color: TTopazUIColor;
 begin
-  Blur := 0; DX := 0; DY := 0; Opacity := 0.35;
+  Blur := 0;
+  DX := 0;
+  DY := 0;
+  Opacity := 0.35;
   Color := $00000066;
   for I := 0 to AFilter.ChildNodes.Count - 1 do begin
     Child := AFilter.ChildNodes[I];
@@ -774,7 +790,8 @@ begin
       DX := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dx')), '0');
       DY := TopazUISvgNumber(String(TDOMElement(Child).getAttribute('dy')), '0');
       ColorText := String(TDOMElement(Child).getAttribute('flood-color'));
-      if ColorText = '' then ColorText := '#000000';
+      if ColorText = '' then
+        ColorText := '#000000';
       Opacity := TopazUISvgOpacity(
         String(TDOMElement(Child).getAttribute('flood-opacity')), 0.35);
       Color := TopazUISvgScaleAlpha(TopazUISvgColor(ColorText, '#000000'), Opacity);
@@ -991,7 +1008,8 @@ begin
     if Name = 'circle' then begin
       Radius := TopazUISvgLength(String(ANode.getAttribute('r')),
         Math.Min(AViewportWidth, AViewportHeight), FontSize);
-      W := Radius; H := Radius;
+      W := Radius;
+      H := Radius;
     end else begin
       W := TopazUISvgLength(String(ANode.getAttribute('rx')),
         AViewportWidth, FontSize);
@@ -1082,7 +1100,7 @@ begin
     Root := Document.DocumentElement;
 
     if not Assigned(Root) or (LowerCase(String(Root.TagName)) <> 'svg') then
-      raise EReadError.Create('The SVG document has no root <svg> element.');
+      raise EReadError.Create(TopazMessage(tmTheSVGDocumentHasNoRootSvg));
 
     RootFontSize := TopazUISvgLength(
       TopazUISvgInheritedValue(Root, 'font-size', '12'), 12, 12);
@@ -1116,7 +1134,7 @@ begin
     end;
 
     if (W <= 0) or (H <= 0) then
-      raise EReadError.Create('The SVG document must provide width and height or a viewBox.');
+      raise EReadError.Create(TopazMessage(tmTheSVGDocumentMustProvideWidthAnd));
 
     Result := TopazUICreateImage(Ceil(W), Ceil(H));
     try
@@ -1145,6 +1163,8 @@ var
   FirstFactoryElement: PTopazUIElement;
   AbandonedElements: array of PTopazUIElement;
   AbandonedCount: SizeInt = 0;
+
+{ TTopazUIGraphic }
 
 constructor TTopazUIGraphic.Create;
 begin
@@ -1274,7 +1294,7 @@ end;
 procedure TTopazUIGraphic.SaveToFile(const AFileName: UnicodeString);
 begin
   if FHandle = nil then
-    raise EInvalidOperation.Create('Graphic is not loaded.');
+    raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
   TopazUIImageFlush(FHandle);
   TopazUISaveImage(FHandle, AFileName);
@@ -1291,7 +1311,7 @@ begin
   TempName += '.' + AExtension;
   try
     if FHandle = nil then
-      raise EInvalidOperation.Create('Graphic is not loaded.');
+      raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
     TopazUIImageFlush(FHandle);
     TopazUISaveImage(FHandle, TempName);
@@ -1317,10 +1337,12 @@ end;
 function TTopazUIGraphic.GetCanvas: PTopazUIElementCanvas;
 begin
   if FHandle = nil then
-    raise EInvalidOperation.Create('Graphic is not loaded.');
+    raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
   Result := TopazUIImageCanvas(FHandle);
 end;
+
+{ TTopazUIWindow }
 
 procedure TTopazUIWindow.SetIcon(const APath: UnicodeString);
 var
@@ -1376,7 +1398,7 @@ end;
 function TTopazUIControlModel.AllocateID: Int64;
 begin
   if NextID = High(Int64) then
-    raise EInvalidOperation.Create('Control item IDs are exhausted.');
+    raise EInvalidOperation.Create(TopazMessage(tmControlItemIDsAreExhausted));
   Result := NextID;
   Inc(NextID);
   Changed;
@@ -1567,6 +1589,8 @@ end;
 
 { TTopazUIElementStyle }
 
+{ TTopazUIScrollbarAnimation }
+
 procedure TTopazUIScrollbarAnimation.Reveal;
 begin
   VisibleUntil := GetTickCount64 + 1000;
@@ -1580,8 +1604,10 @@ var
 
   function Approach(AValue, ATarget, AStep: Double): Double;
   begin
-    if AValue < ATarget then Result := Math.Min(ATarget, AValue + AStep)
-    else Result := Math.Max(ATarget, AValue - AStep);
+    if AValue < ATarget then
+      Result := Math.Min(ATarget, AValue + AStep)
+    else
+      Result := Math.Max(ATarget, AValue - AStep);
   end;
 
 begin
@@ -1614,6 +1640,8 @@ begin
     (Opacity > 0) or (Now < VisibleUntil);
 end;
 
+{ TTopazUIScrollbarStyle }
+
 procedure TTopazUIScrollbarStyle.Init;
 begin
   Width := swAuto;
@@ -1633,6 +1661,8 @@ begin
     Result := Pixels;
   end;
 end;
+
+{ TTopazUIElementStyle }
 
 procedure TTopazUIElementStyle.Init;
 begin
@@ -1775,8 +1805,6 @@ begin
   Style.GridRows := nil;
   Text.Parts := nil;
 end;
-
-{ Element helpers }
 
 procedure ApplyControlDefaults(AElement: PTopazUIElement; AControl: TTopazUIControlKind);
 begin
@@ -2075,7 +2103,8 @@ var
 begin
   if not Assigned(Window) or (Window^.Base.Handle = 0) then
     exit;
-  if Window^.ElementUpdateDepth > 0 then exit;
+  if Window^.ElementUpdateDepth > 0 then
+    exit;
 
   R := AbsoluteBounds;
   InvalidateWindowRect(Window, R.Inflate(2, 2));
@@ -2096,7 +2125,8 @@ end;
 procedure TTopazUIElement.InvalidatePaint;
 begin
   if not Assigned(Window) or (Window^.Base.Handle = 0) or
-    (Window^.ElementUpdateDepth > 0) then exit;
+    (Window^.ElementUpdateDepth > 0) then
+    exit;
   InvalidateWindowRect(Window, AbsoluteBounds.Inflate(2, 2));
 end;
 
@@ -2106,10 +2136,11 @@ var
   Bounds: TTopazUIRect;
 begin
   if (AWidth <= 0) or (AHeight <= 0) then
-    raise EInvalidOperation.Create('Invalid element invalidation area.');
+    raise EInvalidOperation.Create(TopazMessage(tmInvalidElementInvalidationArea));
 
   if not Assigned(Window) or (Window^.Base.Handle = 0) or
-    (Window^.ElementUpdateDepth > 0) then exit;
+    (Window^.ElementUpdateDepth > 0) then
+    exit;
   if Properties.Kind = ekNative then begin
     Invalidate;
     exit;
@@ -2179,8 +2210,6 @@ begin
 
   Window := nil;
 end;
-
-{ Layout }
 
 function MarginH(E: PTopazUIElement): Double; inline;
 begin
@@ -2403,6 +2432,9 @@ begin
 end;
 
 type
+
+  { TTopazUIGridPlace }
+
   TTopazUIGridPlace = record
     Col, Row, ColSpan, RowSpan: Integer;
   end;
@@ -2743,6 +2775,9 @@ begin
 end;
 
 type
+
+  { TFlexItem }
+
   TFlexItem = record
     P: PTopazUIElement;
     Main, Cross: Double;
@@ -3223,7 +3258,6 @@ procedure LayoutNode(E: PTopazUIElement; BW, BH: Double; AutoH: Boolean);
 var
   CW, CH, ContentW, ContentH, Total: Double;
 begin
-  // Sizing and placement can visit the same subtree with identical constraints.
   if E^.FLayoutValid and (E^.FLayoutWidth = BW) and
     (E^.FLayoutHeight = BH) and (E^.FLayoutAutoHeight = AutoH) then
       exit;
@@ -3272,10 +3306,14 @@ begin
   E^.Properties.ContentHeight := ContentH + InsetV(E);
 
   with E^.Properties do begin
-    if ContentWidth - BW < 1 then ScrollX := 0
-    else ScrollX := Math.Max(0, Math.Min(ScrollX, ContentWidth - BW));
-    if ContentHeight - BH < 1 then ScrollY := 0
-    else ScrollY := Math.Max(0, Math.Min(ScrollY, ContentHeight - BH));
+    if ContentWidth - BW < 1 then
+      ScrollX := 0
+    else
+      ScrollX := Math.Max(0, Math.Min(ScrollX, ContentWidth - BW));
+    if ContentHeight - BH < 1 then
+      ScrollY := 0
+    else
+      ScrollY := Math.Max(0, Math.Min(ScrollY, ContentHeight - BH));
   end;
 
   E^.FLayoutValid := True;
@@ -3361,12 +3399,14 @@ var
   var
     Mid, L, R, K: SizeInt;
   begin
-    if ARight - ALeft < 2 then exit;
+    if ARight - ALeft < 2 then
+      exit;
     Mid := ALeft + (ARight - ALeft) div 2;
     Sort(ALeft, Mid);
     Sort(Mid, ARight);
     if Result[Mid - 1]^.Properties.Style.ZIndex <=
-      Result[Mid]^.Properties.Style.ZIndex then exit;
+      Result[Mid]^.Properties.Style.ZIndex then
+      exit;
     L := ALeft;
     R := Mid;
     for K := ALeft to ARight - 1 do
@@ -3378,7 +3418,8 @@ var
         Scratch[K] := Result[R];
         Inc(R);
       end;
-    for K := ALeft to ARight - 1 do Result[K] := Scratch[K];
+    for K := ALeft to ARight - 1 do
+      Result[K] := Scratch[K];
   end;
 
 begin
@@ -3444,23 +3485,33 @@ var
       TTopazUIColor(Round((AColor and $FF) * Math.Max(0, Math.Min(1, AAlpha))));
   end;
 begin
-  if (ATrack.Width <= 0) or (ATrack.Height <= 0) or (AOpacity <= 0) then exit;
+  if (ATrack.Width <= 0) or (ATrack.Height <= 0) or (AOpacity <= 0) then
+    exit;
   TrackColor := AStyle.TrackColor;
   ThumbColor := AStyle.ThumbColor;
   if AStyle.AutoColor then begin
     if Assigned(ACanvas.Window) and (weDark in ACanvas.Window^.Effects) then begin
       TrackColor := $2C2C2CF5;
-      if APressed then ThumbColor := $FFFFFFCC
-      else if AHovered then ThumbColor := $FFFFFFB3
-      else ThumbColor := $FFFFFF99;
+      if APressed then
+        ThumbColor := $FFFFFFCC
+      else if AHovered then
+        ThumbColor := $FFFFFFB3
+      else
+        ThumbColor := $FFFFFF99;
     end else begin
       TrackColor := $F3F3F3F5;
-      if APressed then ThumbColor := $00000099
-      else if AHovered then ThumbColor := $00000080
-      else ThumbColor := $00000073;
+      if APressed then
+        ThumbColor := $00000099
+      else if AHovered then
+        ThumbColor := $00000080
+      else
+        ThumbColor := $00000073;
     end;
   end;
-  if AVertical then Size := ATrack.Width else Size := ATrack.Height;
+  if AVertical then
+    Size := ATrack.Width
+  else
+    Size := ATrack.Height;
   Brush.SetSolid(Fade(TrackColor, AOpacity * AExpansion));
   ACanvas.FillRoundRect(ATrack, Size / 2, Brush);
   Thumb := AThumb;
@@ -3475,7 +3526,8 @@ begin
   end;
   Brush.SetSolid(Fade(ThumbColor, AOpacity));
   ACanvas.FillRoundRect(Thumb, Size / 4, Brush);
-  if AExpansion <= 0 then exit;
+  if AExpansion <= 0 then
+    exit;
   ThumbColor := Fade(ThumbColor, AOpacity * AExpansion);
   if AVertical then begin
     Center := (ATrack.Left + ATrack.Right) / 2;
@@ -3511,25 +3563,30 @@ var
 begin
   Result := False;
   if not E^.Properties.ScrollBars or
-    (E^.Properties.Style.Overflow <> ovScroll) then exit;
+    (E^.Properties.Style.Overflow <> ovScroll) then
+    exit;
   W := E^.Base.Box.Width;
   H := E^.Base.Box.Height;
   Size := E^.Properties.Style.Scrollbar.Thickness;
-  if Size <= 0 then exit;
+  if Size <= 0 then
+    exit;
   if AVertical then begin
     ViewLength := H;
     ContentLength := E^.Properties.ContentHeight;
     Offset := E^.Properties.ScrollY;
-    if E^.Properties.ContentWidth > W + 1 then H := Math.Max(0, H - Size);
+    if E^.Properties.ContentWidth > W + 1 then
+      H := Math.Max(0, H - Size);
     ATrack := TTopazUIRect.Bounds(Math.Max(0, W - Size), 0, Math.Min(Size, W), H);
   end else begin
     ViewLength := W;
     ContentLength := E^.Properties.ContentWidth;
     Offset := E^.Properties.ScrollX;
-    if E^.Properties.ContentHeight > H + 1 then W := Math.Max(0, W - Size);
+    if E^.Properties.ContentHeight > H + 1 then
+      W := Math.Max(0, W - Size);
     ATrack := TTopazUIRect.Bounds(0, Math.Max(0, H - Size), W, Math.Min(Size, H));
   end;
-  if (ContentLength <= ViewLength + 1) or (W <= 0) or (H <= 0) then exit;
+  if (ContentLength <= ViewLength + 1) or (W <= 0) or (H <= 0) then
+    exit;
   ScrollbarGeometry(ATrack, AVertical, ContentLength, ViewLength, Offset, ATrack, AThumb);
   Result := True;
 end;
@@ -3555,7 +3612,8 @@ begin
     (ElementScrollBar(@Self, False, Track, Thumb) and Track.Contains(AX, AY)) then
     exit(@Self);
   if (Properties.Control = ckGroupBox) and (ElemText(@Self) <> '') and
-    (AY < InsetTop(@Self)) then exit(@Self);
+    (AY < InsetTop(@Self)) then
+    exit(@Self);
 
   if Properties.Style.Overflow = ovScroll then begin
     LX += Properties.ScrollX;
@@ -3579,8 +3637,6 @@ begin
 
   Result := @Self;
 end;
-
-{ Painting }
 
 function IsTransparentBrush(const ABrush: TTopazUIElementShapeBrush): Boolean;
 begin
@@ -3631,7 +3687,6 @@ begin
         if Assigned(Image) then
           ACanvas.DrawImage(Image, Inner);
       ckSwitch: begin
-        // WinUI ToggleSwitch: 40x20 track, 12px knob
         Track := Math.Min(H, 20);
         Y := (H - Track) / 2;
         if Checked then begin
@@ -3673,7 +3728,8 @@ begin
       end;
       ckTabView: begin
         Cur := BW;
-        ACanvas.DrawLine(0, TABVIEW_HEADER_HEIGHT - 0.5, W, TABVIEW_HEADER_HEIGHT - 0.5, TOPAZ_COLOR_BORDER, 1);
+        ACanvas.DrawLine(0, TABVIEW_HEADER_HEIGHT - 0.5, W, TABVIEW_HEADER_HEIGHT - 0.5, TOPAZ_COLOR_BORDER,
+          1);
 
         for I := 0 to High(Items) do begin
           Block := MakeTextBlock(Items[I], IfThen(I = SelectedIndex, TOPAZ_COLOR_ACCENT, TOPAZ_COLOR_TEXT),
@@ -3707,15 +3763,11 @@ begin
   if not Properties.Visible or (Properties.Style.Display = udNone) then
     exit;
 
-  // Self-painting is clipped to the element box (plus the 2px invalidation
-  // margin), so skip it when outside the damage; children may still overflow.
   {$IFDEF Windows}
   PaintSelf := (ADirty.Width > 0) and (ADirty.Height > 0) and
     ADirty.Intersects(TTopazUIRect.Bounds(-2, -2, Base.Box.Width + 4,
       Base.Box.Height + 4));
   {$ELSE}
-  // AppKit dirty rects (layer-backed and custom-painted views) don't always
-  // match element coordinates, so always paint the element itself there.
   PaintSelf := True;
   {$ENDIF}
 
@@ -3797,7 +3849,8 @@ begin
 
   for I := 0 to High(Kids) do begin
     if (Kids[I]^.Properties.Kind = ekNative) and (Kids[I]^.Base.Handle <> 0) and
-      not Kids[I]^.Properties.Container then continue;
+      not Kids[I]^.Properties.Container then
+      continue;
     Idx := -1;
     if (Properties.Control = ckTabView) and
       (Properties.SelectedIndex >= 0) and (Properties.SelectedIndex < Length(Children)) and
@@ -3814,12 +3867,14 @@ begin
       Kids[I]^.Base.Box.Top, Kids[I]^.Base.Box.Width, Kids[I]^.Base.Box.Height);
     if (ChildDirty.Width <= 0) or (ChildDirty.Height <= 0) or
       not ChildDirty.Intersects(ChildBounds) then begin
-      if Kids[I]^.Properties.Style.Overflow <> ovVisible then continue;
+      if Kids[I]^.Properties.Style.Overflow <> ovVisible then
+        continue;
       if (Length(Kids[I]^.Children) = 0) and
         (Kids[I]^.Properties.Control in [ckLabel, ckImage, ckSeparator, ckSwitch]) and
         not Kids[I]^.Base.Handlers.Has('beforepaint') and
         not Kids[I]^.Base.Handlers.Has('paint') and
-        not Kids[I]^.Base.Handlers.Has('afterpaint') then continue;
+        not Kids[I]^.Base.Handlers.Has('afterpaint') then
+        continue;
     end;
 
     Canvas.Save;
@@ -3830,7 +3885,6 @@ begin
   end;
 
   Canvas.Restore;
-
 
   if Base.Handlers.Has('afterpaint') then begin
     Ev := TTopazUIEvent.Create(uieAfterPaint, @Self);
@@ -3866,7 +3920,6 @@ class procedure TTopazUIElementFactory.FreeDetached;
 var
   Element: PTopazUIElement;
 begin
-  // Factory-created trees without a window are owned until application reset.
   AbandonedElements := nil;
   AbandonedCount := 0;
   Element := FirstFactoryElement;
@@ -4054,8 +4107,6 @@ begin
   Result := New(ckGroupBox, ATitle);
 end;
 
-{ TTopazUIElementCanvas: path building }
-
 procedure AddPathCommand(var ACanvas: TTopazUIElementCanvas; AKind: TTopazUICanvasPathKind;
   AX1, AY1, AX2, AY2, AX3, AY3: Double);
 var
@@ -4070,6 +4121,8 @@ begin
   Cmd.Y3 := AY3;
   Insert(Cmd, ACanvas.Path, Length(ACanvas.Path));
 end;
+
+{ TTopazUIElementCanvas }
 
 procedure TTopazUIElementCanvas.BeginPath;
 begin
@@ -4194,7 +4247,7 @@ begin
     Result := TTopazUIRect.Bounds(MinX, MinY, MaxX - MinX, MaxY - MinY);
 end;
 
-{ TTopazUIWindow: element tree }
+{ TTopazUIWindow }
 
 procedure TTopazUIWindow.InitElements(ASelf: PTopazUIWindow);
 begin
@@ -4277,9 +4330,10 @@ end;
 procedure TTopazUIWindow.EndUpdate;
 begin
   if ElementUpdateDepth = 0 then
-    raise EInvalidOperation.Create('EndUpdate requires a matching BeginUpdate.');
+    raise EInvalidOperation.Create(TopazMessage(tmEndUpdateRequiresAMatchingBeginUpdate));
   Dec(ElementUpdateDepth);
-  if ElementUpdateDepth = 0 then LayoutElements;
+  if ElementUpdateDepth = 0 then
+    LayoutElements;
 end;
 
 procedure WindowLayoutPass(AWindow: PTopazUIWindow; AGeometryOnly, AClear: Boolean);
@@ -4292,19 +4346,22 @@ var
 begin
   if not AWindow^.Base.Initialized or (AWindow^.ElementUpdateDepth > 0) then
     exit;
-  if not AGeometryOnly then AWindow^.LayoutRequested := False;
+  if not AGeometryOnly then
+    AWindow^.LayoutRequested := False;
 
   Client := WindowClientRect(AWindow);
 
   {$ifdef Windows}
-  if not AGeometryOnly then Win32PrepareTabLayout(AWindow);
+  if not AGeometryOnly then
+    Win32PrepareTabLayout(AWindow);
   {$endif}
   Root.Init(ckContainer);
   Root.Children := AWindow^.Elements;
   Root.Base.Box.Width := Round(Client.Width);
   Root.Base.Box.Height := Round(Client.Height);
   Root.Properties.Style.Display := udBlock;
-  if AClear then ClearLayoutMeasurements(@Root);
+  if AClear then
+    ClearLayoutMeasurements(@Root);
   LayoutNode(@Root, Client.Width, Client.Height, False);
 
   {$ifdef Windows}
@@ -4333,8 +4390,10 @@ begin
     while Assigned(Cur) do begin
       Cur^.FLayoutValid := False;
       Cur^.FMaxContentWidthValid := False;
-      if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement
-      else Cur := nil;
+      if Cur^.ParentType = eptElement then
+        Cur := Cur^.ParentElement
+      else
+        Cur := nil;
     end;
   end else
     for I := 0 to High(Elements) do begin
@@ -4342,9 +4401,11 @@ begin
       Elements[I]^.FMaxContentWidthValid := False;
     end;
 
-  if not Base.Initialized or LayoutRequested then exit;
+  if not Base.Initialized or LayoutRequested then
+    exit;
   LayoutRequested := True;
-  if ElementUpdateDepth > 0 then exit;
+  if ElementUpdateDepth > 0 then
+    exit;
   PlatformElementsChanged(@Self);
 end;
 
@@ -4368,7 +4429,8 @@ var
     J: SizeInt;
     Ev: TTopazUIEvent;
   begin
-    if not Assigned(AElement) then exit;
+    if not Assigned(AElement) then
+      exit;
     if AElement^.Properties.FrameRequested and AElement^.Base.Handlers.Has('animationframe') then begin
       AElement^.Properties.FrameRequested := False;
       Ev := TTopazUIEvent.Create(uieAnimationFrame, AElement);
@@ -4510,7 +4572,8 @@ begin
       if ((ADeltaY < 0) and (Result^.Properties.ScrollY < MaxY)) or
         ((ADeltaY > 0) and (Result^.Properties.ScrollY > 0)) or
         ((ADeltaX < 0) and (Result^.Properties.ScrollX < MaxX)) or
-        ((ADeltaX > 0) and (Result^.Properties.ScrollX > 0)) then exit;
+        ((ADeltaX > 0) and (Result^.Properties.ScrollX > 0)) then
+        exit;
     end;
 
     if Result^.ParentType = eptElement then
@@ -4579,9 +4642,12 @@ begin
     not E^.Base.Handlers.Has('beforepaint') and
     not E^.Base.Handlers.Has('afterpaint') and
     not E^.Base.Handlers.Has('mouseenter') and
-    not E^.Base.Handlers.Has('mouseleave') then exit;
-  if (E^.Properties.Kind = ekNative) and not AScrollbarHovered then E^.Invalidate
-  else E^.InvalidatePaint;
+    not E^.Base.Handlers.Has('mouseleave') then
+    exit;
+  if (E^.Properties.Kind = ekNative) and not AScrollbarHovered then
+    E^.Invalidate
+  else
+    E^.InvalidatePaint;
 end;
 
 function TTopazUIWindow.RouteEvent(AEvent: PTopazUIEvent): Boolean;
@@ -4604,7 +4670,8 @@ var
     DragAxis := E^.Properties.ScrollDragAxis;
     E^.Properties.ScrollAnimating := False;
     Origin := E^.AbsoluteOrigin;
-    if not ElementScrollBar(E, DragAxis = 1, Track, Thumb) then exit;
+    if not ElementScrollBar(E, DragAxis = 1, Track, Thumb) then
+      exit;
     if DragAxis = 1 then begin
       Coordinate := AEvent^.LocalPosition.Y - Origin.Y;
       ArrowSize := Math.Min(Track.Width, Track.Height / 2);
@@ -4616,14 +4683,17 @@ var
       Travel := Track.Width - ArrowSize * 2 - Thumb.Width;
       Extent := E^.Properties.ContentWidth - E^.Base.Box.Width;
     end;
-    if Travel <= 0 then exit;
+    if Travel <= 0 then
+      exit;
     NewOffset := Math.Max(0, Math.Min(Extent,
       (Coordinate - ArrowSize - E^.Properties.ScrollDragOffset) * Extent / Travel));
     if DragAxis = 1 then begin
-      if E^.Properties.ScrollY = NewOffset then exit;
+      if E^.Properties.ScrollY = NewOffset then
+        exit;
       E^.Properties.ScrollY := NewOffset;
     end else begin
-      if E^.Properties.ScrollX = NewOffset then exit;
+      if E^.Properties.ScrollX = NewOffset then
+        exit;
       E^.Properties.ScrollX := NewOffset;
     end;
     RefreshScrolledElement(E);
@@ -4646,7 +4716,10 @@ begin
         DragOriginY := AEvent^.LocalPosition.Y;
         break;
       end;
-      if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement else Cur := nil;
+      if Cur^.ParentType = eptElement then
+        Cur := Cur^.ParentElement
+      else
+        Cur := nil;
     end;
   end;
 
@@ -4656,7 +4729,8 @@ begin
         if AEvent^.MouseButtons and 1 <> 0 then begin
           if not DragActive and
             ((Math.Max(AEvent^.LocalPosition.X - DragOriginX, DragOriginX - AEvent^.LocalPosition.X) > 4) or
-             (Math.Max(AEvent^.LocalPosition.Y - DragOriginY, DragOriginY - AEvent^.LocalPosition.Y) > 4)) then begin
+             (Math.Max(AEvent^.LocalPosition.Y - DragOriginY,
+             DragOriginY - AEvent^.LocalPosition.Y) > 4)) then begin
             DragActive := True;
             DragTarget := nil;
             DragAccepted := False;
@@ -4675,7 +4749,10 @@ begin
             while Assigned(Cur) do begin
               if Cur^.Base.Handlers.Has('drop') or Cur^.Base.Handlers.Has('dragover') then
                 break;
-              if Cur^.ParentType = eptElement then Cur := Cur^.ParentElement else Cur := nil;
+              if Cur^.ParentType = eptElement then
+                Cur := Cur^.ParentElement
+              else
+                Cur := nil;
             end;
             if Cur <> DragTarget then begin
               if Assigned(DragTarget) then begin
@@ -4743,7 +4820,8 @@ begin
       end;
       uieMouseUp: begin
         PressedElement^.Properties.ScrollDragAxis := 0;
-        if Hit <> PressedElement then PressedElement^.Properties.ScrollHoverAxis := 0;
+        if Hit <> PressedElement then
+          PressedElement^.Properties.ScrollHoverAxis := 0;
         PressedElement^.Invalidate;
         PressedElement := nil;
         exit(True);
@@ -4771,11 +4849,16 @@ begin
           ArrowSize := Math.Min(Track.Height, Track.Width / 2);
         end;
         if (Coordinate < ArrowSize) or (Coordinate >= Travel - ArrowSize) then begin
-          if Coordinate < ArrowSize then NewOffset -= 40 else NewOffset += 40;
+          if Coordinate < ArrowSize then
+            NewOffset -= 40
+          else
+            NewOffset += 40;
           NewOffset := Math.Max(0, Math.Min(Extent, NewOffset));
           Hit^.Properties.ScrollAnimating := False;
-          if Axis = 1 then Hit^.Properties.ScrollY := NewOffset
-          else Hit^.Properties.ScrollX := NewOffset;
+          if Axis = 1 then
+            Hit^.Properties.ScrollY := NewOffset
+          else
+            Hit^.Properties.ScrollX := NewOffset;
           RefreshScrolledElement(Hit);
           Ev := TTopazUIEvent.Create(uieScroll, Hit);
           Hit^.Dispatch(@Ev);

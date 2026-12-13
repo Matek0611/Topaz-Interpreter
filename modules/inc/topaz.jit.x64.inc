@@ -103,8 +103,8 @@ end;
 procedure TTopazX64Emitter.AddFuncInit(AContext: TTopazIRFunctionContext);
 begin
   AddCodeBytes(FOutput, [
-    $55, // push rbp
-    $48, $89, $E5 // mov rbp, rsp
+    $55,
+    $48, $89, $E5
   ]);
 
 end;
@@ -112,8 +112,8 @@ end;
 procedure TTopazX64Emitter.AddReturn;
 begin
   AddCodeBytes(FOutput, [
-    $C9, // leave
-    $C3  // ret
+    $C9,
+    $C3
   ]);
 end;
 
@@ -126,6 +126,9 @@ const
   {$endif}
   FLOAT_POOL: array[0..9] of Byte = (6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
 type
+
+  { TCandidate }
+
   TCandidate = record
     Slot: Int32;
     Weight: Int64;
@@ -328,7 +331,7 @@ begin
      dtArrayInt32, dtArrayDouble]) or AData.Ref then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
       TTopazSourcePosition.Empty, secCustom,
-      ['Unsupported native value type.']);
+      [TopazMessage(tmUnsupportedNativeValueType)]);
 end;
 
 function TTopazX64Emitter.FrameOffset(const AData: TTopazIRData): SizeInt;
@@ -345,8 +348,10 @@ begin
       else
         Result := -8 * (Int32(AData.Imm) + 1);
     dlStack: Result := -8 * (INTEGER_REGISTERS + FLOAT_REGISTERS + Int32(AData.Imm) + 1);
-    else raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-      TTopazSourcePosition.Empty, secCustom, ['Invalid native variable location.']);
+    else
+      raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+        TTopazSourcePosition.Empty, secCustom, [
+            TopazMessage(tmInvalidNativeVariableLocation)]);
   end;
 end;
 
@@ -357,7 +362,7 @@ begin
   CheckData(AData);
   if AData.Typ in [dtSingle, dtDouble] then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-      TTopazSourcePosition.Empty, secCustom, ['Expected a native integer.']);
+      TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmExpectedANativeInteger)]);
   if AData.Loc = dlImmediate then begin
     AddCodeBytes(FOutput, [$48, $B8]);
     Emit64(FOutput, AData.Imm);
@@ -384,7 +389,7 @@ begin
   CheckData(AData);
   if AData.Typ in [dtSingle, dtDouble] then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-      TTopazSourcePosition.Empty, secCustom, ['Expected a native integer.']);
+      TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmExpectedANativeInteger)]);
   if AData.Typ = dtInt32 then
     AddCodeBytes(FOutput, [$48, $63, $C0]);
   if AData.Typ = dtBoolean then
@@ -437,7 +442,7 @@ begin
   CheckData(AData);
   if not (AData.Typ in [dtSingle, dtDouble]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-      TTopazSourcePosition.Empty, secCustom, ['Expected a native Double.']);
+      TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmExpectedANativeDouble)]);
   if AData.Typ = dtSingle then begin
     AddCodeBytes(FOutput, [$F2, $0F, $5A, $C0]);
     AddCodeBytes(FOutput, [$F3, $0F, $11, $85]);
@@ -634,7 +639,8 @@ var
       Helper := nil;
     if not Assigned(Helper) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-        TTopazSourcePosition.Empty, secCustom, ['Unsupported native array access.']);
+        TTopazSourcePosition.Empty, secCustom, [
+            TopazMessage(tmUnsupportedNativeArrayAccess)]);
     LoadRAX(Instruction.Src1);
     AddCodeBytes(FOutput, [$48, $89, {$ifdef Windows}$C1{$else}$C7{$endif}]);
     if Instruction.Code = opArrayRead then begin
@@ -720,7 +726,8 @@ begin
       opSelfArg: begin
         if Instruction.Dest.Imm > High(ArgFloat) then
           raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-            TTopazSourcePosition.Empty, secCustom, ['Too many native call arguments.']);
+            TTopazSourcePosition.Empty, secCustom, [
+                TopazMessage(tmTooManyNativeCallArguments)]);
         ArgFloat[Instruction.Dest.Imm] := Instruction.Src1.Typ in [dtSingle, dtDouble];
         ArgCount := Instruction.Dest.Imm + 1;
         if Instruction.Src1.Typ in [dtSingle, dtDouble] then begin
@@ -761,7 +768,8 @@ begin
         SlotCount := INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize;
         if SlotCount > TOPAZ_GENERATOR_QWORDS - TOPAZ_GENERATOR_SLOTS_AT then
           raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-            TTopazSourcePosition.Empty, secCustom, ['Native generator is too large.']);
+            TTopazSourcePosition.Empty, secCustom, [
+                TopazMessage(tmNativeGeneratorIsTooLarge)]);
         AddCodeBytes(FOutput, [$48, $8B, $85]);
         Emit32(FOutput, UInt32(SlotDisplacement(Instruction.Src1)));
         for k := 0 to SlotCount - 1 do begin
@@ -838,6 +846,13 @@ begin
             EmitAbortOnError;
           end else
             FloatBinary;
+        end else if (Instruction.Code in [opDiv, opMod]) and
+          (Instruction.Dest.Typ = dtUInt64) then begin
+          if Instruction.Code = opDiv then
+            EmitCallHelper(@NativeUnsignedDivide, False)
+          else
+            EmitCallHelper(@NativeUnsignedModulo, False);
+          EmitAbortOnError;
         end else if Instruction.Code in [opDiv, opMod] then
           EmitIntegerDivision
         else if Instruction.Code = opPow then begin
@@ -873,6 +888,8 @@ begin
             EmitCallHelper(@NativeShiftRight32, False);
         end else if Instruction.Code = opShl then
           EmitCallHelper(@NativeShiftLeft64, False)
+        else if Instruction.Dest.Typ in [dtInt8, dtInt16, dtInt64] then
+          EmitCallHelper(@NativeShiftRightSigned64, False)
         else
           EmitCallHelper(@NativeShiftRight64, False);
       end;
@@ -924,9 +941,10 @@ begin
         Inc(PatchCount);
         Emit32(FOutput, 0);
       end;
-      else raise ETopazSyntaxError.Create(
-        TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secCustom,
-        ['Native code generation does not support this operation.']);
+      else
+        raise ETopazSyntaxError.Create(
+          TTopazSourcePosition.Empty, TTopazSourcePosition.Empty, secCustom,
+          [TopazMessage(tmNativeCodeGenerationDoesNotSupportThis)]);
     end;
   end;
   Offsets[AContext.Instructions.Size] := Length(FOutput);
@@ -935,11 +953,11 @@ begin
   for i := 0 to PatchCount - 1 do begin
     if (PatchTargets[i] < 0) or (PatchTargets[i] > AContext.Instructions.Size) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-        TTopazSourcePosition.Empty, secCustom, ['Invalid native branch target.']);
+        TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmInvalidNativeBranchTarget)]);
     RelativeOffset := Offsets[PatchTargets[i]] - (PatchPositions[i] + 4);
     if (RelativeOffset < Low(Int32)) or (RelativeOffset > High(Int32)) then
       raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-        TTopazSourcePosition.Empty, secCustom, ['Native branch is out of range.']);
+        TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmNativeBranchIsOutOfRange)]);
     PInt32(@FOutput[PatchPositions[i]])^ := RelativeOffset;
   end;
 end;
@@ -957,10 +975,9 @@ var
   begin
     if StackSize <= 127 then
       AddCodeBytes(FOutput, [
-        $48, $83, $EC, UInt8(StackSize) // sub rsp, imm8
+        $48, $83, $EC, UInt8(StackSize)
       ])
     else begin
-      // sub rsp, imm32
       AddCodeBytes(FOutput, [$48, $81, $EC]);
       Emit32(FOutput, StackSize);
     end;
@@ -970,10 +987,9 @@ var
   begin
     if StackSize <= 127 then
       AddCodeBytes(FOutput, [
-        $48, $83, $C4, UInt8(StackSize) // add rsp, imm8
+        $48, $83, $C4, UInt8(StackSize)
       ])
     else begin
-      // add rsp, imm32
       AddCodeBytes(FOutput, [$48, $81, $C4]);
       Emit32(FOutput, StackSize);
     end;
@@ -985,7 +1001,7 @@ begin
   if not (AContext.ReturnType in [dtUnused, dtInt32, dtInt64, dtSingle, dtDouble,
     dtBoolean]) then
     raise ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
-      TTopazSourcePosition.Empty, secCustom, ['Unsupported native return type.']);
+      TTopazSourcePosition.Empty, secCustom, [TopazMessage(tmUnsupportedNativeReturnType)]);
 
   FSaveBase := -8 * Int32(INTEGER_REGISTERS + FLOAT_REGISTERS + AContext.StackSize + 1);
   StackSize := (-FSaveBase + 216 + 96 + 15) and not 15;

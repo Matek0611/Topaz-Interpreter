@@ -1,0 +1,154 @@
+use Core.Diagnostics(AssertTrue);
+use Core.GPU(*);
+
+{** 64-bit values and 64-bit array indexes inside a kernel. *}
+@Kernel([64, 1, 1])
+function Mix(Values: array of Integer, Scale: LongInteger): array of Integer;
+  var J: LongInteger := GlobalThreadIndex();
+  var X: LongInteger := Values[J];
+  var Wide: LongInteger := X * Scale + 5000000000;
+  var Count: Integer := 100000;
+  Wide := Wide + Count * 70000;
+  if Wide > 4294967296 then
+    Wide -= Values[J - 1];
+  var Part: Integer := (Wide shr 16) mod 1000003;
+  Result[J] := Part;
+end;
+
+@Native
+function MixNative(Value: Integer, Previous: Integer, Scale: LongInteger): Integer;
+  var X: LongInteger := Value;
+  var Wide: LongInteger := X * Scale + 5000000000;
+  var Count: Integer := 100000;
+  Wide := Wide + Count * 70000;
+  if Wide > 4294967296 then
+    Wide -= Previous;
+  var Part: Integer := (Wide shr 16) mod 1000003;
+  Result := Part;
+end;
+
+@Kernel([1, 1, 1])
+function KSingle(A: LongInteger): Single;
+  Result := A;
+end;
+
+@Native
+function NSingle(A: LongInteger): Single;
+  Result := A;
+end;
+
+@Kernel([1, 1, 1])
+function KDouble(A: LongInteger): Double;
+  Result := A;
+end;
+
+@Native
+function NDouble(A: LongInteger): Double;
+  Result := A;
+end;
+
+@Kernel([1, 1, 1])
+function KSum(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A + B;
+end;
+
+@Native
+function NSum(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A + B;
+end;
+
+@Kernel([1, 1, 1])
+function KDifference(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A - B;
+end;
+
+@Native
+function NDifference(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A - B;
+end;
+
+@Kernel([1, 1, 1])
+function KProduct(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A * B;
+end;
+
+@Native
+function NProduct(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A * B;
+end;
+
+@Kernel([1, 1, 1])
+function KQuotient(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A div B;
+end;
+
+@Native
+function NQuotient(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A div B;
+end;
+
+@Kernel([1, 1, 1])
+function KRemainder(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A mod B;
+end;
+
+@Native
+function NRemainder(A: LongInteger, B: LongInteger): LongInteger;
+  Result := A mod B;
+end;
+
+var A0: LongInteger := 123456789012345;
+var B0: LongInteger := -987654321;
+AssertTrue(KSum(A0, B0) = NSum(A0, B0), 'A 64-bit sum matches native code.');
+AssertTrue(KDifference(A0, B0) = NDifference(A0, B0), 'A 64-bit difference matches native code.');
+AssertTrue(KProduct(A0, B0) = NProduct(A0, B0), 'A 64-bit product matches native code.');
+AssertTrue(KQuotient(A0, B0) = NQuotient(A0, B0), 'A 64-bit quotient matches native code.');
+AssertTrue(KRemainder(A0, B0) = NRemainder(A0, B0), 'A 64-bit remainder matches native code.');
+AssertTrue(KSingle(A0) = NSingle(A0), 'A conversion to Single matches native code.');
+AssertTrue(KDouble(A0) = NDouble(A0), 'A conversion to Double matches native code.');
+var A1: LongInteger := -9223372036854775807;
+var B1: LongInteger := 3;
+AssertTrue(KSum(A1, B1) = NSum(A1, B1), 'A 64-bit sum matches native code.');
+AssertTrue(KDifference(A1, B1) = NDifference(A1, B1), 'A 64-bit difference matches native code.');
+AssertTrue(KProduct(A1, B1) = NProduct(A1, B1), 'A 64-bit product matches native code.');
+AssertTrue(KQuotient(A1, B1) = NQuotient(A1, B1), 'A 64-bit quotient matches native code.');
+AssertTrue(KRemainder(A1, B1) = NRemainder(A1, B1), 'A 64-bit remainder matches native code.');
+AssertTrue(KSingle(A1) = NSingle(A1), 'A conversion to Single matches native code.');
+AssertTrue(KDouble(A1) = NDouble(A1), 'A conversion to Double matches native code.');
+var A2: LongInteger := 4294967295;
+var B2: LongInteger := 4294967295;
+AssertTrue(KSum(A2, B2) = NSum(A2, B2), 'A 64-bit sum matches native code.');
+AssertTrue(KDifference(A2, B2) = NDifference(A2, B2), 'A 64-bit difference matches native code.');
+AssertTrue(KProduct(A2, B2) = NProduct(A2, B2), 'A 64-bit product matches native code.');
+AssertTrue(KQuotient(A2, B2) = NQuotient(A2, B2), 'A 64-bit quotient matches native code.');
+AssertTrue(KRemainder(A2, B2) = NRemainder(A2, B2), 'A 64-bit remainder matches native code.');
+AssertTrue(KSingle(A2) = NSingle(A2), 'A conversion to Single matches native code.');
+AssertTrue(KDouble(A2) = NDouble(A2), 'A conversion to Double matches native code.');
+var A3: LongInteger := -13;
+var B3: LongInteger := -9223372036854775807;
+AssertTrue(KSum(A3, B3) = NSum(A3, B3), 'A 64-bit sum matches native code.');
+AssertTrue(KDifference(A3, B3) = NDifference(A3, B3), 'A 64-bit difference matches native code.');
+AssertTrue(KProduct(A3, B3) = NProduct(A3, B3), 'A 64-bit product matches native code.');
+AssertTrue(KQuotient(A3, B3) = NQuotient(A3, B3), 'A 64-bit quotient matches native code.');
+AssertTrue(KRemainder(A3, B3) = NRemainder(A3, B3), 'A 64-bit remainder matches native code.');
+AssertTrue(KSingle(A3) = NSingle(A3), 'A conversion to Single matches native code.');
+AssertTrue(KDouble(A3) = NDouble(A3), 'A conversion to Double matches native code.');
+var A4: LongInteger := 1311768467463790320;
+var B4: LongInteger := 72057594037927936;
+AssertTrue(KSum(A4, B4) = NSum(A4, B4), 'A 64-bit sum matches native code.');
+AssertTrue(KDifference(A4, B4) = NDifference(A4, B4), 'A 64-bit difference matches native code.');
+AssertTrue(KProduct(A4, B4) = NProduct(A4, B4), 'A 64-bit product matches native code.');
+AssertTrue(KQuotient(A4, B4) = NQuotient(A4, B4), 'A 64-bit quotient matches native code.');
+AssertTrue(KRemainder(A4, B4) = NRemainder(A4, B4), 'A 64-bit remainder matches native code.');
+AssertTrue(KSingle(A4) = NSingle(A4), 'A conversion to Single matches native code.');
+AssertTrue(KDouble(A4) = NDouble(A4), 'A conversion to Double matches native code.');
+
+var Data: array of Integer;
+for var I := 0..999 do
+  Data.Add(I * 7919 - 3000000);
+var Scale: LongInteger := -123456789;
+var Output := Mix(Data, Scale);
+for var I := 0..999 do
+  AssertTrue(Output[I] = MixNative(Data[I], Data[(I + 999) mod 1000], Scale), 'A 64-bit array kernel matches native code.');
+
+PrintLine('GPU 64-bit integer tests passed.');

@@ -9,7 +9,7 @@ uses
   Classes, SysUtils, SyncObjs, URIParser,
   Topaz.SourceUtils, Topaz.Parser.Common, Topaz.Parser.Expressions,
   Topaz.Parser.Statements, Topaz.ByteCode.Emitter, Topaz.NativesAPI,
-  Topaz.FastContainers, Topaz.ByteCode.Types;
+  Topaz.FastContainers, Topaz.ByteCode.Types, Topaz.ErrorMessages;
 
 type
 
@@ -767,7 +767,7 @@ var
 begin
   Module := FModules.FindModule(APath);
   if Module = nil then
-    raise EArgumentException.Create('Module is not loaded: ' + UTF8Encode(APath));
+    raise EArgumentException.Create(TopazMessage(tmModuleIsNotLoaded, [UTF8Encode(APath)]));
   FModules.Remove(Module);
 end;
 

@@ -4,11 +4,15 @@ type
   TTopazAutoType = (atNone, atInteger, atDouble, atBoolean, atArrayInteger,
     atArrayDouble);
 
+  { TTopazAutoSymbol }
+
   TTopazAutoSymbol = record
     Name: UnicodeString;
     Kind: TTopazAutoType;
     ReadOnly: Boolean;
   end;
+
+  { TTopazAutoValidator }
 
   TTopazAutoValidator = class
   private
@@ -51,6 +55,8 @@ type
     constructor Create(AVM: TTopazVirtualMachineBase);
     function Check(AStmt: TTopazFuncDeclStatement): Boolean;
   end;
+
+{ TTopazAutoValidator }
 
 constructor TTopazAutoValidator.Create(AVM: TTopazVirtualMachineBase);
 begin
@@ -151,7 +157,8 @@ begin
       atInteger: Callee.Params[I] := lkInteger;
       atDouble: Callee.Params[I] := lkDouble;
       atBoolean: Callee.Params[I] := lkBoolean;
-      else exit;
+      else
+        exit;
     end;
   if not FResolver(Callee) then
     exit;
@@ -315,9 +322,14 @@ begin
         stkLess, stkLessEqual, stkGreater, stkGreaterEqual:
           if (Left in [atInteger, atDouble]) and (Right in [atInteger, atDouble]) then
             Result := atBoolean;
-        stkAnd, stkOr:
+        stkAnd, stkOr, stkXor:
           if (Left = atBoolean) and (Right = atBoolean) then
-            Result := atBoolean;
+            Result := atBoolean
+          else if (Left = atInteger) and (Right = atInteger) then
+            Result := atInteger;
+        stkShl, stkShr:
+          if (Left = atInteger) and (Right = atInteger) then
+            Result := atInteger;
       end;
     end;
     ekCall: begin
@@ -418,15 +430,32 @@ function TTopazAutoValidator.CheckFor(ALoop: TTopazSimpleForStatement;
 var
   Counter, Bound: UnicodeString;
   Index, LockedCount, I: SizeInt;
+  StepExpression: TTopazExpression;
 begin
   Result := False;
-  if ALoop.IsDownto or ALoop.CustomCounter or Assigned(ALoop.CounterType) then
+  if ALoop.IsDownto or (Assigned(ALoop.CounterType) and
+     (not ALoop.CustomCounter or (TypeOfName(ALoop.CounterType) <> atInteger))) then
     exit;
-  if Assigned(ALoop.Step) and ((ALoop.Step.Kind <> ekLiteral) or
-     (CheckExpression(ALoop.Step) <> atInteger)) then
-    exit;
+  if Assigned(ALoop.Step) then begin
+    StepExpression := ALoop.Step;
+    if (StepExpression.Kind = ekUnary) and
+       (TTopazUnaryExpression(StepExpression).Operation.Kind = stkMinus) then
+      StepExpression := TTopazUnaryExpression(StepExpression).Operand;
+    if (StepExpression.Kind <> ekLiteral) or
+       (CheckExpression(StepExpression) <> atInteger) then
+      exit;
+  end;
   Counter := TopazUpperCase(ALoop.Counter.Term);
   Index := IndexOf(Counter);
+  if ALoop.CustomCounter then begin
+    if (Index >= 0) and not Contains(FDead, Counter) then
+      exit;
+    if Index < 0 then begin
+      if not Declare(Counter, atInteger, False) then
+        exit;
+      Index := IndexOf(Counter);
+    end;
+  end;
   if (Index < 0) or (FSymbols[Index].Kind <> atInteger) or
      FSymbols[Index].ReadOnly or Contains(FLocked, Counter) then
     exit;
@@ -455,9 +484,37 @@ end;
 function TTopazAutoValidator.CheckStatement(AStmt: TTopazStatement;
   ATopLevel: Boolean; ALoopDepth: SizeInt): Boolean;
 var
-  I: SizeInt;
+  I, J, Index: SizeInt;
   Decl: TTopazVarConstDeclStatement;
   Kind, Value: TTopazAutoType;
+  DeclName: UnicodeString;
+  CasePart: TTopazCaseStatementPart;
+
+  function CheckBody(ABody: TTopazStatement; ADepth: SizeInt): Boolean;
+  begin
+    if Assigned(ABody) and (ABody.Kind = skVarConstDecl) then
+      exit(False);
+    Result := CheckStatement(ABody, False, ADepth);
+  end;
+
+  function IsIntegerLabel(AExpr: TTopazExpression): Boolean;
+  var
+    K: SizeInt;
+  begin
+    if not Assigned(AExpr) then
+      exit(False);
+    if AExpr.Kind = ekPack then begin
+      for K := 0 to TTopazPackExpression(AExpr).Elements.Count - 1 do
+        if not IsIntegerLabel(TTopazPackExpression(AExpr).Elements[K]) then
+          exit(False);
+      exit(True);
+    end;
+    if (AExpr.Kind = ekUnary) and
+       (TTopazUnaryExpression(AExpr).Operation.Kind = stkMinus) then
+      AExpr := TTopazUnaryExpression(AExpr).Operand;
+    Result := (AExpr.Kind = ekLiteral) and (CheckExpression(AExpr) = atInteger);
+  end;
+
 begin
   if not Assigned(AStmt) then
     exit(True);
@@ -471,6 +528,13 @@ begin
         if not CheckStatement(TTopazBlockStatement(AStmt).Statements[I],
           ATopLevel, ALoopDepth) then
           exit;
+      if not ATopLevel then
+        for I := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do
+          if TTopazBlockStatement(AStmt).Statements[I].Kind = skVarConstDecl then begin
+            SetLength(FDead, Length(FDead) + 1);
+            FDead[High(FDead)] := TopazUpperCase(TTopazVarConstDeclStatement(
+              TTopazBlockStatement(AStmt).Statements[I]).Name.Term);
+          end;
       Result := True;
     end;
     skExpression:
@@ -481,10 +545,10 @@ begin
         Result := CheckAppend(TTopazExpressionStatement(AStmt).Expression);
     skVarConstDecl: begin
       Decl := TTopazVarConstDeclStatement(AStmt);
-      if not ATopLevel then
+      if FGenerator and not ATopLevel then
         exit;
       Kind := TypeOfName(Decl.Typ);
-      if FGenerator and not Assigned(Decl.Typ) and Assigned(Decl.Expression) then
+      if not Assigned(Decl.Typ) and Assigned(Decl.Expression) then
         Kind := CheckExpression(Decl.Expression);
       if not (Kind in [atInteger, atDouble, atBoolean]) then
         exit;
@@ -494,15 +558,47 @@ begin
           exit;
       end else if Decl.IsConst then
         exit;
-      Result := Declare(TopazUpperCase(Decl.Name.Term), Kind, Decl.IsConst);
+      DeclName := TopazUpperCase(Decl.Name.Term);
+      Index := IndexOf(DeclName);
+      if (Index >= 0) and not ATopLevel then begin
+        if not Contains(FDead, DeclName) or (FSymbols[Index].Kind <> Kind) or
+           Contains(FLocked, DeclName) then
+          exit;
+        FSymbols[Index].ReadOnly := Decl.IsConst;
+        for J := 0 to High(FDead) do
+          if FDead[J] = DeclName then
+            FDead[J] := '';
+        exit(True);
+      end;
+      Result := Declare(DeclName, Kind, Decl.IsConst);
     end;
     skIf:
       Result := (CheckExpression(TTopazIfStatement(AStmt).Condition) = atBoolean) and
-        CheckStatement(TTopazIfStatement(AStmt).TrueBranch, False, ALoopDepth) and
-        CheckStatement(TTopazIfStatement(AStmt).ElseBranch, False, ALoopDepth);
+        CheckBody(TTopazIfStatement(AStmt).TrueBranch, ALoopDepth) and
+        CheckBody(TTopazIfStatement(AStmt).ElseBranch, ALoopDepth);
     skWhile:
       Result := (CheckExpression(TTopazWhileStatement(AStmt).Condition) = atBoolean) and
-        CheckStatement(TTopazWhileStatement(AStmt).Body, False, ALoopDepth + 1);
+        CheckBody(TTopazWhileStatement(AStmt).Body, ALoopDepth + 1);
+    skRepeat:
+      Result := not FGenerator and
+        CheckBody(TTopazRepeatStatement(AStmt).Body, ALoopDepth + 1) and
+        (CheckExpression(TTopazRepeatStatement(AStmt).Condition) = atBoolean);
+    skCase: begin
+      if FGenerator or
+         (CheckExpression(TTopazCaseStatement(AStmt).Value) <> atInteger) then
+        exit;
+      for I := 0 to TTopazCaseStatement(AStmt).Cases.Count - 1 do begin
+        CasePart := TTopazCaseStatement(AStmt).Cases[I];
+        if not IsIntegerLabel(CasePart.Conditions) or
+           not CheckBody(CasePart.Statement, ALoopDepth) then
+          exit;
+      end;
+      if Assigned(TTopazCaseStatement(AStmt).DefaultCase) then
+        if not CheckBody(TTopazCaseStatement(AStmt).DefaultCase.Statement,
+          ALoopDepth) then
+          exit;
+      Result := True;
+    end;
     skForSimple:
       Result := CheckFor(TTopazSimpleForStatement(AStmt), ALoopDepth);
     skForeach:
@@ -546,7 +642,8 @@ begin
   case FSymbols[Source].Kind of
     atArrayInteger: Kind := atInteger;
     atArrayDouble: Kind := atDouble;
-    else exit;
+    else
+      exit;
   end;
   Counter := TopazUpperCase(AEach.Counter.Term);
   Index := IndexOf(Counter);
@@ -638,7 +735,8 @@ begin
       atInteger: Callee.Params[I] := lkInteger;
       atDouble: Callee.Params[I] := lkDouble;
       atBoolean: Callee.Params[I] := lkBoolean;
-      else exit;
+      else
+        exit;
     end;
   end;
 
@@ -654,7 +752,8 @@ begin
     lkInteger: Kind := atInteger;
     lkDouble: Kind := atDouble;
     lkBoolean: Kind := atBoolean;
-    else exit;
+    else
+      exit;
   end;
   if AEach.CustomCounter and (Index < 0) then begin
     if not Declare(Counter, Kind, False) then

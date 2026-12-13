@@ -34,6 +34,8 @@ type
     procedure stopScrollbars; message 'topazStopScrollbars';
   end;
 
+{ TTopazCocoaScrollbarOverlay }
+
 function TTopazCocoaScrollbarOverlay.isOpaque: ObjCBOOL;
 begin
   Result := False;
@@ -67,7 +69,8 @@ begin
   if (ElementScrollBar(E, True, Track, Thumb) and
     Track.Contains(P.x - Origin.X, P.y - Origin.Y)) or
     (ElementScrollBar(E, False, Track, Thumb) and
-    Track.Contains(P.x - Origin.X, P.y - Origin.Y)) then Result := Self;
+    Track.Contains(P.x - Origin.X, P.y - Origin.Y)) then
+    Result := Self;
 end;
 
 procedure TTopazCocoaScrollbarOverlay.drawRect(dirtyRect: NSRect);
@@ -128,7 +131,8 @@ begin
   try
     CGContextClearRect(CGContextRef(Canvas.Context), CGRectMake(dirtyRect.origin.x,
       dirtyRect.origin.y, dirtyRect.size.width, dirtyRect.size.height));
-    for I := 0 to High(W^.Elements) do Walk(W^.Elements[I]);
+    for I := 0 to High(W^.Elements) do
+      Walk(W^.Elements[I]);
   finally
     CocoaEndCanvas(Canvas);
   end;
@@ -200,6 +204,8 @@ type
     procedure mouseExited(theEvent: NSEvent); override;
   end;
 
+{ TTopazCocoaScroller }
+
 function TTopazCocoaScroller.isOpaque: ObjCBOOL;
 begin
   Result := False;
@@ -240,7 +246,8 @@ begin
   end else begin
     AProportion := ViewSize / (ViewSize + MaxPos - MinPos);
     AValue := Math.Max(0, Math.Min(1, (Position - MinPos) / (MaxPos - MinPos)));
-    if Vertical and not Clip.isFlipped then AValue := 1 - AValue;
+    if Vertical and not Clip.isFlipped then
+      AValue := 1 - AValue;
   end;
 end;
 
@@ -297,7 +304,8 @@ begin
         Part.Left := Thumb.Right;
         Part.Right -= Size;
       end;
-    else exit(NSZeroRect);
+    else
+      exit(NSZeroRect);
   end;
 
   Result := NSMakeRect(Part.Left, Part.Top, Math.Max(0, Part.Width),
@@ -369,7 +377,8 @@ begin
   end;
 
   try
-    if View <> nil then trackPart(theEvent);
+    if View <> nil then
+      trackPart(theEvent);
   finally
     Pressed := False;
     if View <> nil then
@@ -379,7 +388,8 @@ end;
 
 procedure TTopazCocoaScroller.scrollWheel(theEvent: NSEvent);
 begin
-  if ScrollOwner <> nil then ScrollOwner.scrollWheel(theEvent);
+  if ScrollOwner <> nil then
+    ScrollOwner.scrollWheel(theEvent);
 end;
 
 procedure TTopazCocoaScroller.trackPart(theEvent: NSEvent);
@@ -508,8 +518,10 @@ begin
       JumpToSpot := not JumpToSpot;
     if JumpToSpot then begin
       R := rectForPart(NSScrollerKnob);
-      if Vertical then DragOffset := R.size.height / 2
-      else DragOffset := R.size.width / 2;
+      if Vertical then
+        DragOffset := R.size.height / 2
+      else
+        DragOffset := R.size.width / 2;
     end;
   end;
 
@@ -575,6 +587,8 @@ procedure TTopazCocoaScroller.mouseExited(theEvent: NSEvent);
 begin
   mouseEntered(theEvent);
 end;
+
+{ TTopazCocoaScrollView }
 
 function TTopazCocoaScrollView.hitTest(aPoint: NSPoint): NSView;
 var
@@ -811,6 +825,8 @@ type
     procedure commitSelection; message 'topazCommitSelection';
   end;
 
+{ TTopazCocoaComboTable }
+
 function TTopazCocoaComboTable.numberOfRowsInTableView(tableView: NSTableView): NSInteger;
 begin
   Result := 0;
@@ -874,13 +890,20 @@ begin
   Row := selectedRow;
   case theEvent.keyCode of
     36, 76: commitSelection;
-    53, 48: if Popup <> nil then Popup.PopupDone := True;
+    53, 48: if Popup <> nil then
+      Popup.PopupDone := True;
     125, 126, 115, 119, 116, 121: begin
       if Count = 0 then
         exit;
       case theEvent.keyCode of
-        125: if Row < 0 then Row := 0 else Row := Row + 1;
-        126: if Row < 0 then Row := Count - 1 else Row := Row - 1;
+        125: if Row < 0 then
+          Row := 0
+        else
+          Row := Row + 1;
+        126: if Row < 0 then
+          Row := Count - 1
+        else
+          Row := Row - 1;
         115: Row := 0;
         119: Row := Count - 1;
         116: Row := Row - Math.Max(1, Trunc(visibleRect.size.height / rowHeight) - 1);
@@ -890,7 +913,8 @@ begin
       selectRowIndexes_byExtendingSelection(NSIndexSet.indexSetWithIndex(Row), False);
       scrollRowToVisible(Row);
     end;
-    else inherited keyDown(theEvent);
+    else
+      inherited keyDown(theEvent);
   end;
 end;
 
@@ -919,6 +943,8 @@ type
     procedure drawRect(dirtyRect: NSRect); override;
   end;
 
+{ TTopazCocoaComboBackground }
+
 procedure TTopazCocoaComboBackground.drawRect(dirtyRect: NSRect);
 var
   Path: NSBezierPath;
@@ -931,6 +957,8 @@ begin
   Path.setLineWidth(1);
   Path.stroke;
 end;
+
+{ TTopazCocoaPopUpView }
 
 procedure TTopazCocoaPopUpView.closeScrollPopover;
 var
@@ -1151,9 +1179,11 @@ end;
 procedure TTopazCocoaPopUpView.keyDown(theEvent: NSEvent);
 begin
   case theEvent.keyCode of
-    53: if PopupPanel <> nil then PopupDone := True;
+    53: if PopupPanel <> nil then
+      PopupDone := True;
     48: inherited keyDown(theEvent);
     36, 49, 76, 125, 126: performClick(Self);
-    else runDropdown(theEvent);
+    else
+      runDropdown(theEvent);
   end;
 end;

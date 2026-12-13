@@ -5,7 +5,7 @@ unit Topaz.LSP.Client;
 interface
 
 uses
-  Classes, SysUtils, fpjson, Topaz.LSP.Protocol, Topaz.LSP.Rpc;
+  Classes, SysUtils, fpjson, Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.ErrorMessages;
 
 type
 
@@ -57,7 +57,7 @@ var
 begin
   Value := AObject.Find(AName);
   if not (Value is TJSONObject) then
-    raise ETopazLSPProtocolError.Create(AName + ' must be an object.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmMustBeAnObject, [AName]));
   Result := TJSONObject(Value);
 end;
 
@@ -67,13 +67,14 @@ var
   Line, Column: TJSONData;
 begin
   if not (AData is TJSONObject) then
-    raise ETopazLSPProtocolError.Create('LSP source position must be an object.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPSourcePositionMustBeAnObject));
   Position := TJSONObject(AData);
   Line := Position.Find('line');
   Column := Position.Find('character');
   if not LSPValidID(Line) or (Line.JSONType <> jtNumber) or (Line.AsInteger < 0) or
     not LSPValidID(Column) or (Column.JSONType <> jtNumber) or (Column.AsInteger < 0) then
-    raise ETopazLSPProtocolError.Create('LSP source positions require nonnegative integers.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPSourcePositionsRequireNonnegativeIntegers));
 end;
 
 { TTopazLSPClient }
@@ -82,7 +83,7 @@ constructor TTopazLSPClient.Create(AConnection: TTopazLSPRpcConnection);
 begin
   inherited Create;
   if (AConnection = nil) or AConnection.Closed then
-    raise ETopazLSPProtocolError.Create('An open LSP connection is required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmAnOpenLSPConnectionIsRequired));
   FConnection := AConnection;
   FConnection.AddReference;
   FDocuments := TStringList.Create;
@@ -118,9 +119,10 @@ var
   Params, ClientCapabilities, General: TJSONObject;
 begin
   if FState <> lcCreated then
-    raise ETopazLSPProtocolError.Create('LSP client initialization may only start once.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPClientInitializationMayOnlyStartOnce));
   if AParams = nil then
-    raise ETopazLSPProtocolError.Create('LSP initialization params are required.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPInitializationParamsAreRequired));
   
   Params := TJSONObject(AParams.Clone);
   try
@@ -155,12 +157,14 @@ begin
     try
       FState := lcFailed;
       if not (Value is TJSONObject) then
-        raise ETopazLSPProtocolError.Create('LSP initialize result must be an object.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPInitializeResultMustBeAnObject));
       FCapabilities := TJSONObject(ObjectField(TJSONObject(Value), 'capabilities').Clone);
       Encoding := FCapabilities.Find('positionEncoding');
       if (Encoding <> nil) and ((Encoding.JSONType <> jtString) or
         (Encoding.AsString <> 'utf-16')) then
-        raise ETopazLSPProtocolError.Create('LSP server selected an unsupported position encoding.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPServerSelectedAnUnsupportedPositionEncoding));
       Params := TJSONObject.Create;
       try
         FConnection.Notify('initialized', Params);
@@ -179,7 +183,7 @@ begin
       try
         FState := lcFailed;
         if Value.JSONType <> jtNull then
-          raise ETopazLSPProtocolError.Create('LSP shutdown result must be null.');
+          raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPShutdownResultMustBeNull));
         FState := lcShutdown;
       finally
         Value.Free;
@@ -200,7 +204,7 @@ procedure TTopazLSPClient.RequireRunning;
 begin
   Refresh;
   if FState <> lcRunning then
-    raise ETopazLSPProtocolError.Create('LSP client is not running.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPClientIsNotRunning));
 end;
 
 function TTopazLSPClient.Pump: Boolean;
@@ -213,7 +217,8 @@ function TTopazLSPClient.Capabilities: TJSONObject;
 begin
   Refresh;
   if (FCapabilities = nil) or (FState = lcFailed) then
-    raise ETopazLSPProtocolError.Create('LSP server capabilities are not available.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPServerCapabilitiesAreNotAvailable));
   Result := TJSONObject(FCapabilities.Clone);
 end;
 
@@ -229,7 +234,8 @@ begin
     OpenClose := TJSONObject(Sync).Find('openClose');
     if OpenClose <> nil then begin
       if OpenClose.JSONType <> jtBoolean then
-        raise ETopazLSPProtocolError.Create('LSP openClose capability must be boolean.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPOpenCloseCapabilityMustBeBoolean));
       AOpenClose := OpenClose.AsBoolean;
     end;
     Change := TJSONObject(Sync).Find('change');
@@ -238,7 +244,7 @@ begin
     Change := Sync;
   if not LSPValidID(Change) or (Change.JSONType <> jtNumber) or
     (Change.AsInteger < 0) or (Change.AsInteger > 2) then
-    raise ETopazLSPProtocolError.Create('LSP text synchronization kind must be 0, 1 or 2.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPTextSynchronizationKindMustBe0));
   Result := Change.AsInteger;
   if not (Sync is TJSONObject) then AOpenClose := Result <> 0;
 end;
@@ -249,7 +255,8 @@ begin
   RequireRunning;
   if (AMethod = 'initialize') or (AMethod = 'shutdown') or (AMethod = 'exit') or
     (AMethod = 'initialized') or (Copy(AMethod, 1, 16) = 'textDocument/did') then
-    raise ETopazLSPProtocolError.Create('Use the LSP client lifecycle/document methods.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmUseTheLSPClientLifecycleDocumentMethods));
   Result := FConnection.Request(AMethod, AParams);
 end;
 
@@ -266,7 +273,7 @@ procedure TTopazLSPClient.Exit;
 begin
   Refresh;
   if FState <> lcShutdown then
-    raise ETopazLSPProtocolError.Create('LSP shutdown must complete before exit.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPShutdownMustCompleteBeforeExit));
   FConnection.Notify('exit', nil);
   FConnection.Close;
   FState := lcClosed;
@@ -276,7 +283,7 @@ function TTopazLSPClient.DocumentIndex(const AURI: UnicodeString): SizeInt;
 begin
   Result := FDocuments.IndexOf(UTF8Encode(AURI));
   if Result < 0 then
-    raise ETopazLSPProtocolError.Create('LSP client document is not open.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPClientDocumentIsNotOpen));
 end;
 
 procedure TTopazLSPClient.OpenDocument(const AURI, ALanguageID, AText: UnicodeString;
@@ -289,9 +296,10 @@ begin
   RequireRunning;
   TextSyncKind(OpenClose);
   if not OpenClose then
-    raise ETopazLSPProtocolError.Create('LSP server does not support document open/close synchronization.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPServerDoesNotSupportDocumentOpen));
   if (AURI = '') or (ALanguageID = '') or (FDocuments.IndexOf(UTF8Encode(AURI)) >= 0) then
-    raise ETopazLSPProtocolError.Create('Document URI/language is empty or the document is already open.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmDocumentURILanguageIsEmptyOrThe));
   Document := TTopazLSPClientDocument.Create;
   Params := TJSONObject.Create(['textDocument', TJSONObject.Create([
     'uri', UTF8Encode(AURI), 'languageId', UTF8Encode(ALanguageID),
@@ -321,25 +329,28 @@ begin
   RequireRunning;
   SyncKind := TextSyncKind(OpenClose);
   if SyncKind = 0 then
-    raise ETopazLSPProtocolError.Create('LSP server does not support document changes.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPServerDoesNotSupportDocumentChanges));
   Document := TTopazLSPClientDocument(FDocuments.Objects[DocumentIndex(AURI)]);
   if AVersion <= Document.Version then
-    raise ETopazLSPProtocolError.Create('LSP document version must increase.');
+    raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPDocumentVersionMustIncrease));
   if (AChanges = nil) or (AChanges.Count = 0) then
-    raise ETopazLSPProtocolError.Create('LSP contentChanges must be a nonempty array.');
+    raise ETopazLSPProtocolError.Create(
+        TopazMessage(tmLSPContentChangesMustBeANonemptyArray));
   for I := 0 to AChanges.Count - 1 do begin
     if not (AChanges[I] is TJSONObject) then
-      raise ETopazLSPProtocolError.Create('LSP content change must be an object.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPContentChangeMustBeAnObject));
     Change := TJSONObject(AChanges[I]);
     Text := Change.Find('text');
     if (Text = nil) or (Text.JSONType <> jtString) then
-      raise ETopazLSPProtocolError.Create('LSP content change text must be a string.');
+      raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPContentChangeTextMustBeA));
     RangeData := Change.Find('range');
     if RangeData <> nil then begin
       if SyncKind <> 2 then
-        raise ETopazLSPProtocolError.Create('LSP server requires full-content changes.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPServerRequiresFullContentChanges));
       if not (RangeData is TJSONObject) then
-        raise ETopazLSPProtocolError.Create('LSP content change range must be an object.');
+        raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPContentChangeRangeMustBeAn));
       RangeObject := TJSONObject(RangeData);
       ValidatePosition(RangeObject.Find('start'));
       ValidatePosition(RangeObject.Find('end'));
@@ -348,7 +359,8 @@ begin
       if (EndPos.Integers['line'] < StartPos.Integers['line']) or
         ((EndPos.Integers['line'] = StartPos.Integers['line']) and
         (EndPos.Integers['character'] < StartPos.Integers['character'])) then
-        raise ETopazLSPProtocolError.Create('LSP content change range is reversed.');
+        raise ETopazLSPProtocolError.Create(
+            TopazMessage(tmLSPContentChangeRangeIsReversed));
     end;
   end;
   Params := TJSONObject.Create(['textDocument', TJSONObject.Create([

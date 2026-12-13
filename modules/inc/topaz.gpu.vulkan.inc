@@ -1,5 +1,3 @@
-{ Vulkan compute backend }
-
 {$packrecords c}
 
 type
@@ -24,6 +22,8 @@ type
   PVkHandle = ^TVkHandle;
   PVkDeviceSize = ^TVkDeviceSize;
 
+  { TVkApplicationInfo }
+
   TVkApplicationInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -34,6 +34,8 @@ type
     ApiVersion: LongWord;
   end;
   PVkApplicationInfo = ^TVkApplicationInfo;
+
+  { TVkInstanceCreateInfo }
 
   TVkInstanceCreateInfo = record
     SType: LongWord;
@@ -47,6 +49,8 @@ type
   end;
   PVkInstanceCreateInfo = ^TVkInstanceCreateInfo;
 
+  { TVkDeviceQueueCreateInfo }
+
   TVkDeviceQueueCreateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -56,6 +60,8 @@ type
     PQueuePriorities: PSingle;
   end;
   PVkDeviceQueueCreateInfo = ^TVkDeviceQueueCreateInfo;
+
+  { TVkDeviceCreateInfo }
 
   TVkDeviceCreateInfo = record
     SType: LongWord;
@@ -71,6 +77,8 @@ type
   end;
   PVkDeviceCreateInfo = ^TVkDeviceCreateInfo;
 
+  { TVkQueueFamilyProperties }
+
   TVkQueueFamilyProperties = record
     QueueFlags: TVkFlags;
     QueueCount: LongWord;
@@ -79,17 +87,23 @@ type
   end;
   PVkQueueFamilyProperties = ^TVkQueueFamilyProperties;
 
+  { TVkMemoryType }
+
   TVkMemoryType = record
     PropertyFlags: LongWord;
     HeapIndex: LongWord;
   end;
   PVkMemoryType = ^TVkMemoryType;
 
+  { TVkMemoryHeap }
+
   TVkMemoryHeap = record
     Size: TVkDeviceSize;
     Flags: LongWord;
   end;
   PVkMemoryHeap = ^TVkMemoryHeap;
+
+  { TVkPhysicalDeviceMemoryProperties }
 
   TVkPhysicalDeviceMemoryProperties = record
     MemoryTypeCount: LongWord;
@@ -98,6 +112,8 @@ type
     MemoryHeaps: array[0..15] of TVkMemoryHeap;
   end;
   PVkPhysicalDeviceMemoryProperties = ^TVkPhysicalDeviceMemoryProperties;
+
+  { TVkBufferCreateInfo }
 
   TVkBufferCreateInfo = record
     SType: LongWord;
@@ -111,12 +127,16 @@ type
   end;
   PVkBufferCreateInfo = ^TVkBufferCreateInfo;
 
+  { TVkMemoryRequirements }
+
   TVkMemoryRequirements = record
     Size: TVkDeviceSize;
     Alignment: TVkDeviceSize;
     MemoryTypeBits: LongWord;
   end;
   PVkMemoryRequirements = ^TVkMemoryRequirements;
+
+  { TVkMemoryAllocateInfo }
 
   TVkMemoryAllocateInfo = record
     SType: LongWord;
@@ -125,6 +145,8 @@ type
     MemoryTypeIndex: LongWord;
   end;
   PVkMemoryAllocateInfo = ^TVkMemoryAllocateInfo;
+
+  { TVkDescriptorSetLayoutBinding }
 
   TVkDescriptorSetLayoutBinding = record
     Binding: LongWord;
@@ -135,6 +157,8 @@ type
   end;
   PVkDescriptorSetLayoutBinding = ^TVkDescriptorSetLayoutBinding;
 
+  { TVkDescriptorSetLayoutCreateInfo }
+
   TVkDescriptorSetLayoutCreateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -143,6 +167,8 @@ type
     PBindings: PVkDescriptorSetLayoutBinding;
   end;
   PVkDescriptorSetLayoutCreateInfo = ^TVkDescriptorSetLayoutCreateInfo;
+
+  { TVkPipelineLayoutCreateInfo }
 
   TVkPipelineLayoutCreateInfo = record
     SType: LongWord;
@@ -155,6 +181,8 @@ type
   end;
   PVkPipelineLayoutCreateInfo = ^TVkPipelineLayoutCreateInfo;
 
+  { TVkShaderModuleCreateInfo }
+
   TVkShaderModuleCreateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -163,6 +191,8 @@ type
     PCode: PLongWord;
   end;
   PVkShaderModuleCreateInfo = ^TVkShaderModuleCreateInfo;
+
+  { TVkPipelineShaderStageCreateInfo }
 
   TVkPipelineShaderStageCreateInfo = record
     SType: LongWord;
@@ -175,6 +205,8 @@ type
   end;
   PVkPipelineShaderStageCreateInfo = ^TVkPipelineShaderStageCreateInfo;
 
+  { TVkComputePipelineCreateInfo }
+
   TVkComputePipelineCreateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -186,11 +218,15 @@ type
   end;
   PVkComputePipelineCreateInfo = ^TVkComputePipelineCreateInfo;
 
+  { TVkDescriptorPoolSize }
+
   TVkDescriptorPoolSize = record
     DescriptorType: LongWord;
     DescriptorCount: LongWord;
   end;
   PVkDescriptorPoolSize = ^TVkDescriptorPoolSize;
+
+  { TVkDescriptorPoolCreateInfo }
 
   TVkDescriptorPoolCreateInfo = record
     SType: LongWord;
@@ -202,6 +238,8 @@ type
   end;
   PVkDescriptorPoolCreateInfo = ^TVkDescriptorPoolCreateInfo;
 
+  { TVkDescriptorSetAllocateInfo }
+
   TVkDescriptorSetAllocateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -211,12 +249,16 @@ type
   end;
   PVkDescriptorSetAllocateInfo = ^TVkDescriptorSetAllocateInfo;
 
+  { TVkDescriptorBufferInfo }
+
   TVkDescriptorBufferInfo = record
     Buffer: TVkHandle;
     Offset: TVkDeviceSize;
     Range: TVkDeviceSize;
   end;
   PVkDescriptorBufferInfo = ^TVkDescriptorBufferInfo;
+
+  { TVkWriteDescriptorSet }
 
   TVkWriteDescriptorSet = record
     SType: LongWord;
@@ -232,6 +274,8 @@ type
   end;
   PVkWriteDescriptorSet = ^TVkWriteDescriptorSet;
 
+  { TVkCommandPoolCreateInfo }
+
   TVkCommandPoolCreateInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -239,6 +283,8 @@ type
     QueueFamilyIndex: LongWord;
   end;
   PVkCommandPoolCreateInfo = ^TVkCommandPoolCreateInfo;
+
+  { TVkCommandBufferAllocateInfo }
 
   TVkCommandBufferAllocateInfo = record
     SType: LongWord;
@@ -249,6 +295,8 @@ type
   end;
   PVkCommandBufferAllocateInfo = ^TVkCommandBufferAllocateInfo;
 
+  { TVkCommandBufferBeginInfo }
+
   TVkCommandBufferBeginInfo = record
     SType: LongWord;
     PNext: Pointer;
@@ -257,6 +305,8 @@ type
   end;
   PVkCommandBufferBeginInfo = ^TVkCommandBufferBeginInfo;
 
+  { TVkMemoryBarrier }
+
   TVkMemoryBarrier = record
     SType: LongWord;
     PNext: Pointer;
@@ -264,6 +314,8 @@ type
     DstAccessMask: TVkFlags;
   end;
   PVkMemoryBarrier = ^TVkMemoryBarrier;
+
+  { TVkSubmitInfo }
 
   TVkSubmitInfo = record
     SType: LongWord;
@@ -374,6 +426,8 @@ type
     Submits: PVkSubmitInfo; Fence: TVkHandle): TVkResult; cdecl;
   TVkQueueWaitIdle = function(Queue: TVkQueue): TVkResult; cdecl;
 
+  { TVulkanKernelData }
+
   TVulkanKernelData = record
     SourceCode: String;
     DescriptorSetLayout: TVkHandle;
@@ -381,6 +435,8 @@ type
     Pipeline: TVkHandle;
   end;
   PVulkanKernelData = ^TVulkanKernelData;
+
+  { TVulkanBuffer }
 
   TVulkanBuffer = record
     Buffer: TVkHandle;
@@ -482,7 +538,7 @@ procedure CheckVulkan(AResult: TVkResult; const AOperation: String);
 begin
   if AResult <> VK_SUCCESS then
     raise ETopazRuntimeError.Create(recKernel,
-      [Format('Vulkan %s failed with error %d.', [AOperation, AResult])]);
+      [TopazMessage(tmVulkanFailedWithError, [AOperation, AResult])]);
 end;
 
 procedure LoadVulkanFunctions;
@@ -491,21 +547,24 @@ begin
     VulkanLibrary := LoadLibrary('libvulkan.so.1');
     if VulkanLibrary = NilHandle then
       raise ETopazRuntimeError.Create(recKernel,
-        ['Vulkan loader libvulkan.so.1 is unavailable.']);
+        [TopazMessage(tmVulkanLoaderLibvulkanSo1IsUnavailable)]);
   end;
 
   Pointer(vkCreateInstance) := GetProcedureAddress(VulkanLibrary, 'vkCreateInstance');
   Pointer(vkDestroyInstance) := GetProcedureAddress(VulkanLibrary, 'vkDestroyInstance');
   Pointer(vkEnumeratePhysicalDevices) := GetProcedureAddress(VulkanLibrary, 'vkEnumeratePhysicalDevices');
-  Pointer(vkGetPhysicalDeviceQueueFamilyProperties) := GetProcedureAddress(VulkanLibrary, 'vkGetPhysicalDeviceQueueFamilyProperties');
+  Pointer(vkGetPhysicalDeviceQueueFamilyProperties) := GetProcedureAddress(VulkanLibrary,
+    'vkGetPhysicalDeviceQueueFamilyProperties');
   Pointer(vkGetPhysicalDeviceFeatures) := GetProcedureAddress(VulkanLibrary, 'vkGetPhysicalDeviceFeatures');
-  Pointer(vkGetPhysicalDeviceMemoryProperties) := GetProcedureAddress(VulkanLibrary, 'vkGetPhysicalDeviceMemoryProperties');
+  Pointer(vkGetPhysicalDeviceMemoryProperties) := GetProcedureAddress(VulkanLibrary,
+    'vkGetPhysicalDeviceMemoryProperties');
   Pointer(vkCreateDevice) := GetProcedureAddress(VulkanLibrary, 'vkCreateDevice');
   Pointer(vkDestroyDevice) := GetProcedureAddress(VulkanLibrary, 'vkDestroyDevice');
   Pointer(vkGetDeviceQueue) := GetProcedureAddress(VulkanLibrary, 'vkGetDeviceQueue');
   Pointer(vkCreateBuffer) := GetProcedureAddress(VulkanLibrary, 'vkCreateBuffer');
   Pointer(vkDestroyBuffer) := GetProcedureAddress(VulkanLibrary, 'vkDestroyBuffer');
-  Pointer(vkGetBufferMemoryRequirements) := GetProcedureAddress(VulkanLibrary, 'vkGetBufferMemoryRequirements');
+  Pointer(vkGetBufferMemoryRequirements) := GetProcedureAddress(VulkanLibrary,
+    'vkGetBufferMemoryRequirements');
   Pointer(vkAllocateMemory) := GetProcedureAddress(VulkanLibrary, 'vkAllocateMemory');
   Pointer(vkFreeMemory) := GetProcedureAddress(VulkanLibrary, 'vkFreeMemory');
   Pointer(vkBindBufferMemory) := GetProcedureAddress(VulkanLibrary, 'vkBindBufferMemory');
@@ -561,7 +620,7 @@ begin
      not Assigned(vkCreateDevice) or not Assigned(vkDestroyDevice) or
      not Assigned(vkGetDeviceQueue) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan loader is missing required entry points.']);
+      [TopazMessage(tmVulkanLoaderIsMissingRequiredEntryPoints)]);
 
   AppName := 'Topaz';
   EngineName := 'Topaz GPU';
@@ -576,17 +635,17 @@ begin
   InstanceInfo.SType := VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
   InstanceInfo.PApplicationInfo := @AppInfo;
   CheckVulkan(vkCreateInstance(@InstanceInfo, nil, @VulkanInstance),
-    'instance creation');
+    TopazMessage(tmInstanceCreation));
 
   DeviceCount := 0;
   CheckVulkan(vkEnumeratePhysicalDevices(VulkanInstance, @DeviceCount, nil),
-    'physical-device enumeration');
+    TopazMessage(tmPhysicalDeviceEnumeration));
   if DeviceCount = 0 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['No Vulkan compute device is available.']);
+      [TopazMessage(tmNoVulkanComputeDeviceIsAvailable)]);
   SetLength(Devices, DeviceCount);
   CheckVulkan(vkEnumeratePhysicalDevices(VulkanInstance, @DeviceCount,
-    @Devices[0]), 'physical-device enumeration');
+    @Devices[0]), TopazMessage(tmPhysicalDeviceEnumeration));
 
   FoundQueue := False;
   for I := 0 to DeviceCount - 1 do begin
@@ -610,7 +669,7 @@ begin
   end;
   if not FoundQueue then
     raise ETopazRuntimeError.Create(recKernel,
-      ['No Vulkan compute queue is available.']);
+      [TopazMessage(tmNoVulkanComputeQueueIsAvailable)]);
 
   QueuePriority := 1.0;
   FillChar(QueueInfo, SizeOf(QueueInfo), 0);
@@ -632,11 +691,11 @@ begin
   DeviceInfo.PQueueCreateInfos := @QueueInfo;
   DeviceInfo.PEnabledFeatures := @EnabledFeatures[0];
   CheckVulkan(vkCreateDevice(VulkanPhysicalDevice, @DeviceInfo, nil,
-    @VulkanDevice), 'logical-device creation');
+    @VulkanDevice), TopazMessage(tmLogicalDeviceCreation));
   vkGetDeviceQueue(VulkanDevice, VulkanQueueFamily, 0, @VulkanQueue);
   if not Assigned(VulkanQueue) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan compute queue creation failed.']);
+      [TopazMessage(tmVulkanComputeQueueCreationFailed)]);
   vkGetPhysicalDeviceMemoryProperties(VulkanPhysicalDevice,
     @VulkanMemoryProperties);
 end;
@@ -650,7 +709,7 @@ begin
     Count := Length(VulkanMemoryProperties.MemoryTypes);
   if Count = 0 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan device reports no memory types.']);
+      [TopazMessage(tmVulkanDeviceReportsNoMemoryTypes)]);
   for I := 0 to Count - 1 do begin
     if (AMemoryTypeBits and (LongWord(1) shl I)) = 0 then
       continue;
@@ -662,7 +721,7 @@ begin
       exit(I);
   end;
   raise ETopazRuntimeError.Create(recKernel,
-    ['Vulkan device has no host-visible coherent buffer memory.']);
+    [TopazMessage(tmVulkanDeviceHasNoHostVisibleCoherent)]);
 end;
 
 procedure CreateHostBuffer(ASize: SizeUInt; out ABuffer: TVulkanBuffer);
@@ -679,18 +738,18 @@ begin
   BufferInfo.Usage := VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
   BufferInfo.SharingMode := VK_SHARING_MODE_EXCLUSIVE;
   CheckVulkan(vkCreateBuffer(VulkanDevice, @BufferInfo, nil,
-    @ABuffer.Buffer), 'buffer creation');
+    @ABuffer.Buffer), TopazMessage(tmBufferCreation));
   vkGetBufferMemoryRequirements(VulkanDevice, ABuffer.Buffer, @Requirements);
   FillChar(AllocateInfo, SizeOf(AllocateInfo), 0);
   AllocateInfo.SType := VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
   AllocateInfo.AllocationSize := Requirements.Size;
   AllocateInfo.MemoryTypeIndex := FindHostMemoryType(Requirements.MemoryTypeBits);
   CheckVulkan(vkAllocateMemory(VulkanDevice, @AllocateInfo, nil,
-    @ABuffer.Memory), 'buffer memory allocation');
+    @ABuffer.Memory), TopazMessage(tmBufferMemoryAllocation));
   CheckVulkan(vkBindBufferMemory(VulkanDevice, ABuffer.Buffer,
-    ABuffer.Memory, 0), 'buffer memory binding');
+    ABuffer.Memory, 0), TopazMessage(tmBufferMemoryBinding));
   CheckVulkan(vkMapMemory(VulkanDevice, ABuffer.Memory, 0, ASize, 0,
-    @ABuffer.Mapped), 'buffer memory mapping');
+    @ABuffer.Mapped), TopazMessage(tmBufferMemoryMapping));
 end;
 
 procedure DestroyHostBuffer(var ABuffer: TVulkanBuffer);
@@ -747,12 +806,12 @@ begin
     Process_.Execute;
     if Process_.ExitStatus <> 0 then
       raise ETopazRuntimeError.Create(recKernel,
-        ['glslangValidator failed to compile the Vulkan kernel.']);
+        [TopazMessage(tmGlslangValidatorFailedToCompileTheVulkanKernel)]);
 
     SpirvStream := TFileStream.Create(SpirvPath, fmOpenRead or fmShareDenyWrite);
     if (SpirvStream.Size = 0) or ((SpirvStream.Size mod SizeOf(LongWord)) <> 0) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['glslangValidator produced invalid SPIR-V data.']);
+        [TopazMessage(tmGlslangValidatorProducedInvalidSPIRVData)]);
     ACodeSize := SpirvStream.Size;
     GetMem(ACode, ACodeSize);
     SpirvStream.ReadBuffer(ACode^, ACodeSize);
@@ -786,14 +845,14 @@ var
   EntryPoint: AnsiString;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Vulkan kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingVulkanKernel)]);
   if AKernel.SourceCode = '' then
-    raise ETopazRuntimeError.Create(recKernel, ['Vulkan kernel source is empty.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmVulkanKernelSourceIsEmpty)]);
   if Assigned(AKernel.CompiledData) then begin
     if PVulkanKernelData(AKernel.CompiledData)^.SourceCode <>
        AKernel.SourceCode then
       raise ETopazRuntimeError.Create(recKernel,
-        ['Compiled Vulkan kernel source has changed.']);
+        [TopazMessage(tmCompiledVulkanKernelSourceHasChanged)]);
     exit;
   end;
 
@@ -801,7 +860,7 @@ begin
   if (Pos('#extension GL_ARB_gpu_shader_int64 : require', AKernel.SourceCode) > 0) and
      not VulkanShaderInt64 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan device does not support 64-bit integer shader operations.']);
+      [TopazMessage(tmVulkanDeviceDoesNotSupport64Bit)]);
   if not Assigned(vkCreateShaderModule) or
      not Assigned(vkDestroyShaderModule) or
      not Assigned(vkCreateDescriptorSetLayout) or
@@ -811,7 +870,7 @@ begin
      not Assigned(vkCreateComputePipelines) or
      not Assigned(vkDestroyPipeline) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan loader is missing compute pipeline entry points.']);
+      [TopazMessage(tmVulkanLoaderIsMissingComputePipelineEntry)]);
 
   CompileVulkanShader(AKernel.SourceCode, ShaderCode, ShaderCodeSize);
   ShaderModule := 0;
@@ -823,7 +882,7 @@ begin
     ShaderInfo.CodeSize := ShaderCodeSize;
     ShaderInfo.PCode := PLongWord(ShaderCode);
     CheckVulkan(vkCreateShaderModule(VulkanDevice, @ShaderInfo, nil,
-      @ShaderModule), 'shader-module creation');
+      @ShaderModule), TopazMessage(tmShaderModuleCreation));
 
     FillChar(Bindings, SizeOf(Bindings), 0);
     Bindings[0].Binding := 0;
@@ -837,14 +896,14 @@ begin
     SetLayoutInfo.BindingCount := Length(Bindings);
     SetLayoutInfo.PBindings := @Bindings[0];
     CheckVulkan(vkCreateDescriptorSetLayout(VulkanDevice, @SetLayoutInfo, nil,
-      @Data^.DescriptorSetLayout), 'descriptor-set layout creation');
+      @Data^.DescriptorSetLayout), TopazMessage(tmDescriptorSetLayoutCreation));
 
     FillChar(LayoutInfo, SizeOf(LayoutInfo), 0);
     LayoutInfo.SType := VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     LayoutInfo.SetLayoutCount := 1;
     LayoutInfo.PSetLayouts := @Data^.DescriptorSetLayout;
     CheckVulkan(vkCreatePipelineLayout(VulkanDevice, @LayoutInfo, nil,
-      @Data^.PipelineLayout), 'pipeline-layout creation');
+      @Data^.PipelineLayout), TopazMessage(tmPipelineLayoutCreation));
 
     EntryPoint := 'main';
     FillChar(StageInfo, SizeOf(StageInfo), 0);
@@ -858,7 +917,7 @@ begin
     PipelineInfo.Layout := Data^.PipelineLayout;
     PipelineInfo.BasePipelineIndex := -1;
     CheckVulkan(vkCreateComputePipelines(VulkanDevice, 0, 1, @PipelineInfo,
-      nil, @Data^.Pipeline), 'compute pipeline creation');
+      nil, @Data^.Pipeline), TopazMessage(tmComputePipelineCreation));
     Data^.SourceCode := AKernel.SourceCode;
     AKernel.CompiledData := Data;
     Data := nil;
@@ -899,10 +958,10 @@ var
   GroupCountX: UInt32;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing Vulkan kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingVulkanKernel)]);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid Vulkan kernel buffer.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmInvalidVulkanKernelBuffer)]);
   GroupCountX := KernelDispatchGroupCountX(AKernel);
   if GroupCountX = 0 then
     exit;
@@ -923,7 +982,7 @@ begin
      not Assigned(vkCmdDispatch) or not Assigned(vkCmdPipelineBarrier) or
      not Assigned(vkQueueSubmit) or not Assigned(vkQueueWaitIdle) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan loader is missing compute dispatch entry points.']);
+      [TopazMessage(tmVulkanLoaderIsMissingComputeDispatchEntry)]);
 
   BaseInputSize := AInputSize;
   BaseOutputSize := AOutputSize;
@@ -953,7 +1012,7 @@ begin
     PoolInfo.PoolSizeCount := 1;
     PoolInfo.PPoolSizes := @PoolSize;
     CheckVulkan(vkCreateDescriptorPool(VulkanDevice, @PoolInfo, nil,
-      @DescriptorPool), 'descriptor-pool creation');
+      @DescriptorPool), TopazMessage(tmDescriptorPoolCreation));
 
     FillChar(SetAllocateInfo, SizeOf(SetAllocateInfo), 0);
     SetAllocateInfo.SType := VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -962,7 +1021,7 @@ begin
     SetAllocateInfo.PSetLayouts :=
       @PVulkanKernelData(AKernel.CompiledData)^.DescriptorSetLayout;
     CheckVulkan(vkAllocateDescriptorSets(VulkanDevice, @SetAllocateInfo,
-      @DescriptorSet), 'descriptor-set allocation');
+      @DescriptorSet), TopazMessage(tmDescriptorSetAllocation));
 
     BufferInfos[0].Buffer := Input.Buffer;
     BufferInfos[0].Offset := 0;
@@ -987,7 +1046,7 @@ begin
     CommandPoolInfo.Flags := VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     CommandPoolInfo.QueueFamilyIndex := VulkanQueueFamily;
     CheckVulkan(vkCreateCommandPool(VulkanDevice, @CommandPoolInfo, nil,
-      @CommandPool), 'command-pool creation');
+      @CommandPool), TopazMessage(tmCommandPoolCreation));
     FillChar(CommandAllocateInfo, SizeOf(CommandAllocateInfo), 0);
     CommandAllocateInfo.SType :=
       VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
@@ -995,13 +1054,13 @@ begin
     CommandAllocateInfo.Level := VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     CommandAllocateInfo.CommandBufferCount := 1;
     CheckVulkan(vkAllocateCommandBuffers(VulkanDevice, @CommandAllocateInfo,
-      @CommandBuffer), 'command-buffer allocation');
+      @CommandBuffer), TopazMessage(tmCommandBufferAllocation));
 
     FillChar(CommandBeginInfo, SizeOf(CommandBeginInfo), 0);
     CommandBeginInfo.SType := VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     CommandBeginInfo.Flags := VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     CheckVulkan(vkBeginCommandBuffer(CommandBuffer, @CommandBeginInfo),
-      'command-buffer begin');
+      TopazMessage(tmCommandBufferBegin));
     vkCmdBindPipeline(CommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
       PVulkanKernelData(AKernel.CompiledData)^.Pipeline);
     vkCmdBindDescriptorSets(CommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
@@ -1014,15 +1073,15 @@ begin
     Barrier.DstAccessMask := VK_ACCESS_HOST_READ_BIT;
     vkCmdPipelineBarrier(CommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
       VK_PIPELINE_STAGE_HOST_BIT, 0, 1, @Barrier, 0, nil, 0, nil);
-    CheckVulkan(vkEndCommandBuffer(CommandBuffer), 'command-buffer end');
+    CheckVulkan(vkEndCommandBuffer(CommandBuffer), TopazMessage(tmCommandBufferEnd));
 
     FillChar(SubmitInfo, SizeOf(SubmitInfo), 0);
     SubmitInfo.SType := VK_STRUCTURE_TYPE_SUBMIT_INFO;
     SubmitInfo.CommandBufferCount := 1;
     SubmitInfo.PCommandBuffers := @CommandBuffer;
     CheckVulkan(vkQueueSubmit(VulkanQueue, 1, @SubmitInfo, 0),
-      'compute queue submission');
-    CheckVulkan(vkQueueWaitIdle(VulkanQueue), 'compute queue wait');
+      TopazMessage(tmComputeQueueSubmission));
+    CheckVulkan(vkQueueWaitIdle(VulkanQueue), TopazMessage(tmComputeQueueWait));
     if AOutputSize > 0 then
       Move(Output.Mapped^, AOutputBuffer^, AOutputSize);
   finally
@@ -1066,7 +1125,7 @@ begin
     HeapCount := Length(VulkanMemoryProperties.MemoryHeaps);
   if HeapCount = 0 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['Vulkan device reports no memory heaps.']);
+      [TopazMessage(tmVulkanDeviceReportsNoMemoryHeaps)]);
   MaximumSize := 0;
   MaximumDeviceLocalSize := 0;
   HasDeviceLocalHeap := False;

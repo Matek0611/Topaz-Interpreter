@@ -1,10 +1,14 @@
 type
   TCPUKind = (ckBool, ckInt, ckUInt, ckInt64, ckUInt64, ckSingle, ckDouble);
 
+  { TCPUValue }
+
   TCPUValue = record
     I: Int64;
     F: Double;
   end;
+
+  { TCPUOperand }
 
   TCPUOperand = record
     Present: Boolean;
@@ -24,11 +28,15 @@ type
     copGlobalIndex, copRet
   );
 
+  { TCPUInstruction }
+
   TCPUInstruction = record
     Op: TCPUOpCode;
     Dest, Src1, Src2: TCPUOperand;
     Target: SizeInt;
   end;
+
+  { TCPUParam }
 
   TCPUParam = record
     Reg: SizeInt;
@@ -38,6 +46,8 @@ type
 
   TCPUValues = array of TCPUValue;
   TCPUTokens = array of String;
+
+  { TCPUProgram }
 
   TCPUProgram = class
   public
@@ -51,6 +61,8 @@ type
     Params: array of TCPUParam;
     Code: array of TCPUInstruction;
   end;
+
+  { TCPUContext }
 
   TCPUContext = record
     Input, Output: PLongWord;
@@ -85,7 +97,7 @@ begin
     AIsArray := True;
     Result := ckUInt;
   end else
-    raise CPUError('Unsupported GPU kernel value type ' + ASuffix + '.');
+    raise CPUError(TopazMessage(tmUnsupportedGPUKernelValueType, [ASuffix]));
 end;
 
 function CPUNameKind(const AName: String; out AIsArray, AWide: Boolean): TCPUKind;
@@ -94,7 +106,7 @@ var
 begin
   P := LastDelimiter('_', AName);
   if P = 0 then
-    raise CPUError('Invalid GPU kernel register name.');
+    raise CPUError(TopazMessage(tmInvalidGPUKernelRegisterName));
   Result := CPUSuffixKind(Copy(AName, P + 1, Length(AName)), AIsArray, AWide);
 end;
 
@@ -104,7 +116,8 @@ begin
     ckInt: Result := LongInt(Cardinal(QWord(AValue) and $FFFFFFFF));
     ckUInt: Result := Int64(QWord(AValue) and $FFFFFFFF);
     ckBool: Result := Ord(AValue <> 0);
-    else Result := AValue;
+    else
+      Result := AValue;
   end;
 end;
 
@@ -158,9 +171,12 @@ begin
     ckSingle: Result.F := Single(CPUToDouble(AValue, AFrom));
     ckDouble: Result.F := CPUToDouble(AValue, AFrom);
     ckBool:
-      if CPUIsFloat(AFrom) then Result.I := Ord(AValue.F <> 0)
-      else Result.I := Ord(AValue.I <> 0);
-    else Result.I := CPUWrap(CPUToInteger(AValue, AFrom, ATo), ATo);
+      if CPUIsFloat(AFrom) then
+        Result.I := Ord(AValue.F <> 0)
+      else
+        Result.I := Ord(AValue.I <> 0);
+    else
+      Result.I := CPUWrap(CPUToInteger(AValue, AFrom, ATo), ATo);
   end;
 end;
 
@@ -192,22 +208,32 @@ begin
   end;
   X := A.I;
   Y := B.I;
-  if AKind in [ckInt, ckUInt] then Bits := 32
-  else Bits := 64;
+  if AKind in [ckInt, ckUInt] then
+    Bits := 32
+  else
+    Bits := 64;
   case AOp of
     copAdd: Result.I := Int64(QWord(X) + QWord(Y));
     copSub: Result.I := Int64(QWord(X) - QWord(Y));
     copMul: Result.I := Int64(QWord(X) * QWord(Y));
     copDiv:
-      if Y = 0 then Result.I := 0
-      else if AKind = ckUInt64 then Result.I := Int64(QWord(X) div QWord(Y))
-      else if Y = -1 then Result.I := Int64(QWord(0) - QWord(X))
-      else Result.I := X div Y;
+      if Y = 0 then
+        Result.I := 0
+      else if AKind = ckUInt64 then
+        Result.I := Int64(QWord(X) div QWord(Y))
+      else if Y = -1 then
+        Result.I := Int64(QWord(0) - QWord(X))
+      else
+        Result.I := X div Y;
     copMod:
-      if Y = 0 then Result.I := 0
-      else if AKind = ckUInt64 then Result.I := Int64(QWord(X) mod QWord(Y))
-      else if Y = -1 then Result.I := 0
-      else Result.I := X mod Y;
+      if Y = 0 then
+        Result.I := 0
+      else if AKind = ckUInt64 then
+        Result.I := Int64(QWord(X) mod QWord(Y))
+      else if Y = -1 then
+        Result.I := 0
+      else
+        Result.I := X mod Y;
     copShl: begin
       Shift := Integer(QWord(Y) and QWord(Bits - 1));
       Result.I := Int64(QWord(X) shl Shift);
@@ -237,17 +263,26 @@ begin
   Unordered := False;
   if CPUIsFloat(AKind) then begin
     Unordered := IsNan(A.F) or IsNan(B.F);
-    if A.F < B.F then Order := -1
-    else if A.F > B.F then Order := 1
-    else Order := 0;
+    if A.F < B.F then
+      Order := -1
+    else if A.F > B.F then
+      Order := 1
+    else
+      Order := 0;
   end else if AKind = ckUInt64 then begin
-    if QWord(A.I) < QWord(B.I) then Order := -1
-    else if QWord(A.I) > QWord(B.I) then Order := 1
-    else Order := 0;
+    if QWord(A.I) < QWord(B.I) then
+      Order := -1
+    else if QWord(A.I) > QWord(B.I) then
+      Order := 1
+    else
+      Order := 0;
   end else begin
-    if A.I < B.I then Order := -1
-    else if A.I > B.I then Order := 1
-    else Order := 0;
+    if A.I < B.I then
+      Order := -1
+    else if A.I > B.I then
+      Order := 1
+    else
+      Order := 0;
   end;
   case AOp of
     copEq, copJumpEq: Result := (Order = 0) and not Unordered;
@@ -256,26 +291,33 @@ begin
     copLe, copJumpLe: Result := (Order <= 0) and not Unordered;
     copGt, copJumpGt: Result := (Order > 0) and not Unordered;
     copGe, copJumpGe: Result := (Order >= 0) and not Unordered;
-    else Result := False;
+    else
+      Result := False;
   end;
 end;
 
 function CPUMaxKind(A, B: TCPUKind): TCPUKind; inline;
 begin
-  if Ord(A) >= Ord(B) then Result := A
-  else Result := B;
+  if Ord(A) >= Ord(B) then
+    Result := A
+  else
+    Result := B;
 end;
 
 function CPUInputWord(var AContext: TCPUContext; AIndex: QWord): LongWord;
 begin
-  if AIndex < AContext.InputWords then Result := AContext.Input[AIndex]
-  else Result := 0;
+  if AIndex < AContext.InputWords then
+    Result := AContext.Input[AIndex]
+  else
+    Result := 0;
 end;
 
 function CPUOutputWord(var AContext: TCPUContext; AIndex: QWord): LongWord;
 begin
-  if AIndex < AContext.OutputWords then Result := AContext.Output[AIndex]
-  else Result := 0;
+  if AIndex < AContext.OutputWords then
+    Result := AContext.Output[AIndex]
+  else
+    Result := 0;
 end;
 
 procedure CPUSetOutputWord(var AContext: TCPUContext; AIndex: QWord;
@@ -404,8 +446,10 @@ var
 
   function Fetch(const AOperand: TCPUOperand): TCPUValue;
   begin
-    if AOperand.Reg >= 0 then Result := ARegs[AOperand.Reg]
-    else Result := AOperand.Imm;
+    if AOperand.Reg >= 0 then
+      Result := ARegs[AOperand.Reg]
+    else
+      Result := AOperand.Imm;
   end;
 
   procedure Store(const AOperand: TCPUOperand; const AValue: TCPUValue;
@@ -441,8 +485,10 @@ begin
         Kind := Instruction^.Src1.Kind;
         V.I := 0;
         V.F := 0;
-        if Kind = ckBool then V.I := Ord(A.I = 0)
-        else if not CPUIsFloat(Kind) then V.I := CPUWrap(not A.I, Kind);
+        if Kind = ckBool then
+          V.I := Ord(A.I = 0)
+        else if not CPUIsFloat(Kind) then
+          V.I := CPUWrap(not A.I, Kind);
         Store(Instruction^.Dest, V, Kind);
       end;
       copAdd, copSub, copMul, copDiv, copMod, copPow, copShl, copShr, copOr,
@@ -498,8 +544,10 @@ begin
             Instruction^.Src1.Kind, Length_, Position);
           Kind := Instruction^.Src2.Kind;
         end;
-        if Kind = ckDouble then Words := 2
-        else Words := 1;
+        if Kind = ckDouble then
+          Words := 2
+        else
+          Words := 1;
         if Instruction^.Op = copArrayRead then begin
           V.I := 0;
           V.F := 0;
@@ -519,8 +567,10 @@ begin
         CPUArraySetup(AContext, Fetch(Instruction^.Src1).I, Length_, Offset,
           IsOutput);
         if (not IsOutput) and (Prog.FirstArray >= 0) then begin
-          if Instruction^.Src1.Wide then Words := 2
-          else Words := 1;
+          if Instruction^.Src1.Wide then
+            Words := 2
+          else
+            Words := 1;
           OutLength := CPUInputWord(AContext, QWord(Prog.FirstArray) * 2 + 1);
           Position := 0;
           while Position < OutLength do begin
@@ -627,7 +677,7 @@ begin
   if (Length(AToken) > 0) and (AToken[1] = '#') then begin
     Colon := Pos(':', AToken);
     if Colon = 0 then
-      raise CPUError('Invalid GPU kernel constant.');
+      raise CPUError(TopazMessage(tmInvalidGPUKernelConstant));
     Suffix := Copy(AToken, 2, Colon - 2);
     ImmValue := StrToQWord(Copy(AToken, Colon + 1, Length(AToken)));
     Result.Kind := CPUSuffixKind(Suffix, IsArray, Result.Wide);
@@ -654,12 +704,12 @@ begin
     end else if Suffix = 'f64' then
       Move(ImmValue, Result.Imm.F, SizeOf(Double))
     else
-      raise CPUError('Unsupported GPU kernel constant type.');
+      raise CPUError(TopazMessage(tmUnsupportedGPUKernelConstantType));
     exit;
   end;
   Result.Reg := ANames.IndexOf(AToken);
   if Result.Reg < 0 then
-    raise CPUError('Unknown GPU kernel register ' + AToken + '.');
+    raise CPUError(TopazMessage(tmUnknownGPUKernelRegister, [AToken]));
   Result.Kind := CPUNameKind(AToken, IsArray, Result.Wide);
 end;
 
@@ -706,7 +756,7 @@ begin
     try
       Lines.Text := ASource;
       if (Lines.Count < 1) or (Trim(Lines[0]) <> 'TOPAZCPU 1') then
-        raise CPUError('GPU kernel CPU program is unavailable.');
+        raise CPUError(TopazMessage(tmGPUKernelCPUProgramIsUnavailable));
       Result.FirstArray := -1;
       ResultName := '';
       Line := 1;
@@ -731,7 +781,7 @@ begin
             Tokens := CPUSplitLine(Lines[Line]);
             Inc(Line);
             if Length(Tokens) < 2 then
-              raise CPUError('Invalid GPU kernel CPU parameter.');
+              raise CPUError(TopazMessage(tmInvalidGPUKernelCPUParameter));
             ParamNames.Add(Tokens[1]);
             Result.Params[I].Kind := CPUNameKind(Tokens[1],
               Result.Params[I].IsArray, Wide);
@@ -742,14 +792,14 @@ begin
             Tokens := CPUSplitLine(Lines[Line]);
             Inc(Line);
             if Length(Tokens) < 2 then
-              raise CPUError('Invalid GPU kernel CPU register.');
+              raise CPUError(TopazMessage(tmInvalidGPUKernelCPURegister));
             Names.Add(Tokens[1]);
           end;
           Result.RegCount := Names.Count;
           for I := 0 to High(Result.Params) do begin
             Result.Params[I].Reg := Names.IndexOf(ParamNames[I]);
             if Result.Params[I].Reg < 0 then
-              raise CPUError('Unknown GPU kernel parameter register.');
+              raise CPUError(TopazMessage(tmUnknownGPUKernelParameterRegister));
           end;
         end else if (Tokens[0] = 'CODE') and (Length(Tokens) > 1) then begin
           Count := StrToInt(Tokens[1]);
@@ -758,9 +808,9 @@ begin
             Tokens := CPUSplitLine(Lines[Line]);
             Inc(Line);
             if Length(Tokens) < 4 then
-              raise CPUError('Invalid GPU kernel CPU instruction.');
+              raise CPUError(TopazMessage(tmInvalidGPUKernelCPUInstruction));
             if not CPUOpFromName(Tokens[0], Op) then
-              raise CPUError('Unsupported GPU kernel operation ' + Tokens[0] + '.');
+              raise CPUError(TopazMessage(tmUnsupportedGPUKernelOperation, [Tokens[0]]));
             FillChar(Instruction, SizeOf(Instruction), 0);
             Instruction.Op := Op;
             if Op in [copJump, copJumpEq, copJumpNe, copJumpGt, copJumpGe,
@@ -777,7 +827,7 @@ begin
       end;
       Result.ResultReg := Names.IndexOf(ResultName);
       if Result.ResultReg < 0 then
-        raise CPUError('GPU kernel result register is missing.');
+        raise CPUError(TopazMessage(tmGPUKernelResultRegisterIsMissing));
       Result.ResultKind := CPUNameKind(ResultName, IsArray, Wide);
     except
       Result.Free;

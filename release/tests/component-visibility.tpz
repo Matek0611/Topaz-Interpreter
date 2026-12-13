@@ -1,0 +1,91 @@
+use Core.Diagnostics(AssertTrue);
+
+{** A component whose state is private and only reachable through its own members. *}
+type Vault = component
+  private var FSecret, FOther: Integer;
+  private static var FShared: Integer;
+  var Open: Integer;
+  property Secret: Integer get Self.FSecret set Self.FSecret := value;
+
+  public method Store(AValue: Integer);
+    Self.FSecret := AValue;
+    Self.FSecret += 1;
+    Self.FSecret -= 1;
+  end;
+
+  public method Peek(): Integer;
+    exit(Self.FSecret);
+  end;
+
+  public static method Share(AValue: Integer): Integer;
+    Self.FShared := AValue;
+    Self.FShared += 1;
+    exit(Self.FShared);
+  end;
+end;
+
+var box := Vault();
+box.Store(7);
+AssertTrue(box.Peek() = 7, 'Methods read and write private fields through Self.');
+
+box.Secret := 8;
+AssertTrue(box.Secret = 8, 'A property exposes a private field.');
+
+box.Open := 1;
+box.Open += 2;
+AssertTrue(box.Open = 3, 'Public fields stay readable and writable outside.');
+
+var blocked := 0;
+
+try
+  var leaked := box.FSecret;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 1, 'Reading a private field outside the component must fail.');
+
+try
+  var leaked := box.FOther;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 2, 'Every name of a private field list must be private.');
+
+try
+  box.FSecret := 99;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 3, 'Writing a private field outside the component must fail.');
+
+try
+  box.FSecret += 1;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 4, 'Compound assignment to a private field outside must fail.');
+
+try
+  var leaked := Vault.FShared;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 5, 'Reading a private static field outside must fail.');
+
+try
+  Vault.FShared := 99;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 6, 'Writing a private static field outside must fail.');
+
+try
+  box.FShared := 99;
+except of ERuntimeException:
+  blocked += 1;
+end;
+AssertTrue(blocked = 7, 'Writing a private static field through an instance must fail.');
+
+AssertTrue(box.Peek() = 8, 'Rejected writes leave the private field untouched.');
+AssertTrue(Vault.Share(4) = 5, 'Static methods use private static fields through Self.');
+

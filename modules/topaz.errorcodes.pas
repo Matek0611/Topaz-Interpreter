@@ -14,7 +14,7 @@ unit Topaz.ErrorCodes;
 interface
 
 uses
-  Classes, SysUtils, gettext;
+  Classes, SysUtils, gettext, Topaz.Translations;
 
 type
 
@@ -44,7 +44,7 @@ type
     recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
     recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage,
     recModuleNotFound, recModuleFileNotFound, recModuleImportFailed, recSourceReadFailed,
-    recValueOutOfRange, recMissingArguments
+    recValueOutOfRange, recMissingArguments, recValueExpected
   );
 
   TTopazWarningCode = (
@@ -132,20 +132,46 @@ type
 var
   TopazErrorPositionDescription,
   TopazSyntaxErrorName, TopazRuntimeErrorName, TopazWarningName,
-  TopazOtherErrorName: UnicodeString;
+  TopazOtherErrorName, TopazErrorWord: UnicodeString;
 
   TopazSyntaxErrorNames: array[TTopazSyntaxErrorCode] of UnicodeString;
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
   TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..26] of UnicodeString;
+  TopazHelpInfo: array[0..27] of UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
   procedure TranslateErrorsRes(AName: UnicodeString = '');
+  procedure TopazVisitTexts(AVisitor: TTopazTextVisitor);
+  function TopazExportTranslation(const ALanguage: UnicodeString): UnicodeString;
 
 implementation
 
-uses Topaz.SourceUtils, Topaz.Parser.Common;
+uses TypInfo, Topaz.SourceUtils, Topaz.Parser.Common, Topaz.ErrorMessages;
+
+type
+
+  TTopazTextApplier = class
+    procedure Apply(const AKey: UnicodeString; var AText: UnicodeString);
+  end;
+
+type
+
+  TTopazTextCollector = class
+    Keys, Texts: array of UnicodeString;
+    procedure Collect(const AKey: UnicodeString; var AText: UnicodeString);
+  end;
+
+procedure TTopazTextCollector.Collect(const AKey: UnicodeString; var AText: UnicodeString);
+begin
+  Insert(AKey, Keys, Length(Keys));
+  Insert(AText, Texts, Length(Texts));
+end;
+
+procedure TTopazTextApplier.Apply(const AKey: UnicodeString; var AText: UnicodeString);
+begin
+  AText := TopazTranslated(AKey, AText);
+end;
 
 const
   TopazPolishFormatSettings: TFormatSettings = (
@@ -182,6 +208,8 @@ begin
   TopazRuntimeErrorName := 'Error TR%0.3d';
   TopazWarningName := 'Warning TW%0.3d';
   TopazOtherErrorName := 'Unhandled Error';
+  TopazErrorWord := 'Error';
+  TopazMessageLanguage := tmlEnglish;
 
   TopazSyntaxErrorNames[secUnknown] := 'Unknown.';
   TopazSyntaxErrorNames[secCustom] := '%s';
@@ -193,7 +221,7 @@ begin
   TopazSyntaxErrorNames[secInvalidNumber] := '"%s" is not a valid number.';
   TopazSyntaxErrorNames[secInvalidNumberSeparator] := 'Incorrect use of numeric separator.';
   TopazSyntaxErrorNames[secInvalidAssignment] := 'Illegal assignment.';
-  TopazSyntaxErrorNames[secInvalidEscape] := 'Invalid escape sequence in enhanced string: \%s.';
+  TopazSyntaxErrorNames[secInvalidEscape] := 'Invalid escape sequence in enhanced string: "\%s".';
   TopazSyntaxErrorNames[secInvalidCodePoint] := 'Invalid Unicode code point: U+%06s.';
   TopazSyntaxErrorNames[secInvalidInline] := 'Invalid inline expression.';
   TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Invalid type declaration.';
@@ -226,8 +254,8 @@ begin
   TopazRuntimeErrorNames[recIncompatibileTypes] := 'Types "%s" and "%s" are not compatibile.';
   TopazRuntimeErrorNames[recInvalidMember] := 'Type "%s" has no member named "%s".';
   TopazRuntimeErrorNames[recConstantAssigned] := 'Constant value cannot be changed.';
-  TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: %s "%s".';
-  TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" %s "%s".';
+  TopazRuntimeErrorNames[recInvalidUnary] := 'Unary operator is not overloaded: "%s" "%s".';
+  TopazRuntimeErrorNames[recInvalidBinary] := 'Binary operator is not overloaded: "%s" "%s" "%s".';
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Invalid reference (%d, %d) to a local parameter of a native function.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Stack overflow of arguments passed during existing function calls.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'The function could not be called because no suitable overload was found.';
@@ -243,7 +271,8 @@ begin
   TopazRuntimeErrorNames[recModuleImportFailed] := 'Could not import names from module "%s".';
   TopazRuntimeErrorNames[recSourceReadFailed] := 'Could not read source file "%s": %s';
   TopazRuntimeErrorNames[recValueOutOfRange] := 'Value %s is outside the range %s..%s.';
-  TopazRuntimeErrorNames[recMissingArguments] := 'The call to %s needs at least %s argument(s), but %s were given.';
+  TopazRuntimeErrorNames[recMissingArguments] := 'The call to "%s" needs at least %s argument(s), but %s were given.';
+  TopazRuntimeErrorNames[recValueExpected] := 'A value of type "%s" is expected.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -258,7 +287,7 @@ begin
   TopazHelpInfo[6] := 'Displays this help message and exits immediately.';
   TopazHelpInfo[7] := 'Enters interactive mode, which uses standard console streams (input, output and error).';
   TopazHelpInfo[8] := 'language name';
-  TopazHelpInfo[9] := 'Changes the language of all messages to the one given as a parameter: en - English (default), pl - Polish, auto - automatic language detection).';
+  TopazHelpInfo[9] := 'Sets the language of all messages: en - English (default), pl - Polish, auto - system language, another language code (read from lang/topaz.<code>.po) or a path to a .po file.';
   TopazHelpInfo[10] := 'path';
   TopazHelpInfo[11] := 'Changes the search path for all packages to the one specified in the parameter.';
   TopazHelpInfo[12] := 'verbosity level';
@@ -276,6 +305,7 @@ begin
   TopazHelpInfo[24] := 'Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations.';
   TopazHelpInfo[25] := 'Enables or disables Rust-style source snippets in error messages (default: true).';
   TopazHelpInfo[26] := 'true or false';
+  TopazHelpInfo[27] := 'Writes a translation template with all messages to the given .po file and exits.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
   TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
@@ -469,9 +499,9 @@ begin
     Cancel := 'Cancel';
     SelectFile := 'Select a file or enter a file name.';
     EnterFileName := 'Enter a file name.';
-    FileNotFound := 'File not found: %s';
-    FileExistsOverwrite := 'File exists; press Save again to overwrite.';
-    CannotListDirectory := 'Cannot list directory: %s';
+    FileNotFound := 'File not found: "%s"';
+    FileExistsOverwrite := 'File exists. Press Save again to overwrite.';
+    CannotListDirectory := 'Cannot list directory: "%s"';
   end;
 end;
 
@@ -484,6 +514,8 @@ begin
   TopazRuntimeErrorName := 'Błąd TR%0.3d';
   TopazWarningName := 'Ostrzeżenie TW%0.3d';
   TopazOtherErrorName := 'Nieobsłużony błąd';
+  TopazErrorWord := 'Błąd';
+  TopazMessageLanguage := tmlPolish;
 
   TopazSyntaxErrorNames[secUnknown] := 'Nieznany.';
   TopazSyntaxErrorNames[secCustom] := '%s';
@@ -495,7 +527,7 @@ begin
   TopazSyntaxErrorNames[secInvalidNumber] := '„%s” nie jest poprawną liczbą.';
   TopazSyntaxErrorNames[secInvalidNumberSeparator] := 'Niepoprawne użycie separatora liczbowego.';
   TopazSyntaxErrorNames[secInvalidAssignment] := 'Niedozwolone przypisanie.';
-  TopazSyntaxErrorNames[secInvalidEscape] := 'Nieprawidłowa sekwencja wyjścia w rozszerzonym łańcuchu: \%s.';
+  TopazSyntaxErrorNames[secInvalidEscape] := 'Nieprawidłowa sekwencja wyjścia w rozszerzonym łańcuchu: „\%s”.';
   TopazSyntaxErrorNames[secInvalidCodePoint] := 'Nieprawidłowy punkt kodowy Unicode: U+%06s.';
   TopazSyntaxErrorNames[secInvalidInline] := 'Nieprawidłowe wyrażenie wbudowane.';
   TopazSyntaxErrorNames[secInvalidTypeDeclaration] := 'Nieprawidłowa deklaracja typu.';
@@ -528,8 +560,8 @@ begin
   TopazRuntimeErrorNames[recIncompatibileTypes] := 'Typy „%s” i „%s” nie są kompatybilne.';
   TopazRuntimeErrorNames[recInvalidMember] := 'Typ „%s” nie ma członka o nazwie „%s”.';
   TopazRuntimeErrorNames[recConstantAssigned] := 'Nie można zmienić wartości stałej.';
-  TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: %s „%s”.';
-  TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” %s „%s”.';
+  TopazRuntimeErrorNames[recInvalidUnary] := 'Operator jednoargumentowy nie jest przeciążony: „%s” „%s”.';
+  TopazRuntimeErrorNames[recInvalidBinary] := 'Operator dwuargumentowy nie jest przeciążony: „%s” „%s” „%s”.';
   TopazRuntimeErrorNames[recInvalidLocalParam] := 'Nieprawidłowe odwołanie (%d, %d) do lokalnego parametru natywnej funkcji.';
   TopazRuntimeErrorNames[recArgumentStackOverflow] := 'Przepełnienie stosu argumentów przekazywanych podczas wywoływania dotychczasowych funkcji.';
   TopazRuntimeErrorNames[recInvalidFunctionCall] := 'Nie można wywołać funkcji, ponieważ nie odnaleziono jej odpowiedniego przeciążenia.';
@@ -545,7 +577,8 @@ begin
   TopazRuntimeErrorNames[recModuleImportFailed] := 'Nie udało się zaimportować nazw z modułu „%s”.';
   TopazRuntimeErrorNames[recSourceReadFailed] := 'Nie udało się odczytać pliku źródłowego „%s”: %s';
   TopazRuntimeErrorNames[recValueOutOfRange] := 'Wartość %s jest poza zakresem %s..%s.';
-  TopazRuntimeErrorNames[recMissingArguments] := 'Wywołanie %s wymaga co najmniej %s argumentów, a podano %s.';
+  TopazRuntimeErrorNames[recMissingArguments] := 'Wywołanie „%s” wymaga co najmniej %s argumentów, a podano %s.';
+  TopazRuntimeErrorNames[recValueExpected] := 'Oczekiwano wartości typu „%s”.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';
@@ -560,7 +593,7 @@ begin
   TopazHelpInfo[6] := 'Wyświetla ten komunikat pomocy i natychmiast kończy działanie.';
   TopazHelpInfo[7] := 'Przechodzi w tryb interaktywny, który wykorzystuje standardowe strumienie konsoli (wejścia, wyjścia i błędów).';
   TopazHelpInfo[8] := 'nazwa języka';
-  TopazHelpInfo[9] := 'Zmienia język wszystkich komunikatów na określony w parametrze: en - angielski (domyślny), pl - polski, auto - automatyczne wykrywanie języka).';
+  TopazHelpInfo[9] := 'Ustawia język wszystkich komunikatów: en - angielski (domyślny), pl - polski, auto - język systemu, inny kod języka (odczytywany z lang/topaz.<kod>.po) lub ścieżka do pliku .po.';
   TopazHelpInfo[10] := 'ścieżka';
   TopazHelpInfo[11] := 'Zmienia ścieżkę poszukiwań dla wszystkich pakietów na tę podaną w parametrze.';
   TopazHelpInfo[12] := 'poziom gadatliwości';
@@ -578,6 +611,7 @@ begin
   TopazHelpInfo[24] := 'Ustawia poziom optymalizacji kodu bajtowego: 0 wyłącza optymalizację, a 1-4 je włącza.';
   TopazHelpInfo[25] := 'Włącza lub wyłącza wycinki kodu źródłowego w komunikatach błędów (domyślnie true).';
   TopazHelpInfo[26] := 'true lub false';
+  TopazHelpInfo[27] := 'Zapisuje szablon tłumaczenia ze wszystkimi komunikatami do podanego pliku .po i kończy działanie.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
   TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';
@@ -738,8 +772,8 @@ begin
     CloseTab := 'Zamknąć kartę?';
     ExitTitle := 'Zamknąć Topaz?';
     ExitWithoutSaving := 'Zamknij bez zapisywania';
-    UnsavedTabExit := 'Karta "%s" zawiera niezapisane zmiany. Zamknąć bez zapisywania?';
-    UnnamedTabExit := 'Karta "%s" nie ma nazwy pliku. Zamknąć bez zapisywania?';
+    UnsavedTabExit := 'Karta „%s” zawiera niezapisane zmiany. Zamknąć bez zapisywania?';
+    UnnamedTabExit := 'Karta „%s” nie ma nazwy pliku. Zamknąć bez zapisywania?';
   end;
 
   with TTUIStrings.Commands do begin
@@ -772,25 +806,15 @@ begin
     Cancel := 'Anuluj';
     SelectFile := 'Wybierz plik lub wpisz jego nazwę.';
     EnterFileName := 'Wpisz nazwę pliku.';
-    FileNotFound := 'Nie znaleziono pliku: %s';
-    FileExistsOverwrite := 'Plik istnieje; naciśnij Zapisz ponownie, aby go zastąpić.';
-    CannotListDirectory := 'Nie można wyświetlić zawartości folderu: %s';
+    FileNotFound := 'Nie znaleziono pliku: „%s”';
+    FileExistsOverwrite := 'Plik istnieje. Naciśnij Zapisz ponownie, aby go zastąpić.';
+    CannotListDirectory := 'Nie można wyświetlić zawartości folderu: „%s”';
   end;
 end;
 
-procedure TranslateErrorsResSYSTEM; inline;
+procedure TranslateErrorsResSYSTEM;
 begin
   TranslateErrorsRes(GetSystemLanguage);
-end;
-
-procedure TranslateErrorsResCUSTOM(const AFileName: UnicodeString);
-begin
-  if not FileExists(AFileName) then begin
-    TranslateErrorsResENGLISH;
-    exit;
-  end;
-
-  //...
 end;
 
 function GetSystemLanguage: UnicodeString;
@@ -810,19 +834,299 @@ begin
   end;
 end;
 
+procedure TopazVisitTexts(AVisitor: TTopazTextVisitor);
+var
+  Syntax: TTopazSyntaxErrorCode;
+  Runtime: TTopazRuntimeErrorCode;
+  Warning: TTopazWarningCode;
+  Hint: TTopazHintDirectiveKind;
+  I: Integer;
+
+  procedure Visit(const AKey: UnicodeString; var AText: UnicodeString);
+  begin
+    if (AText <> '') and (AText <> '%s') then
+      AVisitor(AKey, AText);
+  end;
+
+  function Name(AType: PTypeInfo; AValue: Integer): UnicodeString;
+  begin
+    Result := UnicodeString(GetEnumName(AType, AValue));
+  end;
+
+begin
+  Visit('error.position', TopazErrorPositionDescription);
+  Visit('error.syntaxName', TopazSyntaxErrorName);
+  Visit('error.runtimeName', TopazRuntimeErrorName);
+  Visit('error.warningName', TopazWarningName);
+  Visit('error.otherName', TopazOtherErrorName);
+  Visit('error.word', TopazErrorWord);
+
+  for Syntax in TTopazSyntaxErrorCode do
+    Visit('syntax.' + Name(TypeInfo(TTopazSyntaxErrorCode), Ord(Syntax)), TopazSyntaxErrorNames[Syntax]);
+  for Runtime in TTopazRuntimeErrorCode do
+    Visit('runtime.' + Name(TypeInfo(TTopazRuntimeErrorCode), Ord(Runtime)), TopazRuntimeErrorNames[Runtime]);
+  for Warning in TTopazWarningCode do
+    Visit('warning.' + Name(TypeInfo(TTopazWarningCode), Ord(Warning)), TopazWarningNames[Warning]);
+  for Hint in TTopazHintDirectiveKind do
+    Visit('hint.' + Name(TypeInfo(TTopazHintDirectiveKind), Ord(Hint)), TopazHintDirectivesMessages[Hint]);
+  for I := Low(TopazHelpInfo) to High(TopazHelpInfo) do
+    Visit('help.' + UnicodeString(IntToStr(I)), TopazHelpInfo[I]);
+
+  Visit('tui.MenuBar.File', TTUIStrings.MenuBar.&File);
+  Visit('tui.MenuBar.Edit', TTUIStrings.MenuBar.Edit);
+  Visit('tui.MenuBar.View', TTUIStrings.MenuBar.View);
+  Visit('tui.MenuBar.Run', TTUIStrings.MenuBar.Run);
+  Visit('tui.MenuBar.Window', TTUIStrings.MenuBar.Window);
+  Visit('tui.MenuBar.Help', TTUIStrings.MenuBar.Help);
+  Visit('tui.Windows.Editor', TTUIStrings.Windows.Editor);
+  Visit('tui.Windows.Messages', TTUIStrings.Windows.Messages);
+  Visit('tui.Windows.Output', TTUIStrings.Windows.Output);
+  Visit('tui.Windows.Debugger', TTUIStrings.Windows.Debugger);
+  Visit('tui.Windows.DebuggerByteCode', TTUIStrings.Windows.DebuggerByteCode);
+  Visit('tui.Windows.DebuggerVariables', TTUIStrings.Windows.DebuggerVariables);
+  Visit('tui.Windows.DebuggerCallStack', TTUIStrings.Windows.DebuggerCallStack);
+  Visit('tui.Windows.DebuggerRuntime', TTUIStrings.Windows.DebuggerRuntime);
+  Visit('tui.Windows.DebuggerFrame', TTUIStrings.Windows.DebuggerFrame);
+  Visit('tui.Windows.DebuggerActiveFrame', TTUIStrings.Windows.DebuggerActiveFrame);
+  Visit('tui.Windows.DebuggerLocals', TTUIStrings.Windows.DebuggerLocals);
+  Visit('tui.Windows.DebuggerRegisters', TTUIStrings.Windows.DebuggerRegisters);
+  Visit('tui.Windows.DebuggerFullByteCodeDump', TTUIStrings.Windows.DebuggerFullByteCodeDump);
+  Visit('tui.Windows.DebuggerPosition', TTUIStrings.Windows.DebuggerPosition);
+  Visit('tui.Windows.DebuggerCurrentInstruction', TTUIStrings.Windows.DebuggerCurrentInstruction);
+  Visit('tui.Windows.DebuggerBreakpoint', TTUIStrings.Windows.DebuggerBreakpoint);
+  Visit('tui.Windows.DebuggerCurrentModule', TTUIStrings.Windows.DebuggerCurrentModule);
+  Visit('tui.Windows.DebuggerFile', TTUIStrings.Windows.DebuggerFile);
+  Visit('tui.Windows.DebuggerAsync', TTUIStrings.Windows.DebuggerAsync);
+  Visit('tui.Windows.DebuggerCriticalSection', TTUIStrings.Windows.DebuggerCriticalSection);
+  Visit('tui.Windows.DebuggerInstruction', TTUIStrings.Windows.DebuggerInstruction);
+  Visit('tui.Windows.DebuggerStackFrameCount', TTUIStrings.Windows.DebuggerStackFrameCount);
+  Visit('tui.Windows.DebuggerActiveStackFrame', TTUIStrings.Windows.DebuggerActiveStackFrame);
+  Visit('tui.Windows.DebuggerSourcePosition', TTUIStrings.Windows.DebuggerSourcePosition);
+  Visit('tui.Windows.DebuggerFrameStateFormat', TTUIStrings.Windows.DebuggerFrameStateFormat);
+  Visit('tui.Windows.DebuggerMainFrame', TTUIStrings.Windows.DebuggerMainFrame);
+  Visit('tui.Windows.DebuggerNoActiveChunk', TTUIStrings.Windows.DebuggerNoActiveChunk);
+  Visit('tui.Windows.DebuggerArgumentStack', TTUIStrings.Windows.DebuggerArgumentStack);
+  Visit('tui.Windows.DebuggerLoadedModules', TTUIStrings.Windows.DebuggerLoadedModules);
+  Visit('tui.Windows.DebuggerYes', TTUIStrings.Windows.DebuggerYes);
+  Visit('tui.Windows.DebuggerNo', TTUIStrings.Windows.DebuggerNo);
+  Visit('tui.Windows.DebuggerStateInitial', TTUIStrings.Windows.DebuggerStateInitial);
+  Visit('tui.Windows.DebuggerStateRunning', TTUIStrings.Windows.DebuggerStateRunning);
+  Visit('tui.Windows.DebuggerStateSuspended', TTUIStrings.Windows.DebuggerStateSuspended);
+  Visit('tui.Windows.DebuggerStateFinished', TTUIStrings.Windows.DebuggerStateFinished);
+  Visit('tui.Windows.DebuggerStateUnknown', TTUIStrings.Windows.DebuggerStateUnknown);
+  Visit('tui.Windows.DebuggerImported', TTUIStrings.Windows.DebuggerImported);
+  Visit('tui.Windows.DebuggerNone', TTUIStrings.Windows.DebuggerNone);
+  Visit('tui.Windows.DebuggerEmpty', TTUIStrings.Windows.DebuggerEmpty);
+  Visit('tui.Windows.DebuggerNoStackFrames', TTUIStrings.Windows.DebuggerNoStackFrames);
+  Visit('tui.Windows.DebuggerNoStackFrameVariables', TTUIStrings.Windows.DebuggerNoStackFrameVariables);
+  Visit('tui.Windows.DebuggerUnassigned', TTUIStrings.Windows.DebuggerUnassigned);
+  Visit('tui.Windows.DebuggerMissingVariable', TTUIStrings.Windows.DebuggerMissingVariable);
+  Visit('tui.Windows.DebuggerAnyValue', TTUIStrings.Windows.DebuggerAnyValue);
+  Visit('tui.Windows.DebuggerFunctionValue', TTUIStrings.Windows.DebuggerFunctionValue);
+  Visit('tui.Windows.DebuggerUninitialized', TTUIStrings.Windows.DebuggerUninitialized);
+  Visit('tui.Windows.DebuggerUnknownValue', TTUIStrings.Windows.DebuggerUnknownValue);
+  Visit('tui.File.NewModule', TTUIStrings.&File.NewModule);
+  Visit('tui.File.NewPackage', TTUIStrings.&File.NewPackage);
+  Visit('tui.File.Save', TTUIStrings.&File.Save);
+  Visit('tui.File.SaveAll', TTUIStrings.&File.SaveAll);
+  Visit('tui.File.SaveAs', TTUIStrings.&File.SaveAs);
+  Visit('tui.File.Open', TTUIStrings.&File.Open);
+  Visit('tui.File.OpenRecent', TTUIStrings.&File.OpenRecent);
+  Visit('tui.File.Settings', TTUIStrings.&File.Settings);
+  Visit('tui.File.Exit', TTUIStrings.&File.&Exit);
+  Visit('tui.Edit.Undo', TTUIStrings.Edit.Undo);
+  Visit('tui.Edit.Redo', TTUIStrings.Edit.Redo);
+  Visit('tui.Edit.Copy', TTUIStrings.Edit.Copy);
+  Visit('tui.Edit.Cut', TTUIStrings.Edit.Cut);
+  Visit('tui.Edit.Paste', TTUIStrings.Edit.Paste);
+  Visit('tui.Edit.Delete', TTUIStrings.Edit.Delete);
+  Visit('tui.Edit.SelectAll', TTUIStrings.Edit.SelectAll);
+  Visit('tui.Edit.Find', TTUIStrings.Edit.Find);
+  Visit('tui.Edit.Replace', TTUIStrings.Edit.Replace);
+  Visit('tui.Edit.FindNext', TTUIStrings.Edit.FindNext);
+  Visit('tui.Edit.ReplaceNext', TTUIStrings.Edit.ReplaceNext);
+  Visit('tui.Edit.ReplaceAll', TTUIStrings.Edit.ReplaceAll);
+  Visit('tui.Edit.SearchFor', TTUIStrings.Edit.SearchFor);
+  Visit('tui.Edit.ReplaceWith', TTUIStrings.Edit.ReplaceWith);
+  Visit('tui.Edit.FindMatchFound', TTUIStrings.Edit.FindMatchFound);
+  Visit('tui.Edit.FindMatchNotFound', TTUIStrings.Edit.FindMatchNotFound);
+  Visit('tui.Edit.Indent', TTUIStrings.Edit.Indent);
+  Visit('tui.Edit.Outdent', TTUIStrings.Edit.Outdent);
+  Visit('tui.Edit.ClearMessages', TTUIStrings.Edit.ClearMessages);
+  Visit('tui.Edit.CopyMessages', TTUIStrings.Edit.CopyMessages);
+  Visit('tui.Settings.Language', TTUIStrings.Settings.Language);
+  Visit('tui.Settings.LanguageTab', TTUIStrings.Settings.LanguageTab);
+  Visit('tui.Settings.ThemesTab', TTUIStrings.Settings.ThemesTab);
+  Visit('tui.Settings.EditorTab', TTUIStrings.Settings.EditorTab);
+  Visit('tui.Settings.AppearanceTab', TTUIStrings.Settings.AppearanceTab);
+  Visit('tui.Settings.BehaviorTab', TTUIStrings.Settings.BehaviorTab);
+  Visit('tui.Settings.ShowLineNumbers', TTUIStrings.Settings.ShowLineNumbers);
+  Visit('tui.Settings.SyntaxHighlighting', TTUIStrings.Settings.SyntaxHighlighting);
+  Visit('tui.Settings.ShowStatusBar', TTUIStrings.Settings.ShowStatusBar);
+  Visit('tui.Settings.StatusLineFormat', TTUIStrings.Settings.StatusLineFormat);
+  Visit('tui.Settings.ShowWindowBorderButtons', TTUIStrings.Settings.ShowWindowBorderButtons);
+  Visit('tui.Settings.EnableKeyboardMenu', TTUIStrings.Settings.EnableKeyboardMenu);
+  Visit('tui.Settings.ConfirmModifiedTabClose', TTUIStrings.Settings.ConfirmModifiedTabClose);
+  Visit('tui.Settings.EnableAutoSave', TTUIStrings.Settings.EnableAutoSave);
+  Visit('tui.Settings.AutoSaveOverwrite', TTUIStrings.Settings.AutoSaveOverwrite);
+  Visit('tui.Settings.AutoSaveRecovery', TTUIStrings.Settings.AutoSaveRecovery);
+  Visit('tui.Settings.SystemLanguage', TTUIStrings.Settings.SystemLanguage);
+  Visit('tui.Settings.ThemeLight', TTUIStrings.Settings.ThemeLight);
+  Visit('tui.Settings.ThemeDark', TTUIStrings.Settings.ThemeDark);
+  Visit('tui.Settings.ThemeDracula', TTUIStrings.Settings.ThemeDracula);
+  Visit('tui.Settings.ThemeNord', TTUIStrings.Settings.ThemeNord);
+  Visit('tui.Settings.ThemeSolarizedLight', TTUIStrings.Settings.ThemeSolarizedLight);
+  Visit('tui.Settings.ThemeSolarizedDark', TTUIStrings.Settings.ThemeSolarizedDark);
+  Visit('tui.Settings.ThemeMonokai', TTUIStrings.Settings.ThemeMonokai);
+  Visit('tui.Settings.ThemeGruvboxLight', TTUIStrings.Settings.ThemeGruvboxLight);
+  Visit('tui.Settings.ThemeGruvboxDark', TTUIStrings.Settings.ThemeGruvboxDark);
+  Visit('tui.Settings.ThemeTokyoNight', TTUIStrings.Settings.ThemeTokyoNight);
+  Visit('tui.Settings.ThemeCatppuccinMocha', TTUIStrings.Settings.ThemeCatppuccinMocha);
+  Visit('tui.Settings.ThemeGitHubLight', TTUIStrings.Settings.ThemeGitHubLight);
+  Visit('tui.Settings.ThemeGitHubDark', TTUIStrings.Settings.ThemeGitHubDark);
+  Visit('tui.Settings.ThemeOcean', TTUIStrings.Settings.ThemeOcean);
+  Visit('tui.Settings.ThemeForest', TTUIStrings.Settings.ThemeForest);
+  Visit('tui.Settings.ThemeOneDark', TTUIStrings.Settings.ThemeOneDark);
+  Visit('tui.Settings.ThemeOneLight', TTUIStrings.Settings.ThemeOneLight);
+  Visit('tui.Settings.ThemeCobalt', TTUIStrings.Settings.ThemeCobalt);
+  Visit('tui.Settings.ThemeAyuDark', TTUIStrings.Settings.ThemeAyuDark);
+  Visit('tui.Settings.ThemeAyuLight', TTUIStrings.Settings.ThemeAyuLight);
+  Visit('tui.Settings.ThemeMaterial', TTUIStrings.Settings.ThemeMaterial);
+  Visit('tui.Settings.ThemeEverforest', TTUIStrings.Settings.ThemeEverforest);
+  Visit('tui.Settings.ThemeSynthwave', TTUIStrings.Settings.ThemeSynthwave);
+  Visit('tui.Settings.ThemeNightOwl', TTUIStrings.Settings.ThemeNightOwl);
+  Visit('tui.Settings.ThemeHighContrast', TTUIStrings.Settings.ThemeHighContrast);
+  Visit('tui.Settings.Apply', TTUIStrings.Settings.Apply);
+  Visit('tui.Settings.Cancel', TTUIStrings.Settings.Cancel);
+  Visit('tui.Confirmations.UnsavedTab', TTUIStrings.Confirmations.UnsavedTab);
+  Visit('tui.Confirmations.CloseWithoutSaving', TTUIStrings.Confirmations.CloseWithoutSaving);
+  Visit('tui.Confirmations.CloseTab', TTUIStrings.Confirmations.CloseTab);
+  Visit('tui.Confirmations.ExitTitle', TTUIStrings.Confirmations.ExitTitle);
+  Visit('tui.Confirmations.ExitWithoutSaving', TTUIStrings.Confirmations.ExitWithoutSaving);
+  Visit('tui.Confirmations.UnsavedTabExit', TTUIStrings.Confirmations.UnsavedTabExit);
+  Visit('tui.Confirmations.UnnamedTabExit', TTUIStrings.Confirmations.UnnamedTabExit);
+  Visit('tui.Commands.Run', TTUIStrings.Commands.Run);
+  Visit('tui.Commands.RunToCursor', TTUIStrings.Commands.RunToCursor);
+  Visit('tui.Commands.Debug', TTUIStrings.Commands.Debug);
+  Visit('tui.Commands.MessagesPanel', TTUIStrings.Commands.MessagesPanel);
+  Visit('tui.Commands.CascadeWindows', TTUIStrings.Commands.CascadeWindows);
+  Visit('tui.Commands.MinimizeWindow', TTUIStrings.Commands.MinimizeWindow);
+  Visit('tui.Commands.MaximizeRestoreWindow', TTUIStrings.Commands.MaximizeRestoreWindow);
+  Visit('tui.Commands.NextWindow', TTUIStrings.Commands.NextWindow);
+  Visit('tui.Commands.PreviousWindow', TTUIStrings.Commands.PreviousWindow);
+  Visit('tui.Commands.RestoreMinimizedWindows', TTUIStrings.Commands.RestoreMinimizedWindows);
+  Visit('tui.Commands.DebugContinue', TTUIStrings.Commands.DebugContinue);
+  Visit('tui.Commands.DebugStep', TTUIStrings.Commands.DebugStep);
+  Visit('tui.Commands.Pause', TTUIStrings.Commands.Pause);
+  Visit('tui.Commands.Resume', TTUIStrings.Commands.Resume);
+  Visit('tui.Commands.Stop', TTUIStrings.Commands.Stop);
+  Visit('tui.Commands.About', TTUIStrings.Commands.About);
+  Visit('tui.Commands.Untitled', TTUIStrings.Commands.Untitled);
+  Visit('tui.Commands.RunCompleted', TTUIStrings.Commands.RunCompleted);
+  Visit('tui.Dialogs.OpenFile', TTUIStrings.Dialogs.OpenFile);
+  Visit('tui.Dialogs.SaveFile', TTUIStrings.Dialogs.SaveFile);
+  Visit('tui.Dialogs.FileName', TTUIStrings.Dialogs.FileName);
+  Visit('tui.Dialogs.Open', TTUIStrings.Dialogs.Open);
+  Visit('tui.Dialogs.Save', TTUIStrings.Dialogs.Save);
+  Visit('tui.Dialogs.Cancel', TTUIStrings.Dialogs.Cancel);
+  Visit('tui.Dialogs.SelectFile', TTUIStrings.Dialogs.SelectFile);
+  Visit('tui.Dialogs.EnterFileName', TTUIStrings.Dialogs.EnterFileName);
+  Visit('tui.Dialogs.FileNotFound', TTUIStrings.Dialogs.FileNotFound);
+  Visit('tui.Dialogs.FileExistsOverwrite', TTUIStrings.Dialogs.FileExistsOverwrite);
+  Visit('tui.Dialogs.CannotListDirectory', TTUIStrings.Dialogs.CannotListDirectory);
+  TTUIStrings.Settings.LightTheme := TTUIStrings.Settings.ThemeLight;
+  TTUIStrings.Settings.DarkTheme := TTUIStrings.Settings.ThemeDark;
+end;
+
+procedure TranslateErrorsResCUSTOM(const AName: UnicodeString);
+var
+  FileName: UnicodeString;
+  Applier: TTopazTextApplier;
+begin
+  FileName := TopazFindTranslationFile(AName);
+  if (FileName = '') or not TopazLoadTranslation(FileName) then begin
+    TranslateErrorsResENGLISH;
+    exit;
+  end;
+
+  if (TopazTranslationLanguage = 'pl') or (Copy(TopazTranslationLanguage, 1, 3) = 'pl-') then
+    TranslateErrorsResPOLISH
+  else
+    TranslateErrorsResENGLISH;
+
+  Applier := TTopazTextApplier.Create;
+  try
+    TopazVisitTexts(@Applier.Apply);
+  finally
+    Applier.Free;
+  end;
+end;
+
 procedure TranslateErrorsRes(AName: UnicodeString = '');
 var
+  Code: UnicodeString;
   p: SizeInt;
 begin
-  p := Pos('-', AName);
-  if p > 0 then
-    Delete(AName, p, Length(AName));
+  TopazClearTranslation;
 
-  case TopazLowerCase(AName) of
+  if SameText(ExtractFileExt(String(AName)), '.po') then begin
+    TranslateErrorsResCUSTOM(AName);
+    exit;
+  end;
+
+  Code := AName;
+  p := Pos('-', Code);
+  if p > 0 then
+    Delete(Code, p, Length(Code));
+
+  case TopazLowerCase(Code) of
     'en': TranslateErrorsResENGLISH;
     'pl': TranslateErrorsResPOLISH;
     'auto': TranslateErrorsResSYSTEM;
     else TranslateErrorsResCUSTOM(AName);
+  end;
+end;
+
+function TopazExportTranslation(const ALanguage: UnicodeString): UnicodeString;
+var
+  Source, Target: TTopazTextCollector;
+  Message: TTopazMessage;
+  Code, Text, Translation: UnicodeString;
+  I: Integer;
+begin
+  Source := TTopazTextCollector.Create;
+  Target := TTopazTextCollector.Create;
+  try
+    TranslateErrorsRes('en');
+    TopazVisitTexts(@Source.Collect);
+    TranslateErrorsRes(ALanguage);
+    TopazVisitTexts(@Target.Collect);
+
+    if TopazTranslationLoaded then
+      Result := TopazPOHeader(TopazTranslationLanguage)
+    else if TopazMessageLanguage = tmlPolish then
+      Result := TopazPOHeader('pl')
+    else
+      Result := TopazPOHeader('en');
+
+    for I := 0 to High(Source.Keys) do begin
+      Translation := '';
+      if (I <= High(Target.Texts)) and (Target.Texts[I] <> Source.Texts[I]) then
+        Translation := Target.Texts[I];
+      Result := Result + TopazPOEntry(Source.Keys[I], Source.Texts[I], Translation);
+    end;
+
+    for Message in TTopazMessage do begin
+      Code := TopazMessageCode(Message);
+      Text := TopazMessageText(Message, tmlEnglish);
+      Translation := TopazTranslated(Code, TopazMessageText(Message, TopazMessageLanguage));
+      if Translation = Text then
+        Translation := '';
+      Result := Result + TopazPOEntry(Code, Text, Translation);
+    end;
+  finally
+    Source.Free;
+    Target.Free;
   end;
 end;
 

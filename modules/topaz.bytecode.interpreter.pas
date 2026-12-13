@@ -25,7 +25,7 @@ uses
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.Parser.Common,
   Topaz.Parser.Statements, Topaz.Parser.Expressions, Topaz.ByteCode.GC,
   Topaz.ErrorCodes, Topaz.Lexer, Topaz.Packages, Topaz.ByteCode.Types,
-  Topaz.Threading, Topaz.UniversalAssembly, Topaz.NativesAPI, Topaz.GPU;
+  Topaz.Threading, Topaz.UniversalAssembly, Topaz.NativesAPI, Topaz.GPU, Topaz.ErrorMessages;
 
 type
 
@@ -40,12 +40,14 @@ type
   private
     FExceptionObject: TTopazXObject;
     FExceptionMessage: TTopazSourceString;
+    FDocPos: TTopazSourcePosition;
   public
     constructor Create(AExceptionObject: TTopazXObject;
       const AExceptionMessage: TTopazSourceString);
     function ToString: TTopazSourceString; override;
 
     property ExceptionObject: TTopazXObject read FExceptionObject;
+    property DocPos: TTopazSourcePosition read FDocPos write FDocPos;
   end;
 
   ETopazTaskFailure = class(ETopazError)
@@ -218,6 +220,8 @@ type
       AState: Pointer): TTopazXObject; override;
     function GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean
       ): TTopazXFunctionOverload; override;
+    function SetMember(ABase: TTopazXObject; const ANameHash: UInt32;
+      AValue: TTopazXObject; AState: Pointer): Boolean; override;
   end;
 
   { TTopazXTypeAlias }
@@ -934,6 +938,8 @@ type
     property Elements: TTopazXTypeEnumElements read FElements;
   end;
 
+  TTopazDenseArray = array of Int64;
+
   { TTopazXTypeArrayData }
 
   TTopazXTypeArrayData = class(TTopazXObjectTypData)
@@ -943,7 +949,7 @@ type
     FBackingRecord: TTopazXObject;
     FBackingAddress: PByte;
     FBackingType: TTopazXType;
-    FDense: array of Int64;
+    FDense: TTopazDenseArray;
     FDenseCount: SizeInt;
     FIsDense: Boolean;
     procedure Materialize;
@@ -1418,11 +1424,20 @@ type
     FFields: TTopazXTypeComponentFields;
     FMethods: TTopazXFeaturedMethods;
     FFeatures: TTopazXTypeFeatures;
+    FStatics: TTopazXTypeComponentFields;
+    FStaticValues: TTopazXObjectArray;
+    FStaticRoot: TTopazXCollectableObject;
+
+    function StaticMethod(ANameHash: UInt32; APublicOnly: Boolean): TTopazXObject;
   public
     constructor Create; override;
     destructor Destroy; override;
 
     function AddField(AField: TTopazXTypeComponentField): Boolean;
+    procedure AddStatic(AField: TTopazXTypeComponentField);
+    function IsPrivateData(ANameHash: UInt32): Boolean;
+    function GetStatic(ANameHash: UInt32; APublicOnly: Boolean; AState: Pointer): TTopazXObject;
+    function SetStatic(ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
     function AddFeature(AFeature: TTopazXTypeFeature): Boolean;
     procedure AddMethodVia(ANameHash: UInt32; AFeature: TTopazXTypeFeature);
     function FindViaFeature(ANameHash: UInt32): TTopazXTypeFeature;
@@ -1715,6 +1730,7 @@ type
     procedure UpdateCapacity(AValue: SizeInt);
 
     procedure AddLocal(ALocal: TTopazXChunkLocal);
+    procedure DeclareLocal(ALocal: TTopazXChunkLocal);
     function GetLocal(const AID: UInt32): TTopazXChunkLocal;
     procedure SetLocal(const AID: UInt32; AValue: TTopazXChunkLocal);
 
@@ -2081,7 +2097,7 @@ type
     FramePool: TTopazXFramePool;
     CurentStackFrame: SizeInt;
     GeneratorStackFrame: SizeInt;
-    CS: Boolean;
+    CSDepth: SizeInt;
     GC: TTopazXGarbageCollector;
     IsAsync: Boolean;
     AsyncTask: TTopazAsyncTask;
@@ -2228,6 +2244,7 @@ type
   TTopazXVirtualMachine = class(TTopazVirtualMachineBase)
   private
     FShuttingDown: Boolean;
+    FRunningDestructors: Boolean;
 
     FGC: TTopazXGarbageCollector;
     FGlobalTypes: TTopazXTypes;
@@ -2433,6 +2450,8 @@ type
       AElement, AFileName, AMsg: TTopazSourceString; APos: TTopazSourcePosition);
     procedure LoadModule(ANamespace: array of UnicodeString; AFile, ASrc: UnicodeString);
     procedure DestructLiveRecords;
+    function NeedsDestructor(AObject: TTopazXManagedObject): Boolean;
+    procedure RunDestructor(AObject: TTopazXObject);
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -2529,6 +2548,7 @@ type
     property GlobalVarConst: TTopazXVarConstMap read FGlobalVarConst;
     property GlobalTypes: TTopazXTypes read FGlobalTypes;
     procedure CollectWhenIdle;
+    procedure RunPendingDestructors;
 
     property Modules: TTopazXModules read FModules;
     property Namespaces: TTopazXNamespaces read FNamespaces;
@@ -2560,7 +2580,6 @@ type
   end;
 
 const
-  SOURCE_FILE_READ_ERROR = '!FileRead';
   E_INVALIDARG = HRESULT($80070057);
 
 var
@@ -2643,7 +2662,7 @@ begin
   while Assigned(State) do begin
     if State^.VM = AVM then begin
       if State^.Depth <> 0 then
-        raise Exception.Create('Cannot remove an active VM instruction lock state');
+        raise Exception.Create(TopazMessage(tmCannotRemoveAnActiveVMInstructionLock));
       if Assigned(Previous) then
         Previous^.Next := State^.Next
       else
@@ -3100,14 +3119,40 @@ end;
 
 function TTopazXTypeHolder.GetSelfMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
+var
+  Target: TTopazXType;
 begin
   Result := nil;
+
+  if not Assigned(ABase) or not Assigned(ABase.Data) then
+    exit;
+
+  Target := TTopazXType(ABase.Data).WithoutAlias;
+
+  if Target is TTopazXTypeComponent then
+    Result := TTopazXTypeComponent(Target).GetStatic(ANameHash, False, AState);
 end;
 
 function TTopazXTypeHolder.GetPropertyIndexer(ABase: TTopazXObject;
   AGetter: Boolean): TTopazXFunctionOverload;
 begin
   Result := nil;
+end;
+
+function TTopazXTypeHolder.SetMember(ABase: TTopazXObject;
+  const ANameHash: UInt32; AValue: TTopazXObject; AState: Pointer): Boolean;
+var
+  Target: TTopazXType;
+begin
+  Result := False;
+
+  if not Assigned(ABase) or not Assigned(ABase.Data) then
+    exit;
+
+  Target := TTopazXType(ABase.Data).WithoutAlias;
+
+  if Target is TTopazXTypeComponent then
+    Result := TTopazXTypeComponent(Target).SetStatic(ANameHash, AValue, AState);
 end;
 
 { TTopazXTypeAlias }
@@ -3564,13 +3609,13 @@ begin
       ATask.Future.Await
     else begin
       if CallerTask = ATask then
-        raise ETopazTaskFailure.Create('A task cannot wait for itself.');
+        raise ETopazTaskFailure.Create(TopazMessage(tmATaskCannotWaitForItself));
       if not ATask.Future.IsDone then begin
         CallerTask.BeginBlockingWait;
         try
           while not ATask.Future.WaitFor(10) do
             if CallerTask.CancellationRequested then
-              raise ETopazTaskFailure.Create('Task was cancelled.');
+              raise ETopazTaskFailure.Create(TopazMessage(tmTaskWasCancelled));
         finally
           CallerTask.EndBlockingWait;
         end;
@@ -3583,7 +3628,7 @@ begin
     afsDone:
       Result := TTopazXObject(ATask.Future.ResultObject);
     afsCanceled:
-      raise ETopazTaskFailure.Create('Task was cancelled.');
+      raise ETopazTaskFailure.Create(TopazMessage(tmTaskWasCancelled));
     afsFaulted: begin
       TaskError := ATask.Future.ExceptionObject;
       if TaskError is TTopazAsyncTaskError then
@@ -3591,7 +3636,7 @@ begin
           TTopazAsyncTaskError(TaskError).Message);
       if TaskError is Exception then
         raise ETopazTaskFailure.Create(Exception(TaskError).Message);
-      raise ETopazTaskFailure.Create('Task failed with an unknown error.');
+      raise ETopazTaskFailure.Create(TopazMessage(tmTaskFailedWithAnUnknownError));
     end;
     else
       raise ETopazRuntimeError.Create(recInvalidOperation, []);
@@ -3752,7 +3797,7 @@ begin
     else if TaskError is Exception then
       StatusName := Exception(TaskError).Message
     else
-      StatusName := 'Task failed with an unknown error.';
+      StatusName := TopazMessage(tmTaskFailedWithAnUnknownError);
     exit(TTopazXTypeString(FVM.GetGlobalType(
       TopazInbuiltBasicHashes[okUnicodeString])).CreateObjectUnicode(StatusName));
   end;
@@ -7211,6 +7256,159 @@ procedure CopyRecordFieldValue(AType: TTopazXType; ASource, ADestination: Pointe
 var
   DenseArrayLock: TRTLCriticalSection;
 
+const
+  DensePoolSlots = 8;
+  DensePoolItemLimit = 1 shl 16;
+  DensePoolByteLimit = 256 shl 20;
+  KernelBufferLimit = 256 shl 20;
+
+var
+  DensePool: array[0..DensePoolSlots - 1] of TTopazDenseArray;
+  DensePoolBytes: SizeInt = 0;
+  KernelInputCache: Pointer = nil;
+  KernelOutputCache: Pointer = nil;
+
+procedure RecycleDense(var AValues: TTopazDenseArray);
+var
+  I: SizeInt;
+  Bytes: SizeInt;
+begin
+  Bytes := Length(AValues) * SizeOf(Int64);
+  if Length(AValues) >= DensePoolItemLimit then begin
+    EnterCriticalSection(DenseArrayLock);
+    try
+      if DensePoolBytes + Bytes <= DensePoolByteLimit then
+        for I := 0 to DensePoolSlots - 1 do
+          if not Assigned(DensePool[I]) then begin
+            DensePool[I] := AValues;
+            Inc(DensePoolBytes, Bytes);
+            Break;
+          end;
+    finally
+      LeaveCriticalSection(DenseArrayLock);
+    end;
+  end;
+  AValues := nil;
+end;
+
+procedure TakeDense(var AValues: TTopazDenseArray; ACount: SizeInt);
+var
+  I: SizeInt;
+begin
+  AValues := nil;
+  if ACount >= DensePoolItemLimit then begin
+    EnterCriticalSection(DenseArrayLock);
+    try
+      for I := 0 to DensePoolSlots - 1 do
+        if Assigned(DensePool[I]) and (Length(DensePool[I]) >= ACount) and
+          (Length(DensePool[I]) div 2 <= ACount) then begin
+          AValues := DensePool[I];
+          DensePool[I] := nil;
+          Dec(DensePoolBytes, Length(AValues) * SizeOf(Int64));
+          Break;
+        end;
+    finally
+      LeaveCriticalSection(DenseArrayLock);
+    end;
+  end;
+  if not Assigned(AValues) then
+    SetLength(AValues, ACount);
+end;
+
+function TakeKernelBuffer(var ACache: Pointer; ASize: SizeUInt): PByte;
+var
+  Block: PByte;
+begin
+  Block := PByte(System.InterlockedExchange(ACache, nil));
+  if Assigned(Block) and (PSizeUInt(Block)^ < ASize) then begin
+    FreeMem(Block);
+    Block := nil;
+  end;
+  if not Assigned(Block) then begin
+    GetMem(Block, ASize + 16);
+    PSizeUInt(Block)^ := ASize;
+  end;
+  Result := Block + 16;
+end;
+
+procedure GiveKernelBuffer(var ACache: Pointer; AData: PByte);
+var
+  Block, Old: PByte;
+begin
+  if not Assigned(AData) then
+    exit;
+  Block := AData - 16;
+  if PSizeUInt(Block)^ > KernelBufferLimit then begin
+    FreeMem(Block);
+    exit;
+  end;
+  Old := PByte(System.InterlockedExchange(ACache, Pointer(Block)));
+  if Assigned(Old) then
+    FreeMem(Old);
+end;
+
+{$ifdef CPUX86_64}
+{$asmmode intel}
+{$endif}
+
+procedure NarrowDense(ASource: PInt64; ATarget: PLongInt; ACount: SizeInt);
+var
+  I, Bulk: SizeInt;
+begin
+  Bulk := 0;
+  {$ifdef CPUX86_64}
+  Bulk := ACount and not SizeInt(3);
+  if Bulk > 0 then
+    asm
+      mov rax, ASource
+      mov rdx, ATarget
+      mov rcx, Bulk
+    @@loop:
+      movdqu xmm0, [rax]
+      movdqu xmm1, [rax+16]
+      shufps xmm0, xmm1, $88
+      movdqu [rdx], xmm0
+      add rax, 32
+      add rdx, 16
+      sub rcx, 4
+      jnz @@loop
+    end ['rax', 'rcx', 'rdx', 'xmm0', 'xmm1'];
+  {$endif}
+  for I := Bulk to ACount - 1 do
+    ATarget[I] := LongInt(ASource[I]);
+end;
+
+procedure WidenDense(ASource: PLongInt; ATarget: PInt64; ACount: SizeInt);
+var
+  I, Bulk: SizeInt;
+begin
+  Bulk := 0;
+  {$ifdef CPUX86_64}
+  Bulk := ACount and not SizeInt(3);
+  if Bulk > 0 then
+    asm
+      mov rax, ASource
+      mov rdx, ATarget
+      mov rcx, Bulk
+    @@loop:
+      movdqu xmm0, [rax]
+      movdqa xmm1, xmm0
+      psrad xmm1, 31
+      movdqa xmm2, xmm0
+      punpckldq xmm0, xmm1
+      punpckhdq xmm2, xmm1
+      movdqu [rdx], xmm0
+      movdqu [rdx+16], xmm2
+      add rax, 16
+      add rdx, 32
+      sub rcx, 4
+      jnz @@loop
+    end ['rax', 'rcx', 'rdx', 'xmm0', 'xmm1', 'xmm2'];
+  {$endif}
+  for I := Bulk to ACount - 1 do
+    ATarget[I] := ASource[I];
+end;
+
 { TTopazXTypeArrayData }
 
 procedure TTopazXTypeArrayData.Unpack;
@@ -7262,8 +7460,11 @@ begin
   if not FIsDense and (Length(FArray) = 0) then
     FIsDense := True;
   if FIsDense then begin
-    if FDenseCount >= Length(FDense) then
+    if FDenseCount >= Length(FDense) then begin
       SetLength(FDense, Max(16, Length(FDense) * 2));
+      if (Length(FDense) >= DensePoolItemLimit) and Assigned(FHost.FTyp.FVM.GC) then
+        FHost.FTyp.FVM.GC.AddMemoryPressure(Length(FDense) * SizeOf(Int64) div 2);
+    end;
     FDense[FDenseCount] := ABits;
     Inc(FDenseCount);
     exit;
@@ -7289,8 +7490,8 @@ begin
   try
     if FIsDense then begin
       if AKind = okLongInt then begin
-        for I := 0 to FDenseCount - 1 do
-          PLongInt(ADest)[I] := LongInt(FDense[I]);
+        if FDenseCount > 0 then
+          NarrowDense(@FDense[0], PLongInt(ADest), FDenseCount);
       end else if FDenseCount > 0 then
         Move(FDense[0], ADest^, FDenseCount * SizeOf(Int64));
     end else begin
@@ -7322,16 +7523,17 @@ begin
     exit;
   ElementType := TTopazXTypeArray(FHost.FTyp.WithoutAlias).ArrayType;
   if ElementType = ElementType.FVM.BasicTypeByKind(okLongInt) then begin
-    SetLength(FDense, ACount);
-    for I := 0 to ACount - 1 do
-      FDense[I] := PLongInt(ASource)[I];
+    TakeDense(FDense, ACount);
+    WidenDense(PLongInt(ASource), @FDense[0], ACount);
   end else if ElementType = ElementType.FVM.BasicTypeByKind(okDouble) then begin
-    SetLength(FDense, ACount);
+    TakeDense(FDense, ACount);
     Move(ASource^, FDense[0], ACount * SizeOf(Int64));
   end else
     exit;
   FDenseCount := ACount;
   FIsDense := True;
+  if Assigned(ElementType.FVM.GC) then
+    ElementType.FVM.GC.AddMemoryPressure(ACount * SizeOf(Int64));
   Result := True;
 end;
 
@@ -7498,6 +7700,11 @@ destructor TTopazXTypeArrayData.Destroy;
 begin
   FFrozen := False;
   FBackingRecord := nil;
+  if FIsDense then begin
+    RecycleDense(FDense);
+    FDenseCount := 0;
+    FIsDense := False;
+  end;
   Clear;
   FHost.FData := nil;
 
@@ -7836,7 +8043,7 @@ begin
   Typ := AObject.Typ.WithoutAlias;
 
   if not (Typ is TTopazXTypeInteger) then
-    raise ETopazRuntimeError.Create(recIncompatibileTypes, ['integer']);
+    raise ETopazRuntimeError.Create(recValueExpected, ['integer']);
 
   Result := TTopazXTypeInteger(Typ).AsLongInteger(AObject);
 end;
@@ -9506,7 +9713,7 @@ begin
   FVM.EnterInstructionLock;
   try
     FVM.FLastError.Occured := True;
-    FVM.FLastError.Message := 'Native callback failed: ' + AMessage;
+    FVM.FLastError.Message := TopazMessage(tmNativeCallbackFailed, [AMessage]);
     FVM.FLastError.Code := Ord(recFunctionCall);
     FVM.FLastError.Kind := ETopazRuntimeError;
   finally
@@ -9683,7 +9890,7 @@ begin
           ErrorMessage := FVM.GetExceptionMessage(
             CallbackState.PendingExceptionObject)
         else
-          ErrorMessage := 'The callback raised an exception without an object.';
+          ErrorMessage := TopazMessage(tmTheCallbackRaisedAnExceptionWithoutAn);
         RecordError(ErrorMessage);
         ReturnObject := nil;
         break;
@@ -9881,10 +10088,10 @@ begin
         if Assigned(CallbackState.PendingExceptionObject) then
           ErrorMessage := FVM.GetExceptionMessage(CallbackState.PendingExceptionObject)
         else
-          ErrorMessage := 'The handler raised an exception without an object.';
+          ErrorMessage := TopazMessage(tmTheHandlerRaisedAnExceptionWithoutAn);
 
         FVM.FLastError.Occured := True;
-        FVM.FLastError.Message := 'UI handler failed: ' + ErrorMessage;
+        FVM.FLastError.Message := TopazMessage(tmUIHandlerFailed, [ErrorMessage]);
         FVM.FLastError.Code := Ord(recFunctionCall);
         FVM.FLastError.Kind := ETopazRuntimeError;
       end else if Assigned(ReturnObject) and Assigned(ReturnObject.FData) then begin
@@ -9902,9 +10109,10 @@ begin
         FVM.FLastError.Occured := True;
 
         if E is ETopazError then
-          FVM.FLastError.Message := 'UI handler failed: ' + ETopazError(E).ToString
+          FVM.FLastError.Message := 
+              TopazMessage(tmUIHandlerFailed, [ETopazError(E).ToString])
         else
-          FVM.FLastError.Message := 'UI handler failed: ' + E.Message;
+          FVM.FLastError.Message := TopazMessage(tmUIHandlerFailed, [E.Message]);
 
         ErrorMessage := FVM.FLastError.Message;
         ErrorClass := UTF8Decode(E.ClassName);
@@ -11111,6 +11319,7 @@ begin
   FKind := okInstance;
 
   FFields.Init;
+  FStatics.Init;
   FMethods := TTopazXFeaturedMethods.Create;
   FFeatures := TTopazXTypeFeatures.Create();
 
@@ -11120,9 +11329,16 @@ end;
 
 destructor TTopazXTypeComponent.Destroy;
 begin
+  if Assigned(FStaticRoot) then begin
+    if Assigned(FVM) and Assigned(FVM.GC) then
+      FVM.GC.RemoveRoot(FStaticRoot);
+    FreeAndNil(FStaticRoot);
+  end;
+
   FMethods.Free;
   FFeatures.Free;
   FFields.Done;
+  FStatics.Done;
 
   inherited Destroy;
 end;
@@ -11136,6 +11352,128 @@ begin
     exit;
 
   FFields.AddField(AField);
+  Result := True;
+end;
+
+procedure TTopazXTypeComponent.AddStatic(AField: TTopazXTypeComponentField);
+var
+  Id: SizeInt;
+  Value: TTopazXObject;
+  GetFunc: TTopazXFunctionOverload = nil;
+  SetFunc: TTopazXFunctionOverload = nil;
+begin
+  if not Assigned(FStaticRoot) then begin
+    FStaticRoot := TTopazXCollectableObject.Create;
+    FStaticRoot.Collector := FVM.GC;
+    FVM.GC.AddRoot(FStaticRoot);
+  end;
+
+  Id := Length(FStaticValues);
+  FStatics.AddField(AField);
+  SetLength(FStaticValues, Id + 1);
+
+  Value := AField.XType.DefaultValue;
+  FStaticRoot.AddChild(Value);
+  FStaticValues[Id] := Value;
+
+  if AField.XType.Kind <> okProperty then
+    exit;
+
+  if Assigned(AField.Getter) then
+    GetFunc := AField.Getter.Clone;
+  if Assigned(AField.Setter) then
+    SetFunc := AField.Setter.Clone;
+
+  if Assigned(GetFunc) or Assigned(SetFunc) then
+    TTopazXTypeProperty(AField.XType).SetFuncs(Value, GetFunc, SetFunc);
+end;
+
+function TTopazXTypeComponent.IsPrivateData(ANameHash: UInt32): Boolean;
+var
+  Id: SizeInt;
+begin
+  Id := FFields.GetFieldIndex(ANameHash);
+  if Id >= 0 then
+    exit(not FFields.Elements[Id].IsPublic);
+
+  Id := FStatics.GetFieldIndex(ANameHash);
+  Result := (Id >= 0) and not FStatics.Elements[Id].IsPublic;
+end;
+
+function TTopazXTypeComponent.StaticMethod(ANameHash: UInt32;
+  APublicOnly: Boolean): TTopazXObject;
+var
+  Id: SizeInt;
+  Flags: TTopazFunctionPrototypeFlags;
+begin
+  Result := nil;
+  Id := FMethods.GetMethodIndex(ANameHash);
+  if Id < 0 then
+    exit;
+
+  Flags := FMethods[Id].Overloads.First.Prototype.Flags;
+  if (fpfStatic in Flags) and (not APublicOnly or (fpfPublic in Flags)) then
+    Result := FMethods[Id].OverloadsObject(FVM);
+end;
+
+function TTopazXTypeComponent.GetStatic(ANameHash: UInt32;
+  APublicOnly: Boolean; AState: Pointer): TTopazXObject;
+var
+  Id: SizeInt;
+begin
+  Id := FStatics.GetFieldIndex(ANameHash);
+  if Id < 0 then
+    exit(StaticMethod(ANameHash, APublicOnly));
+
+  Result := nil;
+  if APublicOnly and not FStatics.Elements[Id].IsPublic then
+    exit;
+
+  Result := FStaticValues[Id];
+  if Result.Typ.Kind = okProperty then
+    Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, TypeObject, AState);
+end;
+
+function TTopazXTypeComponent.SetStatic(ANameHash: UInt32;
+  AValue: TTopazXObject; AState: Pointer): Boolean;
+var
+  Id: SizeInt;
+  Field: TTopazXTypeComponentField;
+  CastedValue: TTopazXObject;
+  Args: TTopazXObjectArray;
+begin
+  Id := FStatics.GetFieldIndex(ANameHash);
+  if Id < 0 then
+    exit(False);
+
+  Field := FStatics.Elements[Id];
+  if Field.XType.Kind <> okProperty then begin
+    if FStaticValues[Id] = AValue then
+      exit(True);
+
+    if Field.XType <> AValue.Typ then begin
+      if not AValue.PerformCast(Field.XType, CastedValue) then
+        FVM.InternalRaiseTopazException(PTopazXVirtualMachineRunState(AState)^,
+          recIncompatibileTypes, [Field.XType.Name, AValue.Typ.Name]);
+      AValue := CastedValue;
+    end;
+
+    FStaticRoot.RemoveChild(FStaticValues[Id]);
+    FStaticValues[Id] := AValue;
+    AValue.Collector := FVM.GC;
+    FStaticRoot.AddChild(AValue);
+    exit(True);
+  end;
+
+  if not Assigned(Field.Setter) then
+    exit(False);
+
+  Args := TTopazXObjectArray.Create(TypeObject, AValue);
+  if Field.Setter.CheckCompatibilityWith(Args) = focNo then
+    exit(False);
+
+  FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^,
+    Field.Setter, Args, False);
   Result := True;
 end;
 
@@ -11255,8 +11593,11 @@ end;
 
 procedure TTopazXTypeComponent.FinalizeObject(AObject: TTopazXObject);
 begin
-  if Assigned(FDefaultDestructor.Code) then
+  if Assigned(FDefaultDestructor.Code) and Assigned(AObject.FData) and
+     not AObject.IsFinalized and not TTopazXVirtualMachine(FVM).FShuttingDown then begin
+    AObject.IsFinalized := True;
     FVM.RunChunk(FDefaultDestructor, AObject);
+  end;
 
   if Assigned(AObject.FData) then
     FreeMem(AObject.FData);
@@ -11323,7 +11664,7 @@ begin
          (fpfConstructor in FMethods[Id].Overloads.First.Prototype.Flags) and
          (fpfPublic in FMethods[Id].Overloads.First.Prototype.Flags) then
         exit(FMethods[Id].OverloadsObject(FVM));
-      exit;
+      exit(GetStatic(ANameHash, True, AState));
     end;
 
     Id := FFields.GetFieldIndex(ANameHash);
@@ -11332,6 +11673,9 @@ begin
         Result := PTopazXObject(ABase.Data)[Id];
       exit;
     end;
+
+    if FStatics.GetFieldIndex(ANameHash) >= 0 then
+      exit(GetStatic(ANameHash, True, AState));
 
     Id := FMethods.GetMethodIndex(ANameHash);
     if (Id >= 0) and
@@ -11369,6 +11713,9 @@ begin
     Id := FFields.GetFieldIndex(ANameHash);
     if Id >= 0 then
       exit(PTopazXObject(ABase.Data)[Id]);
+
+    if FStatics.GetFieldIndex(ANameHash) >= 0 then
+      exit(GetStatic(ANameHash, False, AState));
 
     Id := FMethods.GetMethodIndex(ANameHash);
     if (Id >= 0) and
@@ -11409,7 +11756,7 @@ var
 begin
   Id := FFields.GetFieldIndex(ANameHash);
   if Id < 0 then
-    exit(False);
+    exit(SetStatic(ANameHash, AValue, AState));
 
   Field := FFields.Elements[Id];
   if Field.XType.Kind <> okProperty then begin
@@ -12368,6 +12715,21 @@ begin
   end;
 end;
 
+procedure TTopazXChunkLocals.DeclareLocal(ALocal: TTopazXChunkLocal);
+var
+  I: SizeInt;
+begin
+  for I := 0 to LSize - 1 do
+    if Assigned(L[I].Variable) and not L[I].Imported and
+       (L[I].Variable.NameHash = ALocal.Variable.NameHash) then begin
+      ALocal.Variable.Collector := Collector;
+      AddChild(ALocal.Variable);
+      SetLocal(I, ALocal);
+      exit;
+    end;
+  AddLocal(ALocal);
+end;
+
 function TTopazXChunkLocals.GetLocal(const AID: UInt32): TTopazXChunkLocal;
 begin
   if AID >= LSize then
@@ -13216,6 +13578,7 @@ begin
   inherited Create(-1, [], True);
   FExceptionObject := AExceptionObject;
   FExceptionMessage := AExceptionMessage;
+  FDocPos := TTopazSourcePosition.Empty;
 end;
 
 constructor ETopazTaskFailure.Create(const AMessage: TTopazSourceString);
@@ -13231,7 +13594,7 @@ end;
 
 function ETopazRaisedException.ToString: TTopazSourceString;
 begin
-  Result := 'Topaz Exception: ' + FExceptionMessage;
+  Result := TopazWithRuntimePosition('Topaz Exception: ' + FExceptionMessage, FDocPos);
 end;
 
 constructor TTopazXVirtualMachineRunState.Create(AFileName,
@@ -13247,7 +13610,7 @@ begin
   LoadedModules := [TopazXHashSystem];
   CurentStackFrame := 0;
   GeneratorStackFrame := 0;
-  CS := False;
+  CSDepth := 0;
   GC := AGC;
   Registers := TTopazXRegisters.Create;
   Registers.Collector := GC;
@@ -13406,9 +13769,10 @@ begin
 end;
 
 procedure TTopazXVirtualMachine.InternalRaiseAsyncTaskCancelled;
-const
-  ErrorMessage = 'Task was cancelled.';
+var
+  ErrorMessage: UnicodeString;
 begin
+  ErrorMessage := TopazMessage(tmTaskWasCancelled);
   raise ETopazRaisedException.Create(
     CreateRuntimeExceptionObject(ErrorMessage), ErrorMessage);
 end;
@@ -13514,6 +13878,17 @@ procedure TTopazXVirtualMachine.PerformCATCH(
 var
   ExceptionVariable: TTopazXVariable;
 begin
+  if AState.Code[AState.Position].Modes[msDestination] = rmRegister then begin
+    if AState.ExceptionPending then
+      AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset +
+        AState.Code[AState.Position].Destination] := AState.ExceptionObject
+    else
+      AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset +
+        AState.Code[AState.Position].Destination] := nil;
+    SetRunStateException(AState, nil);
+    exit;
+  end;
+
   if not Assigned(AState.ExceptionObject) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
 
@@ -13529,7 +13904,19 @@ end;
 
 procedure TTopazXVirtualMachine.PerformRETHROW(
   var AState: TTopazXVirtualMachineRunState);
+var
+  Held: TTopazXObject;
 begin
+  if (AState.Code[AState.Position].Instruction = viRethrow) and
+     (AState.Code[AState.Position].Modes[msDestination] = rmRegister) then begin
+    Held := TTopazXObject(AState.Registers[
+      AState.ActiveStackFrame.Chunk.RegistersOffset +
+      AState.Code[AState.Position].Destination]);
+    if Assigned(Held) then
+      InternalRaiseTopazCatchableException(AState, Held);
+    exit;
+  end;
+
   if AState.ExceptionPending then
     InternalRaiseTopazCatchableException(AState, AState.ExceptionObject);
 end;
@@ -13622,11 +14009,29 @@ function TTopazXVirtualMachine.HandleRuntimeException(
   var AState: TTopazXVirtualMachineRunState; E: Exception): Boolean;
 var
   ExceptionObject: TTopazXObject;
+
+  function CaughtMessage(AError: ETopazError): TTopazSourceString;
+  var
+    Inferred: TTopazSourcePosition;
+  begin
+    if not ((AError is ETopazRuntimeError) and
+      ETopazRuntimeError(AError).DocPosInferred) then
+      exit(AError.ToString);
+
+    Inferred := ETopazRuntimeError(AError).DocPos;
+    ETopazRuntimeError(AError).DocPos := TTopazSourcePosition.Empty;
+    try
+      Result := AError.ToString;
+    finally
+      ETopazRuntimeError(AError).DocPos := Inferred;
+    end;
+  end;
+
 begin
   if E is ETopazRaisedException then
     ExceptionObject := ETopazRaisedException(E).ExceptionObject
   else if (E is ETopazError) and ETopazError(E).Catchable then
-    ExceptionObject := CreateRuntimeExceptionObject(ETopazError(E).ToString)
+    ExceptionObject := CreateRuntimeExceptionObject(CaughtMessage(ETopazError(E)))
   else if (E is EArgumentException) or (E is ERangeError) or
     (E is EConvertError) or (E is EDivByZero) or
     (E is EInvalidOperation) then
@@ -15128,7 +15533,7 @@ var
            ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
             (AState.Position <= OldPosition)) then begin
           Inc(CheckpointTicks);
-          if CheckpointTicks >= CHECKPOINT_INTERVAL then begin
+          if (CheckpointTicks >= CHECKPOINT_INTERVAL) or FGC.CollectionDue then begin
             CheckpointTicks := 0;
             Checkpoint;
           end;
@@ -15319,7 +15724,7 @@ var
               [Fn.Name, E.ClassName, E.Message]);
           on E: EAccessViolation do
             raise ETopazRuntimeError.Create(recFunctionCall,
-              [Fn.Name, E.ClassName, 'the arguments were missing or invalid']);
+              [Fn.Name, E.ClassName, TopazMessage(tmTheArgumentsWereMissingOrInvalid)]);
         end;
       finally
         TopazInbuiltOverload := PreviousOverload;
@@ -15356,6 +15761,7 @@ var
     I, J: SizeInt;
     ThreadX, ThreadY, ThreadZ: Byte;
     ReturnIsArray, HasArrayArgument: Boolean;
+    PreviousEnd: SizeUInt;
 
     function ScalarWidth(AType: TTopazXType): SizeUInt;
     begin
@@ -15367,7 +15773,7 @@ var
           Result := SizeOf(QWord);
         else
           raise EArgumentException.Create(
-            'GPU kernels support only integer, boolean, and floating-point values.');
+            TopazMessage(tmGPUKernelsSupportOnlyIntegerBooleanAnd));
       end;
     end;
 
@@ -15408,7 +15814,7 @@ var
             PLongWord(ADestination)^ := Ord(PBoolean(Source)^);
           else
             raise EArgumentException.Create(
-              'GPU kernels support only integer, boolean, and floating-point values.');
+              TopazMessage(tmGPUKernelsSupportOnlyIntegerBooleanAnd));
         end;
       finally
         if MustFree then
@@ -15450,7 +15856,7 @@ var
           PBoolean(AValue.FData)^ := PLongWord(ASource)^ <> 0;
         else
           raise EArgumentException.Create(
-            'GPU kernels support only integer, boolean, and floating-point values.');
+            TopazMessage(tmGPUKernelsSupportOnlyIntegerBooleanAnd));
       end;
     end;
 
@@ -15471,13 +15877,13 @@ var
         okBoolean: Kernel.Arguments[AIndex].Kind := gvNatural;
         else
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel arguments must be numeric scalars or numeric arrays.']);
+            [TopazMessage(tmGPUKernelArgumentsMustBeNumericScalars)]);
       end;
       Kernel.Arguments[AIndex].Rows := 1;
       Kernel.Arguments[AIndex].Cols := 1;
       if ASize > High(UInt32) then
         raise ETopazRuntimeError.Create(recKernel,
-          ['GPU kernel array is too large.']);
+          [TopazMessage(tmGPUKernelArrayIsTooLarge)]);
       Kernel.Arguments[AIndex].Size := UInt32(ASize);
     end;
 
@@ -15488,20 +15894,20 @@ var
       InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
     if not Assigned(Prototype^.ReturnXType) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernels must return a scalar or numeric array.']);
+        [TopazMessage(tmGPUKernelsMustReturnAScalarOr)]);
     if AOverload.InternalCode = '' then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel source is unavailable.']);
+        [TopazMessage(tmGPUKernelSourceIsUnavailable)]);
 
     AdjustArgsTypes;
     if SizeUInt(Length(AArgs)) >
        High(SizeUInt) div (2 * SizeOf(LongWord)) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel argument header is too large.']);
+        [TopazMessage(tmGPUKernelArgumentHeaderIsTooLarge)]);
     HeaderSize := SizeUInt(Length(AArgs)) * 2 * SizeOf(LongWord);
     if HeaderSize > High(SizeUInt) - SizeOf(LongWord) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel input buffer is too large.']);
+        [TopazMessage(tmGPUKernelInputBufferIsTooLarge)]);
     OutputLengthOffset := HeaderSize;
     InputBaseSize := HeaderSize + SizeOf(LongWord);
     InputSize := InputBaseSize;
@@ -15518,17 +15924,17 @@ var
         if (ExpectedArrayLength > 0) and
            (SizeUInt(ArrayData.Size) <> ExpectedArrayLength) then
           raise ETopazRuntimeError.Create(recKernel,
-            ['Core.GPU vector and matrix values must have their declared number of elements.']);
+            [TopazMessage(tmCoreGPUVectorAndMatrixValuesMust)]);
         ElementType := TTopazXTypeArray(ValueType).ArrayType.WithoutAlias;
         Width := ScalarWidth(ElementType);
         Alignment := Width;
         if InputBaseSize > High(SizeUInt) - PayloadSize then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel input arrays exceed the maximum buffer size.']);
+            [TopazMessage(tmGPUKernelInputArraysExceedTheMaximum)]);
         AlignedOffset := InputBaseSize + PayloadSize;
         if AlignedOffset > High(SizeUInt) - (Alignment - 1) then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel input buffer is too large.']);
+            [TopazMessage(tmGPUKernelInputBufferIsTooLarge)]);
         AlignedOffset := (AlignedOffset + Alignment - 1) and
           not (Alignment - 1);
         InputPayloadOffsets[I] := AlignedOffset;
@@ -15536,12 +15942,12 @@ var
         if (InputPayloadOffsets[I] > High(LongWord)) or
            (SizeUInt(ArrayData.Size) > High(LongWord)) then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel array metadata exceeds the maximum buffer size.']);
+            [TopazMessage(tmGPUKernelArrayMetadataExceedsTheMaximum)]);
         if (SizeUInt(ArrayData.Size) > High(SizeUInt) div Width) or
            (PayloadSize > High(SizeUInt) -
              SizeUInt(ArrayData.Size) * Width) then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel input arrays exceed the maximum buffer size.']);
+            [TopazMessage(tmGPUKernelInputArraysExceedTheMaximum)]);
         Inc(PayloadSize, SizeUInt(ArrayData.Size) * Width);
         HasArrayArgument := True;
       end else begin
@@ -15551,10 +15957,10 @@ var
     end;
     if InputBaseSize > High(SizeUInt) - PayloadSize then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel input buffer is too large.']);
+        [TopazMessage(tmGPUKernelInputBufferIsTooLarge)]);
     if InputBaseSize + PayloadSize > High(LongWord) then
       raise ETopazRuntimeError.Create(recKernel,
-        ['GPU kernel input buffer exceeds the supported shader address range.']);
+        [TopazMessage(tmGPUKernelInputBufferExceedsTheSupported)]);
     InputSize := InputBaseSize + PayloadSize;
     ReturnType := TTopazXType(Prototype^.ReturnXType).WithoutAlias;
     ReturnIsArray := ReturnType.CurrentKind = okArray;
@@ -15573,15 +15979,15 @@ var
           end;
         if not HasArrayArgument then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernels returning dynamic arrays require an array argument to determine the result length.']);
+            [TopazMessage(tmGPUKernelsReturningDynamicArraysRequireAn)]);
       end;
       if ArrayLength > High(SizeUInt) div Width then
         raise ETopazRuntimeError.Create(recKernel,
-          ['GPU kernel output array exceeds the maximum buffer size.']);
+          [TopazMessage(tmGPUKernelOutputArrayExceedsTheMaximum)]);
       OutputSize := ArrayLength * Width;
       if OutputSize > High(LongWord) then
         raise ETopazRuntimeError.Create(recKernel,
-          ['GPU kernel output array exceeds the supported shader address range.']);
+          [TopazMessage(tmGPUKernelOutputArrayExceedsTheSupported)]);
     end else
       OutputSize := ScalarWidth(ReturnType);
     Kernel := TTopazGPUKernel.Create;
@@ -15598,10 +16004,13 @@ var
         end else
           SetKernelVariable(I, ValueType, 1);
       end;
-      InputData := AllocMem(InputSize);
-      if OutputSize > 0 then
-        OutputData := AllocMem(OutputSize)
-      else
+      InputData := TakeKernelBuffer(KernelInputCache, InputSize);
+      FillChar(InputData^, InputBaseSize, 0);
+      PreviousEnd := InputBaseSize;
+      if OutputSize > 0 then begin
+        OutputData := TakeKernelBuffer(KernelOutputCache, OutputSize);
+        FillChar(OutputData^, OutputSize, 0);
+      end else
         OutputData := nil;
       Kernel.SourceCode := AOverload.InternalCode;
       ThreadX := Prototype^.KernelThreadsX;
@@ -15616,7 +16025,7 @@ var
       if ReturnIsArray and Prototype^.KernelUsesGlobalThreadIndex then begin
         if ArrayLength > High(UInt32) then
           raise ETopazRuntimeError.Create(recKernel,
-            ['GPU kernel output array is too large for thread indexing.']);
+            [TopazMessage(tmGPUKernelOutputArrayIsTooLarge)]);
         Kernel.WorkItemCount := UInt32(ArrayLength);
       end;
       if ReturnIsArray then
@@ -15634,11 +16043,18 @@ var
           PLongWord(PByte(InputData) + InputOffsets[I] +
             SizeOf(LongWord))^ := LongWord(ArrayData.Size);
           Width := ScalarWidth(ElementType);
+          if InputPayloadOffsets[I] > PreviousEnd then
+            FillChar((PByte(InputData) + PreviousEnd)^,
+              InputPayloadOffsets[I] - PreviousEnd, 0);
+          PreviousEnd := InputPayloadOffsets[I] + SizeUInt(ArrayData.Size) * Width;
           if not ArrayData.TryCopyTo(PByte(InputData) + InputPayloadOffsets[I],
-             ElementType.CurrentKind) then
+             ElementType.CurrentKind) then begin
+            FillChar((PByte(InputData) + InputPayloadOffsets[I])^,
+              SizeUInt(ArrayData.Size) * Width, 0);
             for J := 0 to ArrayData.Size - 1 do
               WriteInputValue(PByte(InputData) + InputPayloadOffsets[I] +
                 SizeUInt(J) * Width, ArrayData[J]);
+          end;
         end else
           WriteInputValue(PByte(InputData) + InputOffsets[I], AArgs[I]);
       end;
@@ -15677,8 +16093,8 @@ var
       end;
     finally
       Kernel.Free;
-      if Assigned(OutputData) then FreeMem(OutputData);
-      if Assigned(InputData) then FreeMem(InputData);
+      GiveKernelBuffer(KernelOutputCache, OutputData);
+      GiveKernelBuffer(KernelInputCache, InputData);
     end;
   end;
 
@@ -15760,7 +16176,7 @@ var
           if not (ArgType.Kind in [okByte..okBoolean, okRecord, okUnion]) then
             InternalRaiseTopazException(AState, recFunctionCall,
               [Fn.FuncName, 'UnsupportedReferenceType',
-               'External ref parameters require a numeric, Boolean, record or union variable.']);
+               TopazMessage(tmExternalRefParametersRequireANumericBoolean)]);
           if not Assigned(RefRoots) then begin
             RefRoots := TTopazXCollectableObject.Create;
             RefRoots.Collector := FGC;
@@ -15836,23 +16252,23 @@ var
     case NativeErrorCode of
       TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO: begin
         NativeErrorClass := 'EDivByZero';
-        NativeErrorMessage := 'Division by zero.';
+        NativeErrorMessage := TopazMessage(tmDivisionByZero2);
       end;
       TOPAZ_NATIVE_ERROR_RANGE: begin
         NativeErrorClass := 'ERangeError';
-        NativeErrorMessage := 'Signed integer result is out of range.';
+        NativeErrorMessage := TopazMessage(tmSignedIntegerResultIsOutOfRange);
       end;
       TOPAZ_NATIVE_ERROR_STACK_OVERFLOW: begin
         NativeErrorClass := 'EStackOverflow';
-        NativeErrorMessage := 'Native recursion is too deep.';
+        NativeErrorMessage := TopazMessage(tmNativeRecursionIsTooDeep);
       end;
       TOPAZ_NATIVE_ERROR_INTERRUPTED: begin
         NativeErrorClass := 'EInterrupt';
-        NativeErrorMessage := 'Execution was interrupted.';
+        NativeErrorMessage := TopazMessage(tmExecutionWasInterrupted);
       end;
       TOPAZ_NATIVE_ERROR_INVALID_OPERATION: begin
         NativeErrorClass := 'EInvalidOperation';
-        NativeErrorMessage := 'Invalid scalar operation.';
+        NativeErrorMessage := TopazMessage(tmInvalidScalarOperation);
       end;
       else begin
         NativeErrorClass := '';
@@ -16319,7 +16735,7 @@ function TTopazXVirtualMachine.CallAccessor(AOverload: TTopazXFunctionOverload;
   AArgs: TTopazXObjectArray): TTopazXObject;
 begin
   if not Assigned(TopazInbuiltRunState) then
-    raise EInvalidOpException.Create('Reflection requires an active VM state.');
+    raise EInvalidOpException.Create(TopazMessage(tmReflectionRequiresAnActiveVMState));
   Result := InternalCallOverload(TopazInbuiltRunState^, AOverload, AArgs, True, False);
 end;
 
@@ -16335,7 +16751,7 @@ end;
 procedure TTopazXVirtualMachine.CheckNativeExecution;
 begin
   if not Assigned(TopazInbuiltRunState) then
-    raise EInvalidOperation.Create('Native execution requires an active VM state.');
+    raise EInvalidOperation.Create(TopazMessage(tmNativeExecutionRequiresAnActiveVMState));
 
   if Assigned(TopazInbuiltRunState^.AsyncTask) and
     TopazInbuiltRunState^.AsyncTask.CancellationRequested then
@@ -16365,7 +16781,8 @@ var
   Setter: TTopazXFunctionOverload;
 begin
   if not Assigned(TopazInbuiltRunState) then
-    raise EInvalidOpException.Create('Attribute initialization requires an active VM state.');
+    raise EInvalidOpException.Create(
+        TopazMessage(tmAttributeInitializationRequiresAnActiveVMState));
   Source := TTopazXTypeAttributeData(ATemplate.TypData);
   Dest := TTopazXTypeAttributeData(AObject.TypData);
   for I := Low(Source.Initializers) to High(Source.Initializers) do begin
@@ -16376,7 +16793,8 @@ begin
       Setter := TTopazXTypeAttribute(AObject.TargetType).PropertySetter(
         Initializer.PropertyHash);
       if not Assigned(Setter) then
-        raise EInvalidOpException.Create('Attribute property setter is unavailable.');
+        raise EInvalidOpException.Create(
+            TopazMessage(tmAttributePropertySetterIsUnavailable));
       InternalCallOverload(TopazInbuiltRunState^, Setter,
         [AObject, Initializer.Value], True, False);
       if TopazInbuiltRunState^.PendingException or
@@ -16608,7 +17026,7 @@ begin
   else
     v := TTopazXVariable.Create(Name, InternalGetXType(AState, Typ));
 
-  Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
+  Chunk.Locals.DeclareLocal(TTopazXChunkLocal.Create(v, False));
 end;
 
 procedure TTopazXVirtualMachine.PerformAUTOVARCONST(
@@ -16640,7 +17058,7 @@ begin
   else
     v := TTopazXVariable.Create(Name, Typ, Obj);
 
-  Chunk.Locals.AddLocal(TTopazXChunkLocal.Create(v, False));
+  Chunk.Locals.DeclareLocal(TTopazXChunkLocal.Create(v, False));
 end;
 
 procedure TTopazXVirtualMachine.PerformOPU(
@@ -17229,6 +17647,19 @@ procedure TTopazXVirtualMachine.PerformSETMEMB(
   var AState: TTopazXVirtualMachineRunState);
 var
   BObj, VObj: TTopazXObject;
+
+  function WritesPrivateData: Boolean;
+  var
+    Target: TTopazXType;
+  begin
+    Target := BObj.GetTargetType;
+    if (Target is TTopazXTypeHolder) and Assigned(BObj.Data) then
+      Target := TTopazXType(BObj.Data).WithoutAlias;
+
+    Result := (Target is TTopazXTypeComponent) and
+      TTopazXTypeComponent(Target).IsPrivateData(AState.Code[AState.Position].Source.First);
+  end;
+
 begin
   BObj := InternalGetXObject(AState, AState.Code[AState.Position].Destination, AState.Code[AState.Position].Modes[msDestination]);
   if AState.PendingException or AState.ControlTransferred then
@@ -17239,6 +17670,11 @@ begin
 
   if not Assigned(BObj) or not Assigned(VObj) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
+
+  if (AState.Code[AState.Position].Metadata = 0) and WritesPrivateData then begin
+    InternalRaiseTopazException(AState, recInvalidMember, [BObj.Typ.Name, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.First)]);
+    exit;
+  end;
 
   if not BObj.Typ.SetMember(BObj, AState.Code[AState.Position].Source.First, VObj, @AState) then
     InternalRaiseTopazException(AState, recInvalidMember, [BObj.Typ.Name, TTopazXEmitter(AState.Emmiter).GetName(AState.Code[AState.Position].Source.First)]);
@@ -17389,9 +17825,9 @@ var
   begin
     Result := 0;
     if not Assigned(AValue) then
-      InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      InternalRaiseTopazException(AState, recValueExpected, ['integer']);
     if not (AValue.TargetType.CurrentKind in [okByte..okInt64]) then
-      InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      InternalRaiseTopazException(AState, recValueExpected, ['integer']);
 
     case AValue.TargetType.CurrentKind of
       okByte: Result := PByte(AValue.FData)^;
@@ -17406,7 +17842,7 @@ var
       okSmallInt: Result := PSmallInt(AValue.FData)^;
       okLongInt: Result := PLongInt(AValue.FData)^;
       okInt64: Result := PInt64(AValue.FData)^;
-      else InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      else InternalRaiseTopazException(AState, recValueExpected, ['integer']);
     end;
   end;
 
@@ -17440,7 +17876,7 @@ begin
   if AState.PendingException or AState.ControlTransferred then
     exit;
   if not Assigned(Obj) then
-    InternalRaiseTopazException(AState, recIncompatibileTypes, ['collection']);
+    InternalRaiseTopazException(AState, recValueExpected, ['collection']);
 
   case Obj.TargetType.CurrentKind of
     okArray:
@@ -17485,7 +17921,7 @@ begin
     exit;
 
   if not Assigned(Obj) then
-    InternalRaiseTopazException(AState, recIncompatibileTypes, ['collection']);
+    InternalRaiseTopazException(AState, recValueExpected, ['collection']);
 
   if Obj.TargetType.CurrentKind <> okGenerator then begin
     PerformLENGTH(AState);
@@ -17511,9 +17947,9 @@ var
   begin
     Result := 0;
     if not Assigned(AValue) then
-      InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      InternalRaiseTopazException(AState, recValueExpected, ['integer']);
     if not (AValue.TargetType.CurrentKind in [okByte..okInt64]) then
-      InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      InternalRaiseTopazException(AState, recValueExpected, ['integer']);
 
     case AValue.TargetType.CurrentKind of
       okByte: Result := PByte(AValue.FData)^;
@@ -17528,7 +17964,7 @@ var
       okSmallInt: Result := PSmallInt(AValue.FData)^;
       okLongInt: Result := PLongInt(AValue.FData)^;
       okInt64: Result := PInt64(AValue.FData)^;
-      else InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      else InternalRaiseTopazException(AState, recValueExpected, ['integer']);
     end;
   end;
 begin
@@ -17542,7 +17978,7 @@ begin
     exit;
 
   if not Assigned(CollectionObject) then
-    InternalRaiseTopazException(AState, recIncompatibileTypes, ['collection']);
+    InternalRaiseTopazException(AState, recValueExpected, ['collection']);
   Index := ReadInteger(IndexObject);
   if (Index < 0) or (Index > High(SizeInt)) then
     InternalRaiseTopazException(AState, recInvalidObject, []);
@@ -17568,7 +18004,8 @@ begin
     else begin
       Indexer := CollectionObject.TargetType.GetPropertyIndexer(CollectionObject, True);
       if not Assigned(Indexer) then
-        InternalRaiseTopazException(AState, recIncompatibileTypes, ['indexed collection']);
+        InternalRaiseTopazException(AState, recValueExpected, [
+            TopazMessage(tmIndexedCollection)]);
       Args := TTopazXObjectArray.Create(CollectionObject, IndexObject);
       Item := InternalCallOverload(AState, Indexer, Args);
       if AState.PendingException or AState.ControlTransferred then
@@ -17855,7 +18292,7 @@ var
   begin
     if not Assigned(AValue) or
       not (AValue.TargetType.CurrentKind in [okByte..okInt64]) then
-      InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      InternalRaiseTopazException(AState, recValueExpected, ['integer']);
 
     case AValue.TargetType.CurrentKind of
       okByte: Result := PByte(AValue.FData)^;
@@ -17870,7 +18307,7 @@ var
       okSmallInt: Result := PSmallInt(AValue.FData)^;
       okLongInt: Result := PLongInt(AValue.FData)^;
       okInt64: Result := PInt64(AValue.FData)^;
-      else InternalRaiseTopazException(AState, recIncompatibileTypes, ['integer']);
+      else InternalRaiseTopazException(AState, recValueExpected, ['integer']);
     end;
   end;
 begin
@@ -17886,7 +18323,7 @@ begin
     exit;
 
   if not Assigned(CollectionObject) or not Assigned(IndexObject) then
-    InternalRaiseTopazException(AState, recIncompatibileTypes, ['collection']);
+    InternalRaiseTopazException(AState, recValueExpected, ['collection']);
   Index := ReadInteger(IndexObject);
 
   if (Index < 0) or (Index > High(SizeInt)) then
@@ -18064,7 +18501,7 @@ begin
     Inc(FPoolGives);
     if FPoolGives and 63 = 0 then
       if FGC.ReachableFromRoots(AFrame) then
-        raise Exception.Create('Frame pool verification failed: a popped scope is still reachable');
+        raise Exception.Create(TopazMessage(tmFramePoolVerificationFailedAPoppedScope));
   end;
 
   if not Assigned(AState.FramePool) then begin
@@ -18121,20 +18558,28 @@ end;
 
 procedure TTopazXVirtualMachine.PerformCSE(
   var AState: TTopazXVirtualMachineRunState);
+var
+  Depth: SizeInt;
 begin
-  AState.CS := FCS.TryEnter;
+  if not FCS.TryEnter then begin
+    Depth := BeginBlocking;
+    try
+      FCS.Enter;
+    finally
+      EndBlocking(Depth);
+    end;
+  end;
 
-  if not AState.CS then
-    InternalRaiseTopazException(AState, recEnterCS, []);
+  Inc(AState.CSDepth);
 end;
 
 procedure TTopazXVirtualMachine.PerformCSL(
   var AState: TTopazXVirtualMachineRunState);
 begin
-  if AState.CS then
+  if AState.CSDepth > 0 then begin
+    Dec(AState.CSDepth);
     FCS.Leave;
-
-  AState.CS := False;
+  end;
 end;
 
 procedure TTopazXVirtualMachine.PerformJUMP(
@@ -18215,7 +18660,8 @@ begin
     (Pointer(AState.StackFrames[TargetFrame - 1].Chunk.RuntimeCode) =
      Pointer(AState.Code)) do
     Dec(TargetFrame);
-  if AState.StackFrames[TargetFrame].IsFunction then
+  if AState.StackFrames[TargetFrame].IsFunction or
+     ((TargetFrame = AState.GeneratorStackFrame) and (TargetFrame > 0)) then
     while AState.CurentStackFrame > TargetFrame do
       PerformPOPSF(AState);
 end;
@@ -18231,7 +18677,7 @@ begin
       AState.Position := Length(AState.Code);
       exit;
     end;
-    if AState.IsAsync then begin
+    if AState.IsAsync or (AState.GeneratorStackFrame > 0) then begin
       AState.Position := Length(AState.ActiveStackFrame.Chunk.FRuntimeCode);
       InternalUpdatePosition(AState);
     end else
@@ -18284,7 +18730,7 @@ begin
       AState.Position := Length(AState.Code);
       exit;
     end;
-    if AState.IsAsync then begin
+    if AState.IsAsync or (AState.GeneratorStackFrame > 0) then begin
       AState.Position := Length(AState.ActiveStackFrame.Chunk.FRuntimeCode);
       InternalUpdatePosition(AState);
     end else
@@ -18367,7 +18813,7 @@ begin
     Inc(FPoolGives);
     if FPoolGives and 63 = 0 then
       if FGC.ReachableFromRoots(AFrame) then
-        raise Exception.Create('Frame pool verification failed: a returned frame is still reachable');
+        raise Exception.Create(TopazMessage(tmFramePoolVerificationFailedAReturnedFrame));
   end;
 
   if not Assigned(AState.FramePool) then begin
@@ -18950,27 +19396,27 @@ begin
     case ErrorCode of
       TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO: begin
         ErrorClass := 'EDivByZero';
-        ErrorMessage := 'Division by zero.';
+        ErrorMessage := TopazMessage(tmDivisionByZero2);
       end;
       TOPAZ_NATIVE_ERROR_STACK_OVERFLOW: begin
         ErrorClass := 'EStackOverflow';
-        ErrorMessage := 'Native recursion is too deep.';
+        ErrorMessage := TopazMessage(tmNativeRecursionIsTooDeep);
       end;
       TOPAZ_NATIVE_ERROR_INTERRUPTED: begin
         ErrorClass := 'EInterrupt';
-        ErrorMessage := 'Execution was interrupted.';
+        ErrorMessage := TopazMessage(tmExecutionWasInterrupted);
       end;
       TOPAZ_NATIVE_ERROR_INDEX: begin
         ErrorClass := 'ERangeError';
-        ErrorMessage := 'Array index is out of range.';
+        ErrorMessage := TopazMessage(tmArrayIndexIsOutOfRange);
       end;
       TOPAZ_NATIVE_ERROR_RANGE: begin
         ErrorClass := 'ERangeError';
-        ErrorMessage := 'Signed integer result is out of range.';
+        ErrorMessage := TopazMessage(tmSignedIntegerResultIsOutOfRange);
       end;
       else begin
         ErrorClass := 'EInvalidOperation';
-        ErrorMessage := 'Invalid scalar operation.';
+        ErrorMessage := TopazMessage(tmInvalidScalarOperation);
       end;
     end;
     InternalRaiseTopazException(AState, recFunctionCall,
@@ -19186,13 +19632,13 @@ begin
   case ErrorCode of
     0: AState.Position := ExitPosition - 1;
     TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO:
-      raise EDivByZero.Create('Division by zero');
+      raise EDivByZero.Create(TopazMessage(tmDivisionByZero));
     TOPAZ_NATIVE_ERROR_STACK_OVERFLOW:
-      raise EStackOverflow.Create('Native recursion is too deep.');
+      raise EStackOverflow.Create(TopazMessage(tmNativeRecursionIsTooDeep));
     TOPAZ_NATIVE_ERROR_INDEX:
       InternalRaiseTopazException(AState, recFunctionCallInside, ['ARRAY[INDEX]']);
     TOPAZ_NATIVE_ERROR_RANGE:
-      raise ERangeError.Create('Signed integer result is out of range.');
+      raise ERangeError.Create(TopazMessage(tmSignedIntegerResultIsOutOfRange));
     TOPAZ_NATIVE_ERROR_INTERRUPTED: begin
       if Assigned(AState.AsyncTask) and AState.AsyncTask.CancellationRequested then
         InternalRaiseAsyncTaskCancelled;
@@ -19200,7 +19646,7 @@ begin
         CancelKeyboardInterrupt;
       InternalRaiseTopazException(AState, recKeyboardInterrupt, []);
     end;
-    else raise EInvalidOp.Create('Invalid scalar operation.');
+    else raise EInvalidOp.Create(TopazMessage(tmInvalidScalarOperation));
   end;
 end;
 {$else}
@@ -19273,8 +19719,8 @@ var
       end;
     end;
     InternalRaiseTopazException(AState, recFunctionCall,
-      [CallName, 'InvalidFunctionCall', 'Arguments: (' + Actual +
-       '). Expected: ' + Expected]);
+      [CallName, 'InvalidFunctionCall', 
+          TopazMessage(tmArgumentsExpected, [Actual, Expected])]);
   end;
 
 begin
@@ -19662,7 +20108,7 @@ var
       Hash(TopazUpperCase(AElementType)),
       Hash('CORE.GPU')) then
       raise ETopazRuntimeError.Create(recInvalidOperation,
-        ['Unable to register Core.GPU.' + AName + '.']);
+        [TopazMessage(tmUnableToRegisterCoreGPU, [AName])]);
   end;
 
 begin
@@ -20135,6 +20581,14 @@ const
   LOCK_BATCH = 32;
   CHECKPOINT_INTERVAL = 256;
 var
+  Origins: array[0..7] of record
+    Error: TTopazXObject;
+    Code: TTopazXRuntimeCode;
+    Position: SizeInt;
+  end;
+  NextOrigin: SizeInt = 0;
+  FailedCode: TTopazXRuntimeCode = nil;
+  FailedPosition: SizeInt = 0;
   CheckpointTicks: SizeInt = 0;
   {$ifdef TOPAZ_PROF}PQ, PQ2: Int64;{$endif}
   FusedFlag: Boolean = False;
@@ -20253,6 +20707,71 @@ var
     RunState.StackFrames.Add(AStackFrame);
   end;
 
+  function FindOrigin(AError: TTopazXObject): SizeInt;
+  var
+    I: SizeInt;
+  begin
+    for I := 1 to Length(Origins) do begin
+      Result := (NextOrigin - I + Length(Origins)) mod Length(Origins);
+      if Origins[Result].Error = AError then
+        exit;
+    end;
+    Result := -1;
+  end;
+
+  procedure RememberOrigin(AError: TTopazXObject;
+    const ACode: TTopazXRuntimeCode; APosition: SizeInt);
+  begin
+    Origins[NextOrigin].Error := AError;
+    Origins[NextOrigin].Code := ACode;
+    Origins[NextOrigin].Position := APosition;
+    NextOrigin := (NextOrigin + 1) mod Length(Origins);
+  end;
+
+  function IsRethrowInstruction: Boolean;
+  begin
+    with RunState.Code[RunState.Position] do
+      Result := (Instruction = viRethrow) or
+        ((Instruction = viRaise) and (Modes[msDestination] = rmImmediate));
+  end;
+
+  procedure LocateError(AError: Exception; const ACode: TTopazXRuntimeCode;
+    APosition: SizeInt);
+  var
+    Found: TTopazSourcePosition;
+  begin
+    if not ((AError is ETopazRuntimeError) and
+         (ETopazRuntimeError(AError).DocPos = TTopazSourcePosition.Empty)) and
+       not ((AError is ETopazRaisedException) and
+         (ETopazRaisedException(AError).DocPos = TTopazSourcePosition.Empty)) then
+      exit;
+
+    if not TTopazXEmitter(RunState.Emmiter).FindSourcePosition(ACode,
+      APosition, Found) then
+      exit;
+
+    if AError is ETopazRuntimeError then begin
+      ETopazRuntimeError(AError).DocPos := Found;
+      ETopazRuntimeError(AError).DocPosInferred := True;
+    end else
+      ETopazRaisedException(AError).DocPos := Found;
+  end;
+
+  procedure RaiseUncaught;
+  var
+    Error: ETopazRaisedException;
+    Index: SizeInt;
+  begin
+    Error := ETopazRaisedException.Create(PendingObject,
+      GetExceptionMessage(PendingObject));
+    Index := FindOrigin(PendingObject);
+    if Index >= 0 then
+      LocateError(Error, Origins[Index].Code, Origins[Index].Position)
+    else if not IsRethrowInstruction then
+      LocateError(Error, RunState.Code, RunState.Position);
+    raise Error;
+  end;
+
   procedure DoInterrupt;
   begin
     CancelKeyboardInterrupt;
@@ -20295,6 +20814,7 @@ var
   end;
 
 begin
+  FillChar(Origins{%H-}, SizeOf(Origins), 0);
   EnterInstructionLock;
   InitialLockHeld := True;
   CurrentXModule := nil;
@@ -20326,7 +20846,7 @@ begin
         RunState.StackFrames.Add(CurrentXModule.MainFrame);
 
       RunState.CurentStackFrame := RunState.StackFrames.Count - 1;
-      if AIsAsync then
+      if AIsAsync or Assigned(ASF) then
         RunState.GeneratorStackFrame := RunState.CurentStackFrame;
 
       with RunState.ActiveStackFrame.Chunk do begin
@@ -20412,10 +20932,14 @@ begin
                 PendingObject := RunState.PendingExceptionObject;
                 ClearPendingException(RunState);
 
+                if not IsRethrowInstruction and
+                   (FindOrigin(PendingObject) < 0) then
+                  RememberOrigin(PendingObject, RunState.Code,
+                    RunState.Position);
+
                 if not DispatchException(RunState, PendingObject) then begin
                   InInstruction := False;
-                  raise ETopazRaisedException.Create(PendingObject,
-                    GetExceptionMessage(PendingObject));
+                  RaiseUncaught;
                 end;
               end;
 
@@ -20435,7 +20959,7 @@ begin
                  ((Opcode in [viJump, viJumpF, viJumpT, viJumpNil]) and
                   (RunState.Position <= OldPosition)) then begin
                 Inc(CheckpointTicks);
-                if CheckpointTicks >= CHECKPOINT_INTERVAL then begin
+                if (CheckpointTicks >= CHECKPOINT_INTERVAL) or FGC.CollectionDue then begin
                   CheckpointTicks := 0;
                   Checkpoint;
                 end;
@@ -20450,8 +20974,15 @@ begin
 
               InInstruction := False;
 
-              if not HandleRuntimeException(RunState, E) then
+              FailedCode := RunState.Code;
+              FailedPosition := RunState.Position;
+              if not HandleRuntimeException(RunState, E) then begin
+                LocateError(E, RunState.Code, RunState.Position);
                 raise;
+              end;
+
+              RememberOrigin(RunState.ExceptionObject, FailedCode,
+                FailedPosition);
 
               Inc(RunState.Position);
               RunState.ControlTransferred := False;
@@ -20478,7 +21009,8 @@ begin
     finally
       EnterInstructionLock;
       try
-        InstructionMethods[viCSl](RunState);
+        while RunState.CSDepth > 0 do
+          InstructionMethods[viCSl](RunState);
 
         if AIsMain then
           FMainThreadRunState := nil;
@@ -20622,6 +21154,7 @@ begin
   inherited Create;
 
   FGC := TTopazXGarbageCollector.Create;
+  FGC.FinalizerFilter := @NeedsDestructor;
   FGlobalVarConst := TTopazXVarConstMap.Create(Self);
   FGlobalTypes := TTopazXTypes.Create;
   FModules := TTopazXModules.Create;
@@ -20663,24 +21196,7 @@ procedure TTopazXVirtualMachine.DestructLiveRecords;
 var
   Objects: TTopazXManagedObjectArray;
   Pinned: array of Boolean;
-  Item: TTopazXObject;
   I: SizeInt;
-
-  function NeedsDestructor(AObject: TTopazXManagedObject): Boolean;
-  var
-    Candidate: TTopazXObject;
-  begin
-    Result := False;
-    if not (AObject is TTopazXObject) then
-      exit;
-    Candidate := TTopazXObject(AObject);
-    Result := Assigned(Candidate.FTyp) and Assigned(Candidate.FData) and
-      (Candidate.FTyp.WithoutAlias is TTopazXTypeRecord) and
-      Assigned(TTopazXTypeRecord(Candidate.FTyp.WithoutAlias).DestructorCode) and
-      (Candidate.FTypData is TTopazXTypeRecordData) and
-      TTopazXTypeRecordData(Candidate.FTypData).OwnsStorage;
-  end;
-
 begin
   if (FGC = nil) or (FEmitter = nil) or (FModules = nil) then begin
     FShuttingDown := True;
@@ -20698,19 +21214,8 @@ begin
       Objects[I] := nil;
 
   for I := 0 to High(Objects) do
-    if Assigned(Objects[I]) then begin
-      Item := TTopazXObject(Objects[I]);
-      try
-        TTopazXTypeRecord(Item.FTyp.WithoutAlias).Destruct(Item);
-      except
-        on E: Exception do begin
-          {$push}{$I-}
-          WriteLn(StdErr, E.ToString);
-          IOResult;
-          {$pop}
-        end;
-      end;
-    end;
+    if Assigned(Objects[I]) then
+      RunDestructor(TTopazXObject(Objects[I]));
 
   FShuttingDown := True;
   for I := 0 to High(Objects) do
@@ -20879,6 +21384,7 @@ function TTopazXVirtualMachine.RunFromFile(const AFileName: TTopazSourceString
 var
   SS: TStringStream;
   UCode: UnicodeString;
+  ReadError: ETopazSyntaxError;
 begin
   Result := True;
   FLastError.Clear;
@@ -20894,9 +21400,15 @@ begin
   except
     Result := False;
     FLastError.Occured := true;
-    FLastError.Message := SOURCE_FILE_READ_ERROR;
+    ReadError := ETopazSyntaxError.Create(TTopazSourcePosition.Empty,
+      TTopazSourcePosition.Empty, secReadFile, [AFileName]);
+    try
+      FLastError.Message := ReadError.ToString;
+    finally
+      ReadError.Free;
+    end;
     FLastError.Code := -2;
-    FLastError.Kind := ETopazException;
+    FLastError.Kind := ETopazSyntaxError;
     exit;
   end;
 
@@ -21524,7 +22036,7 @@ var
 begin
   LockState := GetInstructionLockState(Self, False);
   if not Assigned(LockState) or (LockState^.Depth = 0) then
-    raise Exception.Create('Unbalanced VM instruction lock release.');
+    raise Exception.Create(TopazMessage(tmUnbalancedVMInstructionLockRelease));
 
   FICS.Leave;
   Dec(LockState^.Depth);
@@ -21583,11 +22095,91 @@ begin
   until not Paused;
 end;
 
+function TTopazXVirtualMachine.NeedsDestructor(AObject: TTopazXManagedObject): Boolean;
+var
+  Candidate: TTopazXObject;
+  Target: TTopazXType;
+begin
+  Result := False;
+  if not (AObject is TTopazXObject) then
+    exit;
+  Candidate := TTopazXObject(AObject);
+  if not Assigned(Candidate.FTyp) or not Assigned(Candidate.FData) then
+    exit;
+
+  Target := Candidate.GetTargetType;
+  if Target is TTopazXTypeComponent then
+    exit(not Candidate.IsFinalized and
+      Assigned(TTopazXTypeComponent(Target).DefaultDestructor.Code));
+
+  Result := (Candidate.FTyp.WithoutAlias is TTopazXTypeRecord) and
+    Assigned(TTopazXTypeRecord(Candidate.FTyp.WithoutAlias).DestructorCode) and
+    (Candidate.FTypData is TTopazXTypeRecordData) and
+    TTopazXTypeRecordData(Candidate.FTypData).OwnsStorage and
+    not TTopazXTypeRecordData(Candidate.FTypData).Destructed;
+end;
+
+procedure TTopazXVirtualMachine.RunDestructor(AObject: TTopazXObject);
+var
+  Target: TTopazXType;
+  Message: TTopazSourceString;
+begin
+  try
+    Target := AObject.GetTargetType;
+    if Target is TTopazXTypeComponent then begin
+      AObject.IsFinalized := True;
+      RunChunk(TTopazXTypeComponent(Target).DefaultDestructor, AObject);
+    end else
+      TTopazXTypeRecord(AObject.FTyp.WithoutAlias).Destruct(AObject);
+  except
+    on E: Exception do begin
+      if E is ETopazError then
+        Message := ETopazError(E).ToString
+      else
+        Message := TopazOtherErrorName + ': ' + E{%H-}.ToString;
+      {$push}{$I-}
+      WriteLn(StdErr, Message);
+      IOResult;
+      {$pop}
+    end;
+  end;
+end;
+
+procedure TTopazXVirtualMachine.RunPendingDestructors;
+var
+  Item: TTopazXManagedObject;
+begin
+  if FRunningDestructors or FShuttingDown then
+    exit;
+
+  EnterInstructionLock;
+  try
+    FRunningDestructors := True;
+    try
+      Item := FGC.TakePendingFinalizer;
+      while Assigned(Item) do begin
+        try
+          if NeedsDestructor(Item) then
+            RunDestructor(TTopazXObject(Item));
+        finally
+          FGC.RemoveRoot(Item);
+        end;
+        Item := FGC.TakePendingFinalizer;
+      end;
+    finally
+      FRunningDestructors := False;
+    end;
+  finally
+    LeaveInstructionLock;
+  end;
+end;
+
 procedure TTopazXVirtualMachine.CheckGarbageCollection;
 begin
   EnterInstructionLock;
   try
     FGC.AutoCollect;
+    RunPendingDestructors;
   finally
     LeaveInstructionLock;
   end;
@@ -21598,6 +22190,7 @@ begin
   EnterInstructionLock;
   try
     FGC.CollectWhenIdle;
+    RunPendingDestructors;
   finally
     LeaveInstructionLock;
   end;
@@ -21975,7 +22568,7 @@ begin
             ConsoleWriteFast(UnicodeFormat(
               'Inside critical section: %s' + LineEnding +
               'Async function: %s' + LineEnding,
-              [BoolToStr(FState^.CS, 'yes', 'no'), BoolToStr(FState^.IsAsync, 'yes', 'no')]
+              [BoolToStr(FState^.CSDepth > 0, 'yes', 'no'), BoolToStr(FState^.IsAsync, 'yes', 'no')]
             ))
           else
             WriteInvalidCmd;
@@ -22173,6 +22766,8 @@ finalization
   RemoveExceptionHandler;
 
   FreeAndNil(HostCallbacks);
+  if Assigned(KernelInputCache) then FreeMem(KernelInputCache);
+  if Assigned(KernelOutputCache) then FreeMem(KernelOutputCache);
   DoneCriticalSection(DenseArrayLock);
   DefaultAutoType.Free;
   ExternalCallbackJITLock.Free;

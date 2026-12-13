@@ -93,8 +93,8 @@ AssertTrue(NativeShiftLeft(3, 64) = 0,
   'Native left shifts must return zero for out-of-range counts.');
 AssertTrue(NativeShiftLeft(3, -1) = 0,
   'Native left shifts must return zero for negative counts.');
-AssertTrue(NativeShiftRight(-1, 1) = 9223372036854775807,
-  'Native right shifts must be logical.');
+AssertTrue(NativeShiftRight(-1, 1) = -1,
+  'Native right shifts must keep the sign.');
 AssertTrue(NativeShiftRight(3, 64) = 0,
   'Native right shifts must return zero for out-of-range counts.');
 AssertTrue(NativeShiftLeft32(1, 31) = -2147483648,

@@ -1,5 +1,3 @@
-{ macOS Cocoa UI }
-
 const
   NSWindowTitleVisible = 0;
   NSWindowTitleHidden = 1;
@@ -59,6 +57,8 @@ type
     uccApplicationSetIconImage, uccWindowSetIconImage
   );
 
+  { TTopazUICocoaCall }
+
   TTopazUICocoaCall = class
   public
     Kind: TTopazUICocoaCallKind;
@@ -103,6 +103,8 @@ begin
     Call.Free;
   end;
 end;
+
+{ TTopazUICocoaCall }
 
 procedure TTopazUICocoaCall.Execute;
 begin
@@ -196,8 +198,10 @@ begin
     ((AColor shr 8) and $FF) / 255,
     (AColor and $FF) / 255
   );
-  if pthread_main_np = 0 then exit;
-  if Assigned(CocoaColorValues[Slot]) then CocoaColorValues[Slot].release;
+  if pthread_main_np = 0 then
+    exit;
+  if Assigned(CocoaColorValues[Slot]) then
+    CocoaColorValues[Slot].release;
   Result.retain;
   CocoaColorValues[Slot] := Result;
   CocoaColorKeys[Slot] := AColor;
@@ -209,7 +213,8 @@ type
 
   TTopazAppDelegate = objcclass(NSObject, NSApplicationDelegateProtocol)
   public
-    function applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication): Boolean; message 'applicationShouldTerminateAfterLastWindowClosed:';
+    function applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication):
+      Boolean; message 'applicationShouldTerminateAfterLastWindowClosed:';
     function applicationDockMenu(sender: NSApplication): NSMenu; message 'applicationDockMenu:';
   end;
 
@@ -220,6 +225,8 @@ type
   begin
     Result := False;
   end;
+
+{ TTopazAppDelegate }
 
 function TTopazAppDelegate.applicationDockMenu(sender: NSApplication): NSMenu;
 begin
@@ -389,10 +396,12 @@ procedure PlatformAnimateScrollbar(AElement: PTopazUIElement);
 var
   View: TTopazCocoaWindowContentView;
 begin
-  if not Assigned(AElement^.Window) then exit;
+  if not Assigned(AElement^.Window) then
+    exit;
   AElement^.Properties.ScrollAnimation.Reveal;
   View := TTopazCocoaWindowContentView(NSWindow(AElement^.Window^.Base.Handle).contentView);
-  if not View.ScrollbarAnimationPending then View.animateScrollbars;
+  if not View.ScrollbarAnimationPending then
+    View.animateScrollbars;
 end;
 
 procedure TTopazCocoaWindowContentView.animateScrollbars;
@@ -458,9 +467,11 @@ procedure TTopazCocoaWindowContentView.delayedFrame;
 var
   Wnd: PTopazUIWindow;
 begin
-  if window = nil then exit;
+  if window = nil then
+    exit;
   Wnd := TTopazCocoaWindowHelper.GetTopazWindow(window);
-  if Assigned(Wnd) then Wnd^.DispatchAnimationFrame;
+  if Assigned(Wnd) then
+    Wnd^.DispatchAnimationFrame;
 end;
 
 procedure TTopazCocoaWindowContentView.animationFrame;
@@ -468,9 +479,11 @@ var
   Wnd: PTopazUIWindow;
 begin
   AnimationFramePending := False;
-  if window = nil then exit;
+  if window = nil then
+    exit;
   Wnd := TTopazCocoaWindowHelper.GetTopazWindow(window);
-  if Assigned(Wnd) then Wnd^.DispatchAnimationFrame;
+  if Assigned(Wnd) then
+    Wnd^.DispatchAnimationFrame;
 end;
 
 function TTopazCocoaWindowContentView.acceptsTouchEvents: ObjCBOOL;
@@ -481,7 +494,7 @@ end;
 procedure TTopazCocoaWindowContentView.drawRect(dirtyRect: NSRect);
 const
   BORDER_RADIUSES: array[TTopazUIWindowBorderStyle] of CGFloat = (
-    16, 16, 10, 0  // 10, 10, 8, 0
+    16, 16, 10, 0
   );
 var
   WndPtr: PTopazUIWindow;
@@ -496,13 +509,12 @@ begin
     WndPtr^.FlushLayout;
     CocoaPaintElements(Self, WndPtr, dirtyRect);
     CocoaSyncScrollbarOverlay(Self);
-    // A shadow is computed from the window's pixels; recompute it once the
-    // content has really been drawn (otherwise borderless popups get none).
     if (weShadow in WndPtr^.Effects) and not window.isOpaque then
       window.invalidateShadow;
   end;
 
-  if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and NSFullScreenWindowMask <> 0) then
+  if not Assigned(WndPtr) or (WndPtr^.Border.Style = wbsPlain) or (window.styleMask and
+    NSFullScreenWindowMask <> 0) then
     exit;
 
   if WndPtr^.Titlebar.Visible then begin
@@ -568,7 +580,8 @@ begin
 
   EventEx := TTopazUIEvent.Create(uieMouseMove, WndPtr);
   EventEx.LocalPosition := WndPtr^.MousePosition;
-  EventEx.GlobalPosition := TPoint.Create(Round(theEvent.mouseLocation.x), Round(window.screen.frame.size.height - theEvent.mouseLocation.y));
+  EventEx.GlobalPosition := TPoint.Create(Round(theEvent.mouseLocation.x),
+    Round(window.screen.frame.size.height - theEvent.mouseLocation.y));
 
   if not WndPtr^.Base.SendEvent(EventEx) then
     inherited mouseMoved(theEvent);
@@ -611,7 +624,6 @@ begin
     inherited mouseDragged(theEvent);
 end;
 
-// Same sequence as on Windows: MouseDown(2), then MouseUp(2) followed by ContextMenu.
 procedure TTopazCocoaWindowContentView.rightMouseDown(theEvent: NSEvent);
 var
   WndPtr: PTopazUIWindow;
@@ -708,7 +720,8 @@ begin
 
   WndPtr := TopazWindowPtr;
   EventEx := TTopazUIEvent.Create(uieMoving, WndPtr);
-  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(screen.frame.size.height - frame.origin.y));
+  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(
+    screen.frame.size.height - frame.origin.y));
   WndPtr^.Base.SendEvent(EventEx);
 end;
 
@@ -726,7 +739,8 @@ begin
 
   WndPtr := TopazWindowPtr;
   EventEx := TTopazUIEvent.Create(uieMoving, WndPtr);
-  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(screen.frame.size.height - frame.origin.y));
+  EventEx.GlobalPosition := TPoint.Create(Round(frame.origin.x), Round(
+    screen.frame.size.height - frame.origin.y));
   WndPtr^.Base.SendEvent(EventEx);
 end;
 
@@ -868,8 +882,6 @@ begin
   Result := TTopazCocoaWindowHelper.isTopazWindow(window);
 end;
 
-{ Recreate Cocoa Window View }
-
 procedure DetachCocoaWindowIcon(AWindow: PTopazUIWindow);
 var
   Controllers: NSArray;
@@ -916,7 +928,8 @@ begin
     WindowObject := NSWindow(AWnd^.Base.Handle);
 
     if (WindowObject.isKindOfClass(TTopazCocoaWindow) and (AWnd^.Border.Style in [wbsNormal, wbsPlain]))
-      or (WindowObject.isKindOfClass(TTopazCocoaPanelWindow) and (AWnd^.Border.Style in [wbsDialog, wbsUtility])) then
+      or (WindowObject.isKindOfClass(TTopazCocoaPanelWindow) and (AWnd^.Border.Style in [wbsDialog,
+        wbsUtility])) then
         exit;
 
     DetachCocoaWindowIcon(AWnd);
@@ -948,9 +961,6 @@ begin
     PTopazCocoaWindowMetadata(AWnd^.Base.Metadata)^.Init;
   end;
 
-  // NSWindow keeps its delegate weakly. An autoreleased delegate is freed with the
-  // current event's pool, so windows created while the app is running (test
-  // forms, popups) would lose resize/close notifications. Tie it to the window.
   Delegate := TTopazCocoaWindowDelegate.alloc.init;
   NSWindow(AWnd^.Base.Handle).setDelegate(Delegate);
   objc_setAssociatedObject(id(AWnd^.Base.Handle), @TopazDelegateKey, id(Delegate), 1);
@@ -958,7 +968,6 @@ begin
   NSWindow(AWnd^.Base.Handle).setReleasedWhenClosed(true);
   NSWindow(AWnd^.Base.Handle).setContentView(TTopazCocoaWindowContentView.alloc.init.autorelease);
   NSWindow(AWnd^.Base.Handle).setAcceptsMouseMovedEvents(true);
-  //NSWindow(AWnd^.Base.Handle).setCollectionBehavior(NSWindowCollectionBehaviorCanJoinAllSpaces);
 
   if Assigned(AWnd^.Parent) then
     NSWindow(AWnd^.Base.Handle).setParentWindow(NSWindow(AWnd^.Parent^.Base.Handle));
@@ -1094,14 +1103,17 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
       SetIconImage(IconImage);
 
     if Titlebar.Buttons <> [] then begin
-      NSWindow(Base.Handle).standardWindowButton(NSWindowCloseButton).setEnabled(wtbClose in Titlebar.Buttons);
+      NSWindow(Base.Handle).standardWindowButton(NSWindowCloseButton).setEnabled(
+        wtbClose in Titlebar.Buttons);
 
       if Titlebar.Buttons = [wtbClose] then
         NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setHidden(true)
       else
-        NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setEnabled(wtbMinimize in Titlebar.Buttons);
+        NSWindow(Base.Handle).standardWindowButton(NSWindowMiniaturizeButton).setEnabled(
+          wtbMinimize in Titlebar.Buttons);
 
-      NSWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(not (wtbZoom in Titlebar.Buttons));
+      NSWindow(Base.Handle).standardWindowButton(NSWindowZoomButton).setHidden(
+        not (wtbZoom in Titlebar.Buttons));
     end;
   end;
 
@@ -1156,13 +1168,15 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
     else
       appearance := NSAppearance.appearanceNamed(NSSTR('NSAppearanceNameAqua'));
     if not Assigned(appearance) then
-      raise EInvalidOperation.Create('Requested native window appearance is unavailable.');
+      raise EInvalidOperation.Create(
+          TopazMessage(tmRequestedNativeWindowAppearanceIsUnavailable));
     NSWindow(Base.Handle).setAppearance(appearance);
     NSWindow(Base.Handle).setOpaque(((Color and $FF) = $FF) and
       not ((weBlur in Effects) or (weBackdrop in Effects)));
     NSWindow(Base.Handle).contentView.setNeedsDisplayInRect(
       NSWindow(Base.Handle).contentView.bounds);
-    if NSWindow(Base.Handle).isKeyWindow then CocoaApplyMainMenu(@Self);
+    if NSWindow(Base.Handle).isKeyWindow then
+      CocoaApplyMainMenu(@Self);
 
     if Assigned(Base.Metadata) then begin
       effectview := PTopazCocoaWindowMetadata(Base.Metadata)^.EffectView;
@@ -1245,7 +1259,8 @@ begin
       NSMidX(parentFrame) - (childFrame.size.width / 2),
       NSMidY(parentFrame) - (childFrame.size.height / 2)
     ));
-  end else NSWindow(Base.Handle).center;
+  end else
+    NSWindow(Base.Handle).center;
 end;
 
 procedure TTopazUIWindow.CenterOnMonitor(AMode: Integer);
@@ -1329,16 +1344,17 @@ begin
   end;
   if not Assigned(AAnchor) or not Assigned(AAnchor^.Window) or
     not AAnchor^.Window^.Base.Initialized then
-    raise EInvalidOperation.Create('Popup anchor must be attached to a window.');
+    raise EInvalidOperation.Create(TopazMessage(tmPopupAnchorMustBeAttachedToA));
   if AAnchor^.Window = @Self then
-    raise EInvalidOperation.Create('A popup cannot be anchored to itself.');
+    raise EInvalidOperation.Create(TopazMessage(tmAPopupCannotBeAnchoredToItself));
 
   EnsureCocoaWindow(@Self);
   AnchorWindow := NSWindow(AAnchor^.Window^.Base.Handle);
   PopupWindow := NSWindow(Base.Handle);
   OldParent := PopupWindow.parentWindow;
   if OldParent <> AnchorWindow then begin
-    if OldParent <> nil then OldParent.removeChildWindow(PopupWindow);
+    if OldParent <> nil then
+      OldParent.removeChildWindow(PopupWindow);
     AnchorWindow.addChildWindow_ordered(PopupWindow, NSWindowAbove);
   end;
   Parent := AAnchor^.Window;
@@ -1353,9 +1369,10 @@ begin
   Alternate := AnchorWindow.convertRectToScreen(Alternate);
   Frame := PopupWindow.frame;
   Screen := AnchorWindow.screen;
-  if Screen = nil then Screen := NSScreen.mainScreen;
   if Screen = nil then
-    raise EInvalidOperation.Create('Popup anchor has no screen.');
+    Screen := NSScreen.mainScreen;
+  if Screen = nil then
+    raise EInvalidOperation.Create(TopazMessage(tmPopupAnchorHasNoScreen));
   WorkArea := Screen.visibleFrame;
   PTopazCocoaWindowMetadata(Base.Metadata)^.PopupSlideDirection := 1;
   if Position.origin.x + Frame.size.width > WorkArea.origin.x + WorkArea.size.width then
@@ -1412,9 +1429,11 @@ begin
     RunCocoaCall(uccWindowRequestAnimationFrame, nil, @Self);
     exit;
   end;
-  if not Base.Initialized then exit;
+  if not Base.Initialized then
+    exit;
   View := TTopazCocoaWindowContentView(NSWindow(Base.Handle).contentView);
-  if View.AnimationFramePending then exit;
+  if View.AnimationFramePending then
+    exit;
   View.AnimationFramePending := True;
   View.performSelector_withObject_afterDelay_inModes(
     objcselector('topazAnimationFrame'), nil, 1 / 60,
@@ -1458,9 +1477,10 @@ begin
   Position.y -= Frame.size.height;
   NSWindow(Base.Handle).setFrameOrigin(Position);
   Screen := NSWindow(Base.Handle).screen;
-  if Screen = nil then Screen := NSScreen.mainScreen;
   if Screen = nil then
-    raise EInvalidOperation.Create('Popup window has no screen.');
+    Screen := NSScreen.mainScreen;
+  if Screen = nil then
+    raise EInvalidOperation.Create(TopazMessage(tmPopupWindowHasNoScreen));
   WorkArea := Screen.visibleFrame;
   Position.x := Max(WorkArea.origin.x, Min(Position.x,
     WorkArea.origin.x + WorkArea.size.width - Frame.size.width));
@@ -1618,7 +1638,7 @@ begin
 
   Animations := TTopazUIAnimationManager.Create;
   FReportingError := False;
-  FLanguage := 'en';
+  FLanguage := TopazDefaultUILanguage;
   FIcon := '';
   FIconHandle := nil;
   FIconImage := nil;
@@ -1677,7 +1697,7 @@ begin
     NSUserDefaults.standardUserDefaults.removeVolatileDomainForName(NSArgumentDomain);
 
   if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(FOriginalLocale))) = nil then
-    raise EInvalidOperation.Create('Cannot restore the original process locale.');
+    raise EInvalidOperation.Create(TopazMessage(tmCannotRestoreTheOriginalProcessLocale));
 end;
 
 procedure TTopazUIApplication.ApplyLanguage;
@@ -1756,10 +1776,10 @@ begin
 
     if not Applied then begin
       if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(UTF8Encode(PreviousLocale))) = nil then
-        raise EInvalidOperation.Create('Cannot preserve the previous process locale.');
+        raise EInvalidOperation.Create(
+            TopazMessage(tmCannotPreserveThePreviousProcessLocale));
 
-      FLanguageWarning := 'macOS has no installed process locale for "' +
-        FLanguage + '"; the previous process locale was retained.';
+      FLanguageWarning := TopazMessage(tmMacOSHasNoInstalledProcessLocaleFor, [FLanguage]);
       NSLog(NSStr('%@'), UnicodeStringToNSString(FLanguageWarning));
     end;
 
@@ -1820,6 +1840,8 @@ begin
   if AImage <> nil then
     FIcon := AImage.FileName;
 end;
+
+{ TTopazUIWindow }
 
 procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
@@ -1888,7 +1910,8 @@ var
 begin
   Result := nil;
   for I := 0 to High(AApp^.Windows) do begin
-    if not CocoaOpenPopup(AApp^.Windows[I]) then continue;
+    if not CocoaOpenPopup(AApp^.Windows[I]) then
+      continue;
     HasChild := False;
     for J := 0 to High(AApp^.Windows) do
       if (J <> I) and CocoaOpenPopup(AApp^.Windows[J]) and
@@ -1901,11 +1924,11 @@ begin
   end;
 end;
 
-// True when AClicked is the popup itself or a popup it was opened from.
 function CocoaInPopupChain(APopup, AClicked: PTopazUIWindow): Boolean;
 begin
   Result := APopup = AClicked;
-  if not CocoaOpenPopup(AClicked) then exit;
+  if not CocoaOpenPopup(AClicked) then
+    exit;
   while not Result and CocoaOpenPopup(APopup) do begin
     APopup := APopup^.Parent;
     Result := APopup = AClicked;
@@ -1929,9 +1952,11 @@ var
 begin
   if NSApp.isActive <> CocoaAppWasActive then begin
     CocoaAppWasActive := NSApp.isActive;
-    if not CocoaAppWasActive then CocoaBlurPopups(AApp, nil);
+    if not CocoaAppWasActive then
+      CocoaBlurPopups(AApp, nil);
   end;
-  if event = nil then exit;
+  if event = nil then
+    exit;
   case event.type_ of
     NSLeftMouseDown, NSRightMouseDown, NSOtherMouseDown: begin
       Clicked := nil;
@@ -1945,22 +1970,23 @@ end;
 var
   CocoaSwallowedButtons: set of Byte = [];
 
-// Like a captured Win32 popup: while a menu/popup is open, a click outside the
-// popup chain only dismisses it and is not delivered to the window underneath.
 function CocoaSwallowClick(AApp: PTopazUIApplication; event: NSEvent): Boolean;
 var
   Clicked: PTopazUIWindow;
   Button: Byte;
 begin
   Result := False;
-  if event = nil then exit;
+  if event = nil then
+    exit;
   case event.type_ of
     NSLeftMouseDown, NSRightMouseDown, NSOtherMouseDown: begin
-      if Length(CocoaDeepestPopups(AApp)) = 0 then exit;
+      if Length(CocoaDeepestPopups(AApp)) = 0 then
+        exit;
       Clicked := nil;
       if event.window <> nil then
         Clicked := TTopazCocoaWindowHelper.GetTopazWindow(event.window);
-      if CocoaOpenPopup(Clicked) then exit;
+      if CocoaOpenPopup(Clicked) then
+        exit;
       Button := Byte(event.buttonNumber);
       Include(CocoaSwallowedButtons, Button);
       Result := True;
@@ -2006,8 +2032,6 @@ begin
   Result := Wnd^.Base.Handlers.Fire('nativemessage', @Ev);
 end;
 
-{ Keyboard state, clipboard and URLs for the script API }
-
 function CGEventSourceKeyState(AState: LongInt; AKey: Word): ByteBool; cdecl;
   external 'CoreGraphics' name 'CGEventSourceKeyState';
 
@@ -2015,7 +2039,6 @@ function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
 
   function Down(AMacKey: Word): Boolean;
   begin
-    // 1 = kCGEventSourceStateCombinedSessionState
     Result := CGEventSourceKeyState(1, AMacKey);
   end;
 
@@ -2024,7 +2047,6 @@ var
 begin
   case AVirtualKey of
     16: exit(Down(56) or Down(60));
-    // Scripts use Ctrl for shortcuts; on macOS that is Command (or Control).
     17: exit(Down(55) or Down(54) or Down(59) or Down(62));
     18: exit(Down(58) or Down(61));
     91, 92: exit(Down(55) or Down(54));
@@ -2093,14 +2115,13 @@ end;
 var
   CocoaActivationTries: Integer = 0;
 
-// The first activation request can be dropped while the app is still launching
-// (started from a terminal, window shown before the loop). Retry for a short while.
 procedure CocoaEnsureActive(AApp: PTopazUIApplication);
 var
   I: SizeInt;
 begin
   if (CocoaActivationTries >= 30) or NSApp.isActive then begin
-    if NSApp.isActive then CocoaActivationTries := 30;
+    if NSApp.isActive then
+      CocoaActivationTries := 30;
     exit;
   end;
   Inc(CocoaActivationTries);
@@ -2116,6 +2137,8 @@ begin
     end;
 end;
 
+{ TTopazUIApplication }
+
 procedure TTopazUIApplication.Run;
 var
   I: SizeInt;
@@ -2129,9 +2152,6 @@ begin
   end;
 
   Terminated := False;
-  // The manual event loop below bypasses [NSApp run], so finish the launch
-  // sequence ourselves; otherwise the app may start inactive, without a menu
-  // bar, and ignore clicks until the user switches away and back.
   NSApp.finishLaunching;
   NSApp.setActivationPolicy(NSApplicationActivationPolicyRegular);
   NSApp.setMainMenu(CocoaMenuBar);
@@ -2170,7 +2190,8 @@ var
   event: NSEvent;
   Pool: NSAutoreleasePool;
 begin
-  if not Terminated then exit;
+  if not Terminated then
+    exit;
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccApplicationUpdateEvents, @Self);
     exit;

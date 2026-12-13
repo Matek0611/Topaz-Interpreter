@@ -53,13 +53,15 @@ begin
   if Assigned(AData.Proc) then begin
     if AData.Proc.Running then begin
       if not AData.Proc.Terminate(1) then
-        raise EInvalidOperation.Create('Unable to terminate process.');
+        raise EInvalidOperation.Create(TopazMessage(tmUnableToTerminateProcess));
       AData.Proc.WaitOnExit;
     end;
     FreeAndNil(AData.Proc);
   end;
   AData.Closed := True;
 end;
+
+{ TProcessComponentData }
 
 destructor TProcessComponentData.Destroy;
 begin
@@ -76,7 +78,7 @@ var
   D: TProcessComponentData;
 begin
   if Assigned(Proc) then
-    raise EInvalidOperation.Create('A started process cannot be cloned.');
+    raise EInvalidOperation.Create(TopazMessage(tmAStartedProcessCannotBeCloned));
   D := TProcessComponentData.Create(ANewHost);
   D.Current := Current;
   D.Closed := Closed;
@@ -97,9 +99,11 @@ function ProcessEnvironmentIndex(const AEntries: TProcessEnvironmentEntries;
 begin
   for Result := 0 to High(AEntries) do
     {$ifdef Windows}
-    if TopazUpperCase(AEntries[Result].Name) = TopazUpperCase(AName) then exit;
+    if TopazUpperCase(AEntries[Result].Name) = TopazUpperCase(AName) then
+      exit;
     {$else}
-    if AEntries[Result].Name = AName then exit;
+    if AEntries[Result].Name = AName then
+      exit;
     {$endif}
   Result := -1;
 end;
@@ -128,14 +132,16 @@ begin
   Result := nil;
   {$ifdef Windows}
   Block := GetEnvironmentStringsW;
-  if Block = nil then raise EInvalidOperation.Create('Unable to enumerate environment.');
+  if Block = nil then
+    raise EInvalidOperation.Create(TopazMessage(tmUnableToEnumerateEnvironment));
   try
     Cursor := Block;
     while Cursor^ <> #0 do begin
       Entry := UnicodeString(Cursor);
       Inc(Cursor, Length(Entry) + 1);
       P := Pos('=', Entry);
-      if P <= 1 then continue;
+      if P <= 1 then
+        continue;
       Name := Copy(Entry, 1, P - 1);
       ProcessEnvironmentPut(Result, Name, Copy(Entry, P + 1, MaxInt));
     end;
@@ -146,7 +152,8 @@ begin
   for I := 1 to GetEnvironmentVariableCount do begin
     Entry := UTF8Decode(GetEnvironmentString(I));
     P := Pos('=', Entry);
-    if P <= 1 then continue;
+    if P <= 1 then
+      continue;
     Name := Copy(Entry, 1, P - 1);
     ProcessEnvironmentPut(Result, Name, Copy(Entry, P + 1, MaxInt));
   end;
@@ -155,14 +162,16 @@ end;
 
 function ProcessEntries(AData: TProcessComponentData): TProcessEnvironmentEntries;
 begin
-  if AData.Current then Result := ProcessHostEnvironment
-  else Result := Copy(AData.Entries, 0, Length(AData.Entries));
+  if AData.Current then
+    Result := ProcessHostEnvironment
+  else
+    Result := Copy(AData.Entries, 0, Length(AData.Entries));
 end;
 
 procedure ProcessValidateName(AVM: TTopazVirtualMachineBase; const AName: UnicodeString);
 begin
   if (AName = '') or (Pos('=', AName) > 0) or (Pos(#0, AName) > 0) then
-    RaiseAssertionFailure(AVM, 'Environment name is invalid.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmEnvironmentNameIsInvalid));
 end;
 
 function ProcessEnvironmentCurrent(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -177,7 +186,8 @@ function ProcessEnvironmentSnapshot(AVM: TTopazVirtualMachineBase; AArguments: T
   var AResult: TTopazXObject): Boolean;
 begin
   AResult := TTopazXObject.New(TTopazXVirtualMachine(AVM), AArguments[0].Typ);
-  TProcessComponentData(AResult.TypData).Entries := ProcessEntries(TProcessComponentData(AArguments[0].TypData));
+  TProcessComponentData(AResult.TypData).Entries := ProcessEntries(
+    TProcessComponentData(AArguments[0].TypData));
   Result := True;
 end;
 
@@ -192,7 +202,8 @@ begin
   ProcessValidateName(AVM, Name);
   E := ProcessEntries(TProcessComponentData(AArguments[0].TypData));
   I := ProcessEnvironmentIndex(E, Name);
-  if I < 0 then RaiseAssertionFailure(AVM, 'Environment variable is missing: ' + Name);
+  if I < 0 then
+    RaiseAssertionFailure(AVM, TopazMessage(tmEnvironmentVariableIsMissing, [Name]));
   AResult := SysStr(AVM, E[I].Value);
   Result := True;
 end;
@@ -210,17 +221,20 @@ begin
   Name := TextArg(AArguments, 1);
   Value := TextArg(AArguments, 2);
   ProcessValidateName(AVM, Name);
-  if Pos(#0, Value) > 0 then RaiseAssertionFailure(AVM, 'Environment value contains NUL.');
+  if Pos(#0, Value) > 0 then
+    RaiseAssertionFailure(AVM, TopazMessage(tmEnvironmentValueContainsNUL));
   if D.Current then begin
     {$ifdef Windows}
     if not SetEnvironmentVariableW(PWideChar(Name), PWideChar(Value)) then
-      RaiseAssertionFailure(AVM, 'Unable to set environment variable.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmUnableToSetEnvironmentVariable));
     {$else}
-    N := UTF8Encode(Name); V := UTF8Encode(Value);
+    N := UTF8Encode(Name);
+    V := UTF8Encode(Value);
     if fpSetEnv(PChar(N), PChar(V), 1) <> 0 then
-      RaiseAssertionFailure(AVM, 'Unable to set environment variable.');
+      RaiseAssertionFailure(AVM, TopazMessage(tmUnableToSetEnvironmentVariable));
     {$endif}
-  end else ProcessEnvironmentPut(D.Entries, Name, Value);
+  end else
+    ProcessEnvironmentPut(D.Entries, Name, Value);
   Result := True;
 end;
 
@@ -230,7 +244,8 @@ var Name: UnicodeString;
 begin
   Name := TextArg(AArguments, 1);
   ProcessValidateName(AVM, Name);
-  AResult := SysBool(AVM, ProcessEnvironmentIndex(ProcessEntries(TProcessComponentData(AArguments[0].TypData)), Name) >= 0);
+  AResult := SysBool(AVM, ProcessEnvironmentIndex(ProcessEntries(TProcessComponentData(
+    AArguments[0].TypData)), Name) >= 0);
   Result := True;
 end;
 
@@ -250,14 +265,15 @@ begin
     if D.Current then begin
       {$ifdef Windows}
       if not SetEnvironmentVariableW(PWideChar(Name), nil) then
-        RaiseAssertionFailure(AVM, 'Unable to remove environment variable.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmUnableToRemoveEnvironmentVariable));
       {$else}
       N := UTF8Encode(Name);
       if ProcessUnsetEnv(PChar(N)) <> 0 then
-        RaiseAssertionFailure(AVM, 'Unable to remove environment variable.');
+        RaiseAssertionFailure(AVM, TopazMessage(tmUnableToRemoveEnvironmentVariable));
       {$endif}
     end else begin
-      for J := I to High(D.Entries) - 1 do D.Entries[J] := D.Entries[J + 1];
+      for J := I to High(D.Entries) - 1 do
+        D.Entries[J] := D.Entries[J + 1];
       SetLength(D.Entries, Length(D.Entries) - 1);
     end;
   end;
@@ -271,7 +287,8 @@ var E: TProcessEnvironmentEntries; Keys: TProcessUnicodeArray; I: SizeInt;
 begin
   E := ProcessEntries(TProcessComponentData(AArguments[0].TypData));
   SetLength(Keys, Length(E));
-  for I := 0 to High(E) do Keys[I] := E[I].Name;
+  for I := 0 to High(E) do
+    Keys[I] := E[I].Name;
   AResult := SysStringArray(AVM, Keys);
   Result := True;
 end;
@@ -289,7 +306,8 @@ end;
 
 procedure ProcessRequireConfig(AVM: TTopazVirtualMachineBase; D: TProcessComponentData);
 begin
-  if D.Closed or D.Started then RaiseAssertionFailure(AVM, 'Process is closed or already started.');
+  if D.Closed or D.Started then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessIsClosedOrAlreadyStarted));
 end;
 
 function ProcessSetEnvironment(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -308,8 +326,8 @@ var VM: TTopazXVirtualMachine;
 begin
   VM := TTopazXVirtualMachine(AVM);
   AResult := TTopazXObject.New(VM, VM.Modules[Hash('CORE.OS')].Types[Hash('ENVIRONMENT')]);
-  TProcessComponentData(AResult.TypData).Entries := Copy(TProcessComponentData(AArguments[0].TypData).Entries, 0,
-    Length(TProcessComponentData(AArguments[0].TypData).Entries));
+  TProcessComponentData(AResult.TypData).Entries := Copy(TProcessComponentData(AArguments[0].TypData).Entries,
+    0, Length(TProcessComponentData(AArguments[0].TypData).Entries));
   Result := True;
 end;
 
@@ -323,7 +341,8 @@ begin
   SetLength(D.Arguments, Length(S));
   for I := 0 to High(S) do begin
     D.Arguments[I] := UTF8Decode(S[I]);
-    if Pos(#0, D.Arguments[I]) > 0 then RaiseAssertionFailure(AVM, 'Process argument contains NUL.');
+    if Pos(#0, D.Arguments[I]) > 0 then
+      RaiseAssertionFailure(AVM, TopazMessage(tmProcessArgumentContainsNUL));
   end;
   Result := True;
 end;
@@ -342,7 +361,8 @@ begin
   D := TProcessComponentData(AArguments[0].TypData);
   ProcessRequireConfig(AVM, D);
   S := TextArg(AArguments, 1);
-  if Pos(#0, S) > 0 then RaiseAssertionFailure(AVM, 'Working directory contains NUL.');
+  if Pos(#0, S) > 0 then
+    RaiseAssertionFailure(AVM, TopazMessage(tmWorkingDirectoryContainsNUL));
   D.Directory := S;
   Result := True;
 end;
@@ -361,15 +381,17 @@ begin
   D := TProcessComponentData(AArguments[0].TypData);
   ProcessRequireConfig(AVM, D);
   if (D.Executable = '') or (Pos(#0, D.Executable) > 0) then
-    RaiseAssertionFailure(AVM, 'Process executable is invalid.');
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessExecutableIsInvalid));
   D.Proc := TProcess.Create(nil);
   try
     D.Proc.Executable := UTF8Encode(D.Executable);
     D.Proc.CurrentDirectory := UTF8Encode(D.Directory);
-    for I := 0 to High(D.Arguments) do D.Proc.Parameters.Add(UTF8Encode(D.Arguments[I]));
+    for I := 0 to High(D.Arguments) do
+      D.Proc.Parameters.Add(UTF8Encode(D.Arguments[I]));
     for I := 0 to High(D.Entries) do
       D.Proc.Environment.Add(UTF8Encode(D.Entries[I].Name + '=' + D.Entries[I].Value));
-    if Length(D.Entries) = 0 then D.Proc.Environment.Add('');
+    if Length(D.Entries) = 0 then
+      D.Proc.Environment.Add('');
     D.Proc.Options := [poUsePipes, poNoConsole];
     D.Proc.ShowWindow := swoHIDE;
     D.Proc.Execute;
@@ -378,7 +400,8 @@ begin
   except
     on E: Exception do begin
       FreeAndNil(D.Proc);
-      RaiseAssertionFailure(AVM, 'Unable to start process: ' + UnicodeString(E.Message));
+      RaiseAssertionFailure(AVM, 
+          TopazMessage(tmUnableToStartProcess, [UnicodeString(E.Message)]));
     end;
   end;
   Result := True;
@@ -389,13 +412,15 @@ var Buffer: array[0..8191] of Byte; N: LongInt; Chunk: RawByteString;
 begin
   while D.Proc.Output.NumBytesAvailable > 0 do begin
     N := D.Proc.Output.Read(Buffer, Min(SizeOf(Buffer), D.Proc.Output.NumBytesAvailable));
-    if N <= 0 then break;
+    if N <= 0 then
+      break;
     SetString(Chunk, PAnsiChar(@Buffer[0]), N);
     D.OutputBytes := D.OutputBytes + Chunk;
   end;
   while D.Proc.Stderr.NumBytesAvailable > 0 do begin
     N := D.Proc.Stderr.Read(Buffer, Min(SizeOf(Buffer), D.Proc.Stderr.NumBytesAvailable));
-    if N <= 0 then break;
+    if N <= 0 then
+      break;
     SetString(Chunk, PAnsiChar(@Buffer[0]), N);
     D.ErrorBytes := D.ErrorBytes + Chunk;
   end;
@@ -406,7 +431,8 @@ function ProcessWait(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArr
 var D, R: TProcessComponentData; VM: TTopazXVirtualMachine;
 begin
   D := TProcessComponentData(AArguments[0].TypData);
-  if D.Closed or not D.Started then RaiseAssertionFailure(AVM, 'Process is not running or has been closed.');
+  if D.Closed or not D.Started then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessIsNotRunningOrHasBeen));
   if not D.Finished then begin
     try
       while D.Proc.Running do begin
@@ -418,7 +444,9 @@ begin
       D.ExitCode := D.Proc.ExitStatus;
       D.Finished := True;
     except
-      on E: Exception do RaiseAssertionFailure(AVM, 'Unable to wait for process: ' + UnicodeString(E.Message));
+      on E: Exception do
+        RaiseAssertionFailure(AVM, 
+            TopazMessage(tmUnableToWaitForProcess, [UnicodeString(E.Message)]));
     end;
   end;
   VM := TTopazXVirtualMachine(AVM);
@@ -436,8 +464,10 @@ function ProcessIsRunning(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObje
 var D: TProcessComponentData;
 begin
   D := TProcessComponentData(AArguments[0].TypData);
-  if D.Closed then RaiseAssertionFailure(AVM, 'Process is closed.');
-  if Assigned(D.Proc) and not D.Finished then ProcessDrain(D);
+  if D.Closed then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessIsClosed));
+  if Assigned(D.Proc) and not D.Finished then
+    ProcessDrain(D);
   AResult := SysBool(AVM, Assigned(D.Proc) and not D.Finished and D.Proc.Running);
   Result := True;
 end;
@@ -448,7 +478,9 @@ begin
   try
     ProcessCloseData(TProcessComponentData(AArguments[0].TypData));
   except
-    on E: Exception do RaiseAssertionFailure(AVM, 'Unable to close process: ' + UnicodeString(E.Message));
+    on E: Exception do
+      RaiseAssertionFailure(AVM, 
+          TopazMessage(tmUnableToCloseProcess, [UnicodeString(E.Message)]));
   end;
   Result := True;
 end;
@@ -458,7 +490,8 @@ function ProcessResultExitCode(AVM: TTopazVirtualMachineBase; AArguments: TTopaz
 var D: TProcessComponentData;
 begin
   D := TProcessComponentData(AArguments[0].TypData);
-  if not D.Finished then RaiseAssertionFailure(AVM, 'Process result is uninitialized.');
+  if not D.Finished then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessResultIsUninitialized));
   AResult := SysInt(AVM, D.ExitCode);
   Result := True;
 end;
@@ -468,7 +501,8 @@ function ProcessResultOutput(AVM: TTopazVirtualMachineBase; AArguments: TTopazXO
 var D: TProcessComponentData;
 begin
   D := TProcessComponentData(AArguments[0].TypData);
-  if not D.Finished then RaiseAssertionFailure(AVM, 'Process result is uninitialized.');
+  if not D.Finished then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessResultIsUninitialized));
   AResult := SysStr(AVM, UTF8Decode(D.OutputBytes));
   Result := True;
 end;
@@ -478,10 +512,13 @@ function ProcessResultError(AVM: TTopazVirtualMachineBase; AArguments: TTopazXOb
 var D: TProcessComponentData;
 begin
   D := TProcessComponentData(AArguments[0].TypData);
-  if not D.Finished then RaiseAssertionFailure(AVM, 'Process result is uninitialized.');
+  if not D.Finished then
+    RaiseAssertionFailure(AVM, TopazMessage(tmProcessResultIsUninitialized));
   AResult := SysStr(AVM, UTF8Decode(D.ErrorBytes));
   Result := True;
 end;
+
+{ TProcessComponentType }
 
 constructor TProcessComponentType.Create(AVM: TTopazXVirtualMachine; const AName: UnicodeString);
 begin
@@ -516,9 +553,13 @@ begin
   Result := TTopazXObject.New(VM, Self);
 end;
 
-function TProcessComponentType.GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean): TTopazXFunctionOverload;
+function TProcessComponentType.GetPropertyIndexer(ABase: TTopazXObject; AGetter: Boolean):
+  TTopazXFunctionOverload;
 begin
-  if AGetter then Result := FGetter else Result := FSetter;
+  if AGetter then
+    Result := FGetter
+  else
+    Result := FSetter;
 end;
 
 procedure TProcessComponentType.Setup;
@@ -577,5 +618,6 @@ begin
     Types[I] := TProcessComponentType.Create(VM, Names[I]);
     M.AddType(Types[I]);
   end;
-  for I := Low(Types) to High(Types) do Types[I].Setup;
+  for I := Low(Types) to High(Types) do
+    Types[I].Setup;
 end;

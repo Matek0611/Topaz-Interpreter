@@ -27,7 +27,7 @@ interface
 uses
   Classes, SysUtils, Math,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.ByteCode.Types,
-  Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements;
+  Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements, Topaz.ErrorMessages;
 
 type
 
@@ -209,11 +209,14 @@ var
 
   function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
+  function NativeUnsignedDivide(ALeft, ARight: Int64): Int64; cdecl;
+  function NativeUnsignedModulo(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerPower(ALeft, ARight: Int64): Int64; cdecl;
   function NativeShiftLeft32(ALeft, ACount: Int64): Int64; cdecl;
   function NativeShiftRight32(ALeft, ACount: Int64): Int64; cdecl;
   function NativeShiftLeft64(ALeft, ACount: Int64): Int64; cdecl;
   function NativeShiftRight64(ALeft, ACount: Int64): Int64; cdecl;
+  function NativeShiftRightSigned64(ALeft, ACount: Int64): Int64; cdecl;
   function NativeFloatModulo(ALeft, ARight: Double): Double; cdecl;
   function NativeFloatPower(ALeft, ARight: Double): Double; cdecl;
 
@@ -515,6 +518,24 @@ begin
   end;
 end;
 
+function NativeUnsignedDivide(ALeft, ARight: Int64): Int64; cdecl;
+begin
+  if ARight = 0 then begin
+    NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+    exit(0);
+  end;
+  Result := Int64(UInt64(ALeft) div UInt64(ARight));
+end;
+
+function NativeUnsignedModulo(ALeft, ARight: Int64): Int64; cdecl;
+begin
+  if ARight = 0 then begin
+    NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_DIVIDE_BY_ZERO;
+    exit(0);
+  end;
+  Result := Int64(UInt64(ALeft) mod UInt64(ARight));
+end;
+
 function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
 begin
   try
@@ -562,7 +583,7 @@ function NativeShiftRight32(ALeft, ACount: Int64): Int64; cdecl;
 begin
   if (ACount < 0) or (ACount >= 32) then
     exit(0);
-  Result := Int32(UInt32(ALeft) shr ACount);
+  Result := SarLongint(Int32(ALeft), ACount);
 end;
 
 function NativeShiftLeft64(ALeft, ACount: Int64): Int64; cdecl;
@@ -577,6 +598,13 @@ begin
   if (ACount < 0) or (ACount >= 64) then
     exit(0);
   Result := Int64(UInt64(ALeft) shr ACount);
+end;
+
+function NativeShiftRightSigned64(ALeft, ACount: Int64): Int64; cdecl;
+begin
+  if (ACount < 0) or (ACount >= 64) then
+    exit(0);
+  Result := SarInt64(ALeft, ACount);
 end;
 
 function NativeFloatModulo(ALeft, ARight: Double): Double; cdecl;
@@ -639,13 +667,13 @@ begin
     for I := 0 to Context.Instructions.Size - 1 do
       if Context.Instructions[I].Code = opBp then
         raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
-          secCustom, ['Native instruction requires interpreter runtime services.']);
+          secCustom, [TopazMessage(tmNativeInstructionRequiresInterpreterRuntimeServices)]);
 
     Emitter := TTopazNativeEmitter.Create(AVM);
     try
       if not Emitter.Emit(Context) then
         raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
-          secCustom, ['Native code generation is not implemented for this architecture.']);
+          secCustom, [TopazMessage(tmNativeCodeGenerationIsNotImplementedFor)]);
       ACompiledCode := Emitter.Output;
     finally
       Emitter.Free;
@@ -756,7 +784,7 @@ end;
 
 procedure DoCrashOnDeletedFunction; cdecl;
 begin
-  DoRaiseExecMemoryError('Attempt to call a removed function.');
+  DoRaiseExecMemoryError(TopazMessage(tmAttemptToCallARemovedFunction));
 end;
 
 procedure FlushICache(Addr: Pointer; Size: PtrUInt); inline;

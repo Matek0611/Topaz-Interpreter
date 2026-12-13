@@ -1,5 +1,8 @@
 type
   PTopazGtkNative = ^TTopazGtkNative;
+
+  { TTopazGtkNative }
+
   TTopazGtkNative = record
     Element: PTopazUIElement;
     Clip, Widget, Inner, Peer: PGtkWidget;
@@ -52,15 +55,18 @@ procedure GtkNativeActivated(AWidget: Pointer; AData: PTopazGtkNative); cdecl;
 var
   E: PTopazUIElement;
 begin
-  if AData^.Updating then exit;
+  if AData^.Updating then
+    exit;
   E := AData^.Element;
-  if not Assigned(E^.Window) then exit;
+  if not Assigned(E^.Window) then
+    exit;
   with E^.Properties do
     case Control of
       ckCheckbox:
         Checked := gtk_toggle_button_get_active(AData^.Widget) <> 0;
       ckRadio: begin
-        if gtk_toggle_button_get_active(AData^.Widget) = 0 then exit;
+        if gtk_toggle_button_get_active(AData^.Widget) = 0 then
+          exit;
         Checked := True;
         GtkUncheckGroup(E^.Window, E);
       end;
@@ -118,7 +124,8 @@ var
   E: PTopazUIElement;
   Part: TTopazUIElementText;
 begin
-  if AData^.Updating then exit;
+  if AData^.Updating then
+    exit;
   E := AData^.Element;
   if Length(E^.Properties.Text.Parts) = 0 then begin
     Part.Init;
@@ -149,10 +156,12 @@ var
   E: PTopazUIElement;
   Index: Integer;
 begin
-  if AData^.Updating then exit;
+  if AData^.Updating then
+    exit;
   E := AData^.Element;
   Index := GtkSelectedTag(AData);
-  if (Index < 0) or (Index = E^.Properties.SelectedIndex) then exit;
+  if (Index < 0) or (Index = E^.Properties.SelectedIndex) then
+    exit;
   E^.Properties.SelectedIndex := Index;
   GtkEmit(E, uieSelect);
   GtkEmit(E, uieChange);
@@ -202,7 +211,8 @@ begin
         if Multiline then begin
           if Password then begin
             Dispose(N);
-            raise EInvalidOperation.Create('Multiline password text boxes are not supported.');
+            raise EInvalidOperation.Create(
+                TopazMessage(tmMultilinePasswordTextBoxesAreNotSupported));
           end;
           N^.Widget := gtk_scrolled_window_new(nil, nil);
           gtk_scrolled_window_set_shadow_type(N^.Widget, 1);
@@ -422,7 +432,8 @@ begin
       repeat
         Progress := False;
         for I := 0 to High(M.Nodes) do begin
-          if Placed[I] then continue;
+          if Placed[I] then
+            continue;
           if M.Nodes[I].ParentID = 0 then begin
             AddNode(I, nil);
             Progress := True;
@@ -617,7 +628,7 @@ begin
         ckSpinEdit: begin
           if IsNan(Value) or IsInfinite(Value) or IsNan(Min) or IsInfinite(Min) or
             IsNan(Max) or IsInfinite(Max) or (Min > Max) then
-              raise EArgumentException.Create('Invalid spin edit range or value.');
+              raise EArgumentException.Create(TopazMessage(tmInvalidSpinEditRangeOrValue));
           Value := Math.Max(Min, Math.Min(Max, Value));
           gtk_spin_button_set_range(N^.Widget, Min, Max);
           gtk_spin_button_set_increments(N^.Widget, Math.Max(1E-9, Step), Math.Max(1E-9, Step) * 10);

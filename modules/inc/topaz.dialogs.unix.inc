@@ -12,11 +12,11 @@ begin
     exit;
   Parts := String(UTF8Encode(AFilter)).Split(['|']);
   if Odd(Length(Parts)) then
-    raise EArgumentException.Create('Filter must contain label|patterns pairs.');
+    raise EArgumentException.Create(TopazMessage(tmFilterMustContainLabelPatternsPairs));
   I := 0;
   while I < Length(Parts) do begin
     if (Parts[I] = '') or (Parts[I + 1] = '') then
-      raise EArgumentException.Create('Filter labels and patterns must not be empty.');
+      raise EArgumentException.Create(TopazMessage(tmFilterLabelsAndPatternsMustNotBe));
     Filter := gtk_file_filter_new();
     gtk_file_filter_set_name(Filter, PAnsiChar(Parts[I]));
     Patterns := Parts[I + 1].Split([';']);
@@ -49,7 +49,8 @@ begin
   case AKind of
     dkSaveFile: Action := 1;
     dkOpenFolder, dkSaveFolder: Action := 2;
-    else Action := 0;
+    else
+      Action := 0;
   end;
   Accept := '_Open';
   if AKind in [dkSaveFile, dkSaveFolder] then
@@ -109,7 +110,8 @@ var
   I, Response: Integer;
 begin
   if AKind in [dkPrint, dkAuthenticate] then
-    raise ENotSupportedException.Create('Print and authentication dialogs are not supported with GTK.');
+    raise ENotSupportedException.Create(
+        TopazMessage(tmPrintAndAuthenticationDialogsAreNotSupported));
   InitializeGtkDisplay;
   Result := Default(TTopazDialogResult);
   Result.Button := -1;
@@ -143,8 +145,10 @@ begin
       Dialog := gtk_font_chooser_dialog_new(PAnsiChar(GtkText(AOptions.Title)), Parent);
       try
         Message := AOptions.FontName;
-        if AOptions.Bold then Message += ' Bold';
-        if AOptions.Italic then Message += ' Italic';
+        if AOptions.Bold then
+          Message += ' Bold';
+        if AOptions.Italic then
+          Message += ' Italic';
         Message += ' ' + UnicodeString(IntToStr(Round(AOptions.FontSize)));
         gtk_font_chooser_set_font(Dialog, PAnsiChar(GtkText(Message)));
         if gtk_dialog_run(Dialog) = -5 then begin

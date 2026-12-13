@@ -40,6 +40,8 @@ type
   TclFinish = function(AQueue: TCLHandle): TCLInt; cdecl;
   TclRelease = function(AObject: TCLHandle): TCLInt; cdecl;
 
+  { TOpenCLKernelData }
+
   TOpenCLKernelData = record
     SourceCode: String;
     ProgramHandle: TCLHandle;
@@ -92,7 +94,7 @@ procedure CheckOpenCL(AResult: TCLInt; const AOperation: String);
 begin
   if AResult <> 0 then
     raise ETopazRuntimeError.Create(recKernel,
-      [Format('OpenCL %s failed with error %d.', [AOperation, AResult])]);
+      [TopazMessage(tmOpenCLFailedWithError, [AOperation, AResult])]);
 end;
 
 procedure LoadOpenCLFunctions;
@@ -103,7 +105,7 @@ begin
       OpenCLLibrary := LoadLibrary('libOpenCL.so');
     if OpenCLLibrary = NilHandle then
       raise ETopazRuntimeError.Create(recKernel,
-        ['OpenCL loader libOpenCL.so.1 is unavailable.']);
+        [TopazMessage(tmOpenCLLoaderLibOpenCLSo1IsUnavailable)]);
   end;
   Pointer(clGetPlatformIDs) := GetProcedureAddress(OpenCLLibrary, 'clGetPlatformIDs');
   Pointer(clGetDeviceIDs) := GetProcedureAddress(OpenCLLibrary, 'clGetDeviceIDs');
@@ -137,7 +139,7 @@ begin
      not Assigned(clReleaseKernel) or not Assigned(clReleaseProgram) or
      not Assigned(clReleaseCommandQueue) or not Assigned(clReleaseContext) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['OpenCL loader is missing required entry points.']);
+      [TopazMessage(tmOpenCLLoaderIsMissingRequiredEntryPoints)]);
 end;
 
 function OpenCLDeviceString(ADevice: TCLHandle; AParam: LongWord): String;
@@ -177,14 +179,16 @@ begin
   PlatformCount := 0;
   if (clGetPlatformIDs(0, nil, @PlatformCount) <> 0) or (PlatformCount = 0) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['No OpenCL platform is available.']);
+      [TopazMessage(tmNoOpenCLPlatformIsAvailable)]);
   SetLength(Platforms, PlatformCount);
   if clGetPlatformIDs(PlatformCount, @Platforms[0], nil) <> 0 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['No OpenCL platform is available.']);
+      [TopazMessage(tmNoOpenCLPlatformIsAvailable)]);
   for Pass := 0 to 1 do begin
-    if Pass = 0 then DeviceType := CL_DEVICE_TYPE_GPU
-    else DeviceType := CL_DEVICE_TYPE_ALL;
+    if Pass = 0 then
+      DeviceType := CL_DEVICE_TYPE_GPU
+    else
+      DeviceType := CL_DEVICE_TYPE_ALL;
     for I := 0 to High(Platforms) do begin
       DeviceCount := 0;
       if (clGetDeviceIDs(Platforms[I], DeviceType, 0, nil, @DeviceCount) <> 0) or
@@ -198,7 +202,7 @@ begin
     end;
   end;
   raise ETopazRuntimeError.Create(recKernel,
-    ['No OpenCL device is available.']);
+    [TopazMessage(tmNoOpenCLDeviceIsAvailable)]);
 end;
 
 procedure EnsureOpenCLDevice;
@@ -212,14 +216,14 @@ begin
   Error := 0;
   OpenCLContext := clCreateContext(nil, 1, @OpenCLDeviceHandle, nil, nil,
     @Error);
-  CheckOpenCL(Error, 'context creation');
+  CheckOpenCL(Error, TopazMessage(tmContextCreation));
   OpenCLQueue := clCreateCommandQueue(OpenCLContext, OpenCLDeviceHandle, 0,
     @Error);
   if Error <> 0 then begin
     clReleaseContext(OpenCLContext);
     OpenCLContext := nil;
     OpenCLQueue := nil;
-    CheckOpenCL(Error, 'command-queue creation');
+    CheckOpenCL(Error, TopazMessage(tmCommandQueueCreation));
   end;
   OpenCLDeviceName := OpenCLDeviceString(OpenCLDeviceHandle, CL_DEVICE_NAME);
   OpenCLHasFP64 := Pos('cl_khr_fp64',
@@ -241,16 +245,16 @@ var
   BuildResult: TCLInt;
 begin
   if not Assigned(AKernel) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing OpenCL kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingOpenCLKernel)]);
   if AKernel.SourceCode = '' then
-    raise ETopazRuntimeError.Create(recKernel, ['OpenCL kernel source is empty.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmOpenCLKernelSourceIsEmpty)]);
   if Assigned(AKernel.CompiledData) then
     exit;
 
   EnsureOpenCLDevice;
   if (Pos('cl_khr_fp64', AKernel.SourceCode) > 0) and not OpenCLHasFP64 then
     raise ETopazRuntimeError.Create(recKernel,
-      ['OpenCL device does not support 64-bit floating-point values.']);
+      [TopazMessage(tmOpenCLDeviceDoesNotSupport64Bit)]);
 
   New(Data);
   Data^.SourceCode := AKernel.SourceCode;
@@ -262,7 +266,7 @@ begin
     Error := 0;
     Data^.ProgramHandle := clCreateProgramWithSource(OpenCLContext, 1,
       @SourcePtr, @SourceLength, @Error);
-    CheckOpenCL(Error, 'program creation');
+    CheckOpenCL(Error, TopazMessage(tmProgramCreation));
     BuildResult := clBuildProgram(Data^.ProgramHandle, 1, @OpenCLDeviceHandle,
       nil, nil, nil);
     if BuildResult <> 0 then begin
@@ -280,11 +284,11 @@ begin
       if Length(Log) > 400 then
         SetLength(Log, 400);
       raise ETopazRuntimeError.Create(recKernel,
-        [Format('OpenCL kernel build failed (%d). %s', [BuildResult, Log])]);
+        [TopazMessage(tmOpenCLKernelBuildFailed, [BuildResult, Log])]);
     end;
     Data^.KernelHandle := clCreateKernel(Data^.ProgramHandle,
       TOPAZ_GPU_KERNEL_ENTRYPOINT, @Error);
-    CheckOpenCL(Error, 'kernel creation');
+    CheckOpenCL(Error, TopazMessage(tmKernelCreation));
     AKernel.CompiledData := Data;
     Data := nil;
   finally
@@ -309,10 +313,10 @@ var
   GlobalSize: SizeUInt;
 begin
   if not Assigned(AKernel) or not Assigned(AKernel.CompiledData) then
-    raise ETopazRuntimeError.Create(recKernel, ['Missing OpenCL kernel.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingOpenCLKernel)]);
   if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
      ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
-    raise ETopazRuntimeError.Create(recKernel, ['Invalid OpenCL kernel buffer.']);
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmInvalidOpenCLKernelBuffer)]);
   if AKernel.WorkItemCount = 0 then
     exit;
   Data := POpenCLKernelData(AKernel.CompiledData);
@@ -324,7 +328,7 @@ begin
     BaseOutputSize := SizeOf(LongWord);
   if (BaseInputSize > OpenCLMaxAlloc) or (BaseOutputSize > OpenCLMaxAlloc) then
     raise ETopazRuntimeError.Create(recKernel,
-      ['GPU kernel buffer exceeds the OpenCL device allocation limit.']);
+      [TopazMessage(tmGPUKernelBufferExceedsTheOpenCLDevice)]);
 
   InputMem := nil;
   OutputMem := nil;
@@ -336,25 +340,25 @@ begin
     Error := 0;
     InputMem := clCreateBuffer(OpenCLContext, CL_MEM_READ_ONLY,
       BaseInputSize, nil, @Error);
-    CheckOpenCL(Error, 'input-buffer creation');
+    CheckOpenCL(Error, TopazMessage(tmInputBufferCreation));
     OutputMem := clCreateBuffer(OpenCLContext, CL_MEM_READ_WRITE,
       BaseOutputSize, nil, @Error);
-    CheckOpenCL(Error, 'output-buffer creation');
+    CheckOpenCL(Error, TopazMessage(tmOutputBufferCreation));
     CheckOpenCL(clEnqueueWriteBuffer(OpenCLQueue, InputMem, 1, 0,
-      BaseInputSize, InputCopy, 0, nil, nil), 'input-buffer write');
+      BaseInputSize, InputCopy, 0, nil, nil), TopazMessage(tmInputBufferWrite));
     CheckOpenCL(clEnqueueWriteBuffer(OpenCLQueue, OutputMem, 1, 0,
-      BaseOutputSize, OutputCopy, 0, nil, nil), 'output-buffer write');
+      BaseOutputSize, OutputCopy, 0, nil, nil), TopazMessage(tmOutputBufferWrite));
     CheckOpenCL(clSetKernelArg(Data^.KernelHandle, 0, SizeOf(TCLHandle),
-      @InputMem), 'kernel argument 0');
+      @InputMem), TopazMessage(tmKernelArgument0));
     CheckOpenCL(clSetKernelArg(Data^.KernelHandle, 1, SizeOf(TCLHandle),
-      @OutputMem), 'kernel argument 1');
+      @OutputMem), TopazMessage(tmKernelArgument1));
     GlobalSize := AKernel.WorkItemCount;
     CheckOpenCL(clEnqueueNDRangeKernel(OpenCLQueue, Data^.KernelHandle, 1,
-      nil, @GlobalSize, nil, 0, nil, nil), 'kernel dispatch');
-    CheckOpenCL(clFinish(OpenCLQueue), 'queue wait');
+      nil, @GlobalSize, nil, 0, nil, nil), TopazMessage(tmKernelDispatch));
+    CheckOpenCL(clFinish(OpenCLQueue), TopazMessage(tmQueueWait));
     if AOutputSize > 0 then begin
       CheckOpenCL(clEnqueueReadBuffer(OpenCLQueue, OutputMem, 1, 0,
-        BaseOutputSize, OutputCopy, 0, nil, nil), 'output-buffer read');
+        BaseOutputSize, OutputCopy, 0, nil, nil), TopazMessage(tmOutputBufferRead));
       Move(OutputCopy^, AOutputBuffer^, AOutputSize);
     end;
   finally

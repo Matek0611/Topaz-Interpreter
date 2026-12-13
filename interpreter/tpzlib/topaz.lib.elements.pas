@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils,
-  Topaz.NativesAPI, Topaz.ErrorCodes, Topaz.SourceUtils, Topaz.ByteCode.Interpreter, Topaz.UI;
+  Topaz.NativesAPI, Topaz.ErrorCodes, Topaz.SourceUtils, Topaz.ByteCode.Interpreter, Topaz.UI, Topaz.ErrorMessages;
 
 type
 
@@ -152,7 +152,7 @@ begin
         end;
       end;
       if (not Result) and AFromFile and (ExitCode = -2) then
-        LastError := 'Unable to read the source file: ' + AName;
+        LastError := TopazMessage(tmUnableToReadTheSourceFile, [AName]);
     except
       on E: Exception do begin
         Result := False;

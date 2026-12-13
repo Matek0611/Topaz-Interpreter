@@ -479,6 +479,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--tui', '-', TopazHelpInfo[15]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--export-translations', TopazHelpInfo[19], TopazHelpInfo[27]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-c' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--code', TopazHelpInfo[16], TopazHelpInfo[17]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-m' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--module', TopazHelpInfo[21], TopazHelpInfo[22]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-w' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--version', '-', TopazHelpInfo[18]]);
