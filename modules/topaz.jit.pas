@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Inbuilt Topaz JIT Compiler Features
 
@@ -117,6 +118,8 @@ const
   TOPAZ_NATIVE_ERROR_STACK_OVERFLOW = 4;
   TOPAZ_NATIVE_ERROR_INDEX = 5;
   TOPAZ_NATIVE_ERROR_INTERRUPTED = 6;
+  TOPAZ_NATIVE_ERROR_NOT_APPLICABLE = 7;
+  TOPAZ_NATIVE_ERROR_WRITTEN = $100;
   TOPAZ_NATIVE_MAX_FUNC_ARGS = High(Byte);
   TOPAZ_GENERATOR_QWORDS = 128;
   TOPAZ_GENERATOR_SLOTS_AT = 8;
@@ -128,6 +131,7 @@ const
   TOPAZ_TRAMPOLINES_PER_PAGE = 512;
   TOPAZ_TRAMPOLINE_PAGE_SIZE = TOPAZ_TRAMPOLINES_PER_PAGE * 16;
   TOPAZ_INITIAL_CODE_ARENA_SIZE = 256 * 1024;
+  TOPAZ_TRAMPOLINE_QUARANTINE = 64;
 
   function GetSystemPageSize: SizeUInt;
   procedure DebugBreak;
@@ -190,6 +194,8 @@ type
   function PeekNativeRuntimeError: Integer; cdecl;
   procedure SetNativeStackOverflow; cdecl;
   procedure SetNativeIndexError;
+  procedure SetNativeNotApplicable; cdecl;
+  procedure MarkNativeWritten; cdecl;
   procedure SetNativeInterrupted;
 
   procedure RegisterTopazNativeCode(AOwner: TObject; ACode: Pointer);
@@ -206,6 +212,10 @@ var
   NativeArrayDoubleHelper: Pointer = nil;
   NativeArrayAddIntegerHelper: Pointer = nil;
   NativeArrayAddDoubleHelper: Pointer = nil;
+  NativeDenseDataOffset: Integer = 0;
+  NativeDenseCountOffset: Integer = 0;
+  NativeDenseFlagOffset: Integer = 0;
+  NativeFrozenFlagOffset: Integer = 0;
 
   function NativeIntegerDivide(ALeft, ARight: Int64): Int64; cdecl;
   function NativeIntegerModulo(ALeft, ARight: Int64): Int64; cdecl;
@@ -239,7 +249,7 @@ threadvar
 implementation
 
 uses
-  Topaz.Externals.Calls, Topaz.ByteCode.Emitter,
+  Topaz.Externals.Calls, Topaz.ByteCode.Emitter, Topaz.GPU,
 {$ifdef Windows}
   Windows;
 
@@ -391,6 +401,7 @@ procedure __clear_cache(begin_addr: Pointer; end_addr: Pointer); cdecl; external
 {$endif}
 
 {$i inc/topaz.jit.ir.inc}
+{$i inc/topaz.jit.shadermath.inc}
 {$i inc/topaz.jit.reflection.inc}
 {$i inc/topaz.jit.auto.inc}
 
@@ -489,6 +500,17 @@ end;
 procedure SetNativeIndexError;
 begin
   NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_INDEX;
+end;
+
+procedure SetNativeNotApplicable; cdecl;
+begin
+  NativeRuntimeErrorCode := TOPAZ_NATIVE_ERROR_NOT_APPLICABLE;
+end;
+
+procedure MarkNativeWritten; cdecl;
+begin
+  if NativeRuntimeErrorCode <> 0 then
+    NativeRuntimeErrorCode := NativeRuntimeErrorCode or TOPAZ_NATIVE_ERROR_WRITTEN;
 end;
 
 procedure ResetNativeRuntimeError;
@@ -1091,7 +1113,7 @@ begin
   if not Assigned(Arena) then begin
     if (FCurrentCodeArena^.Offset + NeededSpace) > FCurrentCodeArena^.Size then begin
       New(NewArena);
-      AllocateDualArena(NewArena^, TOPAZ_INITIAL_CODE_ARENA_SIZE);
+      AllocateDualArena(NewArena^, Max(NeededSpace, TOPAZ_INITIAL_CODE_ARENA_SIZE));
       NewArena^.Next := FAllCodeArenas;
       FAllCodeArenas := NewArena;
       FCurrentCodeArena := NewArena;
@@ -1101,12 +1123,11 @@ begin
     Arena^.Offset := Offset + NeededSpace;
   end;
 
-  if Length(FFreeTrampolineExec) > 0 then begin
-    Last := High(FFreeTrampolineExec);
-    WriteT := FFreeTrampolineWrite[Last];
-    ExecT := FFreeTrampolineExec[Last];
-    SetLength(FFreeTrampolineWrite, Last);
-    SetLength(FFreeTrampolineExec, Last);
+  if Length(FFreeTrampolineExec) > TOPAZ_TRAMPOLINE_QUARANTINE then begin
+    WriteT := FFreeTrampolineWrite[0];
+    ExecT := FFreeTrampolineExec[0];
+    Delete(FFreeTrampolineWrite, 0, 1);
+    Delete(FFreeTrampolineExec, 0, 1);
   end else begin
     if FTrampolinePages^.Count >= TOPAZ_TRAMPOLINES_PER_PAGE then begin
       New(NewPage);

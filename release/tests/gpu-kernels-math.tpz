@@ -1,0 +1,220 @@
+use Core.Diagnostics(AssertTrue);
+use Core.GPU(*);
+use Core.Math(*);
+
+{** Module constants used inside kernels. *}
+const Offset := 7;
+const Limit: Integer := 20;
+const Scale: Double := 1.5;
+const Enabled := True;
+const Count := 64;
+
+{** Helper functions that kernels inline. *}
+function Twice(Value: Integer): Integer;
+  Result := Value * 2;
+end;
+
+function Clip(Value: Integer, Top: Integer := 20): Integer;
+  if Value > Top then
+    exit Top;
+  Result := Value;
+end;
+
+function SumTo(Value: Integer): Integer;
+  var Total: Integer := 0;
+  for var I := 1..Value do
+    Total += Twice(I) - I;
+  Result := Total;
+end;
+
+function Element(Values: array of Integer, Index: Integer): Integer;
+  Result := Values[Index] + Offset;
+end;
+
+function Blend(A: Double, B: Double): Double;
+  Result := A * Scale + B;
+end;
+
+{** Constants, nested helpers, defaults, early exit and a loop in a helper. *}
+@Kernel([64, 1, 1])
+function UseHelpers(Values: array of Integer): array of Integer;
+  var I := GlobalThreadIndex();
+  var Total: Integer := Clip(Twice(Values[I]), Limit) + Clip(I);
+  Total += SumTo(I mod 6) + SumTo(3) + Element(Values, I);
+  if Enabled then
+    Total += Offset * Twice(Offset);
+  for var J := 1..Offset do
+    Total += 1;
+  Result[I] := Total;
+end;
+
+{** The helper keeps the loop variable and locals of its caller untouched. *}
+@Kernel([64, 1, 1])
+function CallerState(Values: array of Integer): array of Integer;
+  var I := GlobalThreadIndex();
+  var Total: Integer := 100;
+  for var J := 0..3 do
+    Total += SumTo(J) + J;
+  Result[I] := Total + Values[I];
+end;
+
+{** Integer math functions. *}
+@Kernel([64, 1, 1])
+function IntegerMath(Values: array of Integer): array of Integer;
+  var I := GlobalThreadIndex();
+  var V: Integer := Values[I];
+  var Total: Integer := Abs(V) + Min(V, 3) * 100 + Max(V, -3, 1) * 1000;
+  Total += Sign(V) * 10000;
+  Result[I] := Total;
+end;
+
+{** Rounding functions on double values. *}
+@Kernel([64, 1, 1])
+function Rounding(Values: array of Double): array of Integer;
+  var I := GlobalThreadIndex();
+  var V: Double := Values[I];
+  Result[I] := Floor(V) * 10000 + Ceiling(V) * 100 + Truncate(V);
+end;
+
+{** Double precision math functions and a Core.Math constant. *}
+@Kernel([64, 1, 1])
+function DoubleMath(Values: array of Double): array of Double;
+  var I := GlobalThreadIndex();
+  var V: Double := Values[I];
+  var A: Double := Sqrt(FAbs(V)) + Sin(V) + Cos(V) + ArcTan(V);
+  var B: Double := Exp(V / 10.0) + Ln(FAbs(V) + 1.0) + Log2(FAbs(V) + 1.0);
+  var C: Double := Tanh(V) + Min(V, 2.0) + Max(V, -2) + PI;
+  Result[I] := Blend(A + B, C);
+end;
+
+{** Single precision keeps single precision through math functions. *}
+@Kernel([64, 1, 1])
+function SingleMath(Values: array of Single): array of Single;
+  var I := GlobalThreadIndex();
+  var V: Single := Values[I];
+  var A: Single := FAbs(V);
+  var B: Single := Sqrt(A);
+  var C: Single := B + Sin(V);
+  C := C + Cos(V);
+  C := C + Exp(V);
+  C := C + Ln(A);
+  C := C + Log10(A);
+  C := C + Tan(V);
+  C := C + Min(V, B);
+  Result[I] := C;
+end;
+
+{** Double precision powers, inverse trigonometry and hyperbolic functions. *}
+@Kernel([64, 1, 1])
+function MoreMath(Values: array of Double): array of Double;
+  var I := GlobalThreadIndex();
+  var V: Double := Values[I];
+  var U: Double := V / 16.0;
+  var A: Double := ArcSin(U) + ArcCos(U) + Sinh(U) + Cosh(U) + Tan(U);
+  var P: Double := FAbs(V) + 0.5;
+  Result[I] := A + P ** 1.5 + V ** 3.0 + Log10(P);
+end;
+
+{** Kernels without a thread index. *}
+@Kernel([1, 1, 1])
+function ScalarMix(A: Integer, B: Integer): Integer;
+  Result := Twice(A) + Abs(B) + Offset + Min(A, B) + Max(A, B, Limit);
+end;
+
+@Kernel([1, 1, 1])
+function ScalarRoot(A: Double): Double;
+  Result := Sqrt(A) * Scale + Blend(A, 1.0);
+end;
+
+@Kernel([1, 1, 1])
+function ArraySum(Values: array of Integer): Integer;
+  var Total: Integer := 0;
+  for var I := 0..Values.Size() - 1 do
+    Total += Element(Values, I);
+  Result := Total;
+end;
+
+var Integers: array of Integer;
+var Doubles: array of Double;
+var Singles: array of Single;
+for var I := 0..Count - 1 do begin
+  Integers.Add((I mod 17) - 8);
+  Doubles.Add((I - 32) * 0.375);
+  Singles.Add((I - 30) * 0.0625 + 0.03125);
+end;
+
+var Helpers := UseHelpers(Integers);
+var State := CallerState(Integers);
+var Whole := IntegerMath(Integers);
+var Rounded := Rounding(Doubles);
+var Precise := DoubleMath(Doubles);
+var Further := MoreMath(Doubles);
+var Coarse := SingleMath(Singles);
+
+AssertTrue(Helpers.Size() = Count, 'A kernel result has one element per thread.');
+
+for var I := 0..Count - 1 do begin
+  var V: Integer := Integers[I];
+  var Expected: Integer := Clip(Twice(V), Limit) + Clip(I);
+  Expected += SumTo(I mod 6) + SumTo(3) + V + Offset;
+  Expected += Offset * Twice(Offset) + Offset;
+  AssertTrue(Helpers[I] = Expected, 'Helpers and constants.');
+
+  var Previous: Integer := 100;
+  for var J := 0..3 do
+    Previous += SumTo(J) + J;
+  AssertTrue(State[I] = Previous + V, 'Caller state.');
+
+  var Sign3: Integer := 0;
+  if V > 0 then Sign3 := 1;
+  if V < 0 then Sign3 := -1;
+  var Positive: Integer := V;
+  if V < 0 then Positive := -V;
+  var Small: Integer := V;
+  if 3 < V then Small := 3;
+  var Big: Integer := V;
+  if Big < 1 then Big := 1;
+  AssertTrue(Whole[I] = Positive + Small * 100 + Big * 1000 + Sign3 * 10000,
+    'Integer math.');
+
+  var D: Double := Doubles[I];
+  AssertTrue(Rounded[I] = Floor(D) * 10000 + Ceiling(D) * 100 + Truncate(D),
+    'Rounding.');
+
+  var A: Double := Sqrt(FAbs(D)) + Sin(D) + Cos(D) + ArcTan(D);
+  var B: Double := Exp(D / 10.0) + Ln(FAbs(D) + 1.0) + Log2(FAbs(D) + 1.0);
+  var Low2: Double := D;
+  if 2.0 < D then Low2 := 2.0;
+  var High2: Double := D;
+  if High2 < -2.0 then High2 := -2.0;
+  var C: Double := Tanh(D) + Low2 + High2 + PI;
+  AssertTrue(FAbs(Precise[I] - Blend(A + B, C)) < 0.000000001,
+    'Double math.');
+
+  var U: Double := D / 16.0;
+  var P: Double := FAbs(D) + 0.5;
+  var MoreExpected: Double := ArcSin(U) + ArcCos(U) + Sinh(U) + Cosh(U) + Tan(U) +
+    P ** 1.5 + D ** 3.0 + Log10(P);
+  AssertTrue(FAbs(Further[I] - MoreExpected) < 0.000000001 +
+    FAbs(MoreExpected) * 0.000000001, 'More double math.');
+
+  var S: Double := Singles[I];
+  var Root: Double := Sqrt(FAbs(S));
+  var Least: Double := S;
+  if Root < S then Least := Root;
+  var Sum: Double := Root + Sin(S) + Cos(S) + Exp(S) + Ln(FAbs(S)) +
+    Log10(FAbs(S)) + Tan(S) + Least;
+  AssertTrue(FAbs(Coarse[I] - Sum) < 0.001 + FAbs(Sum) * 0.00001,
+    'Single math.');
+end;
+
+AssertTrue(ScalarMix(3, -5) = 6 + 5 + 7 + -5 + 20, 'Scalar kernel with helpers.');
+AssertTrue(FAbs(ScalarRoot(16.0) - 31.0) < 0.000000001,
+  'Scalar kernel with a math function.');
+
+var Expected: Integer := 0;
+for var I := 0..Count - 1 do
+  Expected += Integers[I] + Offset;
+AssertTrue(ArraySum(Integers) = Expected, 'A helper reads an array argument.');
+
+PrintLine('GPU kernel math tests passed.');

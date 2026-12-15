@@ -1,0 +1,150 @@
+module Values;
+
+use Core.Reflection(TypeName, IsEnum, GetPropertyNames, GetPropertyValue);
+use Core.Text(Find);
+
+{** True for every built-in number type name. *}
+function IsNumberKind(AKind: String): Boolean;
+  Result := False;
+  for var Kind in ['INTEGER', 'LONGINTEGER', 'SMALLINT', 'SHORTINT', 'BYTE', 'WORD', 'LONGWORD', 'QWORD', 'NATURAL', 'LONGNATURAL', 'DOUBLE', 'SINGLE', 'CURRENCY'] do
+    if Kind = AKind then Result := True;
+end;
+
+{** True for character and string type names. *}
+function IsTextKind(AKind: String): Boolean;
+  Result := (AKind = 'CHAR') or (AKind = 'WIDECHAR') or (AKind = 'STRING') or (AKind = 'UNICODESTRING');
+end;
+
+{** True when the type name belongs to an array. *}
+function IsArrayKind(AKind: String): Boolean;
+  Result := Find(AKind, 'ARRAY', 0) = 0;
+end;
+
+{** True when the type name belongs to a map. *}
+function IsMapKind(AKind: String): Boolean;
+  Result := Find(AKind, 'MAP(', 0) = 0;
+end;
+
+{** Number of items of an array or keys of a map. *}
+function ItemCount(AValue: auto): Integer;
+  Result := 0;
+  for var Item in AValue do Result += 1;
+end;
+
+{** Copies the items of an array into an untyped array. *}
+function ItemsOf(AValue: auto): array of auto;
+  Result := [];
+  for var Item in AValue do Result.Add(Item);
+end;
+
+function ShowNested(AValue: auto, ADepth: Integer): String;
+  var Kind := TypeName(AValue);
+  Result := '';
+  if IsTextKind(Kind) then
+    Result := '"' + String(AValue) + '"'
+  else if IsNumberKind(Kind) then
+    Result := String(AValue)
+  else if Kind = 'BOOLEAN' then begin
+    if AValue then Result := 'true' else Result := 'false';
+  end else if Kind = 'POINTER' then begin
+    if AValue = nil then Result := 'nil' else Result := 'pointer';
+  end else if Kind = '!FUNCTIONOVERLOADS' then
+    Result := 'function'
+  else if ADepth > 5 then
+    Result := '...'
+  else if IsArrayKind(Kind) then begin
+    var Count := 0;
+    Result := '[';
+    for var Item in AValue do begin
+      if Count = 20 then begin
+        Result := Result + ', ...';
+        break;
+      end;
+      if Count > 0 then Result := Result + ', ';
+      Result := Result + ShowNested(Item, ADepth + 1);
+      Count += 1;
+    end;
+    Result := Result + ']';
+  end else if IsMapKind(Kind) then begin
+    var Count := 0;
+    Result := '#[';
+    for var Key in AValue do begin
+      if Count = 20 then begin
+        Result := Result + ', ...';
+        break;
+      end;
+      if Count > 0 then Result := Result + ', ';
+      Result := Result + ShowNested(Key, ADepth + 1) + ': ' + ShowNested(AValue[Key], ADepth + 1);
+      Count += 1;
+    end;
+    Result := Result + ']';
+  end else if IsEnum(AValue) then
+    Result := String(AValue)
+  else begin
+    Result := Kind;
+    try
+      var Count := 0;
+      for var Name in GetPropertyNames(AValue) do begin
+        if Count = 0 then Result := Result + '(' else Result := Result + ', ';
+        Result := Result + Name + ': ' + ShowNested(GetPropertyValue(AValue, Name), ADepth + 1);
+        Count += 1;
+      end;
+      if Count > 0 then Result := Result + ')';
+    except
+      Result := Kind;
+    end;
+  end;
+end;
+
+{** Readable text of any value, used in failure messages and parameterized test names. *}
+function Show(AValue: auto): String;
+  Result := ShowNested(AValue, 0);
+end;
+
+{** Deep equality. Arrays and maps are compared item by item, components by the built-in operator, and values of unrelated types are different instead of raising an error. *}
+function Same(ALeft: auto, ARight: auto): Boolean;
+  Result := False;
+  var LeftKind := TypeName(ALeft);
+  var RightKind := TypeName(ARight);
+  if IsNumberKind(LeftKind) then begin
+    if IsNumberKind(RightKind) then Result := ALeft = ARight;
+  end else if IsTextKind(LeftKind) then begin
+    if IsTextKind(RightKind) then Result := String(ALeft) = String(ARight);
+  end else if IsArrayKind(LeftKind) then begin
+    if IsArrayKind(RightKind) then begin
+      var Left := ItemsOf(ALeft);
+      var Right := ItemsOf(ARight);
+      if Left.Size() = Right.Size() then begin
+        Result := True;
+        for var I := 0..Left.Size() - 1 do
+          if not Same(Left[I], Right[I]) then begin
+            Result := False;
+            break;
+          end;
+      end;
+    end;
+  end else if IsMapKind(LeftKind) then begin
+    if IsMapKind(RightKind) then
+      if ItemCount(ALeft) = ItemCount(ARight) then begin
+        Result := True;
+        try
+          for var Key in ALeft do
+            if not (Key in ARight) then begin
+              Result := False;
+              break;
+            end else if not Same(ALeft[Key], ARight[Key]) then begin
+              Result := False;
+              break;
+            end;
+        except
+          Result := False;
+        end;
+      end;
+  end else if LeftKind = RightKind then begin
+    try
+      Result := ALeft = ARight;
+    except
+      Result := False;
+    end;
+  end;
+end;

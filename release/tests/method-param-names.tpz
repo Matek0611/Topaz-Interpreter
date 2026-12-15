@@ -1,0 +1,24 @@
+{** Methods, functions and events that share parameter types keep their own parameter names. *}
+
+type Box = component
+  public method A(C: Integer, (X, Y, Size): Double): Double;
+    Result := X + Y + Size + C;
+  end;
+
+  public method B(C: Integer, (SX, SY, W): Double): Double;
+    var Size := 100.0;
+    var Last := Size + W;
+    Result := SX + SY + Last + C;
+  end;
+end;
+
+function Check(Name: String, Got: Double, Want: Double);
+  if Got <> Want then raise Exception(Name + ': expected ' + String(Want) + ', got ' + String(Got));
+end;
+
+var Item := Box();
+Check('A', Item.A(1, 1.0, 2.0, 3.0), 7.0);
+Check('B', Item.B(1, 1.0, 2.0, 3.0), 107.0);
+Check('B again', Item.B(1, 10.0, 20.0, 30.0), 161.0);
+
+PrintLine('method parameter names: ok');

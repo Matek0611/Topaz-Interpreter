@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
   TTopazAutoExpressions = array of TTopazExpression;
 
@@ -44,6 +51,7 @@ type
     function Arguments(ACall: TTopazCallExpression): TTopazAutoExpressions;
     function CheckWrapped(AExpr: TTopazExpression): TTopazAutoType;
     function CheckExpression(AExpr: TTopazExpression): TTopazAutoType;
+    function IsUnsignedPair(AExpr: TTopazExpression): Boolean;
     function CheckAssignment(AExpr: TTopazAssignmentExpression): Boolean;
     function CheckAppend(AExpr: TTopazExpression): Boolean;
     function IsSizeCall(AExpr: TTopazExpression): Boolean;
@@ -239,6 +247,18 @@ begin
   Result := CheckExpression(AExpr);
 end;
 
+function TTopazAutoValidator.IsUnsignedPair(AExpr: TTopazExpression): Boolean;
+var
+  Left, Right: TTopazExpression;
+  LeftWide, RightWide: Boolean;
+begin
+  Result := Assigned(AExpr) and (AExpr.Kind = ekBinary) and
+    IRUnsignedCast(TTopazBinaryExpression(AExpr).Left, LeftWide, Left) and
+    IRUnsignedCast(TTopazBinaryExpression(AExpr).Right, RightWide, Right) and
+    not LeftWide and not RightWide and (CheckExpression(Left) = atInteger) and
+    (CheckExpression(Right) = atInteger);
+end;
+
 function TTopazAutoValidator.CheckExpression(
   AExpr: TTopazExpression): TTopazAutoType;
 var
@@ -285,6 +305,8 @@ begin
       Binary := TTopazBinaryExpression(AExpr);
       if Binary.Operation.Kind in [stkEqual, stkNotEqual, stkDifference,
          stkLess, stkLessEqual, stkGreater, stkGreaterEqual] then begin
+        if IsUnsignedPair(Binary) then
+          exit(atBoolean);
         Left := CheckBound(Binary.Left);
         Right := CheckBound(Binary.Right);
       end else begin
@@ -336,7 +358,34 @@ begin
       if FArrayGenerator then
         exit;
       Call := TTopazCallExpression(AExpr);
+      if not Call.ArrayStyled and (Call.Callee.Kind = ekVarConst) and
+         (TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term) = '__ASMLEN') then begin
+        if (TTopazPackExpression(Call.Arguments).Elements.Count = 1) and
+           (TTopazPackExpression(Call.Arguments).Elements[0].Kind = ekVarConst) then begin
+          Name := TopazUpperCase(TTopazVarConstExpression(
+            TTopazPackExpression(Call.Arguments).Elements[0]).Identifier.Term);
+          Index := IndexOf(Name);
+          if (Index >= 0) and not Contains(FDead, Name) and
+             (FSymbols[Index].Kind in [atArrayInteger, atArrayDouble]) then
+            Result := atInteger;
+        end;
+        exit;
+      end;
       Args := Arguments(Call);
+      if not Call.ArrayStyled and (Call.Callee.Kind = ekVarConst) and (Length(Args) = 1) then begin
+        Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
+        if (Name = 'INTEGER') and (IndexOf(Name) < 0) and IsUnsignedPair(Args[0]) and
+           (TTopazBinaryExpression(Args[0]).Operation.Kind in [stkDivI, stkMod]) then
+          exit(atInteger);
+        if ((Name = 'INTEGER') or (Name = 'DOUBLE')) and (IndexOf(Name) < 0) then begin
+          if CheckBound(Args[0]) in [atInteger, atDouble] then
+            if Name = 'INTEGER' then
+              Result := atInteger
+            else
+              Result := atDouble;
+          exit;
+        end;
+      end;
       if Call.ArrayStyled then begin
         if (Call.Callee.Kind <> ekVarConst) or (Length(Args) <> 1) then
           exit;
@@ -515,6 +564,22 @@ var
     Result := (AExpr.Kind = ekLiteral) and (CheckExpression(AExpr) = atInteger);
   end;
 
+  function IsAsmControl(AExpr: TTopazExpression): Boolean;
+  var
+    Name: UnicodeString;
+  begin
+    Result := False;
+    if (AExpr.Kind <> ekCall) or TTopazCallExpression(AExpr).ArrayStyled or
+       (TTopazCallExpression(AExpr).Callee.Kind <> ekVarConst) then
+      exit;
+    Name := TopazUpperCase(TTopazVarConstExpression(TTopazCallExpression(AExpr).Callee).Identifier.Term);
+    if Name = '__ASMJUMPIF' then
+      Result := CheckExpression(TTopazPackExpression(
+        TTopazCallExpression(AExpr).Arguments).Elements[1]) = atBoolean
+    else
+      Result := (Name = '__ASMLABEL') or (Name = '__ASMJUMP') or (Name = '__ASMEND');
+  end;
+
 begin
   if not Assigned(AStmt) then
     exit(True);
@@ -538,7 +603,9 @@ begin
       Result := True;
     end;
     skExpression:
-      if TTopazExpressionStatement(AStmt).Expression.Kind = ekAssignment then
+      if IsAsmControl(TTopazExpressionStatement(AStmt).Expression) then
+        Result := True
+      else if TTopazExpressionStatement(AStmt).Expression.Kind = ekAssignment then
         Result := CheckAssignment(TTopazAssignmentExpression(
           TTopazExpressionStatement(AStmt).Expression))
       else

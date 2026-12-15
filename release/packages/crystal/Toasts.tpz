@@ -134,7 +134,7 @@ type of
 
     {** Sets a small icon drawn left of the caption of the last added button. *}
     public method SetLastButtonIcon(APath: String);
-      var Last := Self.FBtnIcon.Size() - 1;
+      var Last: Integer := Self.FBtnIcon.Size() - 1;
       if Last < 0 then exit;
       var Icon := Graphic();
       Icon.Load(APath);
@@ -1043,7 +1043,7 @@ var ActiveToasts: array of ToastNotification := [];
 
 function Restack();
   var Slot := 0;
-  var I := ActiveToasts.Size() - 1;
+  var I: Integer := ActiveToasts.Size() - 1;
   while I >= 0 do begin
     if ActiveToasts[I].Shown then begin
       ActiveToasts[I].Reposition(Slot);

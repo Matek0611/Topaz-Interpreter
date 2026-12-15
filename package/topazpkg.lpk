@@ -155,8 +155,8 @@
         <UnitName Value="Topaz.Threading"/>
       </Item31>
       <Item32>
-        <Filename Value="..\modules\topaz.universalassembly.pas"/>
-        <UnitName Value="Topaz.UniversalAssembly"/>
+        <Filename Value="..\modules\topaz.assembly.pas"/>
+        <UnitName Value="Topaz.Assembly"/>
       </Item32>
       <Item33>
         <Filename Value="..\modules\topaz.tui.pas"/>

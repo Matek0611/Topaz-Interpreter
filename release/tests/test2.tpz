@@ -1,84 +1,41 @@
-procedure foreach1(func: Delegate); varargs;
-begin
+{** Variadic functions, records, unions, enums and extension methods. *}
+
+use Core.Diagnostics(AssertTrue);
+
+@VarArgs
+function ForEach1(func: auto);
   for var arg in varargs do
-    System.WriteLine(func(arg));
+    PrintLine(func(arg));
 end;
 
-procedure foreach2(func: Delegate); varargs;
-begin
-  varargs.Foreach(procedure(arg: Auto) => System.WriteLine(func(arg)));
+@VarArgs
+function ForEach2(func: auto);
+  varargs.ForEach(^function(arg: auto); PrintLine(func(arg)); end);
 end;
 
-{
-for (var i: type := 0, var x := 10, b := 8; b > 0; i += 1, b -= 3) do ...
-for var t: type := 0 to/downto 10 do ...
-for var a: type in b do ...
+ForEach1(^function(x: auto): auto; Result := x; end, 5, 7 ** 9, 'dsfd');
+ForEach2(^function(x: Integer): Integer; Result := x ** x; end, 3, 9);
 
-break(0) on a > 0;
+type Point3 = record(x: Double; y: Double; z: Double;);
+type Choice = union(x: String; y: Integer;);
+type Numbers = enum (a1, a2 := 3, a3);
 
-type test = record (
-  x, y, z: double;
-  a: array[10] of string; // ; lub brak
-);
-
-type q = union (x: string; y: integer); 
-
-type en = enum (a1, a2 := 3, a3);
-
-type point2di = record(x, y: integer);
-
-type pointext = extension(point2di)
-  constructor New(ax, ay: integer) => (self.x := ax) and (self.y := ay);
-end;
-}
-
-foreach(nil(), 5, 7**9, 'dsfd');
-foreach2(function(x: integer): integer => x**x, 3, 9);
-
-type int = integer;
-type intext = extension(int)
-  function hello(): int => self ** (1.0/3);
+extension Integer.method CubeRoot(): Double;
+  Result := Self ** (1.0 / 3);
 end;
 
-//type xset = set of string;
+var P: Point3;
+P.x := 1.5;
+AssertTrue(P.x + P.y + P.z = 1.5, 'Record fields start at zero.');
 
-var a, c: pointer; // nil
-a.New({size}45);
-a.ByteSize();
-a.Resize(60);
-a.Move({var}x, offset);
-a.Copy({const}y, offset);
-a.specialize Value<typ>(offset);
-a.Fill(#0, offset, size);
-a.Address();
-//a.ChangeAddress($0000);
-//a.Freeable(false); // if e.g. imported
-//a.Free();
+var Q: Choice;
+Q.y := 42;
+AssertTrue(Q.y = 42, 'A union keeps the value last written.');
 
-var b: integer;
-a.Move(b, 0);
+AssertTrue((Integer(Numbers.a2) = 3) and (Integer(Numbers.a3) = 4), 'Enum values continue from an explicit number.');
 
-{
-extract [0,2,2,3] => a as const, x as var..; // last has .. extract?
+var Eight := 8;
+var Root3 := Eight.CubeRoot();
+AssertTrue((Root3 > 1.999999) and (Root3 < 2.000001), 'Extension methods work on Integer.');
 
-class operator extract(): tautoarray;
-begin
-
-end;
-}
-
-{
-procedure test(); varargs; mapargs;
-begin
-  mapargs.x, mapargs.y; // mapargs.&map.keys values pairs
-end;
-
-/// internally: type mapargs = map of UnicodeString..auto;
-
-var a: map of string..integer;
-var x: array[20] of string;
-
-test(3, 2 : x := 4);
-test(: x := 7, y := 3);
-}
-
+PrintLine('done');

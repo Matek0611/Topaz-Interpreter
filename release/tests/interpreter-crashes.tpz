@@ -1,0 +1,75 @@
+{** Each case below used to crash the interpreter or to escape try. *}
+use Core.Diagnostics(AssertTrue);
+use Core.Reflection(CallMethod, TypeName);
+
+type Sample = component
+  public var Total: Integer;
+
+  public method NoArguments();
+    Self.Total := Self.Total + 1;
+  end;
+
+  public method OneArgument(AValue: auto);
+    Self.Total := Self.Total + AValue;
+  end;
+end;
+
+var Item := Sample();
+
+{** CallMethod on a method that returns nothing. *}
+var Outcome: auto := CallMethod(Item, 'NoArguments', nil);
+AssertTrue(TypeName(Outcome) = 'POINTER', 'A method without a result gives nil.');
+CallMethod(Item, 'OneArgument', 5);
+AssertTrue(Item.Total = 6, 'Both reflected calls ran.');
+
+{** A method value called without an object. *}
+var Plain := Item.NoArguments;
+var WithValue := Item.OneArgument;
+var Caught := 0;
+try
+  Plain();
+except
+  Caught += 1;
+end;
+try
+  WithValue();
+except
+  Caught += 1;
+end;
+AssertTrue(Caught = 2, 'Calling a method without an object raises a catchable error.');
+Plain(Item);
+AssertTrue(Item.Total = 7, 'A method value accepts the object as its first argument.');
+
+{** Constant division by zero. *}
+Caught := 0;
+try
+  PrintLine(1 div 0);
+except
+  Caught += 1;
+end;
+try
+  PrintLine(1 mod 0);
+except
+  Caught += 1;
+end;
+if False then PrintLine(1 div 0);
+AssertTrue(Caught = 2, 'Constant division by zero is raised at run time and can be caught.');
+
+type TAutoPoint = record(
+    X: Integer;
+    Y: Integer;
+);
+var point: TAutoPoint;
+point.X := 3;
+point.Y := 4;
+var boxed: auto := point;
+point.X := 9;
+AssertTrue((boxed.X = 3) and (boxed.Y = 4), 'A record assigned to an auto variable is copied.');
+boxed := 5;
+boxed := point;
+AssertTrue(boxed.X = 9, 'A record can be assigned to an auto variable again.');
+var boxes: array of auto := [];
+boxes.Add(point);
+AssertTrue(boxes[0].X = 9, 'A record can be stored in an array of auto.');
+
+PrintLine('interpreter crash tests: ok');

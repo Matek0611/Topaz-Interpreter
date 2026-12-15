@@ -1,0 +1,303 @@
+module Registry;
+
+use Core.Text(Find, Lower);
+use Core.Reflection(TypeName, GetAttributes, GetMethodNames, GetMethodAttributes, CallMethod, CreateInstance, GetModuleFunctions, GetFunction, GetModuleTypes, GetModuleType);
+use UnitTest.Failures(TestFailure);
+use UnitTest.Values(Show);
+
+type of
+
+  {** Something the runner can invoke: a plain function, or a public method of a fixture. *}
+  Callable = component
+    public var Body: auto;
+    public var Target: auto;
+    public var MethodName: String;
+
+    constructor New(ABody: auto, ATarget: auto, AMethodName: String);
+      Self.Body := ABody;
+      Self.Target := ATarget;
+      Self.MethodName := AMethodName;
+    end;
+
+    public method Invoke(AHasArgument: Boolean, AArgument: auto);
+      if Self.MethodName <> '' then begin
+        var Outcome: auto := CallMethod(Self.Target, Self.MethodName, AArgument);
+        if Find(TypeName(Outcome), 'TASK', 0) = 0 then
+          raise TestFailure.New('Asynchronous tests are not supported, call Wait inside a synchronous test');
+      end else begin
+        var Run: auto := Self.Body;
+        if AHasArgument then Run(AArgument) else Run();
+      end;
+    end;
+  end;
+
+  {** One executable test. *}
+  TestEntry = component
+    public var Name: String;
+    public var Action: auto;
+    public var HasArgument: Boolean;
+    public var Argument: auto;
+    public var SkipReason: String;
+    public var Categories: array of String;
+    public var TimeLimit: Integer;
+
+    constructor New(AName: String, AAction: auto);
+      Self.Name := AName;
+      Self.Action := AAction;
+      Self.HasArgument := False;
+      Self.Argument := nil;
+      Self.SkipReason := '';
+      Self.Categories := [];
+      Self.TimeLimit := 0;
+    end;
+  end;
+
+  {** A named group of tests with its hooks. *}
+  TestSuite = component
+    public var Name: String;
+    public var Tests: array of auto;
+    public var BeforeAllHooks: array of auto;
+    public var BeforeEachHooks: array of auto;
+    public var AfterEachHooks: array of auto;
+    public var AfterAllHooks: array of auto;
+    public var Problem: String;
+
+    constructor New(AName: String);
+      Self.Name := AName;
+      Self.Tests := [];
+      Self.BeforeAllHooks := [];
+      Self.BeforeEachHooks := [];
+      Self.AfterEachHooks := [];
+      Self.AfterAllHooks := [];
+      Self.Problem := '';
+    end;
+  end;
+
+end;
+
+var Suites: array of auto := [];
+var Current: Integer := -1;
+
+{** Removes every registered suite. *}
+function Clear();
+  Suites := [];
+  Current := -1;
+end;
+
+{** The registered suites in registration order. *}
+function AllSuites(): array of auto;
+  Result := Suites;
+end;
+
+{** Number of registered tests in all suites. *}
+function TestCount(): Integer;
+  Result := 0;
+  for var Suite in Suites do Result += Suite.Tests.Size();
+end;
+
+{** Starts a suite. The following AddTest and hook calls belong to it. *}
+function AddSuite(AName: String);
+  Suites.Add(TestSuite.New(AName));
+  Current := Suites.Size() - 1;
+end;
+
+function CurrentSuite(): auto;
+  if Current < 0 then AddSuite('Tests');
+  Result := Suites[Current];
+end;
+
+{** Adds a test function without parameters to the current suite. *}
+function AddTest(AName: String, ABody: auto);
+  var Suite: auto := CurrentSuite();
+  Suite.Tests.Add(TestEntry.New(AName, Callable.New(ABody, nil, '')));
+end;
+
+{** Adds one test per value, each calling ABody with that value. *}
+function AddTestCases(AName: String, ABody: auto, AValues: auto);
+  var Suite: auto := CurrentSuite();
+  for var Value in AValues do begin
+    var Entry := TestEntry.New(AName + ' [' + Show(Value) + ']', Callable.New(ABody, nil, ''));
+    Entry.HasArgument := True;
+    Entry.Argument := Value;
+    Suite.Tests.Add(Entry);
+  end;
+end;
+
+{** Adds a test that is reported as skipped. *}
+function AddSkippedTest(AName: String, ABody: auto, AReason: String);
+  var Suite: auto := CurrentSuite();
+  var Entry := TestEntry.New(AName, Callable.New(ABody, nil, ''));
+  Entry.SkipReason := AReason;
+  Suite.Tests.Add(Entry);
+end;
+
+{** Runs ABody once before the first test of the current suite. *}
+function BeforeAll(ABody: auto);
+  var Suite: auto := CurrentSuite();
+  Suite.BeforeAllHooks.Add(Callable.New(ABody, nil, ''));
+end;
+
+{** Runs ABody before every test of the current suite. *}
+function BeforeEach(ABody: auto);
+  var Suite: auto := CurrentSuite();
+  Suite.BeforeEachHooks.Add(Callable.New(ABody, nil, ''));
+end;
+
+{** Runs ABody after every test of the current suite. *}
+function AfterEach(ABody: auto);
+  var Suite: auto := CurrentSuite();
+  Suite.AfterEachHooks.Add(Callable.New(ABody, nil, ''));
+end;
+
+{** Runs ABody once after the last test of the current suite. *}
+function AfterAll(ABody: auto);
+  var Suite: auto := CurrentSuite();
+  Suite.AfterAllHooks.Add(Callable.New(ABody, nil, ''));
+end;
+
+{** Registers the test or hooks that one set of attributes describes and returns the number of tests added. *}
+function Absorb(ASuite: auto, AAttributes: auto, AAction: auto, ADefaultName: String, ASkip: String, ACategories: array of String): Integer;
+  Result := 0;
+  var Title := ADefaultName;
+  var IsTest := False;
+  var SkipReason := ASkip;
+  var Limit := 0;
+  var Source := '';
+  var Values: array of auto := [];
+  var Labels: array of String := [];
+  var Categories: array of String := [];
+  for var Item in ACategories do Categories.Add(Item);
+  for var Attr in AAttributes do begin
+    var Kind := TypeName(Attr);
+    if Kind = 'TEST' then begin
+      IsTest := True;
+      if Attr.Name <> '' then Title := Attr.Name;
+    end else if Kind = 'TESTCASE' then begin
+      IsTest := True;
+      Values.Add(Attr.Value);
+      Labels.Add(Attr.Name);
+    end else if Kind = 'TESTCASES' then begin
+      IsTest := True;
+      Source := Attr.Source;
+    end else if Kind = 'SKIP' then
+      SkipReason := Attr.Reason
+    else if Kind = 'CATEGORY' then
+      Categories.Add(Attr.Name)
+    else if Kind = 'MAXDURATION' then
+      Limit := Attr.Milliseconds
+    else if Kind = 'SETUP' then
+      ASuite.BeforeEachHooks.Add(AAction)
+    else if Kind = 'TEARDOWN' then
+      ASuite.AfterEachHooks.Add(AAction)
+    else if Kind = 'SETUPALL' then
+      ASuite.BeforeAllHooks.Add(AAction)
+    else if Kind = 'TEARDOWNALL' then
+      ASuite.AfterAllHooks.Add(AAction);
+  end;
+  if not IsTest then exit;
+  var HasValues := (Values.Size() > 0) or (Source <> '');
+  if Source <> '' then begin
+    var Provided: auto := CallMethod(AAction.Target, Source, nil);
+    for var Value in Provided do begin
+      Values.Add(Value);
+      Labels.Add('');
+    end;
+  end;
+  if not HasValues then begin
+    var Entry := TestEntry.New(Title, AAction);
+    Entry.SkipReason := SkipReason;
+    Entry.Categories := Categories;
+    Entry.TimeLimit := Limit;
+    ASuite.Tests.Add(Entry);
+    Result := 1;
+  end else
+    for var I := 0..Values.Size() - 1 do begin
+      var Suffix := Labels[I];
+      if Suffix = '' then Suffix := Show(Values[I]);
+      var Entry := TestEntry.New(Title + ' [' + Suffix + ']', AAction);
+      Entry.HasArgument := True;
+      Entry.Argument := Values[I];
+      Entry.SkipReason := SkipReason;
+      Entry.Categories := Categories;
+      Entry.TimeLimit := Limit;
+      ASuite.Tests.Add(Entry);
+      Result += 1;
+    end;
+end;
+
+function RegisterFixture(AFixture: auto, ATitle: String): Integer;
+  Result := 0;
+  var Instance: auto := AFixture;
+  if TypeName(AFixture) = 'TYPE' then Instance := CreateInstance(AFixture);
+  var Title := ATitle;
+  if Title = '' then Title := TypeName(Instance);
+  var SkipReason := '';
+  var Categories: array of String := [];
+  for var Attr in GetAttributes(Instance) do begin
+    var Kind := TypeName(Attr);
+    if Kind = 'TESTFIXTURE' then begin
+      if Attr.Name <> '' then Title := Attr.Name;
+    end else if Kind = 'SKIP' then
+      SkipReason := Attr.Reason
+    else if Kind = 'CATEGORY' then
+      Categories.Add(Attr.Name);
+  end;
+  var Suite := TestSuite.New(Title);
+  for var Name in GetMethodNames(Instance) do begin
+    try
+      Result += Absorb(Suite, GetMethodAttributes(Instance, Name), Callable.New(nil, Instance, Name), Lower(Name), SkipReason, Categories);
+    except
+      Suite.Problem := 'Cannot register "' + Lower(Name) + '": ' + exception.&Message;
+    end;
+  end;
+  Suites.Add(Suite);
+  Current := -1;
+end;
+
+{** Registers a fixture given as a component type or as an instance. One instance serves all its tests. Returns the number of tests added. *}
+function AddFixture(AFixture: auto): Integer;
+  Result := RegisterFixture(AFixture, '');
+end;
+
+{** Registers every test function and every @TestFixture component of an imported module. The module must already be imported with use. Returns the number of tests added. *}
+function AddModule(AModule: String): Integer;
+  Result := 0;
+  var Loose := TestSuite.New(AModule);
+  for var Name in GetModuleFunctions(AModule) do begin
+    var Found: auto := nil;
+    var Attributes: array of auto := [];
+    try
+      Found := GetFunction(AModule, Name);
+      for var Attr in GetAttributes(Found) do Attributes.Add(Attr);
+    except
+      Attributes := [];
+    end;
+    if Attributes.Size() > 0 then
+      try
+        Result += Absorb(Loose, Attributes, Callable.New(Found, nil, ''), Lower(Name), '', []);
+      except
+        Loose.Problem := 'Cannot register "' + Lower(Name) + '": ' + exception.&Message;
+      end;
+  end;
+  if (Loose.Tests.Size() > 0) or (Loose.Problem <> '') then Suites.Add(Loose);
+  for var TypeLabel in GetModuleTypes(AModule) do begin
+    var IsFixture := False;
+    var TypeValue: auto := nil;
+    try
+      TypeValue := GetModuleType(AModule, TypeLabel);
+      for var Attr in GetAttributes(TypeValue) do
+        if TypeName(Attr) = 'TESTFIXTURE' then IsFixture := True;
+    except
+      IsFixture := False;
+    end;
+    if IsFixture then
+      try
+        Result += RegisterFixture(TypeValue, TypeLabel);
+      except
+        var Broken := TestSuite.New(TypeLabel);
+        Broken.Problem := 'Cannot create the fixture: ' + exception.&Message;
+        Suites.Add(Broken);
+      end;
+  end;
+  Current := -1;
+end;

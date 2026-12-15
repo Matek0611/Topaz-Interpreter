@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 procedure LangRegisterNative(const AModule, AName: UnicodeString; const ANames: array of UnicodeString;
   const ATypes: array of UnicodeString; const AReturn: UnicodeString); forward;
 function LangPretty(const AUpper: UnicodeString): UnicodeString; forward;

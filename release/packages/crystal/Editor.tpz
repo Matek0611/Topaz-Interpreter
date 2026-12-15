@@ -459,7 +459,7 @@ type of
         Self.NewLine();
         Space := 0;
       end;
-      var Last := Self.FOT.Size() - 1;
+      var Last: Integer := Self.FOT.Size() - 1;
       var Joined := False;
       if (Last >= 0) and (AFace < 3) then
         if (Self.FOY[Last] = Self.FY) and (Self.FOFace[Last] = AFace) and (Self.FOInk[Last] = AInk) then begin
@@ -656,7 +656,7 @@ type of
     {** The signature, one parameter per line when it is long. *}
     public method Signature(ASig: String);
       var Parts := Self.Split(ASig);
-      var Count := Parts.Size() - 2;
+      var Count: Integer := Parts.Size() - 2;
       if (Count < 1) or ((Count < 2) and (Length(ASig) * Self.FCodeW < Self.FRight - Self.FLeft)) then begin
         Self.CodeText(ASig, False);
         Self.Gap(0);
@@ -1443,7 +1443,7 @@ type of
         Self.FScroll := Self.FScroll + Step;
         Self.Clamp();
       end else begin
-        var Last := Self.FLabels.Size() - Self.Rows();
+        var Last: Integer := Self.FLabels.Size() - Self.Rows();
         if DeltaY > 0 then Self.FFirst -= 3 else Self.FFirst += 3;
         if Self.FFirst > Last then Self.FFirst := Last;
         if Self.FFirst < 0 then Self.FFirst := 0;
@@ -3129,7 +3129,7 @@ type of
       var Edited: array of String := [];
       for var Item in Self.FLines do Edited.Add(Item);
       var Entries := References(Self.DocText(), Self.FRenameLine, Self.FRenameCol);
-      var K := Entries.Size() - 1;
+      var K: Integer := Entries.Size() - 1;
       while K >= 0 do begin
         var RLine := Integer(Self.PField(Entries[K], 0));
         var RCol := Integer(Self.PField(Entries[K], 1));
@@ -3640,7 +3640,7 @@ type of
 
     public method Undo();
       if Self.FUndo.Size() = 0 then exit;
-      var Last := Self.FUndo.Size() - 1;
+      var Last: Integer := Self.FUndo.Size() - 1;
       var Stamp := Self.FUndo[Last].Time;
       while Self.FUndo.Size() > 0 do begin
         Last := Self.FUndo.Size() - 1;
@@ -3655,7 +3655,7 @@ type of
 
     public method Redo();
       if Self.FRedo.Size() = 0 then exit;
-      var Last := Self.FRedo.Size() - 1;
+      var Last: Integer := Self.FRedo.Size() - 1;
       var Stamp := Self.FRedo[Last].Time;
       while Self.FRedo.Size() > 0 do begin
         Last := Self.FRedo.Size() - 1;
@@ -3813,7 +3813,7 @@ type of
           Self.InsertLine(Self.FLine + I, Pieces[I]);
           I += 1;
         end;
-        var Last := Pieces.Size() - 1;
+        var Last: Integer := Pieces.Size() - 1;
         Self.InsertLine(Self.FLine + Last, Pieces[Last] + Tail);
         Self.FLine := Self.FLine + Last;
         Self.FCol := Length(Pieces[Last]);
@@ -4067,7 +4067,7 @@ type of
 
     private method FoldFinish();
       var Count := Self.FLines.Size();
-      var Top := Self.FFoldStackInd.Size() - 1;
+      var Top: Integer := Self.FFoldStackInd.Size() - 1;
       while Top >= 0 do begin
         var Start := Self.FFoldStackLine[Top];
         if Self.FFoldLast > Start then Self.FFoldNew[Start] := Self.FFoldLast - Start;
@@ -4098,7 +4098,7 @@ type of
       while I < Stop do begin
         var Ind := Core.Text.Indent(Self.FLines[I]);
         if Ind >= 0 then begin
-          var Top := Self.FFoldStackInd.Size() - 1;
+          var Top: Integer := Self.FFoldStackInd.Size() - 1;
           while (Top >= 0) and (Self.FFoldStackInd[Top] >= Ind) do begin
             var Start := Self.FFoldStackLine[Top];
             if Self.FFoldLast > Start then begin
@@ -4436,7 +4436,7 @@ type of
       if Self.FFoldCount <= 0 then exit ALine;
       Result := -1;
       var Low := 0;
-      var High := Self.FVisible.Size() - 1;
+      var High: Integer := Self.FVisible.Size() - 1;
       while Low <= High do begin
         var Middle := (Low + High) div 2;
         if Self.FVisible[Middle] <= ALine then begin
@@ -5458,7 +5458,7 @@ type of
         if (Self.FIndentC[Line] = 0) and (not Self.FBlankC[Line]) then break;
         Line -= 1;
       end;
-      var K := Found.Size() - 1;
+      var K: Integer := Found.Size() - 1;
       while K >= 0 do begin
         var Start := Found[K];
         Self.FVFoldRow.Add(Self.RowOf(Start));
@@ -5471,7 +5471,7 @@ type of
     end;
 
     private method DropParts((AFrom, ATo): Integer);
-      var Last := Self.FParts.Size() - 1;
+      var Last: Integer := Self.FParts.Size() - 1;
       if ATo < Last then Last := ATo;
       var K := AFrom;
       if K < 0 then K := 0;

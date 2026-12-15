@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 function ReflectionTypeName(AVM: TTopazVirtualMachineBase;
   AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
 begin
@@ -703,6 +710,8 @@ begin
   if not Assigned(Overload) then
     raise EArgumentException.Create(TopazMessage(tmNoOverloadAcceptsTheArgument));
   AResult := TTopazXVirtualMachine(AVM).CallAccessor(Overload, Args);
+  if not Assigned(AResult) then
+    AResult := TTopazXType(TTopazXVirtualMachine(AVM).BasicTypeByKind(okPointer)).DefaultValue;
   Result := True;
 end;
 

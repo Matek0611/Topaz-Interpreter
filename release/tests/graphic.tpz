@@ -1,4 +1,4 @@
-use Core.GUI(Window, Panel, Button, Image, ListView, Action, Graphic, GraphicList,
+use Core.GUI(Window, Panel, Button, Image, ListView, Graphic, GraphicList,
   Application as App);
 use Core.Diagnostics(*);
 
@@ -163,13 +163,13 @@ W.AddElement(Root);
 W.IconImage := FromSvgAdvanced;
 AssertTrue(W.IconImage.Width = 120, 'Window.IconImage must accept Graphic.');
 
-var Close := Action.New('Close', ^@VarArgs function(): Boolean;
-  AssertTrue(Paints > 0, 'Graphic must be drawn through a UI canvas.');
+Drawing.Events['animationend'] := ^@VarArgs function(): Boolean;
   App.Terminate();
   Result := true;
-end);
-App.AddTask(Close);
+end;
 W.Show();
+Drawing.Animate('opacity', 0.9, 200);
 App.Run();
+AssertTrue(Paints > 0, 'Graphic must be drawn through a UI canvas.');
 
 PrintLine('Graphic and GraphicList tests passed.');

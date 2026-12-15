@@ -2184,7 +2184,7 @@ type of
       if not Self.FAllowCharts then exit;
       var PX := X - 44 + Self.ScrollX();
       var PY := Y - Self.FRowHeight + Self.ScrollY();
-      var I := Self.FCharts.Size() - 1;
+      var I: Integer := Self.FCharts.Size() - 1;
       while I >= 0 do begin
         var Chart := Self.FCharts[I];
         var Pad := 0.0;
@@ -2783,7 +2783,7 @@ type of
 
     private method ShortPath(APath: String): String;
       Result := APath;
-      var I := Length(APath) - 1;
+      var I: Integer := Length(APath) - 1;
       while I >= 0 do begin
         var Ch := Copy(APath, I, 1);
         if (Ch = '/') or (Ch = Copy('\', 0, 1)) then exit Copy(APath, I + 1, Length(APath));
@@ -4149,8 +4149,8 @@ type of
         Self.AddPage(Title);
       end;
       while Self.FPages.Size() > Wanted do begin
-        var Last := Self.FPages.Size() - 1;
-        var K := Self.FKids.Size() - 1;
+        var Last: Integer := Self.FPages.Size() - 1;
+        var K: Integer := Self.FKids.Size() - 1;
         while K >= 0 do begin
           if Self.FKidPages[K] = Last then begin
             Self.FKids.Remove(K);
@@ -6554,7 +6554,7 @@ type of
       var C := Self.FAll[AIndex];
       if KindIsContainer(Self.FKinds[AIndex]) then begin
         var Kids := Self.KidsOf(C);
-        var K := Kids.Size() - 1;
+        var K: Integer := Kids.Size() - 1;
         while K >= 0 do begin
           var Sub := Self.IndexOf(Kids[K]);
           if Sub >= 0 then Self.DeleteAt(Sub);
@@ -6572,7 +6572,7 @@ type of
     private method HitControl((X, Y): Double, AExclude: auto, AOnlyContainers: Boolean): Integer;
       Result := -1;
       var BestArea := 0.0;
-      var I := Self.FAll.Size() - 1;
+      var I: Integer := Self.FAll.Size() - 1;
       while I >= 0 do begin
         var C := Self.FAll[I];
         if (C <> AExclude) and ((not AOnlyContainers) or KindIsContainer(Self.FKinds[I])) and Boolean(C.Host.Retrieve('visible')) then begin
@@ -7027,7 +7027,7 @@ type of
 
     private method AttachAt(AControl: auto, AOwner: auto, AIndex: Integer);
       var Kids := Self.KidsOf(AOwner);
-      var I := Kids.Size() - 1;
+      var I: Integer := Kids.Size() - 1;
       while I >= AIndex do begin
         Self.Detach(Kids[I], AOwner);
         I -= 1;

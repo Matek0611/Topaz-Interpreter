@@ -600,7 +600,7 @@ type of
         Run.HasHighlight := True;
         Run.HighlightValue := Self.FColors[Self.FState.Highlight];
       end;
-      var Last := Self.FCur.Runs.Size() - 1;
+      var Last: Integer := Self.FCur.Runs.Size() - 1;
       if (Last >= 0) and Self.FCur.Runs[Last].SameStyle(Run) then
         Self.FCur.Runs[Last].Text := Self.FCur.Runs[Last].Text + AText
       else

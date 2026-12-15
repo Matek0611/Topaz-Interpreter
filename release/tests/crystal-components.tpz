@@ -250,8 +250,8 @@ DesignRow.AddChild(Tools.Root);
 DesignRow.AddChild(Designer.Root);
 DesignPage.AddChild(DesignRow);
 Designer.AddElement('CrystalLabel', 24, 24);
-Designer.AddElement('TextBox', 24, 56);
-Designer.AddElement('Button', 24, 104);
+Designer.AddElement('NativeTextBox', 24, 56);
+Designer.AddElement('NativeButton', 24, 104);
 
 var CodePage := Tabs.AddPage('Kod');
 var Code := CodeEditor();

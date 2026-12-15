@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
   TCPUKind = (ckBool, ckInt, ckUInt, ckInt64, ckUInt64, ckSingle, ckDouble);
 
@@ -25,7 +32,7 @@ type
     copEq, copNe, copLt, copLe, copGt, copGe,
     copJump, copJumpEq, copJumpNe, copJumpGt, copJumpGe, copJumpLt, copJumpLe,
     copArrayRead, copArrayWrite, copArraySize, copArrayCopy,
-    copGlobalIndex, copRet
+    copGlobalIndex, copRet, copMath
   );
 
   { TCPUInstruction }
@@ -431,6 +438,70 @@ begin
   Result := True;
 end;
 
+function CPUMath(AFunction: Int64; AValue: Double): Double;
+begin
+  Result := NaN;
+  if (AFunction < Ord(Low(TTopazGPUMathFunction))) or
+     (AFunction > Ord(High(TTopazGPUMathFunction))) then
+    raise CPUError(TopazMessage(tmUnsupportedGPUKernelOperation, ['math']));
+  if IsNan(AValue) then
+    exit;
+  case TTopazGPUMathFunction(AFunction) of
+    gmfAbs: Result := Abs(AValue);
+    gmfSqrt:
+      if AValue >= 0 then
+        Result := Sqrt(AValue);
+    gmfExp:
+      if AValue > 709.782712893384 then
+        Result := Infinity
+      else if AValue < -745.2 then
+        Result := 0
+      else
+        Result := Exp(AValue);
+    gmfLn, gmfLog2, gmfLog10:
+      if AValue = 0 then
+        Result := NegInfinity
+      else if IsInfinite(AValue) and (AValue > 0) then
+        Result := Infinity
+      else if AValue > 0 then
+        case TTopazGPUMathFunction(AFunction) of
+          gmfLn: Result := Ln(AValue);
+          gmfLog2: Result := Log2(AValue);
+          else Result := Log10(AValue);
+        end;
+    gmfSin, gmfCos, gmfTan:
+      if not IsInfinite(AValue) then
+        case TTopazGPUMathFunction(AFunction) of
+          gmfSin: Result := Sin(AValue);
+          gmfCos: Result := Cos(AValue);
+          else Result := Tan(AValue);
+        end;
+    gmfArcSin:
+      if Abs(AValue) <= 1 then
+        Result := ArcSin(AValue);
+    gmfArcCos:
+      if Abs(AValue) <= 1 then
+        Result := ArcCos(AValue);
+    gmfArcTan: Result := ArcTan(AValue);
+    gmfSinh, gmfCosh:
+      if Abs(AValue) > 710.4 then begin
+        Result := Infinity;
+        if (TTopazGPUMathFunction(AFunction) = gmfSinh) and (AValue < 0) then
+          Result := NegInfinity;
+      end else if TTopazGPUMathFunction(AFunction) = gmfSinh then
+        Result := Sinh(AValue)
+      else
+        Result := Cosh(AValue);
+    gmfTanh:
+      if AValue > 22 then
+        Result := 1
+      else if AValue < -22 then
+        Result := -1
+      else
+        Result := Tanh(AValue);
+  end;
+end;
+
 procedure CPUExecuteThread(var AContext: TCPUContext; var ARegs: TCPUValues;
   AThread: QWord);
 var
@@ -518,6 +589,15 @@ begin
       end;
       copRet:
         NextPc := Count;
+      copMath: begin
+        A := Fetch(Instruction^.Src1);
+        Kind := Instruction^.Src1.Kind;
+        V.I := 0;
+        V.F := CPUMath(Fetch(Instruction^.Src2).I, CPUToDouble(A, Kind));
+        if Kind = ckSingle then
+          V.F := Single(V.F);
+        Store(Instruction^.Dest, V, Kind);
+      end;
       copGlobalIndex: begin
         V.F := 0;
         V.I := CPUWrap(Int64(AThread), ckInt);
@@ -722,7 +802,7 @@ const
     'cmp_eq', 'cmp_ne', 'cmp_lt', 'cmp_le', 'cmp_gt', 'cmp_ge',
     'jmp', 'jmp_eq', 'jmp_ne', 'jmp_gt', 'jmp_ge', 'jmp_lt', 'jmp_le',
     'array_read', 'array_write', 'array_size', 'array_copy',
-    'global_thread_index', 'ret'
+    'global_thread_index', 'ret', 'math'
   );
 var
   Op: TCPUOpCode;

@@ -14,6 +14,11 @@ end;
 function F_kernel(A: Integer, B: Integer): Integer;
   Result := A + B;
 end;
+@Assembly
+function F_asm(A: Integer, B: Integer): Integer;
+    add     w0, w0, w1
+    ret
+end;
 var J: Integer;
 var R_interp := F_interp(3, 4);
 var S_interp := System.MonoTime();
@@ -33,3 +38,9 @@ for J := 1..200000 do
   R_kernel := F_kernel(3, 4);
 var E_kernel := System.MonoTime() - S_kernel;
 PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));
+var R_asm := F_asm(3, 4);
+var S_asm := System.MonoTime();
+for J := 1..200000 do
+  R_asm := F_asm(3, 4);
+var E_asm := System.MonoTime() - S_asm;
+PrintLine('asm|', String(R_asm), '|', String(E_asm));

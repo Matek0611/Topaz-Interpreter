@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Source Code Lexer
 }
@@ -293,6 +294,8 @@ type
     destructor Destroy; override;
 
     procedure Load(const AFileName, ACode: TTopazSourceString);
+    function ReadRawBlock(const AStart: TTopazSourcePosition; ASkip: SizeInt;
+      out ACode: TTopazSourceString): Boolean;
     function Clone: TTopazSourceLexer;
     procedure Assign(const ALexer: TTopazSourceLexer);
 
@@ -1412,6 +1415,72 @@ begin
   FConditions := nil;
 
   Next;
+end;
+
+function TTopazSourceLexer.ReadRawBlock(const AStart: TTopazSourcePosition;
+  ASkip: SizeInt; out ACode: TTopazSourceString): Boolean;
+var
+  I, Depth: SizeInt;
+  LineStart: Boolean;
+  Quote: TTopazSourceChar;
+
+  function IsNameChar(AChar: TTopazSourceChar): Boolean;
+  begin
+    Result := ((AChar >= 'a') and (AChar <= 'z')) or ((AChar >= 'A') and (AChar <= 'Z')) or
+      ((AChar >= '0') and (AChar <= '9')) or (AChar = '_') or (AChar > #127);
+  end;
+
+  function AtEndWord: Boolean;
+  var
+    Index: SizeInt;
+  begin
+    Index := FPosition.Index;
+    Result := (Index + 2 <= Length(FCode)) and
+      ((FCode[Index] = 'E') or (FCode[Index] = 'e')) and ((FCode[Index + 1] = 'N') or (FCode[Index + 1] = 'n')) and
+      ((FCode[Index + 2] = 'D') or (FCode[Index + 2] = 'd')) and
+      ((Index + 3 > Length(FCode)) or not IsNameChar(FCode[Index + 3]));
+  end;
+
+begin
+  Result := False;
+  ACode := '';
+  FRanges := nil;
+  FPosition := AStart;
+  if FPosition.Index <= Length(FCode) then
+    FCurrent := FCode[FPosition.Index]
+  else
+    FCurrent := #0;
+  SetLength(FNextTokens, 0);
+  FNextTokenPos := 0;
+  for I := 1 to ASkip do
+    Next;
+  Depth := 0;
+  Quote := #0;
+  LineStart := True;
+  while FCurrent <> #0 do begin
+    if LineStart and (Depth = 0) and not (FCurrent in [#9, #32, #13, #10]) then begin
+      if AtEndWord then begin
+        for I := 1 to 3 do
+          Next;
+        exit(True);
+      end;
+      LineStart := False;
+    end;
+    if Quote <> #0 then begin
+      if (FCurrent = Quote) or (FCurrent = #10) then
+        Quote := #0;
+    end else if (FCurrent = '''') or (FCurrent = '"') then
+      Quote := FCurrent
+    else if FCurrent = '{' then
+      Inc(Depth)
+    else if (FCurrent = '}') and (Depth > 0) then
+      Dec(Depth);
+    if FCurrent = #10 then
+      LineStart := True;
+    if FCurrent <> #13 then
+      ACode := ACode + FCurrent;
+    Next;
+  end;
 end;
 
 function TTopazSourceLexer.Clone: TTopazSourceLexer;

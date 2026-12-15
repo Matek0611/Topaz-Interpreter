@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
 
   TTopazX64Emitter = class;
@@ -665,6 +672,43 @@ var
     end;
   end;
 
+  procedure EmitShift;
+  var
+    Wide, Immediate: Boolean;
+    Width: Int64;
+    Operation: Byte;
+  begin
+    Wide := Instruction.Dest.Typ <> dtInt32;
+    Width := 32;
+    if Wide then
+      Width := 64;
+    if Instruction.Code = opShl then
+      Operation := $E0
+    else if Instruction.Dest.Typ in [dtInt32, dtInt8, dtInt16, dtInt64] then
+      Operation := $F8
+    else
+      Operation := $E8;
+    Immediate := Instruction.Src2.Loc = dlImmediate;
+    if not Immediate then
+      LoadRCX(Instruction.Src2);
+    LoadRAX(Instruction.Src1);
+    if Immediate then begin
+      if (Int64(Instruction.Src2.Imm) < 0) or (Int64(Instruction.Src2.Imm) >= Width) then
+        AddCodeBytes(FOutput, [$31, $C0])
+      else begin
+        if Wide then
+          AddCodeByte(FOutput, $48);
+        AddCodeBytes(FOutput, [$C1, Operation, Byte(Instruction.Src2.Imm)]);
+      end;
+    end else begin
+      AddCodeBytes(FOutput, [$48, $83, $F9, Byte(Width), $48, $19, $D2]);
+      if Wide then
+        AddCodeByte(FOutput, $48);
+      AddCodeBytes(FOutput, [$D3, Operation, $48, $21, $D0]);
+    end;
+    StoreRAX(Instruction.Dest);
+  end;
+
   procedure EmitComparison;
   var
     IsFloat: Boolean;
@@ -681,6 +725,15 @@ var
       AddCodeBytes(FOutput, [$48, $39, $C8]);
     end;
     if IsFloat then
+      case Instruction.Code of
+        opCmpEqual: AddCodeBytes(FOutput, [$0F, $94, $C0]);
+        opCmpNotEqual: AddCodeBytes(FOutput, [$0F, $95, $C0]);
+        opCmpLess: AddCodeBytes(FOutput, [$0F, $92, $C0]);
+        opCmpLessEqual: AddCodeBytes(FOutput, [$0F, $96, $C0]);
+        opCmpGreater: AddCodeBytes(FOutput, [$0F, $97, $C0]);
+        opCmpGreaterEqual: AddCodeBytes(FOutput, [$0F, $93, $C0]);
+      end
+    else if Instruction.Unsigned then
       case Instruction.Code of
         opCmpEqual: AddCodeBytes(FOutput, [$0F, $94, $C0]);
         opCmpNotEqual: AddCodeBytes(FOutput, [$0F, $95, $C0]);
@@ -847,7 +900,7 @@ begin
           end else
             FloatBinary;
         end else if (Instruction.Code in [opDiv, opMod]) and
-          (Instruction.Dest.Typ = dtUInt64) then begin
+          (Instruction.Unsigned or (Instruction.Dest.Typ = dtUInt64)) then begin
           if Instruction.Code = opDiv then
             EmitCallHelper(@NativeUnsignedDivide, False)
           else
@@ -880,19 +933,8 @@ begin
         end;
         StoreRAX(Instruction.Dest);
       end;
-      opShl, opShr: begin
-        if Instruction.Dest.Typ = dtInt32 then begin
-          if Instruction.Code = opShl then
-            EmitCallHelper(@NativeShiftLeft32, False)
-          else
-            EmitCallHelper(@NativeShiftRight32, False);
-        end else if Instruction.Code = opShl then
-          EmitCallHelper(@NativeShiftLeft64, False)
-        else if Instruction.Dest.Typ in [dtInt8, dtInt16, dtInt64] then
-          EmitCallHelper(@NativeShiftRightSigned64, False)
-        else
-          EmitCallHelper(@NativeShiftRight64, False);
-      end;
+      opShl, opShr:
+        EmitShift;
       opNot: begin
         LoadRAX(Instruction.Src1);
         if Instruction.Dest.Typ = dtBoolean then
@@ -927,7 +969,16 @@ begin
           LoadRCX(Instruction.Src2);
           LoadRAX(Instruction.Src1);
           AddCodeBytes(FOutput, [$48, $39, $C8, $0F]);
-          case Instruction.Code of
+          if Instruction.Unsigned then
+            case Instruction.Code of
+              opJumpEqual: AddCodeByte(FOutput, $84);
+              opJumpNotEqual: AddCodeByte(FOutput, $85);
+              opJumpGreater: AddCodeByte(FOutput, $87);
+              opJumpGreaterEqual: AddCodeByte(FOutput, $83);
+              opJumpLess: AddCodeByte(FOutput, $82);
+              opJumpLessEqual: AddCodeByte(FOutput, $86);
+            end
+          else case Instruction.Code of
             opJumpEqual: AddCodeByte(FOutput, $84);
             opJumpNotEqual: AddCodeByte(FOutput, $85);
             opJumpGreater: AddCodeByte(FOutput, $8F);

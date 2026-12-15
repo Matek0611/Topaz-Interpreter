@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
   TXFuncs = array of specialize TTopazPairElement<UnicodeString, TTopazXFunctionOverloadCodePtr>;
 
@@ -584,6 +591,17 @@ begin
   AResult := TTopazXObject(NewDouble(AVM, Exp(N)));
 end;
 
+function MathSqrt(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  N: Double;
+begin
+  Result := True;
+
+  N := PDouble(AArguments[0].Data)^;
+  AResult := TTopazXObject(NewDouble(AVM, Sqrt(N)));
+end;
+
 function MathLn(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -1160,6 +1178,7 @@ var
       (Key: 'ERF'; Value: @MathErf),
       (Key: 'ERFC'; Value: @MathErfc),
       (Key: 'EXP'; Value: @MathExp),
+      (Key: 'SQRT'; Value: @MathSqrt),
       (Key: 'GAMMA'; Value: @MathGamma),
       (Key: 'LNGAMMA'; Value: @MathLnGamma),
       (Key: 'LN'; Value: @MathLn),

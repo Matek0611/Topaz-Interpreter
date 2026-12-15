@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Topaz Byte Code Types & Assembly
 }
@@ -146,6 +147,7 @@ type
     KernelUsesGlobalThreadIndex: Boolean;
     HashCache: UInt64;
     CompareHashCache: UInt64;
+    RegistryHash: UInt64;
   public
     constructor Create(AFlags: TTopazFunctionPrototypeFlags;
       AReturnXType: Pointer);
@@ -629,9 +631,25 @@ begin
 end;
 
 procedure TTopazFunctionPrototype.UpdateHash;
+var
+  HVals: array of UInt64;
+  I: SizeInt;
 begin
   HashCache := Hashed;
   CompareHashCache := Hashed(True);
+
+  SetLength(HVals, Length(Params.Names) + 3);
+  HVals[0] := HashCache;
+  HVals[1] := UInt64(KernelThreadsX) or (UInt64(KernelThreadsY) shl 8) or
+    (UInt64(KernelThreadsZ) shl 16);
+  HVals[2] := Ord(KernelUsesGlobalThreadIndex);
+  for I := 0 to High(Params.Names) do
+    if Params.Names[I] = '' then
+      HVals[I + 3] := 0
+    else
+      HVals[I + 3] := TopazHash(Pointer(Params.Names[I]),
+        Length(Params.Names[I]) * SizeOf(WideChar));
+  RegistryHash := TopazHash(@HVals[0], Length(HVals) * SizeOf(UInt64));
 end;
 
 function TTopazFunctionPrototype.Equals(constref
@@ -831,7 +849,7 @@ begin
   while Left <= Right do begin
     S := Left + (Right - Left) div 2;
 
-    case CompareValue(AID, FFunctionPrototypes[S].HashCache) of
+    case CompareValue(AID, FFunctionPrototypes[S].RegistryHash) of
       -1: Right := S - 1;
       0: exit(S);
       1: Left := S + 1;
@@ -855,7 +873,7 @@ begin
   while Left <= Right do begin
     S := Left + (Right - Left) div 2;
 
-    case CompareValue(AValue^.HashCache, FFunctionPrototypes[S].HashCache) of
+    case CompareValue(AValue^.RegistryHash, FFunctionPrototypes[S].RegistryHash) of
       -1: Right := S - 1;
       0: exit;
       1: Left := S + 1;

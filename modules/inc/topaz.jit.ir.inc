@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
 
   TTopazIRDataType = (
@@ -52,7 +59,7 @@ type
     opArrayRead, opArrayWrite, opArraySize, opArrayCopy,
     opGlobalThreadIndex,
     opSelfArg, opSelfCall,
-    opBufferLoad, opBufferStore, opCallAddress, opYield, opResume
+    opBufferLoad, opBufferStore, opCallAddress, opYield, opResume, opMath
   );
 
   { TTopazIRInstruction }
@@ -61,6 +68,7 @@ type
   public
     Code: TTopazIROpCode;
     Dest, Src1, Src2: TTopazIRData;
+    Unsigned: Boolean;
   public
     constructor Create(ACode: TTopazIROpCode); overload;
     constructor Create(ACode: TTopazIROpCode; ADest: TTopazIRData); overload;
@@ -135,6 +143,7 @@ type
     function NewVar(AName: TTopazSourceString; AType: TTopazIRDataType;
       AInternalType: Pointer; AIsConst: Boolean = False; AByRef: Boolean = False): Boolean;
 
+    function SwapVariables(AVariables: TTopazIRVariables): TTopazIRVariables;
     function PushStackItem: SizeInt;
     procedure FreeStackItem(AID: SizeInt);
     procedure ReserveItem(var AData: TTopazIRData);
@@ -165,7 +174,28 @@ type
     FLoop: TObject;
     FGeneratorLoops: SizeInt;
     FExitJumps: array of SizeInt;
+    FAsmLabels, FAsmJumps: array of record
+      ID, Position: SizeInt;
+    end;
     FLoopContexts: array of TTopazIRLoopContext;
+    FInlined: array of TTopazFuncDeclStatement;
+
+    function KernelScope: Boolean;
+    function IsNamedCall(const AExpr: TTopazExpression;
+      const ACtx: TTopazIRFunctionContext): Boolean;
+    function CallArguments(ACall: TTopazCallExpression): TTopazExpressions;
+    function IntrinsicType(const AName: UnicodeString;
+      const AKinds: array of TTopazIRDataType): TTopazIRDataType;
+    function NamedCallType(const AExpr: TTopazExpression;
+      const ACtx: TTopazIRFunctionContext): TTopazIRDataType;
+    function CompileNamedCall(const AExpr: TTopazExpression;
+      const ACtx: TTopazIRFunctionContext): TTopazIRData;
+    function CompileIntrinsic(const AExpr: TTopazExpression;
+      const AName: UnicodeString;
+      const ACtx: TTopazIRFunctionContext): TTopazIRData;
+    function CompileInline(const AExpr: TTopazExpression;
+      ADecl: TTopazFuncDeclStatement; AModuleID: UInt32;
+      const ACtx: TTopazIRFunctionContext): TTopazIRData;
   protected
     procedure CompileVarConstDecl(AStmt: TTopazVarConstDeclStatement;
       const ACtx: TTopazIRFunctionContext);
@@ -749,6 +779,7 @@ var
     Jump.Code := Inverse;
     Jump.Src1 := Compare.Src1;
     Jump.Src2 := Compare.Src2;
+    Jump.Unsigned := Compare.Unsigned;
     Code[AIndex + 1] := Jump;
     Code[AIndex].Code := opNone;
   end;
@@ -910,6 +941,13 @@ begin
   FVariables[AName] := V;
   Insert(IRSlotKey(V.Data), FNamed, Length(FNamed));
   Result := True;
+end;
+
+function TTopazIRFunctionContext.SwapVariables(
+  AVariables: TTopazIRVariables): TTopazIRVariables;
+begin
+  Result := FVariables;
+  FVariables := AVariables;
 end;
 
 function TTopazIRFunctionContext.PushStackItem: SizeInt;
@@ -1118,10 +1156,197 @@ begin
   {$endif}
 end;
 
+function IRCastCall(AExpr: TTopazExpression; out AType: TTopazIRDataType;
+  out AArgument: TTopazExpression): Boolean;
+var
+  Call: TTopazCallExpression;
+  Name: UnicodeString;
+begin
+  Result := False;
+  AType := dtInvalid;
+  AArgument := nil;
+  if AExpr.Kind <> ekCall then
+    exit;
+  Call := TTopazCallExpression(AExpr);
+  if Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) or not Assigned(Call.Arguments) then
+    exit;
+  Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
+  if Name = 'INTEGER' then
+    AType := dtInt32
+  else if Name = 'DOUBLE' then
+    AType := dtDouble
+  else if Name = 'LONGINTEGER' then
+    AType := dtInt64
+  else if Name = 'SINGLE' then
+    AType := dtSingle
+  else
+    exit;
+  if Call.Arguments.Kind <> ekPack then
+    AArgument := Call.Arguments
+  else if TTopazPackExpression(Call.Arguments).Elements.Count = 1 then
+    AArgument := TTopazPackExpression(Call.Arguments).Elements[0];
+  Result := Assigned(AArgument);
+end;
+
+function IRUnsignedCast(AExpr: TTopazExpression; out AWide: Boolean;
+  out AArgument: TTopazExpression): Boolean;
+var
+  Call: TTopazCallExpression;
+  Name: UnicodeString;
+begin
+  Result := False;
+  AWide := False;
+  AArgument := nil;
+  if not Assigned(AExpr) or (AExpr.Kind <> ekCall) then
+    exit;
+  Call := TTopazCallExpression(AExpr);
+  if Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) or not Assigned(Call.Arguments) then
+    exit;
+  Name := TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term);
+  if Name = 'LONGNATURAL' then
+    AWide := True
+  else if Name <> 'NATURAL' then
+    exit;
+  if Call.Arguments.Kind <> ekPack then
+    AArgument := Call.Arguments
+  else if TTopazPackExpression(Call.Arguments).Elements.Count = 1 then
+    AArgument := TTopazPackExpression(Call.Arguments).Elements[0];
+  Result := Assigned(AArgument);
+end;
+
 function TTopazIRCompiler.CompileExpr(AExpr: TTopazExpression;
   const ACtx: TTopazIRFunctionContext): TTopazIRData;
 var
   Instruction: TTopazIRInstruction;
+  AsmResult: TTopazIRData;
+
+  function AnalyzeAsmLength: Boolean;
+  var
+    Call: TTopazCallExpression;
+    ArrayData: TTopazIRData;
+  begin
+    Result := False;
+    if AExpr.Kind <> ekCall then
+      exit;
+    Call := TTopazCallExpression(AExpr);
+    if Call.ArrayStyled or (Call.Callee.Kind <> ekVarConst) or
+       (TopazUpperCase(TTopazVarConstExpression(Call.Callee).Identifier.Term) <> '__ASMLEN') then
+      exit;
+    ArrayData := CompileExpr(TTopazPackExpression(Call.Arguments).Elements[0], ACtx);
+    if not (ArrayData.Typ in IR_DATATYPE_ARRAYS) then
+      raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+        secCustom, [TopazMessage(tmSizeRequiresANumericGPUArray)]);
+    AsmResult := TTopazIRData.Create(dtInt32);
+    ACtx.ReserveItem(AsmResult);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opArraySize, AsmResult, ArrayData));
+    ACtx.FreeItem(ArrayData);
+    Result := True;
+  end;
+
+  function CompileUnsigned(AOperand: TTopazExpression; AWide: Boolean): TTopazIRData;
+  var
+    Narrow: TTopazIRData;
+  begin
+    Result := CompileExpr(AOperand, ACtx);
+    if not (Result.Typ in [dtInt32, dtInt64]) then
+      raise ETopazSyntaxError.Create(AOperand.StartPos, AOperand.EndPos,
+        secIllegalExpression, []);
+    if AWide or (Result.Typ = dtInt32) then
+      exit;
+    Narrow := TTopazIRData.Create(dtInt32);
+    ACtx.ReserveItem(Narrow);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Narrow, Result));
+    ACtx.FreeItem(Result);
+    Result := Narrow;
+  end;
+
+  function UnsignedOperands(AValue: TTopazExpression; out ALeft, ARight: TTopazExpression;
+    out AWide: Boolean): Boolean;
+  var
+    RightWide: Boolean;
+  begin
+    Result := not FKernel and (AValue.Kind = ekBinary) and
+      IRUnsignedCast(TTopazBinaryExpression(AValue).Left, AWide, ALeft) and
+      IRUnsignedCast(TTopazBinaryExpression(AValue).Right, RightWide, ARight) and
+      (AWide = RightWide);
+  end;
+
+  function AnalyzeUnsignedDivision(AValue: TTopazExpression; ATarget: TTopazIRDataType): Boolean;
+  var
+    Left, Right: TTopazExpression;
+    Wide: Boolean;
+    Operands: array[0..1] of TTopazIRData;
+    Extended_: TTopazIRData;
+    Division: TTopazIRInstruction;
+    I: Integer;
+  begin
+    Result := UnsignedOperands(AValue, Left, Right, Wide) and
+      (TTopazBinaryExpression(AValue).Operation.Kind in [stkDivI, stkMod]) and
+      (ATarget in [dtInt32, dtInt64]) and (Wide = (ATarget = dtInt64));
+    if not Result then
+      exit;
+    Operands[0] := CompileUnsigned(Left, Wide);
+    Operands[1] := CompileUnsigned(Right, Wide);
+    for I := 0 to 1 do begin
+      if Operands[I].Typ <> dtInt64 then begin
+        Extended_ := TTopazIRData.Create(dtInt64);
+        ACtx.ReserveItem(Extended_);
+        ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Extended_, Operands[I]));
+        ACtx.FreeItem(Operands[I]);
+        Operands[I] := Extended_;
+      end;
+      if not Wide then begin
+        Extended_ := TTopazIRData.Create(dtInt64);
+        ACtx.ReserveItem(Extended_);
+        ACtx.Instructions.Add(TTopazIRInstruction.Create(opAnd, Extended_, Operands[I],
+          TTopazIRData.Create(dtInt64, dlImmediate, $FFFFFFFF)));
+        ACtx.FreeItem(Operands[I]);
+        Operands[I] := Extended_;
+      end;
+    end;
+    AsmResult := TTopazIRData.Create(dtInt64);
+    ACtx.ReserveItem(AsmResult);
+    if TTopazBinaryExpression(AValue).Operation.Kind = stkDivI then
+      Division := TTopazIRInstruction.Create(opDiv, AsmResult, Operands[0], Operands[1])
+    else
+      Division := TTopazIRInstruction.Create(opMod, AsmResult, Operands[0], Operands[1]);
+    Division.Unsigned := True;
+    ACtx.Instructions.Add(Division);
+    ACtx.FreeItem(Operands[0]);
+    ACtx.FreeItem(Operands[1]);
+    if ATarget = dtInt32 then begin
+      Extended_ := TTopazIRData.Create(dtInt32);
+      ACtx.ReserveItem(Extended_);
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Extended_, AsmResult));
+      ACtx.FreeItem(AsmResult);
+      AsmResult := Extended_;
+    end;
+  end;
+
+  function AnalyzeCast: Boolean;
+  var
+    Target: TTopazIRDataType;
+    Argument: TTopazExpression;
+    Value: TTopazIRData;
+  begin
+    Result := IRCastCall(AExpr, Target, Argument);
+    if not Result then
+      exit;
+    if AnalyzeUnsignedDivision(Argument, Target) then
+      exit;
+    Value := CompileExpr(Argument, ACtx);
+    if not (Value.Typ in [dtInt32, dtInt64, dtSingle, dtDouble]) then
+      raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+        secIllegalExpression, []);
+    if Value.Typ = Target then begin
+      AsmResult := Value;
+      exit;
+    end;
+    AsmResult := TTopazIRData.Create(Target);
+    ACtx.ReserveItem(AsmResult);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, AsmResult, Value));
+    ACtx.FreeItem(Value);
+  end;
 
   procedure AnalyzePack;
   var
@@ -1300,7 +1525,24 @@ var
       ACtx.FreeItem(RData);
     end;
 
+  var
+    LeftArgument, RightArgument: TTopazExpression;
+    Wide: Boolean;
+    Last: TTopazIRInstruction;
   begin
+    if IsComparison(Binary.Operation.Kind) and
+       UnsignedOperands(AExpr, LeftArgument, RightArgument, Wide) then begin
+      LData := CompileUnsigned(LeftArgument, Wide);
+      RData := CompileUnsigned(RightArgument, Wide);
+      AnalyzeComparison;
+      Last := ACtx.Instructions[ACtx.Instructions.Size - 1];
+      Last.Unsigned := True;
+      ACtx.Instructions[ACtx.Instructions.Size - 1] := Last;
+      ACtx.FreeItem(LData);
+      ACtx.FreeItem(RData);
+      exit;
+    end;
+
     LData := CompileExpr(Binary.Left, ACtx);
 
     if (Binary.Operation.Kind in [stkAnd, stkOr]) and
@@ -2021,6 +2263,8 @@ var
   end;
 
 begin
+  if AnalyzeAsmLength or AnalyzeCast then
+    exit(AsmResult);
   FillChar(Result, SizeOf(Result), 0);
 
   if not Assigned(AExpr) then
@@ -2063,6 +2307,8 @@ begin
           TTopazCallExpression(AExpr).Callee).Identifier.Term) =
             'MATRIXMULTIPLY')) then
         AnalyzeGPUIntrinsic
+      else if IsNamedCall(AExpr, ACtx) then
+        Result := CompileNamedCall(AExpr, ACtx)
       else
         AnalyzeArrayCall;
     ekComplexAssignment:
@@ -2130,6 +2376,72 @@ var
       PatchJump(LoopContext.BreakJumps[Index], ABreakTarget);
     for Index := 0 to High(LoopContext.ContinueJumps) do
       PatchJump(LoopContext.ContinueJumps[Index], AContinueTarget);
+  end;
+
+  function CompileAsmStatement(AExpr: TTopazExpression): Boolean;
+  var
+    Name: UnicodeString;
+    Arguments: TTopazExpressions;
+    Condition, Zero: TTopazIRData;
+    First, Total, K, J: SizeInt;
+
+    function LabelArgument(AIndex: SizeInt): SizeInt;
+    begin
+      Result := StrToInt64(String(TTopazXLiteralExpression(Arguments[AIndex]).Identifier.Term));
+    end;
+
+    procedure AddJump(AID: SizeInt);
+    begin
+      SetLength(FAsmJumps, Length(FAsmJumps) + 1);
+      FAsmJumps[High(FAsmJumps)].ID := AID;
+      FAsmJumps[High(FAsmJumps)].Position := ACtx.Instructions.Size;
+    end;
+
+  begin
+    Result := False;
+    if (AExpr.Kind <> ekCall) or TTopazCallExpression(AExpr).ArrayStyled or
+       (TTopazCallExpression(AExpr).Callee.Kind <> ekVarConst) then
+      exit;
+    Name := TopazUpperCase(TTopazVarConstExpression(TTopazCallExpression(AExpr).Callee).Identifier.Term);
+    if Copy(Name, 1, 5) <> '__ASM' then
+      exit;
+    Arguments := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements;
+
+    if Name = '__ASMLABEL' then begin
+      SetLength(FAsmLabels, Length(FAsmLabels) + 1);
+      FAsmLabels[High(FAsmLabels)].ID := LabelArgument(0);
+      FAsmLabels[High(FAsmLabels)].Position := ACtx.Instructions.Size;
+    end else if Name = '__ASMJUMP' then begin
+      AddJump(LabelArgument(0));
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opJump));
+    end else if Name = '__ASMJUMPIF' then begin
+      Condition := CompileExpr(Arguments[1], ACtx);
+      if Condition.Typ <> dtBoolean then
+        raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secCustom,
+          [TopazMessage(tmNativeConditionsRequireAScalarBooleanExpression)]);
+      Zero := TTopazIRData.Create(dtBoolean, dlImmediate, 0);
+      AddJump(LabelArgument(0));
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opJumpNotEqual,
+        Default(TTopazIRData), Condition, Zero));
+      ACtx.FreeItem(Condition);
+    end else if Name = '__ASMEND' then begin
+      First := LabelArgument(0);
+      Total := LabelArgument(1);
+      for K := High(FAsmJumps) downto 0 do
+        if (FAsmJumps[K].ID >= First) and (FAsmJumps[K].ID < First + Total) then begin
+          for J := High(FAsmLabels) downto 0 do
+            if FAsmLabels[J].ID = FAsmJumps[K].ID then begin
+              PatchJump(FAsmJumps[K].Position, FAsmLabels[J].Position);
+              break;
+            end;
+          Delete(FAsmJumps, K, 1);
+        end;
+      for J := High(FAsmLabels) downto 0 do
+        if (FAsmLabels[J].ID >= First) and (FAsmLabels[J].ID < First + Total) then
+          Delete(FAsmLabels, J, 1);
+    end else
+      exit;
+    Result := True;
   end;
 
   procedure CompileLoopControl(AControl: TTopazLoopControlStatement;
@@ -2269,7 +2581,8 @@ var
   var
     Variable: TTopazIRVariable;
   begin
-    if AExpr.Kind = ekVarConst then begin
+    if (AExpr.Kind = ekVarConst) and (not KernelScope or
+       ACtx.HasVar(TTopazVarConstExpression(AExpr).Identifier.Term)) then begin
       Variable := ACtx.GetVar(TTopazVarConstExpression(AExpr).Identifier.Term, AExpr);
       Result := Variable.Data;
     end else
@@ -2589,7 +2902,8 @@ begin
       for i := 0 to TTopazPackStatement(AStmt).Statements.Count - 1 do
         CompileBlock(TTopazPackStatement(AStmt).Statements[i], ACtx);
     skExpression:
-      CompileExpr(TTopazExpressionStatement(AStmt).Expression, ACtx);
+      if not CompileAsmStatement(TTopazExpressionStatement(AStmt).Expression) then
+        CompileExpr(TTopazExpressionStatement(AStmt).Expression, ACtx);
     skYield:
       CompileYield(TTopazYieldStatement(AStmt));
     skForeach:
@@ -2839,6 +3153,15 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
 
   function GetExpressionKind(const AEx: TTopazExpression): TTopazIRDataType; forward;
 
+  function GetNameKind(const AEx: TTopazExpression): TTopazIRDataType;
+  var
+    Data: TTopazIRData;
+  begin
+    if GetConstantValue(AEx, ACtx, Data) then
+      exit(Data.Typ);
+    Result := ACtx.GetVar(TTopazVarConstExpression(AEx).Identifier.Term, AEx).Data.Typ;
+  end;
+
   function GetExternalKind(const AEx: TTopazExpression): TTopazIRDataType;
   var
     Address: Pointer;
@@ -2895,13 +3218,17 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
   end;
 
   function GetExpressionKind(const AEx: TTopazExpression): TTopazIRDataType;
+  var
+    Argument: TTopazExpression;
   begin
+    if IRCastCall(AEx, Result, Argument) then
+      exit;
     case AEx.Kind of
       ekLiteral:
         Result := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(
           TTopazXLiteralExpression(AEx).ObjectPtr)));
       ekVarConst:
-        Result := ACtx.GetVar(TTopazVarConstExpression(AEx).Identifier.Term, AEx).Data.Typ;
+        Result := GetNameKind(AEx);
       ekUnary:
         Result := GetExpressionKind(TTopazUnaryExpression(AEx).Operand);
       ekBinary:
@@ -2927,6 +3254,8 @@ function TTopazIRCompiler.GetExpressionDataType(const AExpr: TTopazExpression;
           (TopazUpperCase(TTopazRetrieveExpression(TTopazCallExpression(
           AEx).Callee).Identifier.Term) = 'SIZE') then
           Result := dtInt32
+        else if IsNamedCall(AEx, ACtx) then
+          Result := NamedCallType(AEx, ACtx)
         else
           Result := dtInvalid;
       ekEnhancedString:
@@ -2994,16 +3323,15 @@ end;
 function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
   const ACtx: TTopazIRFunctionContext; out AData: TTopazIRData): Boolean;
 
-  procedure AnalyzeLiteral;
+  procedure AnalyzeObject(AObject: Pointer);
   var
-    Lit: TTopazXLiteralExpression absolute AExpr;
     LData: Pointer;
   begin
     Result := True;
-    LData := FVM.GetObjectDataPtr(Lit.ObjectPtr);
+    LData := FVM.GetObjectDataPtr(AObject);
 
     AData.Ref := False;
-    AData.Typ := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(Lit.ObjectPtr)));
+    AData.Typ := ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(AObject)));
     AData.Loc := dlImmediate;
 
     case AData.Typ of
@@ -3042,6 +3370,24 @@ function TTopazIRCompiler.GetConstantValue(const AExpr: TTopazExpression;
       else
         Result := False;
     end;
+  end;
+
+  procedure AnalyzeConstant;
+  var
+    Name: UnicodeString;
+    Value: Pointer;
+  begin
+    if not KernelScope then
+      exit;
+    Name := TTopazVarConstExpression(AExpr).Identifier.Term;
+    if ACtx.HasVar(Name) then
+      exit;
+    Value := FEmitter.KernelConstant(Name, FModuleID);
+    if Assigned(Value) and
+       (ObjectKindToIR(TTopazObjectKind(FVM.GetObjectKind(Value))) in
+         [dtInt8, dtInt16, dtInt32, dtInt64, dtUInt8, dtUInt16, dtUInt32,
+          dtUInt64, dtSingle, dtDouble, dtBoolean]) then
+      AnalyzeObject(Value);
   end;
 
   procedure AnalyzeUnary;
@@ -3320,12 +3666,478 @@ begin
 
   case AExpr.Kind of
     ekLiteral:
-      AnalyzeLiteral;
+      AnalyzeObject(TTopazXLiteralExpression(AExpr).ObjectPtr);
+    ekVarConst:
+      AnalyzeConstant;
     ekUnary:
       AnalyzeUnary;
     ekBinary:
       AnalyzeBinary;
 
+  end;
+end;
+
+function TTopazIRCompiler.KernelScope: Boolean;
+begin
+  Result := FKernel or (not Assigned(FLoop) and Assigned(FEmitter) and
+    FEmitter.KernelNative);
+end;
+
+function TTopazIRCompiler.IsNamedCall(const AExpr: TTopazExpression;
+  const ACtx: TTopazIRFunctionContext): Boolean;
+var
+  Call: TTopazCallExpression;
+begin
+  Result := False;
+  if not KernelScope or (AExpr.Kind <> ekCall) then
+    exit;
+  Call := TTopazCallExpression(AExpr);
+  Result := not Call.ArrayStyled and (Call.Callee.Kind = ekVarConst) and
+    not ACtx.HasVar(TTopazVarConstExpression(Call.Callee).Identifier.Term);
+end;
+
+function TTopazIRCompiler.CallArguments(
+  ACall: TTopazCallExpression): TTopazExpressions;
+begin
+  Result := nil;
+  if not Assigned(ACall.Arguments) then
+    exit;
+  if ACall.Arguments.Kind = ekPack then
+    Result := TTopazPackExpression(ACall.Arguments).Elements;
+end;
+
+function TTopazIRCompiler.IntrinsicType(const AName: UnicodeString;
+  const AKinds: array of TTopazIRDataType): TTopazIRDataType;
+var
+  I: SizeInt;
+  Singles, Doubles, Longs: SizeInt;
+begin
+  Result := dtInvalid;
+  if Length(AKinds) = 0 then
+    exit;
+  Singles := 0;
+  Doubles := 0;
+  Longs := 0;
+  for I := 0 to High(AKinds) do
+    case AKinds[I] of
+      dtSingle: Inc(Singles);
+      dtDouble: Inc(Doubles);
+      dtInt64: Inc(Longs);
+      dtInt32: ;
+      else
+        exit;
+    end;
+  if (AName = 'MIN') or (AName = 'MAX') then begin
+    if Singles = Length(AKinds) then
+      exit(dtSingle);
+    if Singles + Doubles > 0 then
+      exit(dtDouble);
+    if Longs > 0 then
+      exit(dtInt64);
+    exit(dtInt32);
+  end;
+  if Length(AKinds) <> 1 then
+    exit;
+  if AName = 'ABS' then begin
+    if Singles + Doubles = 0 then
+      Result := dtInt64;
+  end else if AName = 'SIGN' then
+    Result := dtInt32
+  else if (AName = 'FLOOR') or (AName = 'CEILING') or (AName = 'TRUNCATE') then
+    Result := dtInt64
+  else if Singles = 1 then
+    Result := dtSingle
+  else
+    Result := dtDouble;
+end;
+
+function IRMathFunction(const AName: UnicodeString;
+  out AFunction: TTopazGPUMathFunction): Boolean;
+const
+  Names: array[TTopazGPUMathFunction] of UnicodeString = ('FABS', 'SQRT',
+    'EXP', 'LN', 'LOG2', 'LOG10', 'SIN', 'COS', 'TAN', 'ARCSIN', 'ARCCOS',
+    'ARCTAN', 'SINH', 'COSH', 'TANH');
+var
+  Candidate: TTopazGPUMathFunction;
+begin
+  Result := False;
+  AFunction := gmfAbs;
+  if AName = 'LOG' then begin
+    AFunction := gmfLog10;
+    exit(True);
+  end;
+  for Candidate := Low(TTopazGPUMathFunction) to High(TTopazGPUMathFunction) do
+    if Names[Candidate] = AName then begin
+      AFunction := Candidate;
+      exit(True);
+    end;
+end;
+
+function TTopazIRCompiler.NamedCallType(const AExpr: TTopazExpression;
+  const ACtx: TTopazIRFunctionContext): TTopazIRDataType;
+var
+  Call: TTopazCallExpression;
+  Arguments: TTopazExpressions;
+  Kinds: array of TTopazIRDataType;
+  Declaration: TTopazFuncDeclStatement;
+  DeclarationModule: UInt32;
+  Intrinsic: UnicodeString;
+  SavedModule: SizeInt;
+  I: SizeInt;
+begin
+  Result := dtInvalid;
+  Call := TTopazCallExpression(AExpr);
+  if not FEmitter.KernelFunction(
+    TTopazVarConstExpression(Call.Callee).Identifier.Term, FModuleID,
+    Declaration, DeclarationModule, Intrinsic) then
+    exit;
+  if Intrinsic <> '' then begin
+    Arguments := CallArguments(Call);
+    Kinds := nil;
+    if Assigned(Arguments) then begin
+      SetLength(Kinds, Arguments.Count);
+      for I := 0 to High(Kinds) do
+        Kinds[I] := GetExpressionDataType(Arguments[I], ACtx);
+    end else if Assigned(Call.Arguments) then
+      Kinds := [GetExpressionDataType(Call.Arguments, ACtx)];
+    exit(IntrinsicType(Intrinsic, Kinds));
+  end;
+  SavedModule := FModuleID;
+  FModuleID := DeclarationModule;
+  try
+    Result := GetTypeKind(Declaration.Prototype.ReturnType);
+  finally
+    FModuleID := SavedModule;
+  end;
+end;
+
+function TTopazIRCompiler.CompileNamedCall(const AExpr: TTopazExpression;
+  const ACtx: TTopazIRFunctionContext): TTopazIRData;
+var
+  Declaration: TTopazFuncDeclStatement;
+  DeclarationModule: UInt32;
+  Intrinsic: UnicodeString;
+begin
+  if not FEmitter.KernelFunction(TTopazVarConstExpression(
+    TTopazCallExpression(AExpr).Callee).Identifier.Term, FModuleID,
+    Declaration, DeclarationModule, Intrinsic) then
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+      secIllegalExpression, []);
+  if Intrinsic <> '' then
+    Result := CompileIntrinsic(AExpr, Intrinsic, ACtx)
+  else
+    Result := CompileInline(AExpr, Declaration, DeclarationModule, ACtx);
+end;
+
+function TTopazIRCompiler.CompileIntrinsic(const AExpr: TTopazExpression;
+  const AName: UnicodeString;
+  const ACtx: TTopazIRFunctionContext): TTopazIRData;
+var
+  Call: TTopazCallExpression;
+  Arguments: TTopazExpressions;
+  Values: array of TTopazIRData;
+  Kinds: array of TTopazIRDataType;
+  Target, Operand: TTopazIRDataType;
+  MathFunction: TTopazGPUMathFunction;
+  Truncated, Back: TTopazIRData;
+  I, Jump: SizeInt;
+
+  function NewTemp(AType: TTopazIRDataType): TTopazIRData;
+  begin
+    Result := TTopazIRData.Create(AType);
+    ACtx.ReserveItem(Result);
+  end;
+
+  function Immediate(AType: TTopazIRDataType; AValue: Int64): TTopazIRData;
+  begin
+    Result := TTopazIRData.Create(AType, dlImmediate, UInt64(AValue));
+  end;
+
+  procedure Convert(var AData: TTopazIRData; AType: TTopazIRDataType);
+  var
+    Converted: TTopazIRData;
+  begin
+    if AData.Typ = AType then
+      exit;
+    Converted := NewTemp(AType);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Converted, AData));
+    ACtx.FreeItem(AData);
+    AData := Converted;
+  end;
+
+  function SkipWhen(ACode: TTopazIROpCode; const ALeft, ARight: TTopazIRData): SizeInt;
+  begin
+    Result := ACtx.Instructions.Size;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(ACode,
+      Default(TTopazIRData), ALeft, ARight));
+  end;
+
+  procedure Land(AIndex: SizeInt);
+  var
+    Instruction: TTopazIRInstruction;
+  begin
+    Instruction := ACtx.Instructions[AIndex];
+    Instruction.Dest.Imm := ACtx.Instructions.Size;
+    ACtx.Instructions[AIndex] := Instruction;
+  end;
+
+  procedure Fail;
+  begin
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+      secIllegalExpression, []);
+  end;
+
+begin
+  Call := TTopazCallExpression(AExpr);
+  Arguments := CallArguments(Call);
+  Values := nil;
+  if Assigned(Arguments) then begin
+    SetLength(Values, Arguments.Count);
+    for I := 0 to High(Values) do
+      Values[I] := CompileExpr(Arguments[I], ACtx);
+  end else if Assigned(Call.Arguments) then
+    Values := [CompileExpr(Call.Arguments, ACtx)];
+  SetLength(Kinds, Length(Values));
+  for I := 0 to High(Values) do
+    Kinds[I] := Values[I].Typ;
+  Target := IntrinsicType(AName, Kinds);
+  if Target = dtInvalid then
+    Fail;
+
+  if (AName = 'MIN') or (AName = 'MAX') then begin
+    for I := 0 to High(Values) do
+      Convert(Values[I], Target);
+    Result := NewTemp(Target);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result, Values[0]));
+    for I := 1 to High(Values) do begin
+      if AName = 'MIN' then
+        Jump := SkipWhen(opJumpGreaterEqual, Values[I], Result)
+      else
+        Jump := SkipWhen(opJumpLessEqual, Values[I], Result);
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result, Values[I]));
+      Land(Jump);
+    end;
+  end else if AName = 'ABS' then begin
+    Convert(Values[0], dtInt64);
+    Result := NewTemp(dtInt64);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result, Values[0]));
+    Jump := SkipWhen(opJumpGreaterEqual, Values[0], Immediate(dtInt64, 0));
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opNeg, Result, Values[0]));
+    Land(Jump);
+  end else if AName = 'SIGN' then begin
+    Operand := Values[0].Typ;
+    Result := NewTemp(dtInt32);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result,
+      Immediate(dtInt32, 0)));
+    Jump := SkipWhen(opJumpLessEqual, Values[0], Immediate(Operand, 0));
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result,
+      Immediate(dtInt32, 1)));
+    Land(Jump);
+    Jump := SkipWhen(opJumpGreaterEqual, Values[0], Immediate(Operand, 0));
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result,
+      Immediate(dtInt32, -1)));
+    Land(Jump);
+  end else if (AName = 'FLOOR') or (AName = 'CEILING') or
+    (AName = 'TRUNCATE') then begin
+    Operand := Values[0].Typ;
+    Result := NewTemp(dtInt64);
+    if Operand = dtInt64 then
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result, Values[0]))
+    else
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Result, Values[0]));
+    if (Operand in [dtSingle, dtDouble]) and (AName <> 'TRUNCATE') then begin
+      Truncated := NewTemp(dtInt64);
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Truncated, Result));
+      Back := NewTemp(Operand);
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Back, Truncated));
+      if AName = 'FLOOR' then begin
+        Jump := SkipWhen(opJumpGreaterEqual, Values[0], Back);
+        ACtx.Instructions.Add(TTopazIRInstruction.Create(opSub, Result,
+          Truncated, Immediate(dtInt64, 1)));
+      end else begin
+        Jump := SkipWhen(opJumpLessEqual, Values[0], Back);
+        ACtx.Instructions.Add(TTopazIRInstruction.Create(opAdd, Result,
+          Truncated, Immediate(dtInt64, 1)));
+      end;
+      Land(Jump);
+      ACtx.FreeItem(Truncated);
+      ACtx.FreeItem(Back);
+    end;
+  end else begin
+    if not FKernel or not IRMathFunction(AName, MathFunction) then
+      Fail;
+    Convert(Values[0], Target);
+    Result := NewTemp(Target);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opMath, Result, Values[0],
+      Immediate(dtInt32, Ord(MathFunction))));
+  end;
+
+  for I := 0 to High(Values) do
+    ACtx.FreeItem(Values[I]);
+end;
+
+function TTopazIRCompiler.CompileInline(const AExpr: TTopazExpression;
+  ADecl: TTopazFuncDeclStatement; AModuleID: UInt32;
+  const ACtx: TTopazIRFunctionContext): TTopazIRData;
+var
+  Call: TTopazCallExpression;
+  Arguments: TTopazExpressions;
+  Actual: array of TTopazExpression;
+  Values: array of TTopazIRData;
+  Types: array of TTopazIRDataType;
+  ReturnType, SavedReturnType: TTopazIRDataType;
+  Scope, Caller: TTopazIRVariables;
+  Iterator: specialize TTopazHashMap<UnicodeString, TTopazIRVariable,
+    TTopazHashMapStringFunction>.TTopazHashMapIterator;
+  Variable: TTopazIRVariable;
+  SavedExits: array of SizeInt;
+  SavedLoops: array of TTopazIRLoopContext;
+  Patch: TTopazIRInstruction;
+  SavedModule: SizeInt;
+  Count, I: SizeInt;
+
+  procedure Fail;
+  begin
+    raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos,
+      secIllegalExpression, []);
+  end;
+
+  procedure Convert(var AData: TTopazIRData; AType: TTopazIRDataType);
+  var
+    Converted: TTopazIRData;
+  begin
+    if AData.Typ = AType then
+      exit;
+    if not (((AData.Typ = dtInt32) and (AType in [dtInt64, dtDouble])) or
+       ((AData.Typ = dtInt64) and (AType = dtDouble)) or
+       ((AData.Typ = dtSingle) and (AType = dtDouble))) then
+      Fail;
+    Converted := TTopazIRData.Create(AType);
+    ACtx.ReserveItem(Converted);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opCnv, Converted, AData));
+    ACtx.FreeItem(AData);
+    AData := Converted;
+  end;
+
+begin
+  for I := 0 to High(FInlined) do
+    if FInlined[I] = ADecl then
+      Fail;
+  if Length(FInlined) >= 16 then
+    Fail;
+
+  Call := TTopazCallExpression(AExpr);
+  Arguments := CallArguments(Call);
+  Actual := nil;
+  if Assigned(Arguments) then begin
+    SetLength(Actual, Arguments.Count);
+    for I := 0 to High(Actual) do
+      Actual[I] := Arguments[I];
+  end else if Assigned(Call.Arguments) then
+    Actual := [Call.Arguments];
+  Count := ADecl.Prototype.Params.Count;
+  if Length(Actual) > Count then
+    Fail;
+
+  SetLength(Types, Count);
+  SavedModule := FModuleID;
+  FModuleID := AModuleID;
+  try
+    for I := 0 to Count - 1 do begin
+      if ADecl.Prototype.Params[I].ParamRefType = prfRef then
+        Fail;
+      Types[I] := GetTypeKind(ADecl.Prototype.Params[I].ParamXType);
+    end;
+    ReturnType := GetTypeKind(ADecl.Prototype.ReturnType);
+  finally
+    FModuleID := SavedModule;
+  end;
+  if ReturnType in IR_DATATYPE_ARRAYS then
+    Fail;
+
+  SetLength(Values, Count);
+  for I := 0 to Count - 1 do begin
+    if Types[I] in IR_DATATYPE_ARRAYS then begin
+      if (I > High(Actual)) or (Actual[I].Kind <> ekVarConst) then
+        Fail;
+      Values[I] := ACtx.GetVar(
+        TTopazVarConstExpression(Actual[I]).Identifier.Term, Actual[I]).Data;
+      if Values[I].Typ <> Types[I] then
+        Fail;
+      continue;
+    end;
+    if I <= High(Actual) then
+      Values[I] := CompileExpr(Actual[I], ACtx)
+    else begin
+      if not Assigned(ADecl.Prototype.Params[I].DefaultValue) then
+        Fail;
+      SavedModule := FModuleID;
+      FModuleID := AModuleID;
+      try
+        Values[I] := CompileExpr(ADecl.Prototype.Params[I].DefaultValue, ACtx);
+      finally
+        FModuleID := SavedModule;
+      end;
+    end;
+    Convert(Values[I], Types[I]);
+  end;
+
+  Result := TTopazIRData.Create(ReturnType);
+  ACtx.ReserveItem(Result);
+
+  SavedModule := FModuleID;
+  SavedReturnType := ACtx.ReturnType;
+  SavedExits := FExitJumps;
+  SavedLoops := FLoopContexts;
+  FModuleID := AModuleID;
+  ACtx.ReturnType := ReturnType;
+  FExitJumps := nil;
+  FLoopContexts := nil;
+  Insert(ADecl, FInlined, Length(FInlined));
+  Scope := TTopazIRVariables.Create;
+  Caller := ACtx.SwapVariables(Scope);
+  try
+    ACtx.NewVar('RESULT', ReturnType, nil);
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore,
+      ACtx.GetVar('RESULT', ADecl).Data,
+      TTopazIRData.Create(ReturnType, dlImmediate, 0)));
+    for I := 0 to Count - 1 do begin
+      if Types[I] in IR_DATATYPE_ARRAYS then begin
+        Variable := Default(TTopazIRVariable);
+        Variable.Name := TopazUpperCase(ADecl.Prototype.Params[I].Name.Term);
+        Variable.Data := Values[I];
+        ACtx.Variables[Variable.Name] := Variable;
+        continue;
+      end;
+      if not ACtx.NewVar(ADecl.Prototype.Params[I].Name.Term, Types[I], nil) then
+        Fail;
+      ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore,
+        ACtx.GetVar(ADecl.Prototype.Params[I].Name.Term, ADecl).Data, Values[I]));
+      ACtx.FreeItem(Values[I]);
+    end;
+    CompileBlock(ADecl.Body, ACtx);
+    for I := 0 to High(FExitJumps) do begin
+      Patch := ACtx.Instructions[FExitJumps[I]];
+      Patch.Dest.Imm := ACtx.Instructions.Size;
+      ACtx.Instructions[FExitJumps[I]] := Patch;
+    end;
+    ACtx.Instructions.Add(TTopazIRInstruction.Create(opStore, Result,
+      ACtx.GetVar('RESULT', ADecl).Data));
+    Iterator := ACtx.Variables.First;
+    while Iterator.IsPresent do begin
+      Variable := Iterator.Node^.Value;
+      if not (Variable.Data.Typ in IR_DATATYPE_ARRAYS) then
+        ACtx.FreeItem(Variable.Data);
+      Iterator.Next;
+    end;
+  finally
+    ACtx.SwapVariables(Caller);
+    Scope.Free;
+    SetLength(FInlined, Length(FInlined) - 1);
+    FLoopContexts := SavedLoops;
+    FExitJumps := SavedExits;
+    ACtx.ReturnType := SavedReturnType;
+    FModuleID := SavedModule;
   end;
 end;
 

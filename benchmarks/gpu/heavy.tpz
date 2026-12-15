@@ -24,6 +24,31 @@ function F_native(Values: array of Integer): Integer;
   end;
 end;
 
+@Assembly
+function F_asm(Values: array of Integer): Integer;
+    len     w1, [Values]
+    mov     w2, #0
+    mov     w3, #0
+  outer:
+    cmp     w2, w1
+    b.ge    done
+    ldr     w4, [Values, w2]
+    mov     w5, #0
+  inner:
+    mul     w4, w4, #31
+    add     w4, w4, w5
+    srem    w4, w4, #100003
+    inc     w5
+    cmp     w5, #200
+    b.lt    inner
+    srem    w6, w4, #7
+    add     w3, w3, w6
+    inc     w2
+    b       outer
+  done:
+    mov     w0, w3
+end;
+
 var Data: array of Integer;
 for var J := 0..65535 do
   Data.Add(J mod 97);
@@ -32,6 +57,11 @@ var Start := System.MonoTime();
 for var J := 1..5 do
   Native := F_native(Data);
 PrintLine('native|', Native, '|', (System.MonoTime() - Start) div 5);
+var Assembled := F_asm(Data);
+Start := System.MonoTime();
+for var J := 1..5 do
+  Assembled := F_asm(Data);
+PrintLine('asm|', Assembled, '|', (System.MonoTime() - Start) div 5);
 var Items := F_gpu(Data);
 Start := System.MonoTime();
 for var J := 1..5 do

@@ -49,6 +49,48 @@ function F_native(Pixels: array of Integer): Integer;
   end;
 end;
 
+@Assembly
+function F_asm(Pixels: array of Integer): Integer;
+    len     w1, [Pixels]
+    mov     w2, #0
+    mov     w3, #0
+  pixels:
+    cmp     w2, w1
+    b.ge    done
+    ldr     w4, [Pixels, w2]
+    srem    w5, w4, #512
+    mul     w5, w5, #24
+    sub     w5, w5, #8192
+    sdiv    w6, w4, #512
+    mul     w6, w6, #24
+    sub     w6, w6, #4608
+    mov     w7, #0
+    mov     w8, #0
+    mov     w9, #0
+  steps:
+    mul     w10, w7, w7
+    mul     w11, w8, w8
+    add     w12, w10, w11
+    cmp     w12, #67108864
+    b.gt    skip
+    sub     w13, w10, w11
+    sdiv    w13, w13, #4096
+    add     w13, w13, w5
+    mul     w8, w7, w8
+    sdiv    w8, w8, #2048
+    add     w8, w8, w6
+    mov     w7, w13
+    inc     w3
+  skip:
+    inc     w9
+    cmp     w9, #200
+    b.lt    steps
+    inc     w2
+    b       pixels
+  done:
+    mov     w0, w3
+end;
+
 var Data: array of Integer;
 for var J := 0..196607 do
   Data.Add(J);
@@ -57,6 +99,11 @@ var Start := System.MonoTime();
 for var J := 1..5 do
   Native := F_native(Data);
 PrintLine('native|', Native, '|', (System.MonoTime() - Start) div 5);
+var Assembled := F_asm(Data);
+Start := System.MonoTime();
+for var J := 1..5 do
+  Assembled := F_asm(Data);
+PrintLine('asm|', Assembled, '|', (System.MonoTime() - Start) div 5);
 var Items := F_gpu(Data);
 Start := System.MonoTime();
 for var J := 1..5 do

@@ -1,0 +1,12 @@
+package UnitTest;
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'Unit testing framework: attribute fixtures, fluent assertions, spies, parameterized tests, filtering and console, TAP, JSON and JUnit reports';
+  readme := 'README.md';
+  category := 'Tools';
+  keywords := 'test', 'unit', 'testing', 'assert', 'junit', 'tap';
+
+  contains := '.';
+end.

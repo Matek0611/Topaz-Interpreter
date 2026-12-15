@@ -204,7 +204,7 @@ end;
 
 {** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed. *}
 function UnregisterThemed(AKey: Integer);
-  var I := ThemedKeys.Size() - 1;
+  var I: Integer := ThemedKeys.Size() - 1;
   while I >= 0 do begin
     if ThemedKeys[I] = AKey then begin
       ThemedKeys.Remove(I);

@@ -1,0 +1,140 @@
+module Reporters;
+
+use Core.Text(Length, Copy, CharCode, FromCharCode);
+use Core.Json(Quote);
+use UnitTest.Results(TestResult, TestReport);
+
+function Paint(AText: String, ACode: String, AColor: Boolean): String;
+  Result := AText;
+  if AColor then Result := FromCharCode(27) + '[' + ACode + 'm' + AText + FromCharCode(27) + '[0m';
+end;
+
+{** One console line for a finished test, followed by its message. *}
+function ResultLine(AResult: auto, AColor: Boolean): String;
+  var Mark := Paint('PASS', '32', AColor);
+  if AResult.Status = 'failed' then Mark := Paint('FAIL', '31', AColor)
+  else if AResult.Status = 'error' then Mark := Paint('ERR ', '31;1', AColor)
+  else if AResult.Status = 'skipped' then Mark := Paint('SKIP', '33', AColor);
+  Result := '  ' + Mark + ' ' + AResult.Name;
+  if AResult.Status <> 'skipped' then Result := Result + Paint(' (' + String(AResult.Duration) + ' ms)', '90', AColor);
+  if AResult.Text <> '' then Result := Result + FromCharCode(10) + '       ' + AResult.Text;
+end;
+
+{** Failure list and totals printed at the end of a run. *}
+function Summary(AReport: auto, AColor: Boolean): String;
+  var Line := FromCharCode(10);
+  Result := '';
+  if not AReport.Succeeded() then begin
+    Result := Line + Paint('Failures:', '31;1', AColor) + Line;
+    for var Item in AReport.Results do
+      if (Item.Status = 'failed') or (Item.Status = 'error') then
+        Result := Result + '  ' + Item.Suite + ' > ' + Item.Name + Line + '    ' + Item.Text + Line;
+  end;
+  var Verdict := Paint('OK', '32;1', AColor);
+  if not AReport.Succeeded() then Verdict := Paint('FAILED', '31;1', AColor);
+  Result := Result + Line + Verdict + '  ' + String(AReport.Total) + ' tests, ' + String(AReport.Passed) + ' passed, ' + String(AReport.Failed) + ' failed, ' + String(AReport.Errors) + ' errors, ' + String(AReport.Skipped) + ' skipped in ' + String(AReport.Duration) + ' ms';
+  if AReport.Seed <> 0 then Result := Result + Line + 'Shuffled with seed ' + String(AReport.Seed);
+end;
+
+function OneLine(AText: String): String;
+  Result := '';
+  for var I := 0..Length(AText) - 1 do begin
+    var Code := CharCode(AText, I);
+    if (Code = 10) or (Code = 13) then Result := Result + ' ' else Result := Result + Copy(AText, I, 1);
+  end;
+end;
+
+{** Test Anything Protocol, version 13. *}
+function TapText(AReport: auto): String;
+  var Line := FromCharCode(10);
+  Result := 'TAP version 13' + Line + '1..' + String(AReport.Total);
+  var Number := 0;
+  for var Item in AReport.Results do begin
+    Number += 1;
+    var Title := OneLine(Item.Suite + ' > ' + Item.Name);
+    if (Item.Status = 'failed') or (Item.Status = 'error') then
+      Result := Result + Line + 'not ok ' + String(Number) + ' - ' + Title + Line + '# ' + OneLine(Item.Text)
+    else begin
+      Result := Result + Line + 'ok ' + String(Number) + ' - ' + Title;
+      if Item.Status = 'skipped' then Result := Result + ' # SKIP ' + OneLine(Item.Text);
+    end;
+  end;
+end;
+
+{** The whole report as one JSON object. *}
+function JsonText(AReport: auto): String;
+  Result := '{"total":' + String(AReport.Total) + ',"passed":' + String(AReport.Passed) + ',"failed":' + String(AReport.Failed) + ',"errors":' + String(AReport.Errors) + ',"skipped":' + String(AReport.Skipped) + ',"durationMs":' + String(AReport.Duration) + ',"seed":' + String(AReport.Seed) + ',"tests":[';
+  var First := True;
+  for var Item in AReport.Results do begin
+    if not First then Result := Result + ',';
+    First := False;
+    Result := Result + '{"suite":' + Quote(Item.Suite) + ',"name":' + Quote(Item.Name) + ',"status":' + Quote(Item.Status) + ',"message":' + Quote(Item.Text) + ',"durationMs":' + String(Item.Duration) + '}';
+  end;
+  Result := Result + ']}';
+end;
+
+function XmlEscape(AText: String): String;
+  Result := '';
+  for var I := 0..Length(AText) - 1 do begin
+    var Code := CharCode(AText, I);
+    if Code = 38 then Result := Result + '&amp;'
+    else if Code = 60 then Result := Result + '&lt;'
+    else if Code = 62 then Result := Result + '&gt;'
+    else if Code = 34 then Result := Result + '&quot;'
+    else if (Code = 9) or (Code = 10) or (Code = 13) then Result := Result + '&#' + String(Code) + ';'
+    else if Code >= 32 then Result := Result + Copy(AText, I, 1);
+  end;
+end;
+
+function Seconds(AMilliseconds: Integer): String;
+  var Fraction := String(1000 + AMilliseconds mod 1000);
+  Result := String(AMilliseconds div 1000) + '.' + Copy(Fraction, 1, 3);
+end;
+
+function SuiteXml(AName: String, AItems: array of auto): String;
+  var Line := FromCharCode(10);
+  var Failures := 0;
+  var Errors := 0;
+  var Skipped := 0;
+  var Spent := 0;
+  var Body := '';
+  for var Item in AItems do begin
+    Spent += Item.Duration;
+    var Head := '    <testcase classname="' + XmlEscape(AName) + '" name="' + XmlEscape(Item.Name) + '" time="' + Seconds(Item.Duration) + '"';
+    if Item.Status = 'passed' then
+      Body := Body + Head + '/>' + Line
+    else begin
+      var Element := 'skipped';
+      if Item.Status = 'failed' then begin
+        Element := 'failure';
+        Failures += 1;
+      end else if Item.Status = 'error' then begin
+        Element := 'error';
+        Errors += 1;
+      end else
+        Skipped += 1;
+      Body := Body + Head + '>' + Line + '      <' + Element + ' message="' + XmlEscape(Item.Text) + '"/>' + Line + '    </testcase>' + Line;
+    end;
+  end;
+  Result := '  <testsuite name="' + XmlEscape(AName) + '" tests="' + String(AItems.Size()) + '" failures="' + String(Failures) + '" errors="' + String(Errors) + '" skipped="' + String(Skipped) + '" time="' + Seconds(Spent) + '">' + Line + Body + '  </testsuite>' + Line;
+end;
+
+{** JUnit XML, the format most continuous integration servers read. *}
+function JUnitText(AReport: auto): String;
+  var Line := FromCharCode(10);
+  Result := '<?xml version="1.0" encoding="UTF-8"?>' + Line + '<testsuites tests="' + String(AReport.Total) + '" failures="' + String(AReport.Failed) + '" errors="' + String(AReport.Errors) + '" skipped="' + String(AReport.Skipped) + '" time="' + Seconds(AReport.Duration) + '">' + Line;
+  var Names: array of String := [];
+  for var Item in AReport.Results do begin
+    var Known := False;
+    for var Name in Names do
+      if Name = Item.Suite then Known := True;
+    if not Known then Names.Add(Item.Suite);
+  end;
+  for var Name in Names do begin
+    var Items: array of auto := [];
+    for var Item in AReport.Results do
+      if Item.Suite = Name then Items.Add(Item);
+    Result := Result + SuiteXml(Name, Items);
+  end;
+  Result := Result + '</testsuites>' + Line;
+end;

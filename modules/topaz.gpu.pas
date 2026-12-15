@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Topaz GPU Functions Implementation
 }
@@ -103,6 +104,11 @@ type
   function KernelSourceSection(const ASource: String;
     ASection: Integer): String;
 
+type
+  TTopazGPUMathFunction = (gmfAbs, gmfSqrt, gmfExp, gmfLn, gmfLog2, gmfLog10,
+    gmfSin, gmfCos, gmfTan, gmfArcSin, gmfArcCos, gmfArcTan, gmfSinh, gmfCosh,
+    gmfTanh);
+
 const
   TOPAZ_GPU_KERNEL_ENTRYPOINT = 'TopazKernelMain';
   TOPAZ_GPU_SECTION_OPENCL = #10'//@@TOPAZ-OPENCL@@'#10;
@@ -110,12 +116,10 @@ const
 
 implementation
 
-{$ifdef Windows}
+{$if defined(Windows) or defined(Darwin)}
   uses Math;
 {$else}
-  {$ifndef Darwin}
-    uses Dynlibs, Process, Math;
-  {$endif}
+  uses Dynlibs, Process, Math;
 {$endif}
 
 procedure InitializeGPU; forward;
@@ -138,6 +142,7 @@ var
   GPUKernelCacheLock: TCriticalSection;
 
 {$ifdef Windows}
+  {$i inc/topaz.gpu.cpu.inc}
   {$i inc/topaz.gpu.d3d12.inc}
 {$else}
   {$ifdef Darwin}
@@ -145,9 +150,9 @@ var
   {$else}
     {$i inc/topaz.gpu.vulkan.inc}
     {$i inc/topaz.gpu.opencl.inc}
-    {$i inc/topaz.gpu.cpu.inc}
-    {$i inc/topaz.gpu.unix.inc}
   {$endif}
+  {$i inc/topaz.gpu.cpu.inc}
+  {$i inc/topaz.gpu.unix.inc}
 {$endif}
 
 function KernelSourceSection(const ASource: String;

@@ -23,6 +23,47 @@ function F_kernel(N: Integer): Double;
   for I := 0..N - 1 do
     Result += (I * 0.5) / (I + 1.0);
 end;
+var Seed: array of Double;
+for K := 0..99999 do
+  Seed.Add(K * 1.0);
+@Assembly
+function F_asm(N: Integer, Start: array of Double): Double;
+    and     w5, w0, #-2
+    ldr     v1.2d, [Start, #0]
+    mov     d10, #0.5
+    dup     v2.2d, d10
+    mov     d10, #1.0
+    dup     v3.2d, d10
+    mov     d10, #2.0
+    dup     v6.2d, d10
+    movi    v0.2d, #0
+    mov     w1, #0
+  vector:
+    cmp     w1, w5
+    b.ge    reduce
+    fmul    v4.2d, v1.2d, v2.2d
+    fadd    v5.2d, v1.2d, v3.2d
+    fdiv    v4.2d, v4.2d, v5.2d
+    fadd    v0.2d, v0.2d, v4.2d
+    fadd    v1.2d, v1.2d, v6.2d
+    add     w1, w1, #2
+    b       vector
+  reduce:
+    addv    d0, v0.2d
+  tail:
+    cmp     w1, w0
+    b.ge    done
+    cvt     d14, w1
+    mov     d12, #0.5
+    fmul    d15, d14, d12
+    mov     d13, #1.0
+    fadd    d16, d14, d13
+    fdiv    d15, d15, d16
+    fadd    d0, d0, d15
+    inc     w1
+    b       tail
+  done:
+end;
 var J: Integer;
 var R_interp := F_interp(100000);
 var S_interp := System.MonoTime();
@@ -42,3 +83,9 @@ for J := 1..20 do
   R_kernel := F_kernel(100000);
 var E_kernel := System.MonoTime() - S_kernel;
 PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));
+var R_asm := F_asm(100000, Seed);
+var S_asm := System.MonoTime();
+for J := 1..20 do
+  R_asm := F_asm(100000, Seed);
+var E_asm := System.MonoTime() - S_asm;
+PrintLine('asm|', String(R_asm), '|', String(E_asm));

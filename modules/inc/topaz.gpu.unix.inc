@@ -1,19 +1,38 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
+  {$ifdef Darwin}
+  TUnixBackend = (ubMetal, ubCPU);
+  {$else}
   TUnixBackend = (ubVulkan, ubOpenCL, ubCPU);
+  {$endif}
 
   { TUnixKernelData }
 
   TUnixKernelData = record
     SourceCode: String;
+    {$ifdef Darwin}
+    MetalData: Pointer;
+    {$else}
     VulkanData: Pointer;
     OpenCLData: Pointer;
+    {$endif}
     CPUProgram: TCPUProgram;
     Failed: array[TUnixBackend] of Boolean;
   end;
   PUnixKernelData = ^TUnixKernelData;
 
 const
+  {$ifdef Darwin}
+  UnixBackendNames: array[TUnixBackend] of String = ('metal', 'cpu');
+  {$else}
   UnixBackendNames: array[TUnixBackend] of String = ('vulkan', 'opencl', 'cpu');
+  {$endif}
 
 var
   UnixGPULock: TCriticalSection = nil;
@@ -49,12 +68,11 @@ begin
       Parts.Free;
     end;
   end;
-  if Length(UnixBackendOrder) = 0 then begin
-    SetLength(UnixBackendOrder, 3);
-    UnixBackendOrder[0] := ubVulkan;
-    UnixBackendOrder[1] := ubOpenCL;
-    UnixBackendOrder[2] := ubCPU;
-  end;
+  if Length(UnixBackendOrder) = 0 then
+    for Backend := Low(TUnixBackend) to High(TUnixBackend) do begin
+      SetLength(UnixBackendOrder, Length(UnixBackendOrder) + 1);
+      UnixBackendOrder[High(UnixBackendOrder)] := Backend;
+    end;
   for Backend := Low(TUnixBackend) to High(TUnixBackend) do
     UnixBackendState[Backend] := 0;
 end;
@@ -78,8 +96,12 @@ begin
   if UnixBackendState[ABackend] = 0 then begin
     try
       case ABackend of
+        {$ifdef Darwin}
+        ubMetal: EnsureMetalDevice;
+        {$else}
         ubVulkan: EnsureVulkanDevice;
         ubOpenCL: EnsureOpenCLDevice;
+        {$endif}
         else ;
       end;
       UnixBackendState[ABackend] := 1;
@@ -103,6 +125,25 @@ begin
   AShim.CompiledData := ACompiled;
 end;
 
+{$ifdef Darwin}
+procedure UnixRunMetal(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
+  AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Shim: TTopazGPUKernel;
+begin
+  Shim := TTopazGPUKernel.Create;
+  try
+    UnixPrepareShim(AKernel, Shim, AData^.SourceCode, 0, AData^.MetalData);
+    if UnixBackendDump and not Assigned(Shim.CompiledData) then
+      UnixReport('Metal source:' + LineEnding + Shim.SourceCode);
+    MetalCompileBackend(Shim);
+    AData^.MetalData := Shim.CompiledData;
+    MetalRunKernel(Shim, AInputBuffer, AOutputBuffer, AInputSize, AOutputSize);
+  finally
+    Shim.Free;
+  end;
+end;
+{$else}
 procedure UnixRunVulkan(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
   AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
@@ -111,6 +152,9 @@ begin
   Shim := TTopazGPUKernel.Create;
   try
     UnixPrepareShim(AKernel, Shim, AData^.SourceCode, 0, AData^.VulkanData);
+    if Shim.SourceCode = '' then
+      raise ETopazRuntimeError.Create(recKernel,
+        [TopazMessage(tmGPUKernelSourceIsEmpty)]);
     VulkanCompileBackend(Shim);
     AData^.VulkanData := Shim.CompiledData;
     VulkanRunKernel(Shim, AInputBuffer, AOutputBuffer, AInputSize, AOutputSize);
@@ -136,6 +180,8 @@ begin
     Shim.Free;
   end;
 end;
+
+{$endif}
 
 procedure UnixRunCPU(AKernel: TTopazGPUKernel; AData: PUnixKernelData;
   AInputBuffer, AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
@@ -171,8 +217,12 @@ begin
   end;
   New(Data);
   Data^.SourceCode := AKernel.SourceCode;
+  {$ifdef Darwin}
+  Data^.MetalData := nil;
+  {$else}
   Data^.VulkanData := nil;
   Data^.OpenCLData := nil;
+  {$endif}
   Data^.CPUProgram := nil;
   for Backend := Low(TUnixBackend) to High(TUnixBackend) do
     Data^.Failed[Backend] := False;
@@ -205,24 +255,32 @@ begin
         Continue;
       try
         case Backend of
+          {$ifdef Darwin}
+          ubMetal:
+            UnixRunMetal(AKernel, Data, AInputBuffer, AOutputBuffer,
+              AInputSize, AOutputSize);
+          {$else}
           ubVulkan:
             UnixRunVulkan(AKernel, Data, AInputBuffer, AOutputBuffer,
               AInputSize, AOutputSize);
           ubOpenCL:
             UnixRunOpenCL(AKernel, Data, AInputBuffer, AOutputBuffer,
               AInputSize, AOutputSize);
+          {$endif}
           ubCPU:
             UnixRunCPU(AKernel, Data, AInputBuffer, AOutputBuffer,
               AInputSize, AOutputSize);
         end;
         exit;
       except
+        {$ifndef Darwin}
         on E: EProcess do begin
           Data^.Failed[Backend] := True;
           UnixBackendState[Backend] := -1;
           LastError := UnixErrorText(E);
           UnixReport(UnixBackendNames[Backend] + ' failed: ' + LastError);
         end;
+        {$endif}
         on E: Exception do begin
           Data^.Failed[Backend] := True;
           LastError := UnixErrorText(E);
@@ -244,8 +302,12 @@ begin
   if not Assigned(AData) then
     exit;
   Data := PUnixKernelData(AData);
+  {$ifdef Darwin}
+  MetalFreeCompiledData(Data^.MetalData);
+  {$else}
   VulkanFreeCompiledData(Data^.VulkanData);
   OpenCLFreeCompiled(Data^.OpenCLData);
+  {$endif}
   Data^.CPUProgram.Free;
   Dispose(Data);
 end;
@@ -265,12 +327,18 @@ begin
   Result := 0;
   for I := 0 to High(UnixBackendOrder) do
     case UnixBackendOrder[I] of
+      {$ifdef Darwin}
+      ubMetal:
+        if UnixBackendUsable(ubMetal) then
+          exit(MetalGPUMemoryLimit);
+      {$else}
       ubVulkan:
         if UnixBackendUsable(ubVulkan) then
           exit(VulkanGPUMemoryLimit);
       ubOpenCL:
         if UnixBackendUsable(ubOpenCL) then
           exit(OpenCLGPUMemoryLimit);
+      {$endif}
       ubCPU:
         exit(SizeUInt(High(LongWord)));
     end;
@@ -284,7 +352,11 @@ end;
 
 procedure FinalizeGPU;
 begin
+  {$ifdef Darwin}
+  MetalFinalize;
+  {$else}
   OpenCLFinalize;
   VulkanFinalize;
+  {$endif}
   FreeAndNil(UnixGPULock);
 end;

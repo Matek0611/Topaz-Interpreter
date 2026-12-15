@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Specialized Statements
 }
@@ -110,6 +111,7 @@ type
   private
     FBody: TTopazStatement;
     FPrototype: TTopazFunctionPrototypeDecl;
+    FNativeCode: TBytes;
   protected
     FName: TTopazSourceToken;
   public
@@ -122,6 +124,7 @@ type
     property Name: TTopazSourceToken read FName write FName;
     property Prototype: TTopazFunctionPrototypeDecl read FPrototype write FPrototype;
     property Body: TTopazStatement read FBody write FBody;
+    property NativeCode: TBytes read FNativeCode write FNativeCode;
   end;
 
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
@@ -1010,6 +1013,7 @@ begin
   Result := TTopazFuncDeclStatement.Create(FName);
   Result.FPrototype.Assign(FPrototype);
   Result.FBody := SafeClone(FBody);
+  Result.FNativeCode := FNativeCode;
   CloneBasics(Result);
 end;
 

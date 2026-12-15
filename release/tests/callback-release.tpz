@@ -1,0 +1,84 @@
+{** External callbacks are released once nothing refers to them, and stay alive while anything does. *}
+
+use Core.Diagnostics(*);
+use Core.Os(Collect, MemoryUsed);
+
+@External('testdll\testdllfuncs')
+function InvokeIntegerTransform(callback: Pointer,
+  value: Integer): Integer;
+
+@External('testdll\testdllfuncs')
+function StoreVoidCallback(callback: Pointer);
+
+@External('testdll\testdllfuncs')
+function InvokeStoredVoidCallback();
+
+type Holder = record(
+  Handler: Pointer;
+);
+
+function AddOne(value: Integer): Integer;
+  Result := value + 1;
+end;
+
+function MakeAdder(Step: Integer): Pointer;
+  Result := FunctionType(Integer, Integer)(
+    ^function(V: Integer): Integer; Result := V + Step; end);
+end;
+
+{** Creates and drops many callbacks so released slots get reused. *}
+function Churn();
+  for var I := 1..500 do begin
+    var Temp := FunctionType(Integer, Integer)(
+      ^function(V: Integer): Integer; Result := 0 - V; end);
+    AssertTrue(Temp(1) = -1, 'A temporary callback runs.');
+  end;
+  Collect();
+  for var I := 1..200 do begin
+    var Again := FunctionType(Integer, Integer)(
+      ^function(V: Integer): Integer; Result := V * 1000; end);
+    AssertTrue(Again(1) = 1000, 'A callback in a reused slot runs.');
+  end;
+  Collect();
+end;
+
+var AsPointer: Pointer := FunctionType(Integer, Integer)(AddOne);
+var AsValue := FunctionType(Integer, Integer)(AddOne);
+var InRecord := Holder();
+InRecord.Handler := MakeAdder(10);
+var InArray: array of Pointer := [MakeAdder(20)];
+InArray.Add(MakeAdder(30));
+var Captured := MakeAdder(40);
+
+var Calls: Integer := 0;
+function CountCall();
+  Calls += 1;
+end;
+var Stored := FunctionType(nil)(CountCall);
+StoreVoidCallback(Stored);
+
+Churn();
+
+AssertTrue(InvokeIntegerTransform(AsPointer, 1) = 2, 'A Pointer variable keeps its callback.');
+AssertTrue(AsValue(1) = 2, 'A callback variable keeps its callback.');
+AssertTrue(InvokeIntegerTransform(InRecord.Handler, 1) = 11, 'A record field keeps its callback.');
+AssertTrue(InvokeIntegerTransform(InArray[0], 1) = 21, 'An array keeps its first callback.');
+AssertTrue(InvokeIntegerTransform(InArray[1], 1) = 31, 'An array keeps an added callback.');
+AssertTrue(InvokeIntegerTransform(Captured, 1) = 41, 'A returned callback keeps its closure.');
+InvokeStoredVoidCallback();
+AssertTrue(Calls = 1, 'Native code can call a stored callback that a variable holds.');
+
+var Collecting := InvokeIntegerTransform(FunctionType(Integer, Integer)(
+  ^function(V: Integer): Integer;
+    Churn();
+    Result := V + 5;
+  end), 1);
+AssertTrue(Collecting = 6, 'A temporary callback survives a collection while native code runs it.');
+
+Collect();
+var Before := MemoryUsed();
+for var Round := 1..20 do Churn();
+var Grown := MemoryUsed() - Before;
+AssertTrue(Grown < 64 * 1024 * 1024, 'Dropped callbacks do not accumulate: ' + String(Grown));
+
+PrintLine('external callback release: ok');

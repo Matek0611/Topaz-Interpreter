@@ -1,0 +1,11 @@
+Topaz Programming Language
+Copyright 2022-2026 Marcin Stefanowicz (https://github.com/Matek0611)
+
+Topaz was created by Marcin Stefanowicz, its original author.
+Source code: https://github.com/Matek0611/Topaz-Interpreter
+
+The Topaz logo and icons are not covered by the Apache License 2.0. All rights
+reserved. See https://github.com/Matek0611/Topaz-Interpreter/blob/main/ARTWORK.md
+
+If you build an application with Topaz, we would appreciate "Made with Topaz"
+in its About box. This is a request, not a condition of the license.

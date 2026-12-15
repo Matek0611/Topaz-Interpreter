@@ -1181,7 +1181,7 @@ type of
 
     private method HitAt((X, Y): Double): Integer;
       Result := -1;
-      var I := Self.FHits.Size() - 1;
+      var I: Integer := Self.FHits.Size() - 1;
       while I >= 0 do begin
         if Self.FHits[I].Contains(X, Y) then exit I;
         I -= 1;

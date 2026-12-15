@@ -23,6 +23,31 @@ function F_kernel(Values: array of Integer): Integer;
   for I := 0..Values.Size() - 1 do
     Result += Values[I];
 end;
+@Assembly
+function F_asm(Values: array of Integer): Integer;
+    len     w1, [Values]
+    and     w5, w1, #-4
+    movi    v0.4i, #0
+    mov     w2, #0
+  vector:
+    cmp     w2, w5
+    b.ge    reduce
+    ldr     v1.4i, [Values, w2]
+    add     v0.4i, v0.4i, v1.4i
+    add     w2, w2, #4
+    b       vector
+  reduce:
+    addv    w3, v0.4i
+  tail:
+    cmp     w2, w1
+    b.ge    done
+    ldr     w4, [Values, w2]
+    add     w3, w3, w4
+    inc     w2
+    b       tail
+  done:
+    mov     w0, w3
+end;
 var J: Integer;
 var R_interp := F_interp(Data);
 var S_interp := System.MonoTime();
@@ -42,3 +67,9 @@ for J := 1..20 do
   R_kernel := F_kernel(Data);
 var E_kernel := System.MonoTime() - S_kernel;
 PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));
+var R_asm := F_asm(Data);
+var S_asm := System.MonoTime();
+for J := 1..20 do
+  R_asm := F_asm(Data);
+var E_asm := System.MonoTime() - S_asm;
+PrintLine('asm|', String(R_asm), '|', String(E_asm));

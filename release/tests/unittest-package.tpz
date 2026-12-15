@@ -1,0 +1,297 @@
+{** Self-test of the UnitTest package. It checks the framework with the built-in assertions, so a broken matcher cannot hide itself. Run with: topaz -p release/packages/ release/tests/unittest-package.tpz *}
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.Json(Count);
+use UnitTest.Attributes(TestFixture, Test, TestCase, TestCases, SetUp, TearDown, SetUpAll, TearDownAll, Skip, Category, MaxDuration);
+use UnitTest.Expect(Expect, ExpectNot);
+use UnitTest.Failures(Fail, SkipTest);
+use UnitTest.Values(Show, Same);
+use UnitTest.Doubles(Spy);
+use UnitTest.Registry(AddFixture, AddSuite, AddTest, AddTestCases, AddSkippedTest, BeforeAll, BeforeEach, AfterEach, AfterAll, TestCount, Clear);
+use UnitTest.Runner(RunOptions, Run, Execute, ParseArguments);
+use UnitTest.Reporters(TapText, JsonText, JUnitText);
+
+function Has(AText: String, APart: String): Boolean;
+  Result := Find(AText, APart, 0) >= 0;
+end;
+
+var Caught: String := '';
+
+function MessageOf(ABody: auto): String;
+  Caught := '';
+  try
+    ABody();
+  except
+    Caught := exception.&Message;
+  end;
+  Result := Caught;
+end;
+
+{** Equality and rendering. *}
+AssertTrue(Same([1, [2, 3]], [1, [2, 3]]), 'Nested arrays are equal.');
+AssertTrue(not Same([1, 2], [1, 2, 3]), 'Arrays of different length differ.');
+AssertTrue(Same(#['a': [1]], #['a': [1]]), 'Maps compare deeply.');
+AssertTrue(not Same(#['a': 1], #['b': 1]), 'Maps with different keys differ.');
+AssertTrue(not Same(1, 'a'), 'Unrelated types differ without an error.');
+AssertTrue(not Same(1, nil), 'A number is not nil.');
+AssertTrue(Same(nil, nil), 'Nil equals nil.');
+AssertTrue(Same(2, 2.0), 'Numbers compare across number types.');
+AssertTrue(Same('x', 'x'), 'Characters compare as text.');
+AssertTrue(Show([1, 2]) = '[1, 2]', 'Arrays render: ' + Show([1, 2]));
+AssertTrue(Show('hi') = '"hi"', 'Text renders quoted.');
+AssertTrue(Show(nil) = 'nil', 'Nil renders.');
+
+{** Matchers that must pass. A failure here raises out of the script. *}
+Expect(2 + 2).ToEqual(4).ToBeGreaterThan(3).ToBeAtLeast(4).ToBeLessThan(5).ToBeAtMost(4).ToBeBetween(1, 4);
+Expect(1 = 1).ToBeTrue();
+Expect(1 = 2).ToBeFalse();
+Expect(nil).ToBeNil();
+Expect(1.5).ToBeOfType('double').ToBeCloseTo(1.5000001, 0.001);
+Expect('topaz').ToStartWith('to').ToEndWith('az').ToContain('pa').ToHaveLength(5).ToMatch('t.p.z');
+Expect([1, 2, 3]).ToContain(2).ToHaveLength(3);
+Expect(#['key': 1]).ToContain('key').ToHaveLength(1);
+Expect([]).ToBeEmpty();
+ExpectNot(1).ToEqual(2);
+ExpectNot('abc').ToContain('z');
+ExpectNot(nil).ToEqual(0);
+
+{** Matchers that must fail, with readable messages. *}
+function WrongEqual();
+  Expect(1).ToEqual(2);
+end;
+function WrongNegated();
+  ExpectNot(1).Because('ids are unique').ToEqual(1);
+end;
+function WrongContain();
+  Expect(5).ToContain(1);
+end;
+function Explode();
+  Fail('kaboom');
+end;
+function Calm();
+end;
+function WrongRaise();
+  Expect(Calm).ToRaise();
+end;
+
+AssertTrue(MessageOf(WrongEqual) = 'Expected 1 to equal 2', 'Failure text: ' + MessageOf(WrongEqual));
+AssertTrue(MessageOf(WrongNegated) = 'Expected 1 not to equal 1 because ids are unique', 'Negated text: ' + MessageOf(WrongNegated));
+AssertTrue(Has(MessageOf(WrongContain), 'Cannot check'), 'A matcher refuses the wrong kind of value.');
+AssertTrue(Has(MessageOf(WrongRaise), 'returned normally'), 'ToRaise fails when nothing is raised.');
+Expect(Explode).ToRaise('kab').ToRaiseType('TestFailure');
+ExpectNot(Calm).ToRaise();
+
+{** Spies. *}
+var Recorder := Spy.New();
+Recorder.ReturnsInOrder([10, 20]);
+AssertTrue(Recorder.Call(1) = 10, 'First answer.');
+AssertTrue(Recorder.Call(2) = 20, 'Second answer.');
+AssertTrue(Recorder.Call(3) = 20, 'The last answer repeats.');
+AssertTrue((Recorder.CallCount = 3) and Recorder.CalledWith(2), 'Calls are recorded.');
+Recorder.VerifyCalled(3);
+Recorder.VerifyCalledWith(1);
+Recorder.Reset();
+AssertTrue(Recorder.CallCount = 0, 'Reset forgets calls.');
+
+{** Fixtures: hooks, cases, skips, categories, errors and limits. *}
+var Trace: array of String := [];
+
+function Note(AText: String);
+  Trace.Add(AText);
+end;
+
+function Joined(): String;
+  Result := '';
+  for var Item in Trace do Result := Result + Item + ' ';
+end;
+
+@TestFixture(Name := 'Fixture')
+type Sample = component
+  @SetUpAll
+  public method OpenAll();
+    Note('open');
+  end;
+
+  @TearDownAll
+  public method CloseAll();
+    Note('close');
+  end;
+
+  @SetUp
+  public method Open();
+    Note('up');
+  end;
+
+  @TearDown
+  public method Close();
+    Note('down');
+  end;
+
+  @Test(Name := 'passes')
+  public method Passing();
+    Note('pass');
+  end;
+
+  @Test(Name := 'fails')
+  @Category('slow')
+  public method Failing();
+    Expect(1).ToEqual(2);
+  end;
+
+  @Test(Name := 'errors')
+  public method Erroring();
+    UnknownThing();
+  end;
+
+  @Test(Name := 'skipped')
+  @Skip(Reason := 'later')
+  public method Skipped();
+    Note('never');
+  end;
+
+  @Test(Name := 'skips itself')
+  public method SkipsItself();
+    SkipTest('no network');
+  end;
+
+  @TestCase(1, Name := 'one')
+  @TestCase('two')
+  public method Cases(AValue: auto);
+    Note(String(AValue));
+  end;
+
+  @TestCases('Rows')
+  public method Sums(ARow: auto);
+    Expect(ARow[0] + ARow[1]).ToEqual(ARow[2]);
+  end;
+
+  public method Rows(): array of auto;
+    Result := [[1, 2, 3], [2, 3, 5]];
+  end;
+
+  @Test(Name := 'too slow')
+  @MaxDuration(5)
+  public method Slow();
+    System.Sleep(40);
+  end;
+
+  @Test(Name := 'async')
+  @Async
+  public method Later();
+  end;
+end;
+
+function Quiet(AArguments: array of String): auto;
+  var Options := ParseArguments(AArguments);
+  Options.Format := 'silent';
+  Result := Options;
+end;
+
+function Named(AReport: auto, AName: String): auto;
+  for var Item in AReport.Results do
+    if Item.Name = AName then Result := Item;
+end;
+
+Clear();
+AssertTrue(AddFixture(Sample) = 11, 'The fixture registers every test and case.');
+var Options: RunOptions := Quiet([]);
+var Report := Run(Options);
+AssertTrue(Report.Total = 11, 'Every test ran: ' + String(Report.Total));
+AssertTrue(Report.Passed = 5, 'Passed: ' + String(Report.Passed));
+AssertTrue(Report.Failed = 3, 'Failed: ' + String(Report.Failed));
+AssertTrue(Report.Errors = 1, 'Errors: ' + String(Report.Errors));
+AssertTrue(Report.Skipped = 2, 'Skipped: ' + String(Report.Skipped));
+AssertTrue(not Report.Succeeded(), 'A run with failures does not succeed.');
+var Failing := Named(Report, 'fails');
+AssertTrue((Failing.Status = 'failed') and (Failing.Text = 'Expected 1 to equal 2'), 'Failure details are kept.');
+var Erroring := Named(Report, 'errors');
+AssertTrue(Erroring.Status = 'error', 'An unexpected exception is an error.');
+var Ignored := Named(Report, 'skips itself');
+AssertTrue((Ignored.Status = 'skipped') and (Ignored.Text = 'no network'), 'SkipTest skips.');
+var TooSlow := Named(Report, 'too slow');
+AssertTrue((TooSlow.Status = 'failed') and Has(TooSlow.Text, 'limit is 5 ms'), 'The duration limit fails a slow test.');
+var Asynchronous := Named(Report, 'async');
+AssertTrue((Asynchronous.Status = 'failed') and Has(Asynchronous.Text, 'Asynchronous'), 'An async method does not pass silently.');
+var Labelled := Named(Report, 'cases [one]');
+AssertTrue(Labelled.Status = 'passed', 'A case label names the test.');
+var Row := Named(Report, 'sums [[2, 3, 5]]');
+AssertTrue(Row.Status = 'passed', 'Provided rows become tests.');
+AssertTrue(Has(Joined(), 'open up pass down'), 'Hooks surround tests: ' + Joined());
+AssertTrue(Has(Joined(), 'close'), 'The suite tear down runs.');
+AssertTrue(not Has(Joined(), 'never'), 'A skipped test does not run.');
+
+{** Selection. *}
+AssertTrue(Run(Quiet(['--filter=CASES'])).Total = 2, 'The filter ignores case.');
+AssertTrue(Run(Quiet(['--category=slow'])).Total = 1, 'A category selects tests.');
+AssertTrue(Run(Quiet(['--exclude=slow'])).Total = 10, 'A category excludes tests.');
+AssertTrue(Run(Quiet(['--filter=passes', '--repeat=3'])).Total = 3, 'Repeat runs the selection again.');
+AssertTrue(Run(Quiet(['--fail-fast'])).Failed + Run(Quiet(['--fail-fast'])).Errors = 1, 'Fail fast stops at the first failure.');
+
+function Order(AReport: auto): String;
+  Result := '';
+  for var Item in AReport.Results do Result := Result + Item.Name + '|';
+end;
+
+var First := Run(Quiet(['--seed=42']));
+var Second := Run(Quiet(['--seed=42']));
+AssertTrue(First.Seed = 42, 'The seed is reported.');
+AssertTrue(Order(First) = Order(Second), 'The same seed gives the same order.');
+AssertTrue(Order(First) <> Order(Report), 'A shuffled run changes the order.');
+AssertTrue(First.Passed = Report.Passed, 'Shuffling does not change results.');
+
+{** Reports. *}
+var Tap := TapText(Report);
+AssertTrue(Has(Tap, 'TAP version 13') and Has(Tap, '1..11') and Has(Tap, 'not ok') and Has(Tap, '# SKIP later'), 'TAP text: ' + Tap);
+var Json := JsonText(Report);
+AssertTrue(Count(Json, 'tests') = 11, 'The JSON report lists every test.');
+var Xml := JUnitText(Report);
+AssertTrue(Has(Xml, '<testsuite name="Fixture" tests="11" failures="3" errors="1" skipped="2"'), 'JUnit totals: ' + Xml);
+AssertTrue(Has(Xml, '<failure message="Expected 1 to equal 2"/>'), 'JUnit failures carry the message.');
+
+{** Function style suites, broken hooks and exit codes. *}
+function Check();
+  Expect(True).ToBeTrue();
+end;
+function CheckValue(AValue: auto);
+  Expect(AValue).ToBeGreaterThan(0);
+end;
+function Broken();
+  Fail('cannot start');
+end;
+
+Clear();
+AddSuite('Plain');
+BeforeAll(Calm);
+BeforeEach(Calm);
+AfterEach(Calm);
+AfterAll(Calm);
+AddTest('checks', Check);
+AddTestCases('positive', CheckValue, [1, 2]);
+AddSkippedTest('pending', Check, 'todo');
+AssertTrue(TestCount() = 4, 'Function tests register.');
+Options := ParseArguments(['--quiet', '--no-color']);
+AssertTrue(Execute(Options) = 0, 'A successful run exits with 0.');
+
+AddSuite('Bad set up');
+BeforeEach(Broken);
+AddTest('never runs', Check);
+var WithBroken := Run(Quiet(['--filter=Bad']));
+var Victim := Named(WithBroken, 'never runs');
+AssertTrue((Victim.Status = 'error') and Has(Victim.Text, 'cannot start'), 'A failing set up is an error.');
+
+Clear();
+AddSuite('Bad tear down');
+AfterEach(Broken);
+AddTest('passes', Check);
+AddSuite('Bad suite set up');
+BeforeAll(Broken);
+AddTest('one', Check);
+var Hooks := Run(Quiet([]));
+AssertTrue(Hooks.Errors = 2, 'Broken hooks are errors.');
+AssertTrue(Execute(ParseArguments(['--quiet', '--no-color'])) = 1, 'A failing run exits with 1.');
+AssertTrue(Execute(ParseArguments(['--filter=nothing', '--no-color'])) = 1, 'An empty selection fails.');
+AssertTrue(Execute(ParseArguments(['--filter=nothing', '--allow-empty', '--quiet', '--no-color'])) = 0, 'An empty selection can be allowed.');
+AssertTrue(Execute(ParseArguments(['--bogus'])) = 2, 'An unknown argument exits with 2.');
+AssertTrue(ParseArguments(['--seed=abc']).Problem <> '', 'A bad seed is rejected.');
+
+PrintLine('unittest package: ok');

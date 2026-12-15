@@ -5197,6 +5197,202 @@ msgctxt "TL1034"
 msgid "Cannot load the translation file \"%s\"."
 msgstr ""
 
+msgctxt "TL1035"
+msgid "Unterminated string."
+msgstr ""
+
+msgctxt "TL1036"
+msgid "The instruction is incomplete."
+msgstr ""
+
+msgctxt "TL1037"
+msgid "Expected \"%s\"."
+msgstr ""
+
+msgctxt "TL1038"
+msgid "Unknown register \"%s\"."
+msgstr ""
+
+msgctxt "TL1039"
+msgid "\"%s\" is not a register."
+msgstr ""
+
+msgctxt "TL1040"
+msgid "Unknown vector arrangement \"%s\"."
+msgstr ""
+
+msgctxt "TL1041"
+msgid "Too many constants and names in one asm block."
+msgstr ""
+
+msgctxt "TL1042"
+msgid "Expected a number after \"#\"."
+msgstr ""
+
+msgctxt "TL1043"
+msgid "\"%s\" is not a name."
+msgstr ""
+
+msgctxt "TL1044"
+msgid "Operand registers must have the same width."
+msgstr ""
+
+msgctxt "TL1045"
+msgid "Access through an o register needs an index."
+msgstr ""
+
+msgctxt "TL1046"
+msgid "The label \"%s\" is defined twice."
+msgstr ""
+
+msgctxt "TL1047"
+msgid "Unexpected \"%s\" after the instruction."
+msgstr ""
+
+msgctxt "TL1048"
+msgid "A floating point instruction needs s or d registers."
+msgstr ""
+
+msgctxt "TL1049"
+msgid "Unknown condition \"%s\"."
+msgstr ""
+
+msgctxt "TL1050"
+msgid "Unknown instruction \"%s\"."
+msgstr ""
+
+msgctxt "TL1051"
+msgid "A method call needs an o register."
+msgstr ""
+
+msgctxt "TL1052"
+msgid "\"blr\" needs a function reference in an o register."
+msgstr ""
+
+msgctxt "TL1053"
+msgid "\"new\" needs an o register."
+msgstr ""
+
+msgctxt "TL1054"
+msgid "\"wait\" needs a task in an o register."
+msgstr ""
+
+msgctxt "TL1055"
+msgid "\"len\" needs a w or x destination."
+msgstr ""
+
+msgctxt "TL1056"
+msgid "\"set\" needs a w or x count."
+msgstr ""
+
+msgctxt "TL1057"
+msgid "A vector destination is required."
+msgstr ""
+
+msgctxt "TL1058"
+msgid "\"movi\" needs a constant."
+msgstr ""
+
+msgctxt "TL1059"
+msgid "\"addv\" needs a vector source."
+msgstr ""
+
+msgctxt "TL1060"
+msgid "The destination of \"addv\" must match the lane type."
+msgstr ""
+
+msgctxt "TL1061"
+msgid "Unsupported instruction \"%s\"."
+msgstr ""
+
+msgctxt "TL1062"
+msgid "Unknown label \"%s\"."
+msgstr ""
+
+msgctxt "TL1063"
+msgid "The asm block is too large to encode."
+msgstr ""
+
+msgctxt "TL1064"
+msgid "The encoded asm is invalid."
+msgstr ""
+
+msgctxt "TL1065"
+msgid "\"%s\" is read before it is written on every path."
+msgstr ""
+
+msgctxt "TL1066"
+msgid "\"%s\" holds a value of another width or arrangement."
+msgstr ""
+
+msgctxt "TL1067"
+msgid "The zero register cannot be written."
+msgstr ""
+
+msgctxt "TL1068"
+msgid "\"ret\" is not allowed in an inline asm block."
+msgstr ""
+
+msgctxt "TL1069"
+msgid "\"pop\" from an empty stack."
+msgstr ""
+
+msgctxt "TL1070"
+msgid "\"pop\" does not match the type that was pushed."
+msgstr ""
+
+msgctxt "TL1071"
+msgid "\"csel\" must directly follow \"cmp\"."
+msgstr ""
+
+msgctxt "TL1072"
+msgid "This instruction needs w or x registers."
+msgstr ""
+
+msgctxt "TL1073"
+msgid "\"fsqrt\" needs s or d registers."
+msgstr ""
+
+msgctxt "TL1074"
+msgid "A conditional branch must directly follow \"cmp\"."
+msgstr ""
+
+msgctxt "TL1075"
+msgid "\"yield\" is only allowed in a generator."
+msgstr ""
+
+msgctxt "TL1076"
+msgid "The stack depth differs between the paths that meet here."
+msgstr ""
+
+msgctxt "TL1077"
+msgid "The stack types differ between the paths that meet here."
+msgstr ""
+
+msgctxt "TL1078"
+msgid "A branch leaves the asm block."
+msgstr ""
+
+msgctxt "TL1079"
+msgid "The stack must be empty at \"ret\"."
+msgstr ""
+
+msgctxt "TL1080"
+msgid "The stack must be empty at \"end\"."
+msgstr ""
+
+msgctxt "TL1081"
+msgid "A vector load or store needs an index."
+msgstr ""
+
+msgctxt "TL1082"
+msgid "Operand vectors must have the same arrangement."
+msgstr ""
+
+msgctxt "TL1083"
+msgid "Wrong kind of register for this operand."
+msgstr ""
+
 msgctxt "gui.window"
 msgid "Window"
 msgstr ""

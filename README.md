@@ -15,7 +15,7 @@ Topaz is a interpreted programming language based on Free Pascal.
 
 * [GitHub Repository](https://github.com/Matek0611/Topaz-Interpreter/)
 * [GitHub Issues](https://github.com/Matek0611/Topaz-Interpreter/issues)
-* [Topaz Documentation](#)
+* [Topaz Documentation](https://matek0611.github.io/Topaz-Documentation/)
 
 ### Terminal IDE
 
@@ -29,4 +29,17 @@ editor tab.
 
 ### License Information
 
-Please refer to the [LICENSE](./LICENSE), in particular for information on the terms of use.
+Topaz is open source under the [Apache License 2.0](./LICENSE), except the logo
+and icons, which are all rights reserved (see [ARTWORK](./ARTWORK.md)).
+Copyright 2022-2026 Marcin Stefanowicz, the original author.
+
+If you distribute Topaz or a modified version, including the runtime inside your
+application, include a copy of the license and the contents of [NOTICE](./NOTICE).
+Mark any files you changed.
+
+If you build an application with Topaz, we would appreciate "Made with Topaz" in
+its About box. This is a request, not a condition of the license.
+
+The Topaz name and logo are covered by the [trademark note](./TRADEMARKS.md).
+
+Versions published before this change remain available under BSD-3-Clause.

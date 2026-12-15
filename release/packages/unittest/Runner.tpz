@@ -1,0 +1,346 @@
+module Runner;
+
+use Core.Text(Find, Copy, Length, Lower, CharCode);
+use Core.IO;
+use Core.OS;
+use UnitTest.Failures(TestFailure, SkipSignal);
+use UnitTest.Registry(AllSuites);
+use UnitTest.Results(TestResult, TestReport);
+use UnitTest.Reporters(ResultLine, Summary, TapText, JsonText, JUnitText);
+
+type of
+
+  {** Settings of one run. *}
+  RunOptions = component
+    public var Filter: String;
+    public var OnlyCategory: String;
+    public var ExcludedCategory: String;
+    public var FailFast: Boolean;
+    public var Shuffle: Boolean;
+    public var Seed: Integer;
+    public var Repeats: Integer;
+    public var Format: String;
+    public var JUnitFile: String;
+    public var JsonFile: String;
+    public var Color: Boolean;
+    public var Quiet: Boolean;
+    public var ListOnly: Boolean;
+    public var AllowEmpty: Boolean;
+    public var Help: Boolean;
+    public var Problem: String;
+
+    constructor New();
+      Self.Filter := '';
+      Self.OnlyCategory := '';
+      Self.ExcludedCategory := '';
+      Self.FailFast := False;
+      Self.Shuffle := False;
+      Self.Seed := 0;
+      Self.Repeats := 1;
+      Self.Format := 'console';
+      Self.JUnitFile := '';
+      Self.JsonFile := '';
+      Self.Color := True;
+      Self.Quiet := False;
+      Self.ListOnly := False;
+      Self.AllowEmpty := False;
+      Self.Help := False;
+      Self.Problem := '';
+    end;
+  end;
+
+end;
+
+var RandomState: Integer := 1;
+
+function NextRandom(ALimit: Integer): Integer;
+  RandomState := (RandomState * 75 + 74) mod 65537;
+  Result := RandomState mod ALimit;
+end;
+
+function Shuffled(AItems: array of auto): array of auto;
+  Result := [];
+  for var Item in AItems do Result.Add(Item);
+  var I := Result.Size() - 1;
+  while I > 0 do begin
+    var J := NextRandom(I + 1);
+    var Held: auto := Result[I];
+    Result[I] := Result[J];
+    Result[J] := Held;
+    I -= 1;
+  end;
+end;
+
+function Contains(AText: String, APart: String): Boolean;
+  Result := Find(Lower(AText), Lower(APart), 0) >= 0;
+end;
+
+function HasCategory(ATest: auto, AName: String): Boolean;
+  Result := False;
+  for var Item in ATest.Categories do
+    if Lower(Item) = Lower(AName) then Result := True;
+end;
+
+function Selected(ASuite: auto, ATest: auto, AOptions: RunOptions): Boolean;
+  Result := True;
+  if AOptions.Filter <> '' then
+    if not Contains(ASuite.Name + ' > ' + ATest.Name, AOptions.Filter) then Result := False;
+  if AOptions.OnlyCategory <> '' then
+    if not HasCategory(ATest, AOptions.OnlyCategory) then Result := False;
+  if AOptions.ExcludedCategory <> '' then
+    if HasCategory(ATest, AOptions.ExcludedCategory) then Result := False;
+end;
+
+{** Runs the hooks in order and returns the first error message, or an empty text. *}
+function RunHooks(AHooks: array of auto, AStopOnError: Boolean): String;
+  Result := '';
+  for var Hook in AHooks do begin
+    try
+      Hook.Invoke(False, nil);
+    except
+      if Result = '' then Result := exception.&Message;
+    end;
+    if AStopOnError and (Result <> '') then break;
+  end;
+end;
+
+function RunTest(ASuite: auto, ATest: auto): TestResult;
+  if ATest.SkipReason <> '' then begin
+    Result := TestResult.New(ASuite.Name, ATest.Name, 'skipped', ATest.SkipReason, 0);
+    exit;
+  end;
+  var Status := 'passed';
+  var Text := '';
+  var Started := System.Ticks();
+  var Problem := RunHooks(ASuite.BeforeEachHooks, True);
+  if Problem <> '' then begin
+    Status := 'error';
+    Text := 'Set up failed: ' + Problem;
+  end else begin
+    var Action: auto := ATest.Action;
+    try
+      Action.Invoke(ATest.HasArgument, ATest.Argument);
+    except of TestFailure as Broken:
+      Status := 'failed';
+      Text := Broken.&Message;
+    SkipSignal as Ignored:
+      Status := 'skipped';
+      Text := Ignored.&Message;
+    else
+      Status := 'error';
+      Text := exception.&Message;
+    end;
+  end;
+  var Cleanup := RunHooks(ASuite.AfterEachHooks, False);
+  if (Cleanup <> '') and ((Status = 'passed') or (Status = 'skipped')) then begin
+    Status := 'error';
+    Text := 'Tear down failed: ' + Cleanup;
+  end;
+  var Elapsed: Integer := System.Ticks() - Started;
+  if (Status = 'passed') and (ATest.TimeLimit > 0) and (Elapsed > ATest.TimeLimit) then begin
+    Status := 'failed';
+    Text := 'Took ' + String(Elapsed) + ' ms, the limit is ' + String(ATest.TimeLimit) + ' ms';
+  end;
+  Result := TestResult.New(ASuite.Name, ATest.Name, Status, Text, Elapsed);
+end;
+
+function Publish(AReport: TestReport, AResult: auto, AOptions: RunOptions);
+  AReport.Include(AResult);
+  if AOptions.Format = 'console' then
+    if (not AOptions.Quiet) or (AResult.Status = 'failed') or (AResult.Status = 'error') then
+      PrintLine(ResultLine(AResult, AOptions.Color));
+end;
+
+{** Runs the registered tests that the options select and returns the report. Test lines are printed only in the "console" format. *}
+function Run(AOptions: RunOptions): TestReport;
+  Result := TestReport.New();
+  var Started := System.Ticks();
+  if AOptions.Shuffle then begin
+    var Seed: Integer := AOptions.Seed;
+    if Seed <= 0 then begin
+      Seed := System.Ticks() mod 65000;
+      Seed += 1;
+    end;
+    Result.Seed := Seed;
+    RandomState := Seed;
+  end;
+  var Suites: array of auto := AllSuites();
+  if AOptions.Shuffle then Suites := Shuffled(Suites);
+  var Stopped := False;
+  for var Lap := 1..AOptions.Repeats do begin
+    for var Suite in Suites do begin
+      if Stopped then break;
+      var Chosen: array of auto := [];
+      for var Entry in Suite.Tests do
+        if Selected(Suite, Entry, AOptions) then Chosen.Add(Entry);
+      if AOptions.Shuffle then Chosen := Shuffled(Chosen);
+      if (Chosen.Size() = 0) and (Suite.Problem = '') then continue;
+      if (AOptions.Format = 'console') and (not AOptions.Quiet) then PrintLine(Suite.Name);
+      if Suite.Problem <> '' then
+        Publish(Result, TestResult.New(Suite.Name, 'registration', 'error', Suite.Problem, 0), AOptions);
+      var Runnable := False;
+      for var Entry in Chosen do
+        if Entry.SkipReason = '' then Runnable := True;
+      var Problem := '';
+      if Runnable then Problem := RunHooks(Suite.BeforeAllHooks, True);
+      for var Entry in Chosen do begin
+        if AOptions.FailFast and (not Result.Succeeded()) then begin
+          Stopped := True;
+          break;
+        end;
+        if (Problem <> '') and (Entry.SkipReason = '') then
+          Publish(Result, TestResult.New(Suite.Name, Entry.Name, 'error', 'Set up of the suite failed: ' + Problem, 0), AOptions)
+        else
+          Publish(Result, RunTest(Suite, Entry), AOptions);
+      end;
+      if Runnable then begin
+        var Cleanup := RunHooks(Suite.AfterAllHooks, False);
+        if Cleanup <> '' then
+          Publish(Result, TestResult.New(Suite.Name, 'tear down all', 'error', Cleanup, 0), AOptions);
+      end;
+    end;
+    if Stopped then break;
+  end;
+  Result.Duration := System.Ticks() - Started;
+end;
+
+function ToNumber(AText: String): Integer;
+  Result := 0;
+  if (Length(AText) = 0) or (Length(AText) > 9) then begin
+    Result := -1;
+    exit;
+  end;
+  for var I := 0..Length(AText) - 1 do begin
+    var Code := CharCode(AText, I);
+    if (Code < 48) or (Code > 57) then begin
+      Result := -1;
+      exit;
+    end;
+    Result := Result * 10 + Code - 48;
+  end;
+end;
+
+{** Builds options from command line arguments. The Problem field describes the first argument that is not understood. *}
+function ParseArguments(AArguments: array of String): RunOptions;
+  Result := RunOptions.New();
+  for var Argument in AArguments do begin
+    var Key := Argument;
+    var Value := '';
+    var Split := Find(Argument, '=', 0);
+    if Split >= 0 then begin
+      Key := Copy(Argument, 0, Split);
+      Value := Copy(Argument, Split + 1, Length(Argument) - Split - 1);
+    end;
+    var Wrong := False;
+    if Key = '--filter' then begin
+      Result.Filter := Value;
+      Wrong := Value = '';
+    end else if Key = '--category' then begin
+      Result.OnlyCategory := Value;
+      Wrong := Value = '';
+    end else if Key = '--exclude' then begin
+      Result.ExcludedCategory := Value;
+      Wrong := Value = '';
+    end else if Key = '--fail-fast' then
+      Result.FailFast := True
+    else if Key = '--shuffle' then
+      Result.Shuffle := True
+    else if Key = '--seed' then begin
+      Result.Shuffle := True;
+      Result.Seed := ToNumber(Value);
+      Wrong := (Result.Seed < 1) or (Result.Seed > 65000);
+    end else if Key = '--repeat' then begin
+      Result.Repeats := ToNumber(Value);
+      Wrong := Result.Repeats < 1;
+    end else if Key = '--tap' then
+      Result.Format := 'tap'
+    else if Key = '--json' then begin
+      if Value = '' then Result.Format := 'json' else Result.JsonFile := Value;
+    end else if Key = '--junit' then begin
+      Result.JUnitFile := Value;
+      Wrong := Value = '';
+    end else if Key = '--no-color' then
+      Result.Color := False
+    else if Key = '--quiet' then
+      Result.Quiet := True
+    else if Key = '--list' then
+      Result.ListOnly := True
+    else if Key = '--allow-empty' then
+      Result.AllowEmpty := True
+    else if Key = '--help' then
+      Result.Help := True
+    else
+      Wrong := True;
+    if Wrong and (Result.Problem = '') then Result.Problem := 'Invalid argument "' + Argument + '"';
+  end;
+end;
+
+function PrintHelp();
+  PrintLine('Options:');
+  PrintLine('  --filter=TEXT      run tests whose "Suite > name" contains TEXT');
+  PrintLine('  --category=NAME    run tests of one category');
+  PrintLine('  --exclude=NAME     leave out tests of one category');
+  PrintLine('  --fail-fast        stop after the first failure');
+  PrintLine('  --shuffle          run in random order');
+  PrintLine('  --seed=N           repeat a shuffled order, N from 1 to 65000');
+  PrintLine('  --repeat=N         run the selection N times');
+  PrintLine('  --list             print the selected tests without running them');
+  PrintLine('  --tap              print a TAP report');
+  PrintLine('  --json[=FILE]      print or save a JSON report');
+  PrintLine('  --junit=FILE       save a JUnit XML report');
+  PrintLine('  --quiet            print only failures and the summary');
+  PrintLine('  --no-color         plain output');
+  PrintLine('  --allow-empty      succeed when no test is selected');
+end;
+
+function SaveReport(APath: String, AText: String): Boolean;
+  var Folder := Core.IO.DirName(APath);
+  if (Folder <> '') and (not Core.IO.Exists(Folder)) then Core.IO.CreateDir(Folder);
+  Result := Core.IO.WriteText(APath, AText);
+  if not Result then PrintLine('Cannot write "' + APath + '": ' + Core.IO.LastError());
+end;
+
+{** Runs the tests as the options describe, prints and saves the reports, and returns the exit code: 0 on success, 1 when tests failed or none ran, 2 for a usage or file error. *}
+function Execute(AOptions: RunOptions): Integer;
+  Result := 0;
+  if AOptions.Problem <> '' then begin
+    PrintLine(AOptions.Problem);
+    PrintHelp();
+    Result := 2;
+    exit;
+  end;
+  if AOptions.Help then begin
+    PrintHelp();
+    exit;
+  end;
+  if AOptions.ListOnly then begin
+    for var Suite in AllSuites() do
+      for var Entry in Suite.Tests do
+        if Selected(Suite, Entry, AOptions) then PrintLine(Suite.Name + ' > ' + Entry.Name);
+    exit;
+  end;
+  var Report := Run(AOptions);
+  if AOptions.Format = 'tap' then PrintLine(TapText(Report))
+  else if AOptions.Format = 'json' then PrintLine(JsonText(Report))
+  else PrintLine(Summary(Report, AOptions.Color));
+  if not Report.Succeeded() then Result := 1;
+  if (Report.Total = 0) and (not AOptions.AllowEmpty) then begin
+    if AOptions.Format = 'console' then PrintLine('No tests were selected.');
+    Result := 1;
+  end;
+  if AOptions.JUnitFile <> '' then
+    if not SaveReport(AOptions.JUnitFile, JUnitText(Report)) then Result := 2;
+  if AOptions.JsonFile <> '' then
+    if not SaveReport(AOptions.JsonFile, JsonText(Report)) then Result := 2;
+end;
+
+{** Runs the tests with the options given on the script command line. End a test script with "exit RunTests();". *}
+function RunTests(): Integer;
+  var Arguments: array of String := [];
+  var All := Core.OS.Arguments();
+  if All.Size() > 1 then
+    for var I := 1..All.Size() - 1 do Arguments.Add(All[I]);
+  var Options := ParseArguments(Arguments);
+  if Core.OS.Env('NO_COLOR') <> '' then Options.Color := False;
+  Result := Execute(Options);
+end;

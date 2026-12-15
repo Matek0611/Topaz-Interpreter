@@ -1,0 +1,73 @@
+module Doubles;
+
+use UnitTest.Failures(TestFailure);
+use UnitTest.Values(Show, Same);
+
+type of
+
+  {** Test double that records calls and returns prepared answers. Forward a callback to Call from a plain function. *}
+  Spy = component
+    public var Calls: array of auto;
+    private var FAnswers: array of auto;
+    private var FNext: Integer;
+
+    constructor New();
+      Self.Calls := [];
+      Self.FAnswers := [];
+      Self.FNext := 0;
+    end;
+
+    property CallCount: Integer get Self.Calls.Size();
+
+    {** Every following call returns AValue. *}
+    public method Returns(AValue: auto): Spy;
+      Self.FAnswers := [];
+      Self.FAnswers.Add(AValue);
+      Self.FNext := 0;
+      Result := Self;
+    end;
+
+    {** Following calls return the items in order, the last one repeats. *}
+    public method ReturnsInOrder(AValues: array of auto): Spy;
+      Self.FAnswers := [];
+      for var Value in AValues do Self.FAnswers.Add(Value);
+      Self.FNext := 0;
+      Result := Self;
+    end;
+
+    {** Records the argument and returns the prepared answer, or nil when none was prepared. *}
+    public method Call(AArgument: auto): auto;
+      Self.Calls.Add(AArgument);
+      Result := nil;
+      if Self.FAnswers.Size() = 0 then exit;
+      var Index := Self.FNext;
+      if Index >= Self.FAnswers.Size() then Index := Self.FAnswers.Size() - 1;
+      Result := Self.FAnswers[Index];
+      Self.FNext := Self.FNext + 1;
+    end;
+
+    public method CalledWith(AArgument: auto): Boolean;
+      Result := False;
+      for var Item in Self.Calls do
+        if Same(Item, AArgument) then Result := True;
+    end;
+
+    {** Forgets recorded calls and prepared answers. *}
+    public method Reset();
+      Self.Calls := [];
+      Self.FAnswers := [];
+      Self.FNext := 0;
+    end;
+
+    public method VerifyCalled(ATimes: Integer);
+      if Self.Calls.Size() <> ATimes then
+        raise TestFailure.New('Expected ' + String(ATimes) + ' call(s) but there were ' + String(Self.Calls.Size()));
+    end;
+
+    public method VerifyCalledWith(AArgument: auto);
+      if not Self.CalledWith(AArgument) then
+        raise TestFailure.New('Expected a call with ' + Show(AArgument) + ' but the calls were ' + Show(Self.Calls));
+    end;
+  end;
+
+end;

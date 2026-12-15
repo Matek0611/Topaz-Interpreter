@@ -294,14 +294,14 @@ type of
         Result := Self.Capture();
         exit;
       end;
-      var Span := AState.Blocks.Size() + Self.FBlocks.Size() - AState.Total;
+      var Span: Integer := AState.Blocks.Size() + Self.FBlocks.Size() - AState.Total;
       if Span < 0 then Span := 0;
       Result := Self.CaptureLocal(AState.Lo, Span);
     end;
 
     private method Restore(AState: UndoState);
       if AState.Local then begin
-        var Span := AState.Blocks.Size() + Self.FBlocks.Size() - AState.Total;
+        var Span: Integer := AState.Blocks.Size() + Self.FBlocks.Size() - AState.Total;
         if Span < 0 then Span := 0;
         var K := 0;
         while (K < Span) and (AState.Lo < Self.FBlocks.Size()) do begin
@@ -364,7 +364,7 @@ type of
     public method Undo(): Boolean;
       Result := False;
       if Self.FUndo.Size() = 0 then exit;
-      var Last := Self.FUndo.Size() - 1;
+      var Last: Integer := Self.FUndo.Size() - 1;
       var State := Self.FUndo[Last];
       Self.FRedo.Add(Self.Counterpart(State));
       Self.FUndo.Remove(Last);
@@ -375,7 +375,7 @@ type of
     public method Redo(): Boolean;
       Result := False;
       if Self.FRedo.Size() = 0 then exit;
-      var Last := Self.FRedo.Size() - 1;
+      var Last: Integer := Self.FRedo.Size() - 1;
       var State := Self.FRedo[Last];
       Self.FUndo.Add(Self.Counterpart(State));
       Self.FRedo.Remove(Last);
@@ -2392,7 +2392,7 @@ type of
         else Self.MoveCaret(P, 0);
       end else if Key = 35 then begin
         if KeyPressed(17) then begin
-          var Last := Self.FBlocks.Size() - 1;
+          var Last: Integer := Self.FBlocks.Size() - 1;
           Self.MoveCaret(Last, Self.FBlocks[Last].Length());
         end else if Block.Lay.Valid and not Block.Dirty then begin
           var Line := LineIndexOf(Block.Lay, Self.FCaretOffset);

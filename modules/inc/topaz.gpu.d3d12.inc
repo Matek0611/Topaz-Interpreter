@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 const
   D3DCOMPILER_DLL = 'd3dcompiler_47.dll';
 
@@ -2696,6 +2703,7 @@ type
     Pipeline: ID3D12PipelineState;
     SourceCode: String;
     NumThreads: TTopazGPUNumThreads;
+    CPUProgram: TCPUProgram;
   end;
 
   PKernelCompiledData = ^TKernelCompiledData;
@@ -2751,6 +2759,7 @@ begin
   Data^.RootSignature := nil;
   Data^.ShaderBlob := nil;
   Data^.Device := nil;
+  FreeAndNil(Data^.CPUProgram);
   Dispose(Data);
 end;
 
@@ -2947,7 +2956,7 @@ begin
   until (Current - Started) * 4000 > Frequency;
 end;
 
-procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+procedure D3D12RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
   AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
 var
   Device: ID3D12Device;
@@ -2971,7 +2980,6 @@ begin
   GroupCountX := KernelDispatchGroupCountX(AKernel);
   if GroupCountX = 0 then
     exit;
-  CompileKernelSource(AKernel);
   Device := PKernelCompiledData(AKernel.CompiledData)^.Device;
   RootSignature := PKernelCompiledData(AKernel.CompiledData)^.RootSignature;
   Pipeline := PKernelCompiledData(AKernel.CompiledData)^.Pipeline;
@@ -3201,8 +3209,9 @@ begin
   Result := Succeeded(res);
 end;
 
-procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+procedure D3D12Compile(AKernel: TTopazGPUKernel);
 var
+  Source: String;
   UsesShaderModel6: Boolean;
   res: HRESULT;
   ErrorBlob: ID3DBlob;
@@ -3213,6 +3222,7 @@ var
 begin
   if not Assigned(AKernel) then
     raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingDirect3D12Kernel)]);
+  Source := KernelSourceSection(AKernel.SourceCode, 0);
   if (AKernel.NumThreads.Z > 64) or (AKernel.NumThreads.Count > 1024) then
     raise ETopazRuntimeError.Create(recKernel,
       [TopazMessage(tmDirect3DThreadgroupDimensionsExceedShaderModel5)]);
@@ -3235,17 +3245,18 @@ begin
     raise ETopazRuntimeError.Create(recKernel, [
         TopazMessage(tmDirect3D12EnvironmentCannotBeLoaded)]);
 
-  if Pos('double ', AKernel.SourceCode) > 0 then
+  if Pos('double ', Source) > 0 then
     CompileFlags := D3D12_SKIP_SHADER_OPTIMIZATION
   else
     CompileFlags := D3DCOMPILE_OPTIMIZATION_LEVEL3;
   Device := GetHardwareComputeDevice;
   New(Data);
+  Data^.CPUProgram := nil;
 
-  UsesShaderModel6 := (Pos('#define TOPAZ_INT64', AKernel.SourceCode) > 0) and
+  UsesShaderModel6 := (Pos('#define TOPAZ_INT64', Source) > 0) and
     (SysUtils.GetEnvironmentVariable('TOPAZ_GPU_EMULATE_INT64') <> '1') and
     DeviceSupportsShaderInt64(Device) and
-    CompileWithShaderModel6(AKernel.SourceCode, Data^.ShaderBlob);
+    CompileWithShaderModel6(Source, Data^.ShaderBlob);
   try
     if UsesShaderModel6 then begin
       if not CreateKernelPipeline(Device, Data) then begin
@@ -3255,7 +3266,7 @@ begin
     end;
     if not UsesShaderModel6 then begin
     res := D3DCompile(
-             PChar(AKernel.SourceCode), Length(AKernel.SourceCode),
+             PChar(Source), Length(Source),
              nil, nil, nil,
              PAnsiChar(TOPAZ_GPU_KERNEL_ENTRYPOINT),
              PAnsiChar(D3D12_COMPILE_TARGET),
@@ -3295,6 +3306,116 @@ begin
     FreeKernelCompiledData(Data);
     raise;
   end;
+end;
+
+function D3D12BackendEnabled(const AName: String): Boolean;
+var
+  Setting: String;
+begin
+  Setting := ',' + LowerCase(Trim(GetEnvironmentVariable('TOPAZ_GPU_BACKEND'))) +
+    ',';
+  Result := (Setting = ',,') or (Pos(',' + AName + ',', Setting) > 0);
+end;
+
+procedure D3D12Report(const AMessage: String);
+begin
+  if GetEnvironmentVariable('TOPAZ_GPU_DEBUG') <> '' then
+    WriteLn(StdErr, '[topaz-gpu] ', AMessage);
+end;
+
+function D3D12ErrorText(E: Exception): String;
+begin
+  if E is ETopazRuntimeError then
+    Result := String(ETopazRuntimeError(E).ToString)
+  else
+    Result := E.Message;
+end;
+
+function D3D12CPUData(AKernel: TTopazGPUKernel): PKernelCompiledData;
+var
+  Source: String;
+begin
+  Source := KernelSourceSection(AKernel.SourceCode, 2);
+  if Source = '' then
+    raise ETopazRuntimeError.Create(recKernel,
+      [TopazMessage(tmGPUKernelCPUProgramIsUnavailable)]);
+  New(Result);
+  Result^.CPUProgram := nil;
+  try
+    Result^.CPUProgram := CPUParseProgram(Source);
+  except
+    Dispose(Result);
+    raise;
+  end;
+  Result^.SourceCode := AKernel.SourceCode;
+  Result^.NumThreads := AKernel.NumThreads;
+end;
+
+procedure CompileKernelSourceBackend(AKernel: TTopazGPUKernel);
+var
+  Failure: String;
+begin
+  if Assigned(AKernel) and Assigned(AKernel.CompiledData) and
+     Assigned(PKernelCompiledData(AKernel.CompiledData)^.CPUProgram) then begin
+    if PKernelCompiledData(AKernel.CompiledData)^.SourceCode <>
+       AKernel.SourceCode then
+      raise ETopazRuntimeError.Create(recKernel,
+        [TopazMessage(tmCompiledDirect3DKernelSourceHasChanged)]);
+    exit;
+  end;
+  if not Assigned(AKernel) or (AKernel.SourceCode = '') then begin
+    D3D12Compile(AKernel);
+    exit;
+  end;
+  Failure := TopazMessage(tmNoBackendIsEnabled);
+  if D3D12BackendEnabled('d3d12') then
+    try
+      D3D12Compile(AKernel);
+      exit;
+    except
+      on E: Exception do begin
+        Failure := D3D12ErrorText(E);
+        D3D12Report('d3d12 failed: ' + Failure);
+      end;
+    end;
+  if not D3D12BackendEnabled('cpu') then
+    raise ETopazRuntimeError.Create(recKernel,
+      [TopazMessage(tmNoGPUBackendCouldRunTheKernel, [Failure])]);
+  AKernel.CompiledData := D3D12CPUData(AKernel);
+end;
+
+procedure RunKernel(AKernel: TTopazGPUKernel; AInputBuffer,
+  AOutputBuffer: Pointer; AInputSize, AOutputSize: SizeUInt);
+var
+  Data: PKernelCompiledData;
+begin
+  if not Assigned(AKernel) then
+    raise ETopazRuntimeError.Create(recKernel, [TopazMessage(tmMissingDirect3DKernel)]);
+  if ((AInputSize > 0) and not Assigned(AInputBuffer)) or
+     ((AOutputSize > 0) and not Assigned(AOutputBuffer)) then
+    raise ETopazRuntimeError.Create(recKernel, [
+        TopazMessage(tmInvalidDirect3DKernelBuffer)]);
+  if KernelDispatchGroupCountX(AKernel) = 0 then
+    exit;
+  CompileKernelSource(AKernel);
+  Data := PKernelCompiledData(AKernel.CompiledData);
+  if not Assigned(Data^.CPUProgram) then
+    try
+      D3D12RunKernel(AKernel, AInputBuffer, AOutputBuffer, AInputSize,
+        AOutputSize);
+      exit;
+    except
+      on E: Exception do begin
+        D3D12Report('d3d12 failed: ' + D3D12ErrorText(E));
+        if not D3D12BackendEnabled('cpu') then
+          raise;
+        Data := D3D12CPUData(AKernel);
+        FreeKernelCompiledData(AKernel.CompiledData);
+        AKernel.CompiledData := Data;
+      end;
+    end;
+  CPURunProgram(Data^.CPUProgram, AInputBuffer, AInputSize, AOutputBuffer,
+    AOutputSize, AKernel.WorkItemCount);
 end;
 
 procedure CompileKernel(AStmt: TTopazKernelStatement; out AKernel: TTopazGPUKernel);

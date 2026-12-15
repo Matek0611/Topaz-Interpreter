@@ -1,0 +1,57 @@
+module Attributes;
+
+type of
+
+  {** Marks a component as a test fixture. Name replaces the type name in reports. *}
+  TestFixture = attribute(component)
+    Name: String := '';
+  end;
+
+  {** Marks a public method or a function as a test. Name replaces the identifier in reports. *}
+  Test = attribute(function, method)
+    Name: String := '';
+  end;
+
+  {** Runs the test once for every TestCase, passing Value as the only argument. *}
+  TestCase = attribute(function, method, repeatable)
+    Value: auto;
+    Name: String := '';
+  end;
+
+  {** Runs the test once for every item of the array returned by the fixture method called Source. *}
+  TestCases = attribute(method)
+    Source: String;
+  end;
+
+  {** Runs before every test of the fixture. *}
+  SetUp = attribute(function, method)
+  end;
+
+  {** Runs after every test of the fixture, also when the test failed. *}
+  TearDown = attribute(function, method)
+  end;
+
+  {** Runs once before the first selected test of the fixture. *}
+  SetUpAll = attribute(function, method)
+  end;
+
+  {** Runs once after the last selected test of the fixture. *}
+  TearDownAll = attribute(function, method)
+  end;
+
+  {** Reports the test, or every test of the fixture, as skipped without running it. *}
+  Skip = attribute(function, method, component)
+    Reason: String := 'Skipped';
+  end;
+
+  {** Groups tests so they can be selected or excluded from the command line. *}
+  Category = attribute(function, method, component, repeatable)
+    Name: String;
+  end;
+
+  {** Fails a passing test that took longer. The test is not interrupted. *}
+  MaxDuration = attribute(function, method)
+    Milliseconds: Integer;
+  end;
+
+end;

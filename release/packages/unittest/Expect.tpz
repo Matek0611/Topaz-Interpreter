@@ -1,0 +1,197 @@
+module Expect;
+
+use Core.Reflection(TypeName);
+use Core.Text(Find, Length, Copy, Upper);
+use Core.Regex;
+use UnitTest.Failures(TestFailure);
+use UnitTest.Values(Show, Same, IsTextKind, IsArrayKind, IsMapKind, ItemCount);
+
+type of
+
+  {** A value under test. Every matcher returns the same expectation, so matchers can be chained. *}
+  Expectation = component
+    public var Actual: auto;
+    public var Inverted: Boolean;
+    public var Reason: String;
+
+    constructor New(AActual: auto, AInverted: Boolean);
+      Self.Actual := AActual;
+      Self.Inverted := AInverted;
+      Self.Reason := '';
+    end;
+
+    {** Adds an explanation to the failure message of the matchers that follow. *}
+    public method Because(AReason: String): Expectation;
+      Self.Reason := AReason;
+      Result := Self;
+    end;
+
+    private method Verify(APassed: Boolean, APhrase: String): Expectation;
+      Result := Self;
+      if APassed <> Self.Inverted then exit;
+      var Text := 'Expected ' + Show(Self.Actual);
+      if Self.Inverted then Text := Text + ' not';
+      Text := Text + ' ' + APhrase;
+      if Self.Reason <> '' then Text := Text + ' because ' + Self.Reason;
+      raise TestFailure.New(Text);
+    end;
+
+    private method Refuse(APhrase: String);
+      raise TestFailure.New('Cannot check that ' + Show(Self.Actual) + ' ' + APhrase);
+    end;
+
+    {** Deep equality of values, arrays, maps and components. *}
+    public method ToEqual(AExpected: auto): Expectation;
+      Result := Self.Verify(Same(Self.Actual, AExpected), 'to equal ' + Show(AExpected));
+    end;
+
+    public method ToBeTrue(): Expectation;
+      Result := Self.Verify(Same(Self.Actual, True), 'to be true');
+    end;
+
+    public method ToBeFalse(): Expectation;
+      Result := Self.Verify(Same(Self.Actual, False), 'to be false');
+    end;
+
+    public method ToBeNil(): Expectation;
+      var Passed := False;
+      if TypeName(Self.Actual) = 'POINTER' then Passed := Self.Actual = nil;
+      Result := Self.Verify(Passed, 'to be nil');
+    end;
+
+    {** Compares the runtime type name, ignoring case. *}
+    public method ToBeOfType(AName: String): Expectation;
+      var Kind := TypeName(Self.Actual);
+      Result := Self.Verify(Upper(Kind) = Upper(AName), 'to be of type "' + AName + '" (actual type "' + Kind + '")');
+    end;
+
+    public method ToBeGreaterThan(ALimit: auto): Expectation;
+      Result := Self.Verify(Self.Actual > ALimit, 'to be greater than ' + Show(ALimit));
+    end;
+
+    public method ToBeAtLeast(ALimit: auto): Expectation;
+      Result := Self.Verify(Self.Actual >= ALimit, 'to be at least ' + Show(ALimit));
+    end;
+
+    public method ToBeLessThan(ALimit: auto): Expectation;
+      Result := Self.Verify(Self.Actual < ALimit, 'to be less than ' + Show(ALimit));
+    end;
+
+    public method ToBeAtMost(ALimit: auto): Expectation;
+      Result := Self.Verify(Self.Actual <= ALimit, 'to be at most ' + Show(ALimit));
+    end;
+
+    {** Passes when the value lies in the closed interval. *}
+    public method ToBeBetween(ALow: auto, AHigh: auto): Expectation;
+      Result := Self.Verify((Self.Actual >= ALow) and (Self.Actual <= AHigh), 'to be between ' + Show(ALow) + ' and ' + Show(AHigh));
+    end;
+
+    {** Floating point comparison with an absolute tolerance. *}
+    public method ToBeCloseTo(AExpected: Double, ATolerance: Double := 0.000001): Expectation;
+      var Difference: Double := Self.Actual - AExpected;
+      if Difference < 0 then Difference := -Difference;
+      Result := Self.Verify(Difference <= ATolerance, 'to be within ' + String(ATolerance) + ' of ' + String(AExpected));
+    end;
+
+    {** Substring of a text, item of an array or key of a map. *}
+    public method ToContain(AItem: auto): Expectation;
+      var Kind := TypeName(Self.Actual);
+      var Passed := False;
+      if IsTextKind(Kind) then
+        Passed := Find(String(Self.Actual), String(AItem), 0) >= 0
+      else if IsArrayKind(Kind) then begin
+        for var Item in Self.Actual do
+          if Same(Item, AItem) then Passed := True;
+      end else if IsMapKind(Kind) then begin
+        for var Key in Self.Actual do
+          if Same(Key, AItem) then Passed := True;
+      end else
+        Self.Refuse('contains ' + Show(AItem));
+      Result := Self.Verify(Passed, 'to contain ' + Show(AItem));
+    end;
+
+    private method Size(): Integer;
+      var Kind := TypeName(Self.Actual);
+      Result := 0;
+      if IsTextKind(Kind) then
+        Result := Length(String(Self.Actual))
+      else if IsArrayKind(Kind) or IsMapKind(Kind) then
+        Result := ItemCount(Self.Actual)
+      else
+        Self.Refuse('has a length');
+    end;
+
+    {** Length of a text, or number of items of an array or map. *}
+    public method ToHaveLength(ALength: Integer): Expectation;
+      var Found := Self.Size();
+      Result := Self.Verify(Found = ALength, 'to have length ' + String(ALength) + ' (actual length ' + String(Found) + ')');
+    end;
+
+    public method ToBeEmpty(): Expectation;
+      Result := Self.Verify(Self.Size() = 0, 'to be empty');
+    end;
+
+    public method ToStartWith(APrefix: String): Expectation;
+      var Text := String(Self.Actual);
+      var Passed := False;
+      if Length(Text) >= Length(APrefix) then Passed := Copy(Text, 0, Length(APrefix)) = APrefix;
+      Result := Self.Verify(Passed, 'to start with "' + APrefix + '"');
+    end;
+
+    public method ToEndWith(ASuffix: String): Expectation;
+      var Text := String(Self.Actual);
+      var Passed := False;
+      if Length(Text) >= Length(ASuffix) then Passed := Copy(Text, Length(Text) - Length(ASuffix), Length(ASuffix)) = ASuffix;
+      Result := Self.Verify(Passed, 'to end with "' + ASuffix + '"');
+    end;
+
+    {** Passes when the regular expression matches the text. *}
+    public method ToMatch(APattern: String): Expectation;
+      Result := Self.Verify(Core.Regex.Match(APattern, String(Self.Actual)), 'to match "' + APattern + '"');
+    end;
+
+    {** Calls the function under test and passes when it raises an exception whose message contains AMessagePart. *}
+    public method ToRaise(AMessagePart: String := ''): Expectation;
+      var Body: auto := Self.Actual;
+      var Raised := False;
+      var Text := '';
+      try
+        Body();
+      except
+        Raised := True;
+        Text := exception.&Message;
+      end;
+      var Passed := Raised;
+      if Raised and (AMessagePart <> '') then Passed := Find(Text, AMessagePart, 0) >= 0;
+      var Phrase := 'to raise';
+      if (AMessagePart <> '') and (not Self.Inverted) then Phrase := Phrase + ' a message containing "' + AMessagePart + '"';
+      if Raised then Phrase := Phrase + ' (it raised "' + Text + '")' else Phrase := Phrase + ' (it returned normally)';
+      Result := Self.Verify(Passed, Phrase);
+    end;
+
+    {** Calls the function under test and passes when it raises an exception of the named type. *}
+    public method ToRaiseType(AName: String): Expectation;
+      var Body: auto := Self.Actual;
+      var Kind := '';
+      try
+        Body();
+      except
+        Kind := TypeName(exception);
+      end;
+      var Phrase := 'to raise "' + AName + '"';
+      if Kind <> '' then Phrase := Phrase + ' (it raised "' + Kind + '")' else Phrase := Phrase + ' (it returned normally)';
+      Result := Self.Verify(Upper(Kind) = Upper(AName), Phrase);
+    end;
+  end;
+
+end;
+
+{** Starts an expectation about a value. *}
+function Expect(AActual: auto): Expectation;
+  Result := Expectation.New(AActual, False);
+end;
+
+{** Starts a negated expectation: the following matchers must not hold. *}
+function ExpectNot(AActual: auto): Expectation;
+  Result := Expectation.New(AActual, True);
+end;

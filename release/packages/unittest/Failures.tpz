@@ -1,0 +1,33 @@
+module Failures;
+
+type of
+
+  {** Raised by a failed expectation. The runner reports the test as failed, while any other exception is reported as an error. *}
+  TestFailure = component(Exception)
+    public var &Message: String;
+
+    constructor New(AText: String);
+      Self.&Message := AText;
+    end;
+  end;
+
+  {** Raised to stop a test and report it as skipped. *}
+  SkipSignal = component(Exception)
+    public var &Message: String;
+
+    constructor New(AText: String);
+      Self.&Message := AText;
+    end;
+  end;
+
+end;
+
+{** Fails the running test with a message. *}
+function Fail(AMessage: String);
+  raise TestFailure.New(AMessage);
+end;
+
+{** Stops the running test and reports it as skipped. *}
+function SkipTest(AReason: String);
+  raise SkipSignal.New(AReason);
+end;

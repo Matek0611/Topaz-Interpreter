@@ -1,0 +1,69 @@
+{** Map literals can initialize, be assigned to, be passed to and be returned as typed maps. *}
+
+use Core.Diagnostics(*);
+
+var Typed: map of (String, Integer) := #['x': 1];
+AssertTrue(Typed['x'] = 1, 'A literal initializes a fully typed map.');
+
+var AutoValue: map of (String, auto) := #['x': 1, 'y': 'two'];
+AssertTrue((AutoValue['x'] = 1) and (AutoValue['y'] = 'two'), 'Values can be auto.');
+
+var AutoKey: map of (auto, Integer) := #['x': 2];
+AssertTrue(AutoKey['x'] = 2, 'Keys can be auto.');
+
+var Assigned: map of (String, auto);
+Assigned := #['x': 3];
+AssertTrue(Assigned['x'] = 3, 'A literal can be assigned later.');
+
+var Source := #['x': 4];
+var FromVariable: map of (String, Integer) := Source;
+AssertTrue(FromVariable['x'] = 4, 'An untyped map converts to a typed one.');
+
+var Empty: map of (String, Integer) := #[];
+Empty['x'] := 5;
+AssertTrue(Empty['x'] = 5, 'An empty literal initializes a typed map.');
+
+function Read(M: map of (String, Integer)): Integer;
+  Result := M['x'] + 1;
+end;
+AssertTrue(Read(#['x': 6]) = 7, 'A literal can be passed to a typed parameter.');
+
+function Make(): map of (String, Integer);
+  Result := #['x': 8];
+end;
+AssertTrue(Make()['x'] = 8, 'A literal can be returned as a typed map.');
+
+var Shared: map of (String, Integer) := Typed;
+Shared['x'] := 9;
+AssertTrue(Typed['x'] = 9, 'Maps of the same type are still shared.');
+
+function Change(M: map of (String, Integer));
+  M['x'] := 10;
+end;
+Change(Typed);
+AssertTrue(Typed['x'] = 10, 'A typed map parameter still refers to the caller map.');
+
+var Mixed: map of (auto, auto);
+var Text: String := 'x';
+var Number: Double := 2;
+var Letter: Char := 'c';
+Mixed[Text] := 's';
+Mixed[Number] := 'd';
+Mixed[Letter] := 'c';
+AssertTrue((Mixed['x'] = 's') and (Mixed[2] = 'd') and (Mixed['c'] = 'c'),
+  'Auto keys are found whatever concrete type they were stored with.');
+AssertTrue(('x' in Mixed) and (2 in Mixed) and ('c' in Mixed) and not ('y' in Mixed) and not (3 in Mixed),
+  'The in operator finds auto keys.');
+Mixed['x'] := 'again';
+AssertTrue(Mixed[Text] = 'again', 'Writing an equal key replaces the value.');
+
+var Numbers: map of (Integer, Integer) := #[1: 1, 0: 0];
+var One: Double := 1;
+AssertTrue((One in Numbers) and not (1.5 in Numbers) and not ('abc' in Numbers),
+  'The in operator converts the key only when the value is unchanged.');
+AssertTrue('x' in Typed, 'A string literal is found in a map with String keys.');
+
+var View: map of (auto, auto) := Typed;
+AssertTrue(View['x'] = 10, 'A typed map can be read through auto keys.');
+
+PrintLine('map literals: ok');

@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Topaz Operators For Basic Built-in Types
 }
@@ -7137,6 +7138,8 @@ var
   Comparison: Integer;
   Unordered: Boolean;
   LeftString, RightString: UnicodeString;
+  LeftBits, RightBits: QWord;
+  LeftNegative, RightNegative: Boolean;
 begin
   Op := TTopazSourceTokenKind(PtrUInt(AParams[2]));
   LeftKind := TTopazObjectKind(PtrUInt(AParams[3]));
@@ -7149,6 +7152,23 @@ begin
     Comparison := CompareStr(LeftString, RightString);
   end else if (LeftKind = okBoolean) and (RightKind = okBoolean) then begin
     Comparison := Ord(PBoolean(AParams[0])^) - Ord(PBoolean(AParams[1])^);
+  end else if (LeftKind in [okByte, okWord, okLongWord, okQWord, okShortInt, okSmallInt, okLongInt, okInt64]) and
+    (RightKind in [okByte, okWord, okLongWord, okQWord, okShortInt, okSmallInt, okLongInt, okInt64]) then begin
+    LeftBits := TopazReadInteger(AParams[0], LeftKind);
+    RightBits := TopazReadInteger(AParams[1], RightKind);
+    LeftNegative := (LeftKind <> okQWord) and (Int64(LeftBits) < 0);
+    RightNegative := (RightKind <> okQWord) and (Int64(RightBits) < 0);
+    if LeftNegative <> RightNegative then begin
+      if LeftNegative then
+        Comparison := -1
+      else
+        Comparison := 1;
+    end else if LeftBits < RightBits then
+      Comparison := -1
+    else if LeftBits > RightBits then
+      Comparison := 1
+    else
+      Comparison := 0;
   end else begin
     LeftNumber := TopazReadNumber(AParams[0], LeftKind);
     RightNumber := TopazReadNumber(AParams[1], RightKind);

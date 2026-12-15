@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Topaz Byte Code Parser, Resolver & Emitter
 }
@@ -18,7 +19,7 @@ uses
   Classes, SysUtils, Math,
   Topaz.Parser.Common, Topaz.Parser.Expressions, Topaz.Parser.Statements,
   Topaz.SourceUtils, Topaz.FastContainers, Topaz.ErrorCodes, Topaz.Lexer,
-  Topaz.ByteCode.Operators, Topaz.ByteCode.Types, Topaz.ErrorMessages;
+  Topaz.ByteCode.Operators, Topaz.ByteCode.Types, Topaz.ErrorMessages, Topaz.Assembly;
 
 type
 
@@ -37,8 +38,11 @@ type
     FHasError: Boolean;
     FLastDoc: TTopazSourceString;
     FLastAttributes: TTopazAttributeExpressions;
+    FInGenerator: Boolean;
 
     procedure Next;
+    function AsmBlockStatements(const AStart: TTopazSourcePosition; ASkip: SizeInt;
+      AIsFunction: Boolean; ADeclaration: TTopazStatement): TTopazStatements;
     procedure Skip;
     procedure UpdateLastDoc;
     function Match(AKinds: TTopazSourceTokenKinds; const AMove: Boolean = True): Boolean;
@@ -253,6 +257,12 @@ type
   TTopazXEmitterStatementAnalysis = procedure (const AStmt: TTopazStatement;
     var AState: TTopazXEmitterState) of object;
 
+  TTopazXKernelHelper = record
+    Module, NameHash: UInt32;
+    Declaration: TTopazFuncDeclStatement;
+    Adopted: Boolean;
+  end;
+
   { TTopazXEmitter }
 
   TTopazXEmitter = class
@@ -274,7 +284,17 @@ type
     FModuleLocalsStacks: TTopazXEmitterLocalsStackSnapshots;
     FUses: TTopazXEmitterUses;
     FVM: TTopazVirtualMachineBase;
+    FKernelHelpers: array of TTopazXKernelHelper;
+    FKernelNative: Boolean;
+    FAsmLabels, FAsmJumps: array of record
+      ID, Position: SizeInt;
+    end;
 
+    function EmitAsmStatement(AExpr: TTopazExpression;
+      var AState: TTopazXEmitterState): Boolean;
+    function KernelSymbol(AHash, AModuleID: UInt32): TObject;
+    procedure RegisterKernelHelper(ADeclaration: TTopazFuncDeclStatement;
+      AModuleID: UInt32);
     procedure InitInternalNames;
     function FindUseDescriptor(const ADescriptor: TTopazXUseDescriptor): SizeInt;
     function AttributeConstant(AExpr: TTopazExpression): Pointer;
@@ -282,6 +302,13 @@ type
     function CreateCustomAttribute(AAttr: TTopazAttributeExpression;
       AModuleID: UInt32; ATarget: TTopazElementAttributeTarget): TObject;
   public
+    procedure AdoptKernelHelpers(AStatements: TTopazStatements);
+    function KernelConstant(const AName: TTopazSourceString;
+      AModuleID: UInt32): Pointer;
+    function KernelFunction(const AName: TTopazSourceString; AModuleID: UInt32;
+      out ADeclaration: TTopazFuncDeclStatement; out ADeclarationModule: UInt32;
+      out AIntrinsic: UnicodeString): Boolean;
+    property KernelNative: Boolean read FKernelNative;
     procedure UpdateVirtualCodeBreakpoint(var AVirtualCode: TTopazXVirtualCode;
       const AElement: TTopazAbstractElement); inline;
     function GetAvailableRegistry(const AElement: TTopazAbstractElement;
@@ -1163,8 +1190,11 @@ var
   PNames: array of TTopazSourceToken;
   PDefv: TTopazExpression = nil;
   SBody: TTopazStatements = nil;
+  IsAssembly, OuterGenerator: Boolean;
+  Semicolon: TTopazSourcePosition;
 begin
   Result := nil;
+  IsAssembly := False;
 
   StartPos := FPrevious.StartPos;
   FTyp := FPrevious.Kind;
@@ -1251,7 +1281,16 @@ begin
     if not (FCurrent.Kind in [stkConstructor, stkDestructor]) and Match([stkColon]) then
       TTopazFuncDeclStatement(Result).Prototype.ReturnType := ElmtTypeDecl;
 
+    Semicolon := FCurrent.StartPos;
     Expect(stkSemicolon);
+
+    if Assigned(FLastAttributes) then
+      for I := FLastAttributes.Count-1 downto 0 do
+        if (FLastAttributes[I].Name.Kind = ekVarConst) and
+          (TopazUpperCase(TTopazVarConstExpression(FLastAttributes[I].Name).Identifier.Term) = 'ASSEMBLY') then begin
+          IsAssembly := True;
+          FLastAttributes.Remove(FLastAttributes[I]);
+        end;
 
     if Assigned(FLastAttributes) then
       for I := 0 to FLastAttributes.Count-1 do
@@ -1264,8 +1303,18 @@ begin
           end;
 
     if not AProtoOnly then begin
-      if not Check(stkEnd) then begin
-        SBody := StmtBlock();
+      if IsAssembly then begin
+        SBody := AsmBlockStatements(Semicolon, 1, True, Result);
+        TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(SBody);
+        Next;
+      end else if not Check(stkEnd) then begin
+        OuterGenerator := FInGenerator;
+        FInGenerator := FTyp = stkGenerator;
+        try
+          SBody := StmtBlock();
+        finally
+          FInGenerator := OuterGenerator;
+        end;
         TTopazFuncDeclStatement(Result).Body := TTopazBlockStatement.Create(SBody);
       end else
         Expect(stkEnd);
@@ -2903,9 +2952,112 @@ begin
   end;
 end;
 
-function TTopazXParser.StmtAsm: TTopazStatement;
+function TTopazXParser.AsmBlockStatements(const AStart: TTopazSourcePosition;
+  ASkip: SizeInt; AIsFunction: Boolean; ADeclaration: TTopazStatement): TTopazStatements;
+
+  function TypeName(AExpr: TTopazExpression): UnicodeString;
+  begin
+    Result := '';
+    if Assigned(AExpr) then
+      if AExpr.ClassType = TTopazTypeDeclExpression then
+        Result := TTopazTypeDeclExpression(AExpr).Identifier.Term
+      else
+        Result := 'auto';
+  end;
+
+var
+  Code, Generated, FileName: TTopazSourceString;
+  Context: TTopazAsmContext;
+  Words: TTopazAsmWords;
+  Native: TTopazAsmBytes;
+  Fragment: TTopazXParser;
+  Declaration: TTopazFuncDeclStatement;
+  Stmt: TTopazStatement;
+  Position: TTopazSourcePosition;
+  I: SizeInt;
 begin
-  raise Exception.Create(TopazMessage(tmToDo));
+  Result := nil;
+  if not FLexer.ReadRawBlock(AStart, ASkip, Code) then
+    raise ETopazSyntaxError.Create(AStart, AStart, secExpected, ['end', 'end of file']);
+
+  Context := Default(TTopazAsmContext);
+  Context.FirstLine := AStart.Line;
+  Context.IsFunction := AIsFunction;
+  Context.IsGenerator := FInGenerator;
+  if AIsFunction then begin
+    Declaration := TTopazFuncDeclStatement(ADeclaration);
+    Context.IsGenerator := fpfGenerator in Declaration.Prototype.Flags;
+    Context.ReturnType := TypeName(Declaration.Prototype.ReturnType);
+    SetLength(Context.Params, Declaration.Prototype.Params.Count);
+    for I := 0 to Declaration.Prototype.Params.Count - 1 do begin
+      Context.Params[I].Name := Declaration.Prototype.Params[I].Name.Term;
+      Context.Params[I].TypeName := TypeName(Declaration.Prototype.Params[I].ParamXType);
+      if (Declaration.Prototype.Params[I].ParamXType is TTopazTypeDeclArrayExpression) and
+         (Declaration.Prototype.Params[I].ParamRefType in [prfDefault, prfConst]) then
+        Context.Params[I].ElementName := TypeName(TTopazTypeDeclArrayExpression(
+          Declaration.Prototype.Params[I].ParamXType).ArrayType);
+    end;
+  end;
+
+  try
+    Generated := TopazAsmAssemble(Code, Context, Words, Native);
+    if AIsFunction then
+      TTopazFuncDeclStatement(ADeclaration).NativeCode := Native;
+  except
+    on E: ETopazAsm do begin
+      Position := AStart;
+      Position.Line := E.Line;
+      Position.Column := 1;
+      raise ETopazSyntaxError.Create(Position, Position, secCustom,
+        [E.Text]);
+    end;
+  end;
+
+  FileName := AStart.FileName;
+  for I := 2 to Context.FirstLine do
+    Generated := #10 + Generated;
+
+  Result := TTopazStatements.Create;
+  Fragment := TTopazXParser.Create(FVM);
+  try
+    try
+      Fragment.FInGenerator := Context.IsGenerator;
+      Fragment.FLexer.Load(FileName, Generated);
+      Fragment.FCurrent := TTopazSourceToken.Create(stkEOF, 'EOF',
+        TTopazSourcePosition.Empty, TTopazSourcePosition.Empty);
+      Fragment.Next;
+      while not Fragment.Check(stkEOF) do begin
+        Stmt := Fragment.StmtDeclaration(True);
+        if Assigned(Stmt) then
+          Result.Add(Stmt);
+      end;
+    except
+      FreeAndNil(Result);
+      raise;
+    end;
+  finally
+    Fragment.Free;
+  end;
+end;
+
+function TTopazXParser.StmtAsm: TTopazStatement;
+var
+  Start, Finish: TTopazSourcePosition;
+  Statements: TTopazStatements;
+begin
+  Start := FPrevious.StartPos;
+  Statements := AsmBlockStatements(Start, 3, False, nil);
+  Finish := Start;
+  Next;
+  Result := TTopazBlockStatement.Create(Statements);
+  Result.SetPos(Start, Finish);
+  try
+    if not Check(stkEOF) then
+      Expect(stkSemicolon);
+  except
+    FreeAndNil(Result);
+    raise;
+  end;
 end;
 
 function TTopazXParser.ElmtExpression(const AWithAsgn: Boolean;
@@ -5018,7 +5170,11 @@ function TTopazXEmitter.AnalyzeBinaryExpression(const AExpr: TTopazExpression;
     if not Result then
       exit;
 
-    ObjRes := ObjL.PerformBinaryOperationEx(ObjR, Operation);
+    try
+      ObjRes := ObjL.PerformBinaryOperationEx(ObjR, Operation);
+    except
+      on E: EDivByZero do exit(False);
+    end;
 
     if not Assigned(ObjRes) then
       exit(false);
@@ -5523,6 +5679,37 @@ begin
   if TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements.Size > TOPAZ_ARGUMENTS_COUNT then
     raise ETopazSyntaxError.Create(AExpr.StartPos, AExpr.EndPos, secMaxArguments, [TOPAZ_ARGUMENTS_COUNT]);
 
+  if not TTopazCallExpression(AExpr).ArrayStyled and
+    (TTopazCallExpression(AExpr).Callee.Kind = ekVarConst) and
+    (TopazUpperCase(TTopazVarConstExpression(TTopazCallExpression(AExpr).Callee).Identifier.Term) = '__ASMLEN') then begin
+    AState.PushStoredAsArgument(False);
+    SelfValue := AnalyzeExpression(TTopazPackExpression(
+      TTopazCallExpression(AExpr).Arguments).Elements[0], AState);
+    AState.PopStoredAsArgument;
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viLength;
+    VirtualCode.Modes[msDestination] := rmRegister;
+    VirtualCode.Destination := GetAvailableRegistry(AExpr, AState);
+    VirtualCode.Source.First := SelfValue.Value;
+    VirtualCode.Modes[msFirstSource] := SelfValue.Mode;
+    UpdateVirtualCodeBreakpoint(VirtualCode, AExpr);
+    AState.AddVirtualCode(VirtualCode);
+    if AState.IsStoredAsArgument then begin
+      SelfArgument.Reset;
+      SelfArgument.Instruction := viMov;
+      SelfArgument.Destination := GetAvailableRegistry(AExpr, AState);
+      SelfArgument.Modes[msDestination] := rmRegister;
+      SelfArgument.Source.First := VirtualCode.Destination;
+      SelfArgument.Modes[msFirstSource] := rmRegister;
+      SelfArgument.StoredAsArgument := True;
+      AState.AddVirtualCode(SelfArgument);
+      VirtualCode.Destination := SelfArgument.Destination;
+    end;
+    Result.Value := VirtualCode.Destination;
+    Result.Mode := rmRegister;
+    exit;
+  end;
+
   if TTopazCallExpression(AExpr).ArrayStyled then begin
     AState.PushStoredAsArgument(False);
     IndexedValue := AnalyzeExpression(TTopazCallExpression(AExpr).Callee, AState);
@@ -5786,14 +5973,14 @@ var
   Local: TTopazXEmitterStateLocal;
 begin
   Proto := AnalyzeEventPrototype(Ev.Proto, AState.ModuleID, AExpr);
-  FVM.FunctionPrototype[Proto.HashCache] := @Proto;
+  FVM.FunctionPrototype[Proto.RegistryHash] := @Proto;
 
   VirtualCode.Reset;
   VirtualCode.Instruction := viNewEvent;
   EventReg := GetAvailableRegistry(AExpr, AState);
   VirtualCode.Destination := EventReg;
   VirtualCode.Modes[msDestination] := rmRegister;
-  VirtualCode.Source.Immediate := Proto.HashCache;
+  VirtualCode.Source.Immediate := Proto.RegistryHash;
   VirtualCode.StoredAsArgument := AState.IsStoredAsArgument;
   AState.AddVirtualCode(VirtualCode);
 
@@ -5931,10 +6118,84 @@ begin
   {$endif}
 end;
 
+function TTopazXEmitter.EmitAsmStatement(AExpr: TTopazExpression;
+  var AState: TTopazXEmitterState): Boolean;
+var
+  Name: UnicodeString;
+  Arguments: TTopazExpressions;
+  VirtualCode: TTopazXVirtualCode;
+  First, Count, I, J: SizeInt;
+
+  function LabelArgument(AIndex: SizeInt): SizeInt;
+  begin
+    Result := StrToInt64(String(TTopazXLiteralExpression(Arguments[AIndex]).Identifier.Term));
+  end;
+
+  procedure AddJump(AInstruction: TTopazXVirtualInstruction; AID: SizeInt);
+  begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := AInstruction;
+    AState.AddVirtualCode(VirtualCode);
+    SetLength(FAsmJumps, Length(FAsmJumps) + 1);
+    FAsmJumps[High(FAsmJumps)].ID := AID;
+    FAsmJumps[High(FAsmJumps)].Position := High(AState.Code);
+  end;
+
+begin
+  Result := False;
+  if (AExpr.Kind <> ekCall) or TTopazCallExpression(AExpr).ArrayStyled or
+    (TTopazCallExpression(AExpr).Callee.Kind <> ekVarConst) then
+    exit;
+  Name := TopazUpperCase(TTopazVarConstExpression(TTopazCallExpression(AExpr).Callee).Identifier.Term);
+  if Copy(Name, 1, 5) <> '__ASM' then
+    exit;
+  Arguments := TTopazPackExpression(TTopazCallExpression(AExpr).Arguments).Elements;
+
+  if Name = '__ASMLABEL' then begin
+    SetLength(FAsmLabels, Length(FAsmLabels) + 1);
+    FAsmLabels[High(FAsmLabels)].ID := LabelArgument(0);
+    FAsmLabels[High(FAsmLabels)].Position := Length(AState.Code);
+  end else if Name = '__ASMJUMP' then
+    AddJump(viJump, LabelArgument(0))
+  else if Name = '__ASMJUMPIF' then begin
+    VirtualCode.Reset;
+    VirtualCode.Instruction := viTest;
+    AState.PushStoredAsArgument(False);
+    with AnalyzeExpression(Arguments[1], AState) do begin
+      VirtualCode.Source.First := Value;
+      VirtualCode.Modes[msFirstSource] := Mode;
+    end;
+    AState.PopStoredAsArgument;
+    AState.AddVirtualCode(VirtualCode);
+    AddJump(viJumpT, LabelArgument(0));
+  end else if Name = '__ASMEND' then begin
+    First := LabelArgument(0);
+    Count := LabelArgument(1);
+    for I := High(FAsmJumps) downto 0 do
+      if (FAsmJumps[I].ID >= First) and (FAsmJumps[I].ID < First + Count) then begin
+        for J := High(FAsmLabels) downto 0 do
+          if FAsmLabels[J].ID = FAsmJumps[I].ID then begin
+            AState.Code[FAsmJumps[I].Position].Source.Immediate :=
+              QWord(FAsmLabels[J].Position - AState.JumpOffset);
+            break;
+          end;
+        Delete(FAsmJumps, I, 1);
+      end;
+    for J := High(FAsmLabels) downto 0 do
+      if (FAsmLabels[J].ID >= First) and (FAsmLabels[J].ID < First + Count) then
+        Delete(FAsmLabels, J, 1);
+  end else
+    exit;
+  Result := True;
+end;
+
 procedure TTopazXEmitter.AnalyzeExpressionStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
 begin
   if TTopazExpressionStatement(AStmt).Expression.Kind = ekLiteral then
+    exit;
+
+  if EmitAsmStatement(TTopazExpressionStatement(AStmt).Expression, AState) then
     exit;
 
   AState.PushStoredAsArgument(False);
@@ -7536,6 +7797,81 @@ var
     AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
   end;
 
+  function IsNumericType(AType: TTopazExpression): Boolean;
+  var
+    Name: UnicodeString;
+  begin
+    if not Assigned(AType) or (AType.Kind <> ekTypeDecl) then
+      exit(False);
+    Name := TopazUpperCase(TTopazTypeDeclExpression(AType).Identifier.Term);
+    Result := (Name = 'INTEGER') or (Name = 'LONGINTEGER') or (Name = 'DOUBLE') or (Name = 'SINGLE');
+  end;
+
+  function HasNumericRegisters(AStmt: TTopazStatement; var AFound: Boolean): Boolean;
+  var
+    I: SizeInt;
+    Decl: TTopazVarConstDeclStatement;
+  begin
+    Result := True;
+    if not Assigned(AStmt) then
+      exit;
+    case AStmt.Kind of
+      skBlock, skPack:
+        for I := 0 to TTopazBlockStatement(AStmt).Statements.Count - 1 do
+          if not HasNumericRegisters(TTopazBlockStatement(AStmt).Statements[I], AFound) then
+            exit(False);
+      skVarConstDecl: begin
+        Decl := TTopazVarConstDeclStatement(AStmt);
+        if Copy(TopazUpperCase(Decl.Name.Term), 1, 3) = '__A' then begin
+          AFound := True;
+          Result := IsNumericType(Decl.Typ);
+        end;
+      end;
+    end;
+  end;
+
+  function IsNumericAssembly(S: TTopazFuncDeclStatement): Boolean;
+  var
+    I: SizeInt;
+    Found: Boolean;
+  begin
+    Result := False;
+    if (FuncProto.Flags <> []) or not IsNumericType(S.Prototype.ReturnType) then
+      exit;
+    for I := 0 to S.Prototype.Params.Count - 1 do
+      if not IsNumericType(S.Prototype.Params[I].ParamXType) or
+         not (S.Prototype.Params[I].ParamRefType in [prfDefault, prfConst]) then
+        exit;
+    Found := False;
+    Result := HasNumericRegisters(S.Body, Found) and Found;
+  end;
+
+  function AsmNativeCode(S: TTopazFuncDeclStatement): TTopazJITCode;
+  var
+    Fallback: TTopazJITCode = nil;
+    FallbackPtr: Pointer = nil;
+    Listing: UnicodeString;
+    I: SizeInt;
+    HasArray: Boolean;
+  begin
+    Result := Copy(TTopazJITCode(S.NativeCode));
+    HasArray := False;
+    for I := 0 to S.Prototype.Params.Count - 1 do
+      if S.Prototype.Params[I].ParamXType is TTopazTypeDeclArrayExpression then
+        HasArray := True;
+    if not HasArray or not IsAutoCompilable(FVM, S, False) then
+      exit;
+    try
+      EmitMachineCode(FVM, Self, AState.ModuleID, S, Fallback, Listing);
+    except
+      on E: Exception do exit;
+    end;
+    if (Length(Fallback) < 1) or not ExecutableMemoryManager.Add(Fallback, FallbackPtr) then
+      exit;
+    RegisterTopazNativeCode(FVM, FallbackPtr);
+    Move(FallbackPtr, Result[Length(Result) - SizeOf(FallbackPtr)], SizeOf(FallbackPtr));
+  end;
+
   procedure AnalyzeAuto(S: TTopazFuncDeclStatement);
   var
     Code: TTopazJITCode = nil;
@@ -7549,9 +7885,14 @@ var
       exit;
 
     try
-      if not IsAutoCompilable(FVM, S, fpfAsync in FuncProto.Flags) then
-        exit;
-      EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+      if (Length(S.NativeCode) > 0) and (FuncProto.Flags = []) then
+        Code := AsmNativeCode(S)
+      else begin
+        if not IsAutoCompilable(FVM, S, fpfAsync in FuncProto.Flags) and
+           not IsNumericAssembly(S) then
+          exit;
+        EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+      end;
     except
       on E: Exception do exit;
     end;
@@ -7582,8 +7923,13 @@ var
     if not IsNativeTopazSupported then
       exit;
 
+    FKernelNative := not AKeepListing;
     try
-      EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+      try
+        EmitMachineCode(FVM, Self, AState.ModuleID, S, Code, Listing);
+      finally
+        FKernelNative := False;
+      end;
     except
       on E: ETopazSyntaxError do exit;
       on E: EArgumentException do exit;
@@ -7640,6 +7986,9 @@ var
       on E: EDivByZero do exit;
       on E: EInvalidOperation do exit;
     end;
+
+    if (Length(S.NativeCode) > 0) and (FuncProto.Flags = [fpfNative]) then
+      Code := TTopazJITCode(S.NativeCode);
 
     if Length(Code) < 1 then
       exit;
@@ -7812,8 +8161,16 @@ begin
     );
   end;
 
+  if [fpfAsync, fpfNative] <= FuncProto.Flags then
+    FuncProto.Flags := FuncProto.Flags - [fpfNative];
+
   FuncProto.UpdateHash;
-  FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+  FVM.FunctionPrototype[FuncProto.RegistryHash] := @FuncProto;
+
+  if (FuncProto.Flags * [fpfAsync, fpfExternal, fpfGenerator, fpfVariadic,
+       fpfMappedArgs, fpfMethod, fpfInternal] = []) and
+     Assigned(S.Prototype.ReturnType) and Assigned(S.Body) then
+    RegisterKernelHelper(S, AState.ModuleID);
 
   VirtualCode.Reset;
   VirtualCode.Instruction := viFuncDecl;
@@ -7822,7 +8179,7 @@ begin
   FuncLocal := Default(TTopazXEmitterStateLocal);
   FuncLocal.HashName := VirtualCode.Destination;
   FuncLocal.Depth := High(AState.LocalsStack);
-  VirtualCode.Source.Immediate := FuncProto.HashCache;
+  VirtualCode.Source.Immediate := FuncProto.RegistryHash;
   AState.AddVirtualCode(VirtualCode);
   FuncDeclPos := High(AState.Code);
   FNames[VirtualCode.Destination] := TopazUpperCase(S.Name.Term);
@@ -7841,11 +8198,21 @@ begin
     InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
       gkstHLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
       FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    InternalCode := InternalCode + TOPAZ_GPU_SECTION_OPENCL +
+      TOPAZ_GPU_SECTION_CPU +
+        GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+          gkstCPU, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+          FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
     {$else}
     {$ifdef Darwin}
     InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
       gkstMetal, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
       FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
+    InternalCode := InternalCode + TOPAZ_GPU_SECTION_OPENCL +
+      TOPAZ_GPU_SECTION_CPU +
+      GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
+        gkstCPU, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
+        FuncProto.KernelThreadsZ, KernelUsesGlobalThreadIndex);
     {$else}
     InternalCode := GenerateGPUKernelSource(FVM, Self, AState.ModuleID, S,
       gkstVulkanGLSL, FuncProto.KernelThreadsX, FuncProto.KernelThreadsY,
@@ -7866,9 +8233,9 @@ begin
           raise;
         FuncProto.Flags := FuncProto.Flags - [fpfKernel] + [fpfNative];
         FuncProto.UpdateHash;
-        FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+        FVM.FunctionPrototype[FuncProto.RegistryHash] := @FuncProto;
         VirtualCode := AState.Code[FuncDeclPos];
-        VirtualCode.Source.Immediate := FuncProto.HashCache;
+        VirtualCode.Source.Immediate := FuncProto.RegistryHash;
         AState.Code[FuncDeclPos] := VirtualCode;
       end;
     end;
@@ -7876,7 +8243,12 @@ begin
 
   if fpfKernel in FuncProto.Flags then begin
     FuncProto.KernelUsesGlobalThreadIndex := KernelUsesGlobalThreadIndex;
-    FVM.FunctionPrototype[FuncProto.HashCache]^ := FuncProto;
+    FuncProto.UpdateHash;
+    FVM.FunctionPrototype[FuncProto.RegistryHash] := @FuncProto;
+    VirtualCode := AState.Code[FuncDeclPos];
+    VirtualCode.Source.Immediate := FuncProto.RegistryHash;
+    AState.Code[FuncDeclPos] := VirtualCode;
+    VirtualCode.Reset;
     AddInternalCodeMetadata(InternalCode);
     if not KernelUsesGlobalThreadIndex then
       AnalyzeKernelCPU(S, False);
@@ -7897,9 +8269,9 @@ begin
     if not AnalyzeNative(S) then begin
       FuncProto.Flags := FuncProto.Flags - [fpfNative];
       FuncProto.UpdateHash;
-      FVM.FunctionPrototype[FuncProto.HashCache] := @FuncProto;
+      FVM.FunctionPrototype[FuncProto.RegistryHash] := @FuncProto;
       VirtualCode := AState.Code[FuncDeclPos];
-      VirtualCode.Source.Immediate := FuncProto.HashCache;
+      VirtualCode.Source.Immediate := FuncProto.RegistryHash;
       AState.Code[FuncDeclPos] := VirtualCode;
       AnalyzeFunctionBody;
     end;
@@ -9455,10 +9827,125 @@ begin
   InitTables;
 end;
 
+function TTopazXEmitter.KernelSymbol(AHash, AModuleID: UInt32): TObject;
+var
+  Machine: TTopazXVirtualMachine;
+  Module: TTopazXModule;
+  Symbol: TTopazXAnyVariable;
+begin
+  Result := nil;
+  Machine := TTopazXVirtualMachine(FVM);
+  if not Machine.Modules.FindOnly(AModuleID, Module) then
+    exit;
+  Symbol := nil;
+  if Assigned(Module.MainFrame) and
+     Module.MainFrame.Chunk.Locals.Find(AHash, Symbol) then
+    exit(Symbol);
+  if Module.Globals.FindOnly(AHash, Symbol) then
+    exit(Symbol);
+  if Assigned(Module.MainFrame) and
+     Assigned(Module.MainFrame.ImportedGlobals) and
+     Module.MainFrame.ImportedGlobals.FindOnly(AHash, Symbol) then
+    exit(Symbol);
+  if Module.ImportedGlobals.FindOnly(AHash, Symbol) then
+    exit(Symbol);
+end;
+
+function TTopazXEmitter.KernelConstant(const AName: TTopazSourceString;
+  AModuleID: UInt32): Pointer;
+var
+  Symbol: TObject;
+begin
+  Result := nil;
+  Symbol := KernelSymbol(Hash(TopazUpperCase(AName)), AModuleID);
+  if Symbol is TTopazXConstant then
+    Result := TTopazXConstant(Symbol).Value;
+end;
+
+function TTopazXEmitter.KernelFunction(const AName: TTopazSourceString;
+  AModuleID: UInt32; out ADeclaration: TTopazFuncDeclStatement;
+  out ADeclarationModule: UInt32; out AIntrinsic: UnicodeString): Boolean;
+var
+  Symbol, Candidate: TObject;
+  NameHash: UInt32;
+  I: SizeInt;
+begin
+  Result := False;
+  ADeclaration := nil;
+  ADeclarationModule := 0;
+  AIntrinsic := '';
+  NameHash := Hash(TopazUpperCase(AName));
+  Symbol := KernelSymbol(NameHash, AModuleID);
+  if not (Symbol is TTopazXFunction) or
+     (TTopazXFunction(Symbol).Overloads.Count <> 1) then
+    exit;
+  Candidate := KernelSymbol(NameHash, Hash('CORE.MATH'));
+  if Candidate = Symbol then begin
+    AIntrinsic := TopazUpperCase(AName);
+    exit(True);
+  end;
+  for I := High(FKernelHelpers) downto 0 do
+    if (FKernelHelpers[I].NameHash = NameHash) and
+       (KernelSymbol(NameHash, FKernelHelpers[I].Module) = Symbol) then begin
+      ADeclaration := FKernelHelpers[I].Declaration;
+      ADeclarationModule := FKernelHelpers[I].Module;
+      exit(True);
+    end;
+end;
+
+procedure TTopazXEmitter.RegisterKernelHelper(
+  ADeclaration: TTopazFuncDeclStatement; AModuleID: UInt32);
+var
+  NameHash: UInt32;
+  I: SizeInt;
+begin
+  NameHash := Hash(TopazUpperCase(ADeclaration.Name.Term));
+  for I := High(FKernelHelpers) downto 0 do
+    if (FKernelHelpers[I].Module = AModuleID) and
+       (FKernelHelpers[I].NameHash = NameHash) then begin
+      if FKernelHelpers[I].Adopted and
+         (FKernelHelpers[I].Declaration <> ADeclaration) then
+        FKernelHelpers[I].Declaration.Free;
+      Delete(FKernelHelpers, I, 1);
+    end;
+  SetLength(FKernelHelpers, Length(FKernelHelpers) + 1);
+  FKernelHelpers[High(FKernelHelpers)].Module := AModuleID;
+  FKernelHelpers[High(FKernelHelpers)].NameHash := NameHash;
+  FKernelHelpers[High(FKernelHelpers)].Declaration := ADeclaration;
+  FKernelHelpers[High(FKernelHelpers)].Adopted := False;
+end;
+
+procedure TTopazXEmitter.AdoptKernelHelpers(AStatements: TTopazStatements);
+var
+  I, J: SizeInt;
+  Found: Boolean;
+begin
+  for I := High(FKernelHelpers) downto 0 do begin
+    if FKernelHelpers[I].Adopted then
+      continue;
+    Found := False;
+    if Assigned(AStatements) then
+      for J := 0 to AStatements.Count - 1 do
+        if AStatements[J] = TTopazStatement(FKernelHelpers[I].Declaration) then begin
+          Found := True;
+          break;
+        end;
+    if Found then begin
+      AStatements.Remove(FKernelHelpers[I].Declaration, False);
+      FKernelHelpers[I].Adopted := True;
+    end else
+      Delete(FKernelHelpers, I, 1);
+  end;
+end;
+
 destructor TTopazXEmitter.Destroy;
 var
   I: SizeInt;
 begin
+  for I := 0 to High(FKernelHelpers) do
+    if FKernelHelpers[I].Adopted then
+      FKernelHelpers[I].Declaration.Free;
+  FKernelHelpers := nil;
   for I := Low(FAttributeTemplates) to High(FAttributeTemplates) do
     FAttributeTemplates[I].Free;
   FAttributeTemplates := nil;

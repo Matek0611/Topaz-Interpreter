@@ -187,9 +187,10 @@ function Kernel(Name: String);
   var PlainTime := Time(TopazText, 'interp');
   var NativeTime := Time(TopazText, 'native');
   var KernelTime := Time(TopazText, 'kernel');
+  var AsmTime := Time(TopazText, 'asm');
   var State := 'ok';
   if not Agrees(PythonText, 'numba', Wanted) then State := 'MISMATCH';
-  for var Mode in ['interp', 'native', 'kernel'] do begin
+  for var Mode in ['interp', 'native', 'asm', 'kernel'] do begin
     if not Agrees(TopazText, Mode, Wanted) then State := 'MISMATCH';
     if Field(TopazText, Mode, 0) = '' then State := 'FAILED';
   end;
@@ -201,10 +202,11 @@ function Kernel(Name: String);
   end;
   Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(NumbaTime) +
     ' | ' + Milliseconds(PlainTime) + ' | ' + Milliseconds(NativeTime) +
-    ' | ' + Milliseconds(KernelTime) + ' | ' + State + ' |');
+    ' | ' + Milliseconds(AsmTime) + ' | ' + Milliseconds(KernelTime) + ' | ' + State + ' |');
   Comparisons.Add('| ' + Name + ' | ' + Versus(PlainTime, PythonTime) +
     ' | ' + Versus(NativeTime, PythonTime) + ' | ' + Versus(KernelTime, PythonTime) +
-    ' | ' + Versus(NativeTime, NumbaTime) + ' |');
+    ' | ' + Versus(NativeTime, NumbaTime) + ' | ' + Versus(AsmTime, NumbaTime) +
+    ' | ' + Versus(AsmTime, NativeTime) + ' |');
 end;
 
 var GpuComparisons: array of String;
@@ -221,13 +223,15 @@ function GpuCase(Name: String);
   var ParallelTime := Time(PythonText, 'parallel');
   var NativeTime := Time(TopazText, 'native');
   var GpuTime := Time(TopazText, 'gpu');
+  var AsmTime := Time(TopazText, 'asm');
   var State := 'ok';
   if GpuTime = 0 then State := 'no GPU';
   if not Agrees(PythonText, 'numba', Wanted) then State := 'MISMATCH';
   if not Agrees(PythonText, 'parallel', Wanted) then State := 'MISMATCH';
   if not Agrees(TopazText, 'native', Wanted) then State := 'MISMATCH';
   if not Agrees(TopazText, 'gpu', Wanted) then State := 'MISMATCH';
-  if (Wanted = '') or (NativeTime = 0) then State := 'FAILED';
+  if not Agrees(TopazText, 'asm', Wanted) then State := 'MISMATCH';
+  if (Wanted = '') or (NativeTime = 0) or (AsmTime = 0) then State := 'FAILED';
   if (State = 'MISMATCH') or (State = 'FAILED') then Failed += 1;
   if (NativeTime > 0) and (NumbaTime > 0) then begin
     NumbaTotal += 1;
@@ -235,20 +239,21 @@ function GpuCase(Name: String);
   end;
   Line('| ' + Name + ' | ' + Milliseconds(PythonTime) + ' | ' + Milliseconds(NumbaTime) +
     ' | ' + Milliseconds(ParallelTime) + ' | ' + Milliseconds(NativeTime) +
-    ' | ' + Milliseconds(GpuTime) + ' | ' + State + ' |');
+    ' | ' + Milliseconds(AsmTime) + ' | ' + Milliseconds(GpuTime) + ' | ' + State + ' |');
   GpuComparisons.Add('| ' + Name + ' | ' + Versus(NativeTime, NumbaTime) +
-    ' | ' + Versus(GpuTime, NativeTime) + ' | ' + Versus(GpuTime, ParallelTime) + ' |');
+    ' | ' + Versus(GpuTime, NativeTime) + ' | ' + Versus(GpuTime, ParallelTime) +
+    ' | ' + Versus(AsmTime, NumbaTime) + ' | ' + Versus(AsmTime, NativeTime) + ' |');
 end;
 
 function Gpu();
   Line('');
   Line('## GPU parallel kernels (time per call in ms, compilation excluded)');
-  Header('| Case | Python | Numba | Numba parallel | Topaz @Native | Topaz GPU | Output |',
-    '|---|---:|---:|---:|---:|---:|---|');
+  Header('| Case | Python | Numba | Numba parallel | Topaz @Native | Topaz asm | Topaz GPU | Output |',
+    '|---|---:|---:|---:|---:|---:|---:|---|');
   for var Name in Names('gpu') do
     GpuCase(Name);
-  Header('| Case | @Native vs Numba | GPU vs @Native | GPU vs Numba parallel |',
-    '|---|---:|---:|---:|');
+  Header('| Case | @Native vs Numba | GPU vs @Native | GPU vs Numba parallel | asm vs Numba | asm vs @Native |',
+    '|---|---:|---:|---:|---:|---:|');
   for var Row in GpuComparisons do
     Line(Row);
 end;
@@ -274,12 +279,12 @@ end;
 function Kernels();
   Line('');
   Line('## Function modes (repeated calls timed inside the program, in ms)');
-  Header('| Case | Python | Numba | Topaz plain | Topaz @Native | Topaz @Kernel | Output |',
-    '|---|---:|---:|---:|---:|---:|---|');
+  Header('| Case | Python | Numba | Topaz plain | Topaz @Native | Topaz asm | Topaz @Kernel | Output |',
+    '|---|---:|---:|---:|---:|---:|---:|---|');
   for var Name in Names('kernels') do
     Kernel(Name);
-  Header('| Case | Plain vs Python | @Native vs Python | @Kernel vs Python | @Native vs Numba |',
-    '|---|---:|---:|---:|---:|');
+  Header('| Case | Plain vs Python | @Native vs Python | @Kernel vs Python | @Native vs Numba | asm vs Numba | asm vs @Native |',
+    '|---|---:|---:|---:|---:|---:|---:|');
   for var Row in Comparisons do
     Line(Row);
 

@@ -29,6 +29,20 @@ function F_kernel(N: Integer): Integer;
     I += 1;
   end;
 end;
+@Assembly
+function F_asm(N: Integer): Integer;
+    mov     w1, #0
+    mov     w2, #0
+  next:
+    cmp     w1, w0
+    b.ge    done
+    srem    w3, w1, #7
+    add     w2, w2, w3
+    inc     w1
+    b       next
+  done:
+    mov     w0, w2
+end;
 var J: Integer;
 var R_interp := F_interp(100000);
 var S_interp := System.MonoTime();
@@ -48,3 +62,9 @@ for J := 1..20 do
   R_kernel := F_kernel(100000);
 var E_kernel := System.MonoTime() - S_kernel;
 PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));
+var R_asm := F_asm(100000);
+var S_asm := System.MonoTime();
+for J := 1..20 do
+  R_asm := F_asm(100000);
+var E_asm := System.MonoTime() - S_asm;
+PrintLine('asm|', String(R_asm), '|', String(E_asm));

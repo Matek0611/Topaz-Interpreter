@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 function CompileFunctionIR(AVM: TTopazVirtualMachineBase; AEmitter: TObject;
   AModuleID: UInt32; AStatement: TTopazFuncDeclStatement;
   AKernel: Boolean = False):
@@ -201,6 +208,7 @@ begin
     opBufferLoad: Result := 'buffer_load';
     opBufferStore: Result := 'buffer_store';
     opCallAddress: Result := 'call_address';
+    opMath: Result := 'math';
   end;
 end;
 
@@ -450,6 +458,7 @@ var
   BodyStart: SizeInt;
   Leaders: array of Boolean;
   UsesOpenCLDouble: Boolean;
+  HasDoubleMath: Boolean;
   WideHLSL, UsesWideDouble: Boolean;
   Prelude: UnicodeString;
 
@@ -912,6 +921,29 @@ var
       (AInstruction.Src1.Typ = dtDouble) or (AInstruction.Src2.Typ = dtDouble);
   end;
 
+  function ShaderMath(constref AInstruction: TTopazIRInstruction;
+    const AOperand: UnicodeString): UnicodeString;
+  const
+    Names: array[TTopazGPUMathFunction] of UnicodeString = ('abs', 'sqrt',
+      'exp', 'log', 'log2', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos',
+      'atan', 'sinh', 'cosh', 'tanh');
+    DoubleNames: array[TTopazGPUMathFunction] of UnicodeString = ('abs',
+      'sqrt', 'exp', 'ln', 'log2', 'log10', 'sin', 'cos', 'tan', 'asin',
+      'acos', 'atan', 'sinh', 'cosh', 'tanh');
+  var
+    MathFunction: TTopazGPUMathFunction;
+  begin
+    MathFunction := TTopazGPUMathFunction(AInstruction.Src2.Imm);
+    if (ATarget in [gkstHLSL, gkstVulkanGLSL]) and
+       (AInstruction.Dest.Typ = dtDouble) then
+      exit('topaz_d' + DoubleNames[MathFunction] + '(' + AOperand + ')');
+    if (MathFunction = gmfAbs) and (ATarget in [gkstMetal, gkstOpenCL]) then
+      exit('fabs(' + AOperand + ')');
+    if (MathFunction = gmfLog10) and (ATarget = gkstVulkanGLSL) then
+      exit('(log(' + AOperand + ') * 0.4342944819032518)');
+    Result := Names[MathFunction] + '(' + AOperand + ')';
+  end;
+
   function ShaderExpression(constref AInstruction: TTopazIRInstruction):
     UnicodeString;
   var
@@ -932,6 +964,8 @@ var
     case AInstruction.Code of
       opLoad, opStore:
         Result := LeftText;
+      opMath:
+        Result := ShaderMath(AInstruction, LeftText);
       opCnv: begin
         CastType := IRDataTypeName(AInstruction.Dest.Typ, ATarget);
         Result := CastType + '(' + LeftText + ')';
@@ -956,7 +990,11 @@ var
             AStatement.EndPos, secCustom,
             [
                 TopazMessage(tmGPUKernelOperationIsNotSupported, [IRCodeName(AInstruction.Code)])]);
-        if AInstruction.Code = opPow then
+        if (AInstruction.Code = opPow) and
+          (AInstruction.Dest.Typ = dtDouble) and
+          (ATarget in [gkstHLSL, gkstVulkanGLSL]) then
+          Result := 'topaz_dpow(' + LeftText + ', ' + RightText + ')'
+        else if AInstruction.Code = opPow then
           Result := 'pow(' + LeftText + ', ' + RightText + ')'
         else if (AInstruction.Code = opMod) and
           (AInstruction.Dest.Typ in IR_DATATYPE_FLOATS) then
@@ -984,13 +1022,13 @@ var
     if AInstruction.Code in [opLoad, opStore, opCnv, opNeg, opNot, opAdd,
       opSub, opMul, opDiv, opMod, opPow, opShl, opShr, opOr, opXor, opAnd,
       opCmpEqual, opCmpNotEqual, opCmpLess, opCmpLessEqual, opCmpGreater,
-    opCmpGreaterEqual, opGlobalThreadIndex] then
+    opCmpGreaterEqual, opGlobalThreadIndex, opMath] then
       Destination := IRDataText(AInstruction.Dest);
     case AInstruction.Code of
       opLoad, opStore, opCnv, opNeg, opNot,
       opAdd, opSub, opMul, opDiv, opMod, opPow, opShl, opShr, opOr, opXor,
       opAnd, opCmpEqual, opCmpNotEqual, opCmpLess, opCmpLessEqual,
-    opCmpGreater, opCmpGreaterEqual, opGlobalThreadIndex:
+    opCmpGreater, opCmpGreaterEqual, opGlobalThreadIndex, opMath:
         Result := '        ' + Destination + ' = ' +
           ShaderExpression(AInstruction) + ';' + LineEnding +
           '        topazPc = ' + IntToStr(AIndex + 1) + ';';
@@ -1137,7 +1175,7 @@ var
         opMod, opPow, opShl, opShr, opOr, opXor, opAnd, opCmpEqual,
         opCmpNotEqual, opCmpLess, opCmpLessEqual, opCmpGreater,
         opCmpGreaterEqual, opArrayRead, opArrayWrite, opArraySize,
-        opArrayCopy, opGlobalThreadIndex:
+        opArrayCopy, opGlobalThreadIndex, opMath:
           Result += IRCodeName(Instruction.Code) + ' ' +
             CPUOperand(Instruction.Dest) + ' ' +
             CPUOperand(Instruction.Src1) + ' ' +
@@ -1241,15 +1279,13 @@ begin
     if (Context.ReturnType in IR_DATATYPE_ARRAYS) and (FirstArray < 0) then
       raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
         secCustom, [TopazMessage(tmGPUArrayResultsRequireAnArrayArgument)]);
-    if (ATarget = gkstMetal) and
-       ((Context.ReturnType in [dtDouble, dtArrayDouble])) then
-      raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
-        secCustom, [TopazMessage(tmMetalDoesNotSupportDoubleGPUValues)]);
-    if ATarget = gkstMetal then
+    if ATarget = gkstMetal then begin
+      if Context.ReturnType in [dtDouble, dtArrayDouble] then
+        exit('');
       for I := 0 to High(Context.Params) do
         if Context.Params[I].Data.Typ in [dtDouble, dtArrayDouble] then
-          raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
-            secCustom, [TopazMessage(tmMetalDoesNotSupportDoubleGPUValues)]);
+          exit('');
+    end;
 
     ThreadGroupSize := UInt32(AThreadGroupX) * AThreadGroupY * AThreadGroupZ;
     if (AThreadGroupX = 0) or (AThreadGroupY = 0) or
@@ -1271,8 +1307,7 @@ begin
          ((Context.Instructions[I].Dest.Typ = dtDouble) or
           (Context.Instructions[I].Src1.Typ = dtDouble) or
           (Context.Instructions[I].Src2.Typ = dtDouble)) then
-        raise ETopazSyntaxError.Create(AStatement.StartPos, AStatement.EndPos,
-          secCustom, [TopazMessage(tmMetalDoesNotSupportDoubleGPUValues)]);
+        exit('');
       NeedsInt64 := NeedsInt64 or
         (Context.Instructions[I].Dest.Typ in [dtInt64, dtUInt64]) or
         (Context.Instructions[I].Src1.Typ in [dtInt64, dtUInt64]) or
@@ -1421,6 +1456,12 @@ begin
     end;
     Result += '}' + LineEnding;
 
+    HasDoubleMath := False;
+    for I := 0 to Count - 1 do
+      if (Context.Instructions[I].Code = opMath) and
+         (Context.Instructions[I].Dest.Typ = dtDouble) then
+        HasDoubleMath := True;
+
     UsesOpenCLDouble := (ATarget = gkstOpenCL) and
       (Pos('double', Copy(Result, BodyStart + 1, Length(Result))) > 0);
 
@@ -1438,6 +1479,14 @@ begin
           'double topaz_fmod(double a, double b) { ' +
           'return a - topaz_trunc(a / b) * b; }' + LineEnding;
       Insert(Expr, Result, Pos('[numthreads', Result));
+    end;
+
+    if (ATarget in [gkstHLSL, gkstVulkanGLSL]) and
+       ((Pos('topaz_dpow(', Result) > 0) or HasDoubleMath) then begin
+      if ATarget = gkstHLSL then
+        Insert(ShaderDoubleMathPrelude(False), Result, Pos('[numthreads', Result))
+      else
+        Insert(ShaderDoubleMathPrelude(True), Result, Pos('void main', Result));
     end;
 
     if Pos('topazDouble(', Result) > 0 then begin

@@ -1,3 +1,10 @@
+{
+  Author: Marcin S. (Matek0611)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+}
+
 type
 
   TTopazARM64Emitter = class;
@@ -1560,6 +1567,30 @@ var
       AbortOnError;
   end;
 
+  procedure EmitShift;
+  var
+    Encoding: UInt32;
+    Width: UInt32;
+  begin
+    LoadInteger(Instruction.Src1, 9);
+    LoadInteger(Instruction.Src2, 10);
+    if Instruction.Code = opShl then
+      Encoding := $2000
+    else if Instruction.Dest.Typ in [dtInt32, dtInt8, dtInt16, dtInt64] then
+      Encoding := $2800
+    else
+      Encoding := $2400;
+    Width := 64;
+    if Instruction.Dest.Typ = dtInt32 then begin
+      Width := 32;
+      Emit32($1ACA0129 or Encoding);
+    end else
+      Emit32($9ACA0129 or Encoding);
+    Emit32($F100015F or (Width shl 10));
+    Emit32($9A9F3129);
+    StoreInteger(Instruction.Dest, 9);
+  end;
+
   procedure EmitComparison;
   begin
     if Instruction.Src1.Typ in [dtSingle, dtDouble] then begin
@@ -1582,7 +1613,16 @@ var
       LoadInteger(Instruction.Src1, 9);
       LoadInteger(Instruction.Src2, 10);
       Emit32($EB0A013F);
-      case Instruction.Code of
+      if Instruction.Unsigned then
+        case Instruction.Code of
+          opCmpEqual: EmitCSet(0, 9);
+          opCmpNotEqual: EmitCSet(1, 9);
+          opCmpLess: EmitCSet(3, 9);
+          opCmpLessEqual: EmitCSet(9, 9);
+          opCmpGreater: EmitCSet(8, 9);
+          opCmpGreaterEqual: EmitCSet(2, 9);
+        end
+      else case Instruction.Code of
         opCmpEqual: EmitCSet(0, 9);
         opCmpNotEqual: EmitCSet(1, 9);
         opCmpLess: EmitCSet(11, 9);
@@ -1800,9 +1840,9 @@ begin
           end;
         end else begin
           if Instruction.Code in [opDiv, opMod, opPow] then begin
-            if (Instruction.Code = opDiv) and (Instruction.Dest.Typ = dtUInt64) then
+            if (Instruction.Code = opDiv) and (Instruction.Unsigned or (Instruction.Dest.Typ = dtUInt64)) then
               EmitCallHelper(Instruction, @NativeUnsignedDivide, False)
-            else if (Instruction.Code = opMod) and (Instruction.Dest.Typ = dtUInt64) then
+            else if (Instruction.Code = opMod) and (Instruction.Unsigned or (Instruction.Dest.Typ = dtUInt64)) then
               EmitCallHelper(Instruction, @NativeUnsignedModulo, False)
             else if Instruction.Code = opDiv then
               EmitCallHelper(Instruction, @NativeIntegerDivide, False)
@@ -1833,19 +1873,8 @@ begin
         end;
         StoreInteger(Instruction.Dest, 9);
       end;
-      opShl, opShr: begin
-        if Instruction.Dest.Typ = dtInt32 then begin
-          if Instruction.Code = opShl then
-            EmitCallHelper(Instruction, @NativeShiftLeft32, False)
-          else
-            EmitCallHelper(Instruction, @NativeShiftRight32, False);
-        end else if Instruction.Code = opShl then
-          EmitCallHelper(Instruction, @NativeShiftLeft64, False)
-        else if Instruction.Dest.Typ in [dtInt8, dtInt16, dtInt64] then
-          EmitCallHelper(Instruction, @NativeShiftRightSigned64, False)
-        else
-          EmitCallHelper(Instruction, @NativeShiftRight64, False);
-      end;
+      opShl, opShr:
+        EmitShift;
       opNot: begin
         LoadInteger(Instruction.Src1, 9);
         if Instruction.Dest.Typ = dtBoolean then begin
@@ -1867,7 +1896,16 @@ begin
           LoadInteger(Instruction.Src1, 9);
           LoadInteger(Instruction.Src2, 10);
           Emit32($EB0A013F);
-          case Instruction.Code of
+          if Instruction.Unsigned then
+            case Instruction.Code of
+              opJumpEqual: Condition := 0;
+              opJumpNotEqual: Condition := 1;
+              opJumpGreater: Condition := 8;
+              opJumpGreaterEqual: Condition := 2;
+              opJumpLess: Condition := 3;
+              opJumpLessEqual: Condition := 9;
+            end
+          else case Instruction.Code of
             opJumpEqual: Condition := 0;
             opJumpNotEqual: Condition := 1;
             opJumpGreater: Condition := 12;

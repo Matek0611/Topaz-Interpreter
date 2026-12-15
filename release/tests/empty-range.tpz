@@ -1,0 +1,25 @@
+{** A loop up to Size() - 1 does not run for an empty array, whether or not it is compiled. *}
+
+use Core.Diagnostics(*);
+
+function Count(A: array of String): Integer;
+  Result := 0;
+  for var I := 0..A.Size() - 1 do begin
+    Result += 1;
+    if Result > 3 then break;
+  end;
+end;
+
+var Empty: array of String := [];
+AssertTrue(Count(Empty) = 0, 'An empty array gives no iterations inside a function.');
+AssertTrue(Count(['a', 'b']) = 2, 'A filled array is walked once per item.');
+AssertTrue(Empty.Size() - 1 = -1, 'Size is signed.');
+
+var Runs := 0;
+for var I := 0..Empty.Size() - 1 do begin
+  Runs += 1;
+  if Runs > 3 then break;
+end;
+AssertTrue(Runs = 0, 'An empty array gives no iterations at script level.');
+
+PrintLine('empty ranges: ok');

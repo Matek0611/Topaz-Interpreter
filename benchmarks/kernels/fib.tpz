@@ -10,6 +10,18 @@ end;
 function F_native(N: Integer): Integer;
   if N < 2 then Result := N else Result := F_native(N - 1) + F_native(N - 2);
 end;
+@Assembly
+function F_asm(N: Integer): Integer;
+    cmp     w0, #2
+    b.ge    recurse
+    ret
+  recurse:
+    sub     w1, w0, #1
+    bl      w2, F_asm, w1
+    sub     w3, w0, #2
+    bl      w4, F_asm, w3
+    add     w0, w2, w4
+end;
 var J: Integer;
 var R_interp := F_interp(20);
 var S_interp := System.MonoTime();
@@ -33,3 +45,9 @@ for J := 1..5 do
   R_kernel := F_kernel(20);
 var E_kernel := System.MonoTime() - S_kernel;
 PrintLine('kernel|', String(R_kernel), '|', String(E_kernel));
+var R_asm := F_asm(20);
+var S_asm := System.MonoTime();
+for J := 1..5 do
+  R_asm := F_asm(20);
+var E_asm := System.MonoTime() - S_asm;
+PrintLine('asm|', String(R_asm), '|', String(E_asm));

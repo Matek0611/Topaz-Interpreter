@@ -458,7 +458,7 @@ end;
 function BlockAtY(APlace: PlaceResult, AY: Double): Integer;
   var ABottoms := APlace.Bottoms;
   var Lo := 0;
-  var Hi := ABottoms.Size() - 1;
+  var Hi: Integer := ABottoms.Size() - 1;
   if Hi < 0 then exit 0;
   while Lo < Hi do begin
     var Mid := (Lo + Hi) div 2;

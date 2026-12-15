@@ -1,7 +1,8 @@
 {
   Author: Marcin S. (Matek0611)
   Project: Topaz Programming Language (https://github.com/Matek0611/Topaz-Interpreter)
-  License: BSD-3-Clause (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
+  Copyright (c) 2022-2026 Marcin Stefanowicz
+  License: Apache-2.0 (https://github.com/Matek0611/Topaz-Interpreter/blob/main/LICENSE)
 
   Topaz Garbage Collector
 }
@@ -36,6 +37,7 @@ type
   TTopazXGarbageCollector = class;
 
   TTopazXFinalizerFilter = function(AObject: TTopazXManagedObject): Boolean of object;
+  TTopazXScanHook = procedure(AObject: TTopazXManagedObject) of object;
 
   { TTopazXManagedObject }
 
@@ -136,6 +138,7 @@ type
     FUnusedObjectsSize: SizeInt;
     FClearing: Boolean;
     FFinalizerFilter: TTopazXFinalizerFilter;
+    FOnScan: TTopazXScanHook;
     FPending: TTopazXManagedObjectArray;
     FPendingCount: SizeInt;
 
@@ -192,6 +195,7 @@ type
     property Clearing: Boolean read FClearing;
     property CollectionDue: Boolean read FCollectionDue;
     property FinalizerFilter: TTopazXFinalizerFilter read FFinalizerFilter write FFinalizerFilter;
+    property OnScan: TTopazXScanHook read FOnScan write FOnScan;
   end;
 
 const
@@ -902,6 +906,8 @@ begin
     DiscoverObject(AObject.FChildren[i]);
 
   AObject.ScanExtraChildren(Self);
+  if Assigned(FOnScan) then
+    FOnScan(AObject);
 
   AObject.FMarkState := gmsReachableAndScanned;
   AObject.IsYoung := False;
@@ -937,6 +943,8 @@ begin
     end;
 
     Current.ScanExtraChildren(Self);
+    if Assigned(FOnScan) then
+      FOnScan(Current);
 
     Current.FMarkState := gmsReachableAndScanned;
     Current.FGCMeta := Current.FGCMeta and not Byte(2);

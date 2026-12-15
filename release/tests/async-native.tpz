@@ -1,0 +1,54 @@
+{** Async functions stay tasks when they carry the Native attribute, and tasks can be kept in arrays. *}
+
+use Core.Diagnostics(*);
+
+@Native
+@Async
+function NativeFirst(V: Integer): Integer;
+  exit V + 1;
+end;
+
+@Async
+@Native
+function AsyncFirst(V: Integer): Integer;
+  var Acc: Integer := 0;
+  for var I := 1..1000 do Acc += V;
+  exit Acc;
+end;
+
+@Async
+function Twice(V: Integer): Integer;
+  exit V * 2;
+end;
+
+var First := NativeFirst(1);
+AssertTrue(First.Wait() = 2, 'Native then Async returns a task.');
+var Second := AsyncFirst(2);
+AssertTrue(Second.Wait() = 2000, 'Async then Native returns a task.');
+
+var Untyped: array of auto := [];
+for var K := 1..3 do Untyped.Add(Twice(K));
+var Total: Integer := 0;
+for var K := 0..2 do Total += Untyped[K].Wait();
+AssertTrue(Total = 12, 'Tasks in an array of auto can be awaited.');
+AssertTrue(Untyped[0].IsDone and (Untyped[0].Status = 'done') and (Untyped[2].&Result = 6),
+  'Tasks in an array of auto report their state.');
+
+var Natives: array of auto := [NativeFirst(10), AsyncFirst(1)];
+AssertTrue((Natives[0].Wait() = 11) and (Natives[1].Wait() = 1000),
+  'Native async tasks can be kept in an array.');
+
+var Original := Twice(4);
+var Copied := Original;
+AssertTrue(Copied.Wait() = 8, 'A copied task can be awaited.');
+
+var Named := #['x': Twice(5)];
+Named['y'] := Twice(6);
+AssertTrue((Named['x'].Wait() = 10) and (Named['y'].Wait() = 12), 'Tasks can be kept in a map.');
+
+function Await(T: auto): Integer;
+  Result := T.Wait();
+end;
+AssertTrue(Await(Twice(7)) = 14, 'A task can be passed as an auto parameter.');
+
+PrintLine('async native and task arrays: ok');

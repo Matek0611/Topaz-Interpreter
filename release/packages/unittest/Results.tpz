@@ -1,0 +1,58 @@
+module Results;
+
+type of
+
+  {** Outcome of one test. Status is "passed", "failed", "error" or "skipped". *}
+  TestResult = component
+    public var Suite: String;
+    public var Name: String;
+    public var Status: String;
+    public var Text: String;
+    public var Duration: Integer;
+
+    constructor New(ASuite: String, AName: String, AStatus: String, AText: String, ADuration: Integer);
+      Self.Suite := ASuite;
+      Self.Name := AName;
+      Self.Status := AStatus;
+      Self.Text := AText;
+      Self.Duration := ADuration;
+    end;
+  end;
+
+  {** Everything one run produced. *}
+  TestReport = component
+    public var Results: array of auto;
+    public var Passed: Integer;
+    public var Failed: Integer;
+    public var Errors: Integer;
+    public var Skipped: Integer;
+    public var Duration: Integer;
+    public var Seed: Integer;
+
+    constructor New();
+      Self.Results := [];
+      Self.Passed := 0;
+      Self.Failed := 0;
+      Self.Errors := 0;
+      Self.Skipped := 0;
+      Self.Duration := 0;
+      Self.Seed := 0;
+    end;
+
+    property Total: Integer get Self.Results.Size();
+
+    {** True when no test failed or raised an error. *}
+    public method Succeeded(): Boolean;
+      Result := (Self.Failed = 0) and (Self.Errors = 0);
+    end;
+
+    public method Include(AResult: auto);
+      Self.Results.Add(AResult);
+      if AResult.Status = 'passed' then Self.Passed += 1
+      else if AResult.Status = 'failed' then Self.Failed += 1
+      else if AResult.Status = 'error' then Self.Errors += 1
+      else Self.Skipped += 1;
+    end;
+  end;
+
+end;
