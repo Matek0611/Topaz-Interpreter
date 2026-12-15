@@ -53,6 +53,13 @@ function TopazAsmAssemble(const ASource: UnicodeString;
   const AContext: TTopazAsmContext; out AWords: TTopazAsmWords;
   out ANative: TTopazAsmBytes): UnicodeString;
 
+function TopazAsmWordClass(const AWord: UnicodeString): Char;
+function TopazAsmMnemonics: UnicodeString;
+function TopazAsmRegisters: UnicodeString;
+function TopazAsmDescribe(const AWord: UnicodeString): UnicodeString;
+function TopazAsmForm(const AWord: UnicodeString; out AKinds: UnicodeString): UnicodeString;
+function TopazAsmParamRegister(const ATypeName: UnicodeString; var AInt, AFloat, AObject: Integer): UnicodeString;
+
 implementation
 
 {$if defined(CPUX86_64) or defined(CPUAARCH64)}
@@ -73,10 +80,13 @@ type
     aoFadd, aoFsub, aoFmul, aoFdiv, aoFsqrt, aoFmin, aoFmax, aoFmadd,
     aoCmp, aoFcmp, aoBcond, aoCbz, aoCbnz, aoB, aoBl, aoBlr, aoRet, aoNew,
     aoYield, aoWait, aoLen, aoCpy, aoSet, aoMovi, aoDup, aoAddv,
-    aoLdadd, aoCas, aoDmb, aoInc, aoDec, aoSgn, aoCast
+    aoLdadd, aoCas, aoDmb, aoInc, aoDec, aoSgn, aoCast,
+    aoBic, aoSqadd, aoSqsub, aoUqadd, aoUqsub, aoCmeq, aoCmgt, aoCmge, aoCmhi, aoCmhs,
+    aoFcmeq, aoFcmgt, aoFcmge, aoBsl, aoIns, aoUmov, aoSmov, aoZip1, aoZip2, aoUzp1, aoUzp2, aoTrn1,
+    aoTrn2, aoExt, aoSmaxv, aoSminv, aoUmaxv, aoUminv, aoFmaxv, aoFminv, aoScvtf, aoFcvtzs, aoSxtl, aoUxtl, aoFrintz, aoFrintm, aoFrintp, aoFrintn
   );
 
-  TTopazAsmType = (atW, atX, atS, atD, atO, atV4S, atV4I, atV2D, atV2L, atNone);
+  TTopazAsmType = (atW, atX, atS, atD, atO, atV4S, atV4I, atV2D, atV2L, atV8H, atV16B, atNone);
 
   TTopazAsmCond = (acEq, acNe, acLt, acLe, acGt, acGe, acLo, acLs, acHi, acHs, acNone);
 
@@ -129,7 +139,10 @@ const
     'fadd', 'fsub', 'fmul', 'fdiv', 'fsqrt', 'fmin', 'fmax', 'fmadd',
     'cmp', 'fcmp', 'b.cond', 'cbz', 'cbnz', 'b', 'bl', 'blr', 'ret', 'new',
     'yield', 'wait', 'len', 'cpy', 'set', 'movi', 'dup', 'addv',
-    'ldadd', 'cas', 'dmb', 'inc', 'dec', 'sgn', 'cast'
+    'ldadd', 'cas', 'dmb', 'inc', 'dec', 'sgn', 'cast',
+    'bic', 'sqadd', 'sqsub', 'uqadd', 'uqsub', 'cmeq', 'cmgt', 'cmge', 'cmhi', 'cmhs',
+    'fcmeq', 'fcmgt', 'fcmge', 'bsl', 'ins', 'umov', 'smov', 'zip1', 'zip2', 'uzp1', 'uzp2', 'trn1',
+    'trn2', 'ext', 'smaxv', 'sminv', 'umaxv', 'uminv', 'fmaxv', 'fminv', 'scvtf', 'fcvtzs', 'sxtl', 'uxtl', 'frintz', 'frintm', 'frintp', 'frintn'
   );
 
   CondNames: array[TTopazAsmCond] of UnicodeString = (
@@ -141,6 +154,12 @@ const
   );
 
   ImmediateBit = 128;
+  VectorFirstOps = [aoAdd, aoSub, aoMul, aoAnd, aoOrr, aoEor, aoFadd, aoFsub, aoFmul, aoFdiv,
+    aoSmin, aoSmax, aoFmin, aoFmax, aoFmadd, aoUmin, aoUmax, aoNeg, aoAbs, aoMvn, aoFsqrt,
+    aoLsl, aoLsr, aoAsr, aoBic, aoSqadd, aoSqsub, aoUqadd, aoUqsub, aoCmeq, aoCmgt, aoCmge,
+    aoCmhi, aoCmhs, aoFcmeq, aoFcmgt, aoFcmge, aoBsl, aoIns, aoZip1, aoZip2, aoUzp1, aoUzp2,
+    aoTrn1, aoTrn2, aoExt, aoScvtf, aoFcvtzs, aoSxtl, aoUxtl, aoFrintz, aoFrintm, aoFrintp,
+    aoFrintn];
   RegisterCount = 32;
   ZeroRegister = 31;
 
@@ -230,6 +249,7 @@ type
     function Memory(const AItem: TTopazAsmPoolItem; ALane: Integer = -1): UnicodeString;
     procedure Emit(const AText: UnicodeString);
     procedure Generate(AIndex: SizeInt);
+    procedure GenerateVector(AIndex: SizeInt);
     function RegisterBit(AType: TTopazAsmType; ANumber: Integer): QWord;
     procedure Usage(AIndex: SizeInt; out AUse, ADef: QWord);
     procedure AnalyzeLiveness;
@@ -298,15 +318,60 @@ end;
 
 function IsVector(AType: TTopazAsmType): Boolean;
 begin
-  Result := AType in [atV4S, atV4I, atV2D, atV2L];
+  Result := AType in [atV4S, atV4I, atV2D, atV2L, atV8H, atV16B];
 end;
 
 function LaneCount(AType: TTopazAsmType): Integer;
 begin
-  if AType in [atV4S, atV4I] then
-    Result := 4
-  else
-    Result := 2;
+  case AType of
+    atV8H: Result := 8;
+    atV16B: Result := 16;
+    atV4S, atV4I: Result := 4;
+    else Result := 2;
+  end;
+end;
+
+function LaneBits(AType: TTopazAsmType): Integer;
+begin
+  case AType of
+    atV8H: Result := 16;
+    atV16B: Result := 8;
+    atV4S, atV4I: Result := 32;
+    else Result := 64;
+  end;
+end;
+
+function IsFloatVector(AType: TTopazAsmType): Boolean;
+begin
+  Result := AType in [atV4S, atV2D];
+end;
+
+function IntVector(AType: TTopazAsmType): TTopazAsmType;
+begin
+  case AType of
+    atV4S: Result := atV4I;
+    atV2D: Result := atV2L;
+    else Result := AType;
+  end;
+end;
+
+function FloatVector(AType: TTopazAsmType): TTopazAsmType;
+begin
+  case AType of
+    atV4I: Result := atV4S;
+    atV2L: Result := atV2D;
+    else Result := atNone;
+  end;
+end;
+
+function NarrowVector(AType: TTopazAsmType): TTopazAsmType;
+begin
+  case AType of
+    atV4I: Result := atV8H;
+    atV2L: Result := atV4I;
+    atV8H: Result := atV16B;
+    else Result := atNone;
+  end;
 end;
 
 function LaneType(AType: TTopazAsmType): TTopazAsmType;
@@ -316,6 +381,7 @@ begin
     atV4I: Result := atW;
     atV2D: Result := atD;
     atV2L: Result := atX;
+    atV8H, atV16B: Result := atW;
     else Result := AType;
   end;
 end;
@@ -404,13 +470,13 @@ begin
       Quote := C;
       Start := I;
       Inc(I);
+      { Same rules as Topaz: no escapes in '...', backslash escapes in "..." }
       while I <= Length(ALine) do begin
-        if ALine[I] = Quote then begin
-          if (I < Length(ALine)) and (ALine[I + 1] = Quote) then
-            Inc(I, 2)
-          else
-            break;
-        end else
+        if (Quote = '"') and (ALine[I] = '\') and (I < Length(ALine)) then
+          Inc(I, 2)
+        else if ALine[I] = Quote then
+          break
+        else
           Inc(I);
       end;
       if I > Length(ALine) then
@@ -539,6 +605,8 @@ begin
     '4i': AReg.Typ := atV4I;
     '2d': AReg.Typ := atV2D;
     '2l': AReg.Typ := atV2L;
+    '8h': AReg.Typ := atV8H;
+    '16b': AReg.Typ := atV16B;
     else Fail(tmAsmUnknownArrangement, [Shape]);
   end;
   AReg.Num := Number;
@@ -732,6 +800,135 @@ var
     AField := Other.Num;
   end;
 
+  function LaneIndex(AType: TTopazAsmType): Integer;
+  var
+    Literal: UnicodeString;
+    Number: Integer;
+  begin
+    if not TakeLiteral(Literal) or not TryStrToInt(String(Literal), Number) or
+      (Number < 0) or (Number >= LaneCount(AType)) then
+      Fail(tmAsmTooLarge);
+    Result := Number;
+  end;
+
+  procedure NeedInteger;
+  begin
+    if IsFloatVector(Instr.Typ) then
+      Fail(tmAsmNeedsInteger);
+  end;
+
+  procedure NeedFloat;
+  begin
+    if not IsFloatVector(Instr.Typ) then
+      Fail(tmAsmNeedsFloat);
+  end;
+
+  procedure VectorBody;
+  var
+    Literal: UnicodeString;
+    Count: Integer;
+    Source: TTopazAsmType;
+  begin
+    case Op of
+      aoAdd, aoSub, aoMul, aoSmin, aoSmax, aoFadd, aoFsub, aoFmul, aoFdiv, aoFmin, aoFmax,
+      aoUmin, aoUmax, aoAnd, aoOrr, aoEor, aoBic, aoSqadd, aoSqsub, aoUqadd, aoUqsub,
+      aoZip1, aoZip2, aoUzp1, aoUzp2, aoTrn1, aoTrn2, aoBsl, aoFmadd: begin
+        if Op in [aoFadd, aoFsub, aoFmul, aoFdiv, aoFmin, aoFmax, aoFmadd] then
+          NeedFloat;
+        if Op in [aoUmin, aoUmax, aoAnd, aoOrr, aoEor, aoBic, aoSqadd, aoSqsub, aoUqadd, aoUqsub, aoBsl] then
+          NeedInteger;
+        if (Op in [aoSqadd, aoSqsub, aoUqadd, aoUqsub]) and (Instr.Typ = atV2L) then
+          Fail(tmAsmArrangement);
+        VectorOperand(Instr.Ra);
+        Comma;
+        VectorOperand(Instr.Rb);
+        if Op = aoFmadd then begin
+          Comma;
+          VectorOperand(Instr.Ext);
+        end;
+      end;
+      aoNeg, aoAbs, aoMvn, aoFsqrt, aoFrintz, aoFrintm, aoFrintp, aoFrintn: begin
+        if Op = aoMvn then
+          NeedInteger;
+        if Op in [aoFsqrt, aoFrintz, aoFrintm, aoFrintp, aoFrintn] then
+          NeedFloat;
+        VectorOperand(Instr.Ra);
+      end;
+      aoLsl, aoLsr, aoAsr: begin
+        NeedInteger;
+        VectorOperand(Instr.Ra);
+        Comma;
+        if not TakeLiteral(Literal) or not TryStrToInt(String(Literal), Count) or
+          (Count < 0) or (Count >= LaneBits(Instr.Typ)) then
+          Fail(tmAsmTooLarge);
+        Instr.Immediate := True;
+        Instr.Rb := AddLiteral(Literal);
+      end;
+      aoCmeq, aoCmgt, aoCmge, aoCmhi, aoCmhs: begin
+        NeedInteger;
+        VectorOperand(Instr.Ra);
+        Comma;
+        VectorOperand(Instr.Rb);
+      end;
+      aoFcmeq, aoFcmgt, aoFcmge: begin
+        NeedInteger;
+        if not (Instr.Typ in [atV4I, atV2L]) then
+          Fail(tmAsmArrangement);
+        Source := FloatVector(Instr.Typ);
+        if not TakeVector(Other) or (Other.Typ <> Source) then
+          Fail(tmAsmArrangement);
+        Instr.Ra := Other.Num;
+        Comma;
+        if not TakeVector(Other) or (Other.Typ <> Source) then
+          Fail(tmAsmArrangement);
+        Instr.Rb := Other.Num;
+      end;
+      aoScvtf, aoFcvtzs, aoSxtl, aoUxtl: begin
+        case Op of
+          aoScvtf: begin
+            NeedFloat;
+            Source := IntVector(Instr.Typ);
+          end;
+          aoFcvtzs: begin
+            NeedInteger;
+            if not (Instr.Typ in [atV4I, atV2L]) then
+              Fail(tmAsmArrangement);
+            Source := FloatVector(Instr.Typ);
+          end;
+          else begin
+            Source := NarrowVector(Instr.Typ);
+            if Source = atNone then
+              Fail(tmAsmArrangement);
+          end;
+        end;
+        if not TakeVector(Other) or (Other.Typ <> Source) then
+          Fail(tmAsmArrangement);
+        Instr.Ra := Other.Num;
+      end;
+      aoIns: begin
+        Instr.Ext := LaneIndex(Instr.Typ);
+        Comma;
+        FieldRegister(Instr.Ra, LaneType(Instr.Typ));
+      end;
+      aoExt: begin
+        VectorOperand(Instr.Ra);
+        Comma;
+        VectorOperand(Instr.Rb);
+        Comma;
+        if not TakeLiteral(Literal) or not TryStrToInt(String(Literal), Count) or
+          (Count < 0) or (Count > 15) or (Count mod (LaneBits(Instr.Typ) div 8) <> 0) then
+          Fail(tmAsmTooLarge);
+        Instr.Ext := Count;
+      end;
+      aoDup: begin
+        VectorOperand(Instr.Ra);
+        Comma;
+        Instr.Ext := LaneIndex(Instr.Typ) + 1;
+      end;
+      else Fail(tmAsmUnsupported, [LowerCase(String(AName))]);
+    end;
+  end;
+
   procedure LabelOperand(AIndex: SizeInt);
   var
     Count: SizeInt;
@@ -783,18 +980,44 @@ begin
   end;
   Instr.Op := Op;
 
-  if (Op in [aoAdd, aoSub, aoMul, aoAnd, aoOrr, aoEor, aoFadd, aoFsub, aoFmul,
-    aoFdiv, aoSmin, aoSmax, aoFmin, aoFmax, aoFmadd]) and TakeVector(Register) then begin
+  if (Op in VectorFirstOps) and TakeVector(Register) then begin
     Instr.Typ := Register.Typ;
     Instr.Rd := Register.Num;
     Comma;
-    VectorOperand(Instr.Ra);
+    VectorBody;
+    Add(Instr);
+    exit;
+  end;
+
+  if Op in [aoUmov, aoSmov] then begin
+    Register := TakeRegister;
+    Instr.Rd := Register.Num;
     Comma;
-    VectorOperand(Instr.Rb);
-    if Op = aoFmadd then begin
-      Comma;
-      VectorOperand(Instr.Ext);
-    end;
+    if not TakeVector(Other) then
+      Fail(tmAsmVectorSource);
+    Instr.Typ := Other.Typ;
+    Instr.Ra := Other.Num;
+    if (Register.Typ <> LaneType(Other.Typ)) or ((Op = aoSmov) and IsFloatVector(Other.Typ)) then
+      Fail(tmAsmLaneType);
+    Comma;
+    Instr.Ext := LaneIndex(Instr.Typ);
+    Add(Instr);
+    exit;
+  end;
+
+  if Op in [aoSmaxv, aoSminv, aoUmaxv, aoUminv, aoFmaxv, aoFminv] then begin
+    Register := TakeRegister;
+    Instr.Rd := Register.Num;
+    Instr.Ext := Ord(Register.Typ);
+    Comma;
+    if not TakeVector(Other) then
+      Fail(tmAsmVectorSource);
+    Instr.Typ := Other.Typ;
+    Instr.Ra := Other.Num;
+    if Register.Typ <> LaneType(Other.Typ) then
+      Fail(tmAsmLaneType);
+    if (Op in [aoFmaxv, aoFminv]) <> IsFloatVector(Other.Typ) then
+      Fail(tmAsmArrangement);
     Add(Instr);
     exit;
   end;
@@ -1021,6 +1244,12 @@ begin
           Fail(tmAsmVectorConstant);
         Instr.Immediate := True;
         Instr.Rb := AddLiteral(Text);
+      end else if TakeVector(Other) then begin
+        if Other.Typ <> Instr.Typ then
+          Fail(tmAsmArrangement);
+        Instr.Ra := Other.Num;
+        Comma;
+        Instr.Ext := LaneIndex(Instr.Typ) + 1;
       end else
         FieldRegister(Instr.Ra, LaneType(Instr.Typ));
     end;
@@ -1257,6 +1486,64 @@ begin
   if Instr.Immediate and (Instr.Op <> aoLen) and
     ((Instr.Rb > High(FPool)) or (FPool[Instr.Rb].Kind <> pkLiteral)) then
     Fail(tmAsmCorrupted);
+
+  if IsVector(Instr.Typ) and not ((Instr.Op in [aoLdr, aoStr, aoMovi, aoAddv]) or
+    ((Instr.Op = aoDup) and (Instr.Ext = 0))) then begin
+    case Instr.Op of
+      aoFcmeq, aoFcmgt, aoFcmge: begin
+        ReadReg(AState, FloatVector(Instr.Typ), Instr.Ra);
+        ReadReg(AState, FloatVector(Instr.Typ), Instr.Rb);
+        Write;
+      end;
+      aoScvtf: begin
+        ReadReg(AState, IntVector(Instr.Typ), Instr.Ra);
+        Write;
+      end;
+      aoFcvtzs: begin
+        ReadReg(AState, FloatVector(Instr.Typ), Instr.Ra);
+        Write;
+      end;
+      aoSxtl, aoUxtl: begin
+        ReadReg(AState, NarrowVector(Instr.Typ), Instr.Ra);
+        Write;
+      end;
+      aoIns: begin
+        Read(Instr.Rd);
+        ReadReg(AState, LaneType(Instr.Typ), Instr.Ra);
+        Write;
+      end;
+      aoUmov, aoSmov: begin
+        Read(Instr.Ra);
+        WriteReg(AState, LaneType(Instr.Typ), Instr.Rd);
+      end;
+      aoSmaxv, aoSminv, aoUmaxv, aoUminv, aoFmaxv, aoFminv: begin
+        Read(Instr.Ra);
+        WriteReg(AState, TTopazAsmType(Instr.Ext), Instr.Rd);
+      end;
+      aoBsl: begin
+        Read(Instr.Rd);
+        Read(Instr.Ra);
+        Read(Instr.Rb);
+        Write;
+      end;
+      aoNeg, aoAbs, aoMvn, aoFsqrt, aoFrintz, aoFrintm, aoFrintp, aoFrintn, aoDup, aoLsl, aoLsr, aoAsr: begin
+        Read(Instr.Ra);
+        Write;
+      end;
+      aoFmadd: begin
+        Read(Instr.Ra);
+        Read(Instr.Rb);
+        Read(Instr.Ext);
+        Write;
+      end;
+      else begin
+        Read(Instr.Ra);
+        Read(Instr.Rb);
+        Write;
+      end;
+    end;
+    exit;
+  end;
 
   case Instr.Op of
     aoNop, aoDmb, aoB: ;
@@ -1579,7 +1866,7 @@ end;
 
 function TTopazAssembly.Reg(AType: TTopazAsmType; ANumber: Integer): UnicodeString;
 const
-  Prefix: array[TTopazAsmType] of UnicodeString = ('w', 'x', 's', 'd', 'o', 'vs', 'vi', 'vd', 'vl', '');
+  Prefix: array[TTopazAsmType] of UnicodeString = ('w', 'x', 's', 'd', 'o', 'vs', 'vi', 'vd', 'vl', 'vh', 'vb', '');
 begin
   if (ANumber = ZeroRegister) and (AType in [atW, atX]) then
     exit('0');
@@ -1588,7 +1875,7 @@ end;
 
 function TTopazAssembly.Lane(AType: TTopazAsmType; ANumber, ALane: Integer): UnicodeString;
 const
-  Prefix: array[TTopazAsmType] of UnicodeString = ('', '', '', '', '', 'vs', 'vi', 'vd', 'vl', '');
+  Prefix: array[TTopazAsmType] of UnicodeString = ('', '', '', '', '', 'vs', 'vi', 'vd', 'vl', 'vh', 'vb', '');
 begin
   Result := Variable(Prefix[AType] + UnicodeString(IntToStr(ANumber) + '_' + IntToStr(ALane)),
     TopazType(LaneType(AType)));
@@ -1778,21 +2065,8 @@ begin
   if Forwarding then
     Destination := Reg(Instr.Typ, Instr.Rd);
 
-  if IsVector(Instr.Typ) and not (Instr.Op = aoAddv) then begin
-    Lanes := LaneCount(Instr.Typ);
-    for I := 0 to Lanes - 1 do begin
-      D := Lane(Instr.Typ, Instr.Rd, I);
-      case Instr.Op of
-        aoLdr: Assign(D, Memory(FPool[Instr.Rb], I));
-        aoStr: Assign(Memory(FPool[Instr.Rb], I), D);
-        aoMovi: Assign(D, FPool[Instr.Rb].Text);
-        aoDup: Assign(D, Reg(LaneType(Instr.Typ), Instr.Ra));
-        aoFmadd: Assign(D, Lane(Instr.Typ, Instr.Ra, I) + ' * ' + Lane(Instr.Typ, Instr.Rb, I) +
-          ' + ' + Lane(Instr.Typ, Instr.Ext, I));
-        else Arithmetic(Instr.Op, D, Lane(Instr.Typ, Instr.Ra, I),
-          Lane(Instr.Typ, Instr.Rb, I), LaneType(Instr.Typ));
-      end;
-    end;
+  if IsVector(Instr.Typ) and (Instr.Op <> aoAddv) then begin
+    GenerateVector(AIndex);
     exit;
   end;
 
@@ -2169,6 +2443,328 @@ begin
       end;
     end;
   until not Changed;
+end;
+
+procedure TTopazAssembly.GenerateVector(AIndex: SizeInt);
+var
+  Instr: TTopazAsmInstruction;
+  Typ, Src: TTopazAsmType;
+  I, Lanes, Bits, Half, Start: Integer;
+  D, A, B, C, T, M, N, MinText, MaxText: UnicodeString;
+  Scalar: TTopazAsmType;
+  Float: Boolean;
+
+  procedure Put(const AText: UnicodeString);
+  begin
+    Emit(AText);
+  end;
+
+  function Wrap(const AValue: UnicodeString): UnicodeString;
+  begin
+    case Typ of
+      atV8H: Result := '(((' + AValue + ') + 32768) and 65535) - 32768';
+      atV16B: Result := '(((' + AValue + ') + 128) and 255) - 128';
+      else Result := AValue;
+    end;
+  end;
+
+  function Narrow32(const AValue: UnicodeString): UnicodeString;
+  begin
+    Result := 'Integer(((' + AValue + ' + 2147483648) and 4294967295) - 2147483648)';
+  end;
+
+  function UVal(const AValue: UnicodeString): UnicodeString;
+  begin
+    case Typ of
+      atV8H: Result := '((' + AValue + ') and 65535)';
+      atV16B: Result := '((' + AValue + ') and 255)';
+      atV4I: Result := 'Natural(' + AValue + ')';
+      else Result := 'LongNatural(' + AValue + ')';
+    end;
+  end;
+
+  function FromUnsigned(const AValue: UnicodeString): UnicodeString;
+  begin
+    case Typ of
+      atV4I: Result := 'Integer(' + AValue + ')';
+      atV2L: Result := 'LongInteger(' + AValue + ')';
+      else Result := Wrap(AValue);
+    end;
+  end;
+
+  function Ln(AType: TTopazAsmType; ANumber, ALane: Integer): UnicodeString;
+  begin
+    Result := Lane(AType, ANumber, ALane);
+  end;
+
+  function Tmp(AIndex: Integer): UnicodeString;
+  begin
+    Result := Variable('vt' + UnicodeString(IntToStr(Ord(Typ)) + '_' + IntToStr(AIndex)),
+      TopazType(LaneType(Typ)));
+  end;
+
+  procedure Compare(const ACondition: UnicodeString);
+  begin
+    Put('if ' + ACondition + ' then ' + D + ' := 0 - 1 else ' + D + ' := 0;');
+  end;
+
+  procedure Sqrt(const ASource, ATarget: UnicodeString);
+  var
+    X, Y: UnicodeString;
+  begin
+    X := Temp('root', atD);
+    Y := Temp('next', atD);
+    Put('if not (' + ASource + ' > 0) or (' + ASource + ' * 0.5 = ' + ASource + ') then ' + X + ' := ' +
+      ASource + ' else begin ' + X + ' := ' + ASource + '; if ' + X + ' < 1 then ' + X + ' := 1; ' +
+      Y + ' := 0; while ' + Y + ' <> ' + X + ' do begin ' + Y + ' := ' + X + '; ' + X + ' := (' + X + ' + ' +
+      ASource + ' / ' + X + ') * 0.5; if ' + X + ' >= ' + Y + ' then begin ' + X + ' := ' + Y +
+      '; end; end; end;');
+    Put(ATarget + ' := ' + X + ';');
+  end;
+
+  procedure Round_(const ASource, ATarget: UnicodeString; AOp: TTopazAsmOp);
+  var
+    F, Q: UnicodeString;
+  begin
+    F := Temp('flr', atD);
+    Q := Temp('qtr', atD);
+    Put('if (' + ASource + ' <> ' + ASource + ') or (' + ASource + ' >= 4503599627370496) or (' + ASource +
+      ' <= 0 - 4503599627370496) then ' + ATarget + ' := ' + ASource + ' else begin ' +
+      F + ' := Double(LongInteger(' + ASource + ')); ' +
+      'if ' + F + ' > ' + ASource + ' then ' + F + ' := ' + F + ' - 1; ' +
+      Q + ' := ' + ASource + ' - ' + F + '; ');
+    case AOp of
+      aoFrintz: Put('if (' + ASource + ' < 0) and (' + Q + ' > 0) then ' + F + ' := ' + F + ' + 1;');
+      aoFrintm: ;
+      aoFrintp: Put('if ' + Q + ' > 0 then ' + F + ' := ' + F + ' + 1;');
+      else Put('if (' + Q + ' > 0.5) or ((' + Q + ' = 0.5) and ((LongInteger(' + F + ') mod 2) <> 0)) then ' +
+        F + ' := ' + F + ' + 1;');
+    end;
+    Put(ATarget + ' := ' + F + '; end;');
+  end;
+
+begin
+  Instr := FCode[AIndex];
+  FLine := Instr.Line;
+  Typ := Instr.Typ;
+  Lanes := LaneCount(Typ);
+  Bits := LaneBits(Typ);
+  Float := IsFloatVector(Typ);
+  Scalar := LaneType(Typ);
+  Half := Lanes div 2;
+  case Typ of
+    atV8H: begin MinText := '(0 - 32768)'; MaxText := '32767'; end;
+    atV16B: begin MinText := '(0 - 128)'; MaxText := '127'; end;
+    else begin MinText := '((0 - 2147483647) - 1)'; MaxText := '2147483647'; end;
+  end;
+
+  case Instr.Op of
+    aoZip1, aoZip2, aoUzp1, aoUzp2, aoTrn1, aoTrn2: begin
+      for I := 0 to Lanes - 1 do begin
+        case Instr.Op of
+          aoZip1, aoZip2: begin
+            Start := 0;
+            if Instr.Op = aoZip2 then
+              Start := Half;
+            if I mod 2 = 0 then
+              A := Ln(Typ, Instr.Ra, Start + I div 2)
+            else
+              A := Ln(Typ, Instr.Rb, Start + I div 2);
+          end;
+          aoUzp1, aoUzp2: begin
+            Start := 0;
+            if Instr.Op = aoUzp2 then
+              Start := 1;
+            if I < Half then
+              A := Ln(Typ, Instr.Ra, I * 2 + Start)
+            else
+              A := Ln(Typ, Instr.Rb, (I - Half) * 2 + Start);
+          end;
+          else begin
+            Start := 0;
+            if Instr.Op = aoTrn2 then
+              Start := 1;
+            if I mod 2 = 0 then
+              A := Ln(Typ, Instr.Ra, I + Start)
+            else
+              A := Ln(Typ, Instr.Rb, I - 1 + Start);
+          end;
+        end;
+        Put(Tmp(I) + ' := ' + A + ';');
+      end;
+      for I := 0 to Lanes - 1 do
+        Put(Ln(Typ, Instr.Rd, I) + ' := ' + Tmp(I) + ';');
+      exit;
+    end;
+    aoExt: begin
+      Start := Instr.Ext div (Bits div 8);
+      for I := 0 to Lanes - 1 do begin
+        if I + Start < Lanes then
+          A := Ln(Typ, Instr.Ra, I + Start)
+        else
+          A := Ln(Typ, Instr.Rb, I + Start - Lanes);
+        Put(Tmp(I) + ' := ' + A + ';');
+      end;
+      for I := 0 to Lanes - 1 do
+        Put(Ln(Typ, Instr.Rd, I) + ' := ' + Tmp(I) + ';');
+      exit;
+    end;
+    aoIns: begin
+      A := Reg(Scalar, Instr.Ra);
+      if Float then
+        Put(Ln(Typ, Instr.Rd, Instr.Ext) + ' := ' + A + ';')
+      else
+        Put(Ln(Typ, Instr.Rd, Instr.Ext) + ' := ' + Wrap(A) + ';');
+      exit;
+    end;
+    aoUmov, aoSmov: begin
+      A := Ln(Typ, Instr.Ra, Instr.Ext);
+      if (Instr.Op = aoUmov) and (Typ in [atV8H, atV16B]) then
+        Put(Reg(Scalar, Instr.Rd) + ' := ' + UVal(A) + ';')
+      else
+        Put(Reg(Scalar, Instr.Rd) + ' := ' + A + ';');
+      exit;
+    end;
+    aoSmaxv, aoSminv, aoUmaxv, aoUminv, aoFmaxv, aoFminv: begin
+      T := Temp('red', Scalar);
+      Put(T + ' := ' + Ln(Typ, Instr.Ra, 0) + ';');
+      for I := 1 to Lanes - 1 do begin
+        A := Ln(Typ, Instr.Ra, I);
+        case Instr.Op of
+          aoSmaxv, aoFmaxv: Put('if ' + A + ' > ' + T + ' then ' + T + ' := ' + A + ';');
+          aoSminv, aoFminv: Put('if ' + A + ' < ' + T + ' then ' + T + ' := ' + A + ';');
+          aoUmaxv: Put('if ' + UVal(A) + ' > ' + UVal(T) + ' then ' + T + ' := ' + A + ';');
+          else Put('if ' + UVal(A) + ' < ' + UVal(T) + ' then ' + T + ' := ' + A + ';');
+        end;
+      end;
+      if (Instr.Op in [aoUmaxv, aoUminv]) and (Typ in [atV8H, atV16B]) then
+        Put(Reg(Scalar, Instr.Rd) + ' := ' + UVal(T) + ';')
+      else
+        Put(Reg(Scalar, Instr.Rd) + ' := ' + T + ';');
+      exit;
+    end;
+    aoSxtl, aoUxtl: begin
+      Src := NarrowVector(Typ);
+      for I := 0 to Lanes - 1 do begin
+        A := Ln(Src, Instr.Ra, I);
+        if Instr.Op = aoUxtl then begin
+          case Src of
+            atV16B: A := '((' + A + ') and 255)';
+            atV8H: A := '((' + A + ') and 65535)';
+            else A := 'LongInteger(Natural(' + A + '))';
+          end;
+        end else if Typ = atV2L then
+          A := 'LongInteger(' + A + ')';
+        Put(Tmp(I) + ' := ' + A + ';');
+      end;
+      for I := 0 to Lanes - 1 do
+        Put(Ln(Typ, Instr.Rd, I) + ' := ' + Tmp(I) + ';');
+      exit;
+    end;
+  end;
+
+  for I := 0 to Lanes - 1 do begin
+    D := Ln(Typ, Instr.Rd, I);
+    A := Ln(Typ, Instr.Ra, I);
+    B := Ln(Typ, Instr.Rb, I);
+    if Instr.Op in [aoFcmeq, aoFcmgt, aoFcmge] then begin
+      A := Ln(FloatVector(Typ), Instr.Ra, I);
+      B := Ln(FloatVector(Typ), Instr.Rb, I);
+    end;
+    case Instr.Op of
+      aoLdr: Put(D + ' := ' + Wrap(Memory(FPool[Instr.Rb], I)) + ';');
+      aoStr: Put(Memory(FPool[Instr.Rb], I) + ' := ' + D + ';');
+      aoMovi: Put(D + ' := ' + Wrap(FPool[Instr.Rb].Text) + ';');
+      aoDup:
+        if Instr.Ext = 0 then
+          Put(D + ' := ' + Wrap(Reg(Scalar, Instr.Ra)) + ';')
+        else
+          Put(Tmp(I) + ' := ' + Ln(Typ, Instr.Ra, Instr.Ext - 1) + ';');
+      aoAdd, aoFadd: Put(D + ' := ' + Wrap(A + ' + ' + B) + ';');
+      aoSub, aoFsub: Put(D + ' := ' + Wrap(A + ' - ' + B) + ';');
+      aoMul, aoFmul: Put(D + ' := ' + Wrap(A + ' * ' + B) + ';');
+      aoFdiv: Put(D + ' := ' + A + ' / ' + B + ';');
+      aoFmadd: Put(D + ' := ' + A + ' * ' + B + ' + ' + Ln(Typ, Instr.Ext, I) + ';');
+      aoAnd: Put(D + ' := ' + A + ' and ' + B + ';');
+      aoOrr: Put(D + ' := ' + A + ' or ' + B + ';');
+      aoEor: Put(D + ' := ' + A + ' xor ' + B + ';');
+      aoBic: Put(D + ' := ' + A + ' and (' + B + ' xor (0 - 1));');
+      aoMvn: Put(D + ' := ' + A + ' xor (0 - 1);');
+      aoBsl: Put(D + ' := (' + D + ' and ' + A + ') or ((' + D + ' xor (0 - 1)) and ' + B + ');');
+      aoSmin, aoFmin: Put('if ' + B + ' < ' + A + ' then ' + D + ' := ' + B + ' else ' + D + ' := ' + A + ';');
+      aoSmax, aoFmax: Put('if ' + B + ' > ' + A + ' then ' + D + ' := ' + B + ' else ' + D + ' := ' + A + ';');
+      aoUmin: Put('if ' + UVal(B) + ' < ' + UVal(A) + ' then ' + D + ' := ' + B + ' else ' + D + ' := ' + A + ';');
+      aoUmax: Put('if ' + UVal(B) + ' > ' + UVal(A) + ' then ' + D + ' := ' + B + ' else ' + D + ' := ' + A + ';');
+      aoNeg: Put(D + ' := ' + Wrap('0 - ' + A) + ';');
+      aoAbs: begin
+        T := Temp('abs', Scalar);
+        Put(T + ' := ' + A + ';');
+        Put('if ' + T + ' < 0 then ' + D + ' := ' + Wrap('0 - ' + T) + ' else ' + D + ' := ' + T + ';');
+      end;
+      aoFsqrt: Sqrt(A, D);
+      aoFrintz, aoFrintm, aoFrintp, aoFrintn: Round_(A, D, Instr.Op);
+      aoLsl: Put(D + ' := ' + Wrap(A + ' shl ' + FPool[Instr.Rb].Text) + ';');
+      aoAsr: Put(D + ' := ' + A + ' shr ' + FPool[Instr.Rb].Text + ';');
+      aoLsr: begin
+        N := FPool[Instr.Rb].Text;
+        if N = '0' then
+          Put(D + ' := ' + A + ';')
+        else
+          Put(D + ' := ' + FromUnsigned(UVal(A) + ' shr ' + N) + ';');
+      end;
+      aoSqadd, aoSqsub, aoUqadd, aoUqsub: begin
+        T := Temp('sat', atX);
+        if Instr.Op in [aoSqadd, aoSqsub] then begin
+          M := ' + ';
+          if Instr.Op = aoSqsub then
+            M := ' - ';
+          Put(T + ' := LongInteger(' + A + ')' + M + 'LongInteger(' + B + ');');
+          Put('if ' + T + ' > ' + MaxText + ' then ' + T + ' := ' + MaxText + ' else if ' + T + ' < ' + MinText +
+            ' then ' + T + ' := ' + MinText + ';');
+          if Typ = atV4I then
+            Put(D + ' := Integer(' + T + ');')
+          else
+            Put(D + ' := Integer(' + T + ');');
+        end else begin
+          M := ' + ';
+          if Instr.Op = aoUqsub then
+            M := ' - ';
+          case Typ of
+            atV8H: C := '65535';
+            atV16B: C := '255';
+            else C := '4294967295';
+          end;
+          Put(T + ' := LongInteger(' + UVal(A) + ')' + M + 'LongInteger(' + UVal(B) + ');');
+          Put('if ' + T + ' > ' + C + ' then ' + T + ' := ' + C + ' else if ' + T + ' < 0 then ' + T + ' := 0;');
+          if Typ = atV4I then
+            Put(D + ' := ' + Narrow32(T) + ';')
+          else
+            Put(D + ' := ' + Wrap(T) + ';');
+        end;
+      end;
+      aoCmeq, aoFcmeq: Compare(A + ' = ' + B);
+      aoCmgt, aoFcmgt: Compare(A + ' > ' + B);
+      aoCmge, aoFcmge: Compare(A + ' >= ' + B);
+      aoCmhi: Compare(UVal(A) + ' > ' + UVal(B));
+      aoCmhs: Compare(UVal(A) + ' >= ' + UVal(B));
+      aoScvtf: Put(D + ' := ' + TopazType(LaneType(Typ)) + '(' + Ln(IntVector(Typ), Instr.Ra, I) + ');');
+      aoFcvtzs: begin
+        A := Ln(FloatVector(Typ), Instr.Ra, I);
+        if Typ = atV4I then
+          Put('if ' + A + ' <> ' + A + ' then ' + D + ' := 0 else if ' + A + ' >= 2147483647 then ' + D +
+            ' := 2147483647 else if ' + A + ' <= 0 - 2147483648 then ' + D + ' := (0 - 2147483647) - 1 else ' +
+            D + ' := Integer(' + A + ');')
+        else
+          Put('if ' + A + ' <> ' + A + ' then ' + D + ' := 0 else if ' + A + ' >= 9223372036854775807 then ' + D +
+            ' := 9223372036854775807 else if ' + A + ' <= 0 - 9223372036854775808 then ' + D +
+            ' := (0 - 9223372036854775807) - 1 else ' + D + ' := LongInteger(' + A + ');');
+      end;
+      else Fail(tmAsmUnsupported, [OpNames[Instr.Op]]);
+    end;
+  end;
+  if (Instr.Op = aoDup) and (Instr.Ext <> 0) then
+    for I := 0 to Lanes - 1 do
+      Put(Ln(Typ, Instr.Rd, I) + ' := ' + Tmp(I) + ';');
 end;
 
 function TTopazAssembly.CanForward(AIndex: SizeInt): Boolean;
@@ -2605,6 +3201,538 @@ begin
     Native.Free;
   end;
   {$endif}
+end;
+
+function TopazAsmWordClass(const AWord: UnicodeString): Char;
+var
+  Name, Rest: UnicodeString;
+  Op: TTopazAsmOp;
+  C: TTopazAsmCond;
+  Number, Code: Integer;
+begin
+  Result := #0;
+  Name := LowerCase(AWord);
+  if Name = '' then
+    exit;
+  if (Name = 'wzr') or (Name = 'xzr') then
+    exit('r');
+  if (Copy(Name, 1, 2) = 'b.') then begin
+    for C := acEq to acHs do
+      if 'b.' + CondNames[C] = Name then
+        exit('m');
+    exit;
+  end;
+  for Op := Low(TTopazAsmOp) to High(TTopazAsmOp) do
+    if (Op <> aoBcond) and (OpNames[Op] = Name) then
+      exit('m');
+  if Name[1] in ['w', 'x', 's', 'd', 'v', 'o'] then begin
+    Rest := Copy(Name, 2, Length(Name));
+    if Name[1] = 'v' then begin
+      Code := Pos('.', Rest);
+      if Code = 0 then
+        exit;
+      if (Copy(Rest, Code + 1, 2) <> '4s') and (Copy(Rest, Code + 1, 2) <> '4i') and
+        (Copy(Rest, Code + 1, 2) <> '2d') and (Copy(Rest, Code + 1, 2) <> '2l') and
+        (Copy(Rest, Code + 1, 2) <> '8h') and (Copy(Rest, Code + 1, 3) <> '16b') then
+        exit;
+      Rest := Copy(Rest, 1, Code - 1);
+    end;
+    if (Rest = '') or (Length(Rest) > 2) then
+      exit;
+    Val(string(Rest), Number, Code);
+    if Code <> 0 then
+      exit;
+    if (Name[1] in ['w', 'x', 'o']) and (Number <= 30) then
+      exit('r');
+    if (Name[1] in ['s', 'd', 'v']) and (Number <= 31) then
+      exit('r');
+  end;
+end;
+
+function TopazAsmMnemonics: UnicodeString;
+var
+  Op: TTopazAsmOp;
+  C: TTopazAsmCond;
+begin
+  Result := '';
+  for Op := Low(TTopazAsmOp) to High(TTopazAsmOp) do
+    if Op <> aoBcond then
+      Result := Result + OpNames[Op] + ' ';
+  for C := acEq to acHs do
+    Result := Result + 'b.' + CondNames[C] + ' ';
+  Result := Trim(Result);
+end;
+
+function TopazAsmRegisters: UnicodeString;
+begin
+  Result := 'w0 x0 s0 d0 o0 v0.4s v0.4i v0.2d v0.2l v0.8h v0.16b wzr xzr';
+end;
+
+function TopazAsmDescribe(const AWord: UnicodeString): UnicodeString;
+var
+  Name: UnicodeString;
+begin
+  Name := LowerCase(AWord);
+  Result := '';
+  if Copy(Name, 1, 2) = 'b.' then
+    exit('Branches when the previous `cmp` or `fcmp` satisfies the condition ' + Copy(Name, 3, 2) + '.');
+  case TopazAsmWordClass(Name) of
+    'r': begin
+      if (Name = 'wzr') or (Name = 'xzr') then
+        exit('Zero register. Reads as zero and ignores writes.');
+      case Name[1] of
+        'w': exit('Integer register (32 bits, wraps).');
+        'x': exit('LongInteger register (64 bits, wraps).');
+        's': exit('Single register.');
+        'd': exit('Double register.');
+        'o': exit('Object register. Holds any other value with its run-time type.');
+        'v': exit('Vector register with 2, 4, 8 or 16 lanes.');
+      end;
+    end;
+    'm': ;
+  else
+    exit;
+  end;
+  case Name of
+    'nop': Result := 'Does nothing.';
+    'mov': Result := 'Copies a register, a constant `#n` or a string.';
+    'ldr': Result := 'Loads a variable, field or element `[name, index]` into a register.';
+    'str': Result := 'Stores a register into a variable, field or element `[name, index]`.';
+    'cvt': Result := 'Converts a value between register widths and kinds.';
+    'cvts': Result := 'Converts a value to a string in an object register.';
+    'cast': Result := 'Converts a value with any Topaz type: `cast rd, TypeName, rn`.';
+    'push': Result := 'Pushes a register onto the block stack.';
+    'pop': Result := 'Pops the block stack into a register.';
+    'csel': Result := 'Selects one of two registers by the condition of the preceding `cmp`.';
+    'add': Result := 'Adds two values.';
+    'sub': Result := 'Subtracts two values.';
+    'mul': Result := 'Multiplies two values.';
+    'sdiv': Result := 'Signed division. A zero divisor raises a catchable error.';
+    'udiv': Result := 'Unsigned division. A zero divisor raises a catchable error.';
+    'srem': Result := 'Signed remainder.';
+    'urem': Result := 'Unsigned remainder.';
+    'neg': Result := 'Negates a value.';
+    'abs': Result := 'Absolute value.';
+    'inc': Result := 'Adds one.';
+    'dec': Result := 'Subtracts one.';
+    'sgn': Result := 'Sign of a value: -1, 0 or 1.';
+    'and': Result := 'Bitwise and.';
+    'orr': Result := 'Bitwise or.';
+    'eor': Result := 'Bitwise exclusive or.';
+    'mvn': Result := 'Bitwise not.';
+    'lsl': Result := 'Logical shift left. A count out of range gives zero.';
+    'lsr': Result := 'Logical shift right. A count out of range gives zero.';
+    'asr': Result := 'Arithmetic shift right.';
+    'ror': Result := 'Rotate right.';
+    'smin': Result := 'Signed minimum.';
+    'smax': Result := 'Signed maximum.';
+    'umin': Result := 'Unsigned minimum.';
+    'umax': Result := 'Unsigned maximum.';
+    'clz': Result := 'Counts leading zero bits.';
+    'ctz': Result := 'Counts trailing zero bits.';
+    'cnt': Result := 'Counts set bits.';
+    'rev': Result := 'Reverses the byte order.';
+    'fadd': Result := 'Floating point addition.';
+    'fsub': Result := 'Floating point subtraction.';
+    'fmul': Result := 'Floating point multiplication.';
+    'fdiv': Result := 'Floating point division.';
+    'fsqrt': Result := 'Floating point square root.';
+    'fmin': Result := 'Floating point minimum.';
+    'fmax': Result := 'Floating point maximum.';
+    'fmadd': Result := 'Multiply and add, rounded twice.';
+    'cmp': Result := 'Compares two integers. Must be followed directly by `b.cond` or `csel`.';
+    'fcmp': Result := 'Compares two floating point values. Must be followed directly by `b.cond` or `csel`.';
+    'cbz': Result := 'Branches when a register is zero.';
+    'cbnz': Result := 'Branches when a register is not zero.';
+    'b': Result := 'Unconditional branch to a label in the same block.';
+    'bl': Result := 'Calls a function: `bl name, args` or `bl rd, name, args`.';
+    'blr': Result := 'Calls a function held in an object register.';
+    'ret': Result := 'Returns from an `@Assembly` function.';
+    'new': Result := 'Creates an object: `new od, TypeName, args`.';
+    'yield': Result := 'Yields a value from a generator.';
+    'wait': Result := 'Waits for a task.';
+    'len': Result := 'Length of an array, map or string.';
+    'cpy': Result := 'Copies a block of elements.';
+    'set': Result := 'Fills a block of elements.';
+    'movi': Result := 'Sets every lane of a vector to a constant.';
+    'dup': Result := 'Copies a scalar into every lane of a vector.';
+    'addv': Result := 'Adds all lanes of a vector.';
+    'bic': Result := 'Clears the bits of the first source that are set in the second.';
+    'sqadd': Result := 'Adds lanes and saturates to the signed range.';
+    'sqsub': Result := 'Subtracts lanes and saturates to the signed range.';
+    'uqadd': Result := 'Adds lanes and saturates to the unsigned range.';
+    'uqsub': Result := 'Subtracts lanes and saturates to the unsigned range.';
+    'cmeq': Result := 'Sets a lane to -1 when the lanes are equal and to 0 otherwise.';
+    'cmgt': Result := 'Sets a lane to -1 when the first is greater, compared with sign.';
+    'cmge': Result := 'Sets a lane to -1 when the first is greater or equal, compared with sign.';
+    'cmhi': Result := 'Sets a lane to -1 when the first is greater, compared without sign.';
+    'cmhs': Result := 'Sets a lane to -1 when the first is greater or equal, compared without sign.';
+    'fcmeq': Result := 'Compares floating point lanes for equality. The destination holds integer masks.';
+    'fcmgt': Result := 'Compares floating point lanes for greater. The destination holds integer masks.';
+    'fcmge': Result := 'Compares floating point lanes for greater or equal. The destination holds integer masks.';
+    'bsl': Result := 'Bit select. Takes bits of the first source where the destination has ones and of the second elsewhere.';
+    'ins': Result := 'Inserts a scalar into one lane of a vector.';
+    'umov': Result := 'Reads one lane of a vector without sign extension.';
+    'smov': Result := 'Reads one lane of a vector with sign extension.';
+    'zip1': Result := 'Interleaves the lower halves of two vectors.';
+    'zip2': Result := 'Interleaves the upper halves of two vectors.';
+    'uzp1': Result := 'Collects the even lanes of two vectors.';
+    'uzp2': Result := 'Collects the odd lanes of two vectors.';
+    'trn1': Result := 'Transposes the even lanes of two vectors.';
+    'trn2': Result := 'Transposes the odd lanes of two vectors.';
+    'ext': Result := 'Extracts a vector from the concatenation of two vectors, starting at a byte offset.';
+    'smaxv': Result := 'Largest lane of a vector, compared with sign.';
+    'sminv': Result := 'Smallest lane of a vector, compared with sign.';
+    'umaxv': Result := 'Largest lane of a vector, compared without sign.';
+    'uminv': Result := 'Smallest lane of a vector, compared without sign.';
+    'fmaxv': Result := 'Largest floating point lane of a vector.';
+    'fminv': Result := 'Smallest floating point lane of a vector.';
+    'scvtf': Result := 'Converts integer lanes to floating point lanes.';
+    'fcvtzs': Result := 'Converts floating point lanes to integer lanes, truncating and saturating.';
+    'sxtl': Result := 'Widens the lower half of a vector with sign extension.';
+    'uxtl': Result := 'Widens the lower half of a vector with zero extension.';
+    'frintz': Result := 'Rounds floating point lanes toward zero.';
+    'frintm': Result := 'Rounds floating point lanes down.';
+    'frintp': Result := 'Rounds floating point lanes up.';
+    'frintn': Result := 'Rounds floating point lanes to the nearest even value.';
+    'ldadd': Result := 'Atomic add. Only inside a `synchronized` block.';
+    'cas': Result := 'Compare and swap. Only inside a `synchronized` block.';
+    'dmb': Result := 'Memory barrier. Does nothing.';
+  end;
+end;
+
+function TopazAsmParamRegister(const ATypeName: UnicodeString; var AInt, AFloat, AObject: Integer): UnicodeString;
+var
+  Typ: TTopazAsmType;
+  Letter: UnicodeString;
+begin
+  Typ := TypeOfDeclaration(ATypeName);
+  case Typ of
+    atW: Letter := 'w';
+    atX: Letter := 'x';
+    atS: Letter := 's';
+    atD: Letter := 'd';
+  else
+    Letter := 'o';
+  end;
+  case FileOf(Typ) of
+    rfInt: begin
+      Result := Letter + UnicodeString(IntToStr(AInt));
+      Inc(AInt);
+    end;
+    rfFloat: begin
+      Result := Letter + UnicodeString(IntToStr(AFloat));
+      Inc(AFloat);
+    end;
+  else
+    Result := Letter + UnicodeString(IntToStr(AObject));
+    Inc(AObject);
+  end;
+end;
+
+function TopazAsmForm(const AWord: UnicodeString; out AKinds: UnicodeString): UnicodeString;
+var
+  Name: UnicodeString;
+
+begin
+  Name := LowerCase(AWord);
+  Result := '';
+  AKinds := '';
+  if Copy(Name, 1, 2) = 'b.' then begin
+    AKinds := 'L';
+    exit('label');
+  end;
+  case Name of
+    'nop', 'ret', 'dmb': ;
+    'mov': begin
+      Result := 'rd, rn | #imm | text';
+      AKinds := 'AA';
+    end;
+    'ldr': begin
+      Result := 'rd, [name, index]';
+      AKinds := 'AM';
+    end;
+    'str': begin
+      Result := 'rs, [name, index]';
+      AKinds := 'AM';
+    end;
+    'cvt': begin
+      Result := 'rd, rn';
+      AKinds := 'AA';
+    end;
+    'cvts': begin
+      Result := 'od, rn';
+      AKinds := 'OA';
+    end;
+    'cast': begin
+      Result := 'rd, TypeName, rn';
+      AKinds := 'ATA';
+    end;
+    'push': begin
+      Result := 'rn';
+      AKinds := 'A';
+    end;
+    'pop': begin
+      Result := 'rd';
+      AKinds := 'A';
+    end;
+    'csel': begin
+      Result := 'rd, rn, rm';
+      AKinds := 'AAA';
+    end;
+    'add', 'sub', 'mul', 'sdiv', 'udiv', 'srem', 'urem', 'and', 'orr', 'eor', 'smin', 'smax', 'umin', 'umax', 'lsl', 'lsr', 'asr', 'ror': begin
+      Result := 'rd, rn, rm | #imm';
+      AKinds := 'AAA';
+    end;
+    'neg', 'abs', 'mvn', 'clz', 'ctz', 'cnt', 'rev': begin
+      Result := 'rd, rn';
+      AKinds := 'RR';
+    end;
+    'inc', 'dec': begin
+      Result := 'rd';
+      AKinds := 'R';
+    end;
+    'sgn': begin
+      Result := 'rd, rn';
+      AKinds := 'RR';
+    end;
+    'fadd', 'fsub', 'fmul', 'fdiv', 'fmin', 'fmax': begin
+      Result := 'dd, dn, dm';
+      AKinds := 'FFF';
+    end;
+    'fsqrt': begin
+      Result := 'dd, dn';
+      AKinds := 'FF';
+    end;
+    'fmadd': begin
+      Result := 'dd, dn, dm, da';
+      AKinds := 'FFFF';
+    end;
+    'cmp': begin
+      Result := 'rn, rm | #imm';
+      AKinds := 'RR';
+    end;
+    'fcmp': begin
+      Result := 'dn, dm';
+      AKinds := 'FF';
+    end;
+    'cbz': begin
+      Result := 'rn, label';
+      AKinds := 'RL';
+    end;
+    'cbnz': begin
+      Result := 'rn, label';
+      AKinds := 'RL';
+    end;
+    'b': begin
+      Result := 'label';
+      AKinds := 'L';
+    end;
+    'bl': begin
+      Result := '[rd,] name, args';
+      AKinds := 'A';
+    end;
+    'blr': begin
+      Result := 'on, args';
+      AKinds := 'O';
+    end;
+    'new': begin
+      Result := 'od, TypeName, args';
+      AKinds := 'OT';
+    end;
+    'yield': begin
+      Result := 'rn';
+      AKinds := 'A';
+    end;
+    'wait': begin
+      Result := '[rd,] on';
+      AKinds := 'A';
+    end;
+    'len': begin
+      Result := 'rd, [name]';
+      AKinds := 'RM';
+    end;
+    'cpy': begin
+      Result := 'od, os, wn';
+      AKinds := 'OOR';
+    end;
+    'set': begin
+      Result := 'od, rn, wn';
+      AKinds := 'OAR';
+    end;
+    'movi': begin
+      Result := 'vd, #imm';
+      AKinds := 'V';
+    end;
+    'dup': begin
+      Result := 'vd, rn';
+      AKinds := 'VA';
+    end;
+    'addv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'bic': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'sqadd': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'sqsub': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'uqadd': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'uqsub': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'cmeq': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'cmgt': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'cmge': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'cmhi': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'cmhs': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'fcmeq': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'fcmgt': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'fcmge': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'bsl': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'ins': begin
+      Result := 'vd, #lane, rn';
+      AKinds := 'VAA';
+    end;
+    'umov': begin
+      Result := 'rd, vn, #lane';
+      AKinds := 'AVA';
+    end;
+    'smov': begin
+      Result := 'rd, vn, #lane';
+      AKinds := 'AVA';
+    end;
+    'zip1': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'zip2': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'uzp1': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'uzp2': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'trn1': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'trn2': begin
+      Result := 'vd, vn, vm';
+      AKinds := 'VVV';
+    end;
+    'ext': begin
+      Result := 'vd, vn, vm, #bytes';
+      AKinds := 'VVVA';
+    end;
+    'smaxv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'sminv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'umaxv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'uminv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'fmaxv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'fminv': begin
+      Result := 'rd, vn';
+      AKinds := 'AV';
+    end;
+    'scvtf': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'fcvtzs': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'sxtl': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'uxtl': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'frintz': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'frintm': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'frintp': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'frintn': begin
+      Result := 'vd, vn';
+      AKinds := 'VV';
+    end;
+    'ldadd': begin
+      Result := 'rd, rn, [name]';
+      AKinds := 'RRM';
+    end;
+    'cas': begin
+      Result := 'rd, rn, rm, [name]';
+      AKinds := 'RRRM';
+    end;
+  end;
 end;
 
 function TopazAsmAssemble(const ASource: UnicodeString;

@@ -8,6 +8,12 @@
   ],
   "patterns": [
     {
+      "include": "#asm_function"
+    },
+    {
+      "include": "#asm_block"
+    },
+    {
       "include": "#strings"
     },
     {
@@ -57,6 +63,80 @@
     }
   ],
   "repository": {
+    "asm_block": {
+      "begin": "(?i)\\b(asm)\\b",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.topaz" }
+      },
+      "end": "(?i)^\\s*(end)\\b",
+      "endCaptures": {
+        "1": { "name": "keyword.control.topaz" }
+      },
+      "patterns": [
+        { "include": "#asm_body" }
+      ]
+    },
+    "asm_function": {
+      "begin": "(?i)(@)\\s*(Assembly)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.attribute.topaz" },
+        "2": { "name": "entity.name.attribute.topaz" }
+      },
+      "end": "(?i)^\\s*(end)\\b",
+      "endCaptures": {
+        "1": { "name": "keyword.control.topaz" }
+      },
+      "patterns": [
+        {
+          "begin": "(?i)\\b(function|method|generator|constructor)\\b",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.topaz" }
+          },
+          "end": ";",
+          "patterns": [
+            { "include": "$self" }
+          ]
+        },
+        { "include": "#asm_body" }
+      ]
+    },
+    "asm_body": {
+      "patterns": [
+        { "include": "#comments" },
+        {
+          "name": "string.quoted.single.topaz",
+          "match": "'[^'\\n]*'"
+        },
+        {
+          "name": "string.quoted.double.topaz",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            { "name": "constant.character.escape.topaz", "match": "\\\\." }
+          ]
+        },
+        {
+          "begin": "\\[",
+          "end": "\\]|$",
+          "patterns": [
+            { "name": "variable.language.register.asm.topaz", "match": "(?i)\\b(?:[wxo](?:[0-2]?\\d|30)|[sd](?:[0-2]?\\d|3[01])|v(?:[0-2]?\\d|3[01])\\.(?:4s|4i|2d|2l|8h|16b)|wzr|xzr)\\b" },
+            { "name": "constant.numeric.topaz", "match": "#?\\b\\d+\\b" },
+            { "name": "variable.other.asm.topaz", "match": "[A-Za-z_][\\w$]*(?:\\.[A-Za-z_][\\w$]*)*" }
+          ]
+        },
+        {
+          "match": "^\\s*([A-Za-z_][\\w$]*)(:)",
+          "captures": {
+            "1": { "name": "entity.name.label.asm.topaz" },
+            "2": { "name": "punctuation.separator.asm.topaz" }
+          }
+        },
+        { "name": "constant.numeric.topaz", "match": "#[-+]?(?:\\$[0-9A-Fa-f]+|\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)" },
+        { "name": "keyword.operator.asm.topaz", "match": "(?i)\\b(b\\.(?:eq|ne|lt|le|gt|ge|lo|ls|hi|hs)|b|nop|mov|ldr|str|cvt|cvts|push|pop|csel|add|sub|mul|sdiv|udiv|srem|urem|neg|abs|and|orr|eor|mvn|lsl|lsr|asr|ror|smin|smax|umin|umax|clz|ctz|cnt|rev|fadd|fsub|fmul|fdiv|fsqrt|fmin|fmax|fmadd|cmp|fcmp|cbz|cbnz|bl|blr|ret|new|yield|wait|len|cpy|set|movi|dup|addv|ldadd|cas|dmb|inc|dec|sgn|cast|bic|sqadd|sqsub|uqadd|uqsub|cmeq|cmgt|cmge|cmhi|cmhs|fcmeq|fcmgt|fcmge|bsl|ins|umov|smov|zip1|zip2|uzp1|uzp2|trn1|trn2|ext|smaxv|sminv|umaxv|uminv|fmaxv|fminv|scvtf|fcvtzs|sxtl|uxtl|frintz|frintm|frintp|frintn)\\b" },
+        { "name": "variable.language.register.asm.topaz", "match": "(?i)\\b(?:[wxo](?:[0-2]?\\d|30)|[sd](?:[0-2]?\\d|3[01])|v(?:[0-2]?\\d|3[01])\\.(?:4s|4i|2d|2l|8h|16b)|wzr|xzr)\\b" },
+        { "name": "constant.numeric.topaz", "match": "\\b\\d+\\b" }
+      ]
+    },
     "comments": {
       "patterns": [
         {

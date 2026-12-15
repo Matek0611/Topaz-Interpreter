@@ -72,4 +72,13 @@ var boxes: array of auto := [];
 boxes.Add(point);
 AssertTrue(boxes[0].X = 9, 'A record can be stored in an array of auto.');
 
+type Marker = component
+  public var Tag: Integer;
+end;
+
+var mixed: array of auto := [Marker(), 2, 'text'];
+var copied: array of auto := [];
+for var item in mixed do copied.Add(item);
+AssertTrue(copied.Size() = 3, 'A for loop over an array of auto accepts items of different types.');
+
 PrintLine('interpreter crash tests: ok');

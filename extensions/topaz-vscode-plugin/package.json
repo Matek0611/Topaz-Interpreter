@@ -20,7 +20,10 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
-    "onTaskType:topaz"
+    "onTaskType:topaz",
+    "onView:topazPackages",
+    "onLanguage:topaz",
+    "onCommand:topaz.packages.install"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -29,7 +32,10 @@
       "restrictedConfigurations": [
         "topaz.interpreterPath",
         "topaz.serverPath",
-        "topaz.packagesPath"
+        "topaz.packagesPath",
+        "topaz.packageSet",
+        "topaz.packageSources",
+        "topaz.tpmPath"
       ]
     }
   },
@@ -107,6 +113,26 @@
           "minimum": 1,
           "maximum": 8,
           "description": "Indent width used by the formatter."
+        },
+        "topaz.packageSet": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Package set passed to the interpreter as `--package-set`: a `.zip` archive or a folder of packages."
+        },
+        "topaz.packageSources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra folders searched by the package manager `tpm` when installing (folders of `.tpkg` archives or package folders)."
+        },
+        "topaz.tpmPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to `tpm.tpz`. Searched in `TOPAZ_HOME/tools/tpm`, next to the interpreter and in `release/tools/tpm` of a trusted workspace when empty."
         }
       }
     },
@@ -138,6 +164,48 @@
         "command": "topaz.restartServer",
         "title": "Restart Language Server",
         "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.install",
+        "title": "Install Package...",
+        "category": "Topaz",
+        "icon": "$(add)"
+      },
+      {
+        "command": "topaz.packages.installArchive",
+        "title": "Install Package from Archive...",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.uninstall",
+        "title": "Uninstall Package...",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.show",
+        "title": "Show Package",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.check",
+        "title": "Check Package Requirements",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.pack",
+        "title": "Pack Package Folder...",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.addSource",
+        "title": "Add Package Source...",
+        "category": "Topaz"
+      },
+      {
+        "command": "topaz.packages.refresh",
+        "title": "Refresh Packages",
+        "category": "Topaz",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -164,6 +232,34 @@
           "command": "topaz.newFile",
           "when": "explorerResourceIsFolder",
           "group": "navigation"
+        },
+        {
+          "command": "topaz.packages.pack",
+          "when": "explorerResourceIsFolder",
+          "group": "topaz"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "topaz.packages.install",
+          "when": "view == topazPackages",
+          "group": "navigation"
+        },
+        {
+          "command": "topaz.packages.refresh",
+          "when": "view == topazPackages",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "topaz.packages.show",
+          "when": "view == topazPackages && viewItem == topazPackage",
+          "group": "inline"
+        },
+        {
+          "command": "topaz.packages.uninstall",
+          "when": "view == topazPackages && viewItem == topazPackage"
         }
       ]
     },
@@ -233,6 +329,15 @@
           }
         ]
       }
-    ]
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "topazPackages",
+          "name": "Topaz Packages",
+          "icon": "$(package)"
+        }
+      ]
+    }
   }
 }

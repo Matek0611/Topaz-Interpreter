@@ -1431,7 +1431,7 @@ implementation
 
 {$define IMPLEMENTATION_SECTION}
 
-uses fgl{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
+uses fgl, Topaz.SourceUtils, Topaz.ErrorCodes{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;
@@ -2143,7 +2143,7 @@ begin
 end;
 
 const
-  TopazEditorTexts: array[0..173, 0..2] of UnicodeString = (
+  TopazEditorTexts: array[0..294, 0..2] of UnicodeString = (
     ('editor.diag.unknown', 'Unknown identifier "{0}"', 'Nieznany identyfikator „{0}”'),
     ('editor.diag.unknownMember', 'Unknown identifier "{0}" (did you mean "Self.{0}"?)', 'Nieznany identyfikator „{0}” (czy chodziło o „Self.{0}”?)'),
     ('editor.diag.argType', 'Type mismatch: parameter "{0}" expects "{1}", got "{2}"', 'Niezgodność typów: parametr „{0}” wymaga „{1}”, a otrzymuje „{2}”'),
@@ -2298,6 +2298,127 @@ const
     ('editor.doc.corePackage', 'Built-in package of the interpreter.', 'Pakiet wbudowany w interpreter.'),
     ('editor.doc.packageCategory', '**Category:** {0}', '**Kategoria:** {0}'),
     ('editor.doc.packageAuthors', '**Authors:** {0}', '**Autorzy:** {0}'),
+    ('editor.asm.nop', 'Does nothing.', 'Nic nie robi.'),
+    ('editor.asm.mov', 'Copies a register, a constant `#n` or a string.', 'Kopiuje rejestr, stałą `#n` lub tekst.'),
+    ('editor.asm.ldr', 'Loads a variable, field or element `[name, index]` into a register.', 'Wczytuje zmienną, pole lub element `[name, index]` do rejestru.'),
+    ('editor.asm.str', 'Stores a register into a variable, field or element `[name, index]`.', 'Zapisuje rejestr do zmiennej, pola lub elementu `[name, index]`.'),
+    ('editor.asm.cvt', 'Converts a value between register widths and kinds.', 'Konwertuje wartość między szerokościami i rodzajami rejestrów.'),
+    ('editor.asm.cvts', 'Converts a value to a string in an object register.', 'Konwertuje wartość na tekst w rejestrze obiektowym.'),
+    ('editor.asm.cast', 'Converts a value with any Topaz type: `cast rd, TypeName, rn`.', 'Konwertuje wartość na dowolny typ Topaz: `cast rd, TypeName, rn`.'),
+    ('editor.asm.push', 'Pushes a register onto the block stack.', 'Wstawia rejestr na stos bloku.'),
+    ('editor.asm.pop', 'Pops the block stack into a register.', 'Zdejmuje wartość ze stosu bloku do rejestru.'),
+    ('editor.asm.csel', 'Selects one of two registers by the condition of the preceding `cmp`.', 'Wybiera jeden z dwóch rejestrów według warunku poprzedniego `cmp`.'),
+    ('editor.asm.add', 'Adds two values.', 'Dodaje dwie wartości.'),
+    ('editor.asm.sub', 'Subtracts two values.', 'Odejmuje dwie wartości.'),
+    ('editor.asm.mul', 'Multiplies two values.', 'Mnoży dwie wartości.'),
+    ('editor.asm.sdiv', 'Signed division. A zero divisor raises a catchable error.', 'Dzielenie ze znakiem. Dzielenie przez zero zgłasza wyjątek, który można przechwycić.'),
+    ('editor.asm.udiv', 'Unsigned division. A zero divisor raises a catchable error.', 'Dzielenie bez znaku. Dzielenie przez zero zgłasza wyjątek, który można przechwycić.'),
+    ('editor.asm.srem', 'Signed remainder.', 'Reszta z dzielenia ze znakiem.'),
+    ('editor.asm.urem', 'Unsigned remainder.', 'Reszta z dzielenia bez znaku.'),
+    ('editor.asm.neg', 'Negates a value.', 'Zmienia znak wartości.'),
+    ('editor.asm.abs', 'Absolute value.', 'Wartość bezwzględna.'),
+    ('editor.asm.inc', 'Adds one.', 'Dodaje jeden.'),
+    ('editor.asm.dec', 'Subtracts one.', 'Odejmuje jeden.'),
+    ('editor.asm.sgn', 'Sign of a value: -1, 0 or 1.', 'Znak wartości: -1, 0 lub 1.'),
+    ('editor.asm.and', 'Bitwise and.', 'Bitowa koniunkcja (AND).'),
+    ('editor.asm.orr', 'Bitwise or.', 'Bitowa alternatywa (OR).'),
+    ('editor.asm.eor', 'Bitwise exclusive or.', 'Bitowa alternatywa wykluczająca (XOR).'),
+    ('editor.asm.mvn', 'Bitwise not.', 'Bitowa negacja (NOT).'),
+    ('editor.asm.lsl', 'Logical shift left. A count out of range gives zero.', 'Przesunięcie logiczne w lewo. Liczba poza zakresem daje zero.'),
+    ('editor.asm.lsr', 'Logical shift right. A count out of range gives zero.', 'Przesunięcie logiczne w prawo. Liczba poza zakresem daje zero.'),
+    ('editor.asm.asr', 'Arithmetic shift right.', 'Przesunięcie arytmetyczne w prawo.'),
+    ('editor.asm.ror', 'Rotate right.', 'Rotacja bitów w prawo.'),
+    ('editor.asm.smin', 'Signed minimum.', 'Minimum ze znakiem.'),
+    ('editor.asm.smax', 'Signed maximum.', 'Maksimum ze znakiem.'),
+    ('editor.asm.umin', 'Unsigned minimum.', 'Minimum bez znaku.'),
+    ('editor.asm.umax', 'Unsigned maximum.', 'Maksimum bez znaku.'),
+    ('editor.asm.clz', 'Counts leading zero bits.', 'Zlicza wiodące zera.'),
+    ('editor.asm.ctz', 'Counts trailing zero bits.', 'Zlicza końcowe zera.'),
+    ('editor.asm.cnt', 'Counts set bits.', 'Zlicza ustawione bity.'),
+    ('editor.asm.rev', 'Reverses the byte order.', 'Odwraca kolejność bajtów.'),
+    ('editor.asm.fadd', 'Floating point addition.', 'Dodawanie zmiennoprzecinkowe.'),
+    ('editor.asm.fsub', 'Floating point subtraction.', 'Odejmowanie zmiennoprzecinkowe.'),
+    ('editor.asm.fmul', 'Floating point multiplication.', 'Mnożenie zmiennoprzecinkowe.'),
+    ('editor.asm.fdiv', 'Floating point division.', 'Dzielenie zmiennoprzecinkowe.'),
+    ('editor.asm.fsqrt', 'Floating point square root.', 'Pierwiastek kwadratowy zmiennoprzecinkowy.'),
+    ('editor.asm.fmin', 'Floating point minimum.', 'Minimum zmiennoprzecinkowe.'),
+    ('editor.asm.fmax', 'Floating point maximum.', 'Maksimum zmiennoprzecinkowe.'),
+    ('editor.asm.fmadd', 'Multiply and add, rounded twice.', 'Mnożenie z dodawaniem, zaokrąglane dwukrotnie.'),
+    ('editor.asm.cmp', 'Compares two integers. Must be followed directly by `b.cond` or `csel`.', 'Porównuje dwie liczby całkowite. Musi po nim bezpośrednio następować `b.cond` lub `csel`.'),
+    ('editor.asm.fcmp', 'Compares two floating point values. Must be followed directly by `b.cond` or `csel`.', 'Porównuje dwie liczby zmiennoprzecinkowe. Musi po nim bezpośrednio następować `b.cond` lub `csel`.'),
+    ('editor.asm.cbz', 'Branches when a register is zero.', 'Skok warunkowy, gdy rejestr jest równy zero.'),
+    ('editor.asm.cbnz', 'Branches when a register is not zero.', 'Skok warunkowy, gdy rejestr jest różny od zera.'),
+    ('editor.asm.b', 'Unconditional branch to a label in the same block.', 'Skok bezwarunkowy do etykiety w tym samym bloku.'),
+    ('editor.asm.bl', 'Calls a function: `bl name, args` or `bl rd, name, args`.', 'Wywołuje funkcję: `bl name, args` lub `bl rd, name, args`.'),
+    ('editor.asm.blr', 'Calls a function held in an object register.', 'Wywołuje funkcję przechowywaną w rejestrze obiektowym.'),
+    ('editor.asm.ret', 'Returns from an `@Assembly` function.', 'Powrót z funkcji `@Assembly`.'),
+    ('editor.asm.new', 'Creates an object: `new od, TypeName, args`.', 'Tworzy obiekt: `new od, TypeName, args`.'),
+    ('editor.asm.yield', 'Yields a value from a generator.', 'Przekazuje wartość z generatora.'),
+    ('editor.asm.wait', 'Waits for a task.', 'Czeka na zadanie.'),
+    ('editor.asm.len', 'Length of an array, map or string.', 'Długość tablicy, mapy lub tekstu.'),
+    ('editor.asm.cpy', 'Copies a block of elements.', 'Kopiuje blok elementów.'),
+    ('editor.asm.set', 'Fills a block of elements.', 'Wypełnia blok elementów.'),
+    ('editor.asm.movi', 'Sets every lane of a vector to a constant.', 'Ustawia każdy element wektora na stałą.'),
+    ('editor.asm.dup', 'Copies a scalar into every lane of a vector.', 'Kopiuje wartość skalarną do każdego elementu wektora.'),
+    ('editor.asm.addv', 'Adds all lanes of a vector.', 'Sumuje wszystkie elementy wektora.'),
+    ('editor.asm.bic', 'Clears the bits of the first source that are set in the second.', 'Zeruje bity pierwszego operandu, które są ustawione w drugim (AND NOT).'),
+    ('editor.asm.sqadd', 'Adds lanes and saturates to the signed range.', 'Dodaje elementy z nasyceniem w zakresie ze znakiem.'),
+    ('editor.asm.sqsub', 'Subtracts lanes and saturates to the signed range.', 'Odejmuje elementy z nasyceniem w zakresie ze znakiem.'),
+    ('editor.asm.uqadd', 'Adds lanes and saturates to the unsigned range.', 'Dodaje elementy z nasyceniem w zakresie bez znaku.'),
+    ('editor.asm.uqsub', 'Subtracts lanes and saturates to the unsigned range.', 'Odejmuje elementy z nasyceniem w zakresie bez znaku.'),
+    ('editor.asm.cmeq', 'Sets a lane to -1 when the lanes are equal and to 0 otherwise.', 'Ustawia element na -1 (same jedynki), gdy elementy są równe, a w przeciwnym razie na 0.'),
+    ('editor.asm.cmgt', 'Sets a lane to -1 when the first is greater, compared with sign.', 'Ustawia element na -1, gdy pierwszy jest większy (porównanie ze znakiem), a w przeciwnym razie na 0.'),
+    ('editor.asm.cmge', 'Sets a lane to -1 when the first is greater or equal, compared with sign.', 'Ustawia element na -1, gdy pierwszy jest większy lub równy (porównanie ze znakiem), a w przeciwnym razie na 0.'),
+    ('editor.asm.cmhi', 'Sets a lane to -1 when the first is greater, compared without sign.', 'Ustawia element na -1, gdy pierwszy jest większy (porównanie bez znaku), a w przeciwnym razie na 0.'),
+    ('editor.asm.cmhs', 'Sets a lane to -1 when the first is greater or equal, compared without sign.', 'Ustawia element na -1, gdy pierwszy jest większy lub równy (porównanie bez znaku), a w przeciwnym razie na 0.'),
+    ('editor.asm.fcmeq', 'Compares floating point lanes for equality. The destination holds integer masks.', 'Porównuje elementy zmiennoprzecinkowe pod kątem równości. Rejestr docelowy zawiera maski całkowitoliczbowe.'),
+    ('editor.asm.fcmgt', 'Compares floating point lanes for greater. The destination holds integer masks.', 'Sprawdza, czy elementy zmiennoprzecinkowe pierwszego operandu są większe. Rejestr docelowy zawiera maski całkowitoliczbowe.'),
+    ('editor.asm.fcmge', 'Compares floating point lanes for greater or equal. The destination holds integer masks.', 'Sprawdza, czy elementy zmiennoprzecinkowe pierwszego operandu są większe lub równe. Rejestr docelowy zawiera maski całkowitoliczbowe.'),
+    ('editor.asm.bsl', 'Bit select. Takes bits of the first source where the destination has ones and of the second elsewhere.', 'Bitowy wybór (bit select). Dla bitów ustawionych w rejestrze docelowym bierze bity pierwszego operandu, dla pozostałych bity drugiego.'),
+    ('editor.asm.ins', 'Inserts a scalar into one lane of a vector.', 'Wstawia wartość skalarną do wybranego elementu wektora.'),
+    ('editor.asm.umov', 'Reads one lane of a vector without sign extension.', 'Odczytuje element wektora bez rozszerzenia znaku.'),
+    ('editor.asm.smov', 'Reads one lane of a vector with sign extension.', 'Odczytuje element wektora z rozszerzeniem znaku.'),
+    ('editor.asm.zip1', 'Interleaves the lower halves of two vectors.', 'Przeplata elementy z dolnych połówek dwóch wektorów.'),
+    ('editor.asm.zip2', 'Interleaves the upper halves of two vectors.', 'Przeplata elementy z górnych połówek dwóch wektorów.'),
+    ('editor.asm.uzp1', 'Collects the even lanes of two vectors.', 'Wybiera elementy o parzystych indeksach z dwóch wektorów.'),
+    ('editor.asm.uzp2', 'Collects the odd lanes of two vectors.', 'Wybiera elementy o nieparzystych indeksach z dwóch wektorów.'),
+    ('editor.asm.trn1', 'Transposes the even lanes of two vectors.', 'Transponuje elementy o parzystych indeksach z dwóch wektorów.'),
+    ('editor.asm.trn2', 'Transposes the odd lanes of two vectors.', 'Transponuje elementy o nieparzystych indeksach z dwóch wektorów.'),
+    ('editor.asm.ext', 'Extracts a vector from the concatenation of two vectors, starting at a byte offset.', 'Wyodrębnia wektor ze złączenia dwóch wektorów, zaczynając od podanego przesunięcia w bajtach.'),
+    ('editor.asm.smaxv', 'Largest lane of a vector, compared with sign.', 'Największy element wektora (porównanie ze znakiem).'),
+    ('editor.asm.sminv', 'Smallest lane of a vector, compared with sign.', 'Najmniejszy element wektora (porównanie ze znakiem).'),
+    ('editor.asm.umaxv', 'Largest lane of a vector, compared without sign.', 'Największy element wektora (porównanie bez znaku).'),
+    ('editor.asm.uminv', 'Smallest lane of a vector, compared without sign.', 'Najmniejszy element wektora (porównanie bez znaku).'),
+    ('editor.asm.fmaxv', 'Largest floating point lane of a vector.', 'Największy element zmiennoprzecinkowy wektora.'),
+    ('editor.asm.fminv', 'Smallest floating point lane of a vector.', 'Najmniejszy element zmiennoprzecinkowy wektora.'),
+    ('editor.asm.scvtf', 'Converts integer lanes to floating point lanes.', 'Konwertuje elementy całkowitoliczbowe na zmiennoprzecinkowe.'),
+    ('editor.asm.fcvtzs', 'Converts floating point lanes to integer lanes, truncating and saturating.', 'Konwertuje elementy zmiennoprzecinkowe na całkowitoliczbowe z obcięciem i nasyceniem.'),
+    ('editor.asm.sxtl', 'Widens the lower half of a vector with sign extension.', 'Rozszerza dolną połówkę wektora do szerszych elementów z rozszerzeniem znaku.'),
+    ('editor.asm.uxtl', 'Widens the lower half of a vector with zero extension.', 'Rozszerza dolną połówkę wektora do szerszych elementów z uzupełnieniem zerami.'),
+    ('editor.asm.frintz', 'Rounds floating point lanes toward zero.', 'Zaokrągla elementy zmiennoprzecinkowe w kierunku zera.'),
+    ('editor.asm.frintm', 'Rounds floating point lanes down.', 'Zaokrągla elementy zmiennoprzecinkowe w dół (w kierunku minus nieskończoności).'),
+    ('editor.asm.frintp', 'Rounds floating point lanes up.', 'Zaokrągla elementy zmiennoprzecinkowe w górę (w kierunku plus nieskończoności).'),
+    ('editor.asm.frintn', 'Rounds floating point lanes to the nearest even value.', 'Zaokrągla elementy zmiennoprzecinkowe do najbliższej wartości, a przy remisie do parzystej.'),
+    ('editor.asm.ldadd', 'Atomic add. Only inside a `synchronized` block.', 'Atomowe dodawanie. Tylko wewnątrz bloku `synchronized`.'),
+    ('editor.asm.cas', 'Compare and swap. Only inside a `synchronized` block.', 'Porównaj i wymień (compare-and-swap). Tylko wewnątrz bloku `synchronized`.'),
+    ('editor.asm.dmb', 'Memory barrier. Does nothing.', 'Bariera pamięci. Nic nie robi.'),
+    ('editor.asm.zero', 'Zero register. Reads as zero and ignores writes.', 'Rejestr zerowy. Odczyt daje zero, zapis jest ignorowany.'),
+    ('editor.asm.reg_w', 'Integer register (32 bits, wraps).', 'Rejestr Integer (32 bity, arytmetyka modularna).'),
+    ('editor.asm.reg_x', 'LongInteger register (64 bits, wraps).', 'Rejestr LongInteger (64 bity, arytmetyka modularna).'),
+    ('editor.asm.reg_s', 'Single register.', 'Rejestr Single.'),
+    ('editor.asm.reg_d', 'Double register.', 'Rejestr Double.'),
+    ('editor.asm.reg_o', 'Object register. Holds any other value with its run-time type.', 'Rejestr obiektowy. Przechowuje dowolną inną wartość wraz z jej typem w czasie działania.'),
+    ('editor.asm.reg_v', 'Vector register with 2, 4, 8 or 16 lanes.', 'Rejestr wektorowy (128 bitów) z 2, 4, 8 lub 16 elementami.'),
+    ('editor.asm.branch', 'Branches when the previous `cmp` or `fcmp` satisfies the condition {0}.', 'Skok warunkowy, gdy poprzednie `cmp` lub `fcmp` spełnia warunek {0}.'),
+    ('editor.asm.paramNote', 'Parameter {0} arrives in {1}.', 'Parametr {0} trafia do rejestru {1}.'),
+    ('editor.asm.resultToo', 'It also holds the result on return.', 'Zawiera też wynik przy powrocie.'),
+    ('editor.asm.resultOf', 'On return it holds the result ({0}).', 'Przy powrocie zawiera wynik ({0}).'),
+    ('editor.asm.labelAt', 'Label defined on line {0}.', 'Etykieta zdefiniowana w wierszu {0}.'),
+    ('editor.asm.callName', 'Name of a function to call.', 'Nazwa wywoływanej funkcji.'),
+    ('editor.asm.typeNote', 'Type used for a conversion or a new object.', 'Typ użyty w konwersji lub nowym obiekcie.'),
+    ('editor.asm.paramDetail', 'parameter {0}: {1}', 'parametr {0}: {1}'),
+    ('editor.asm.labelKind', 'label', 'etykieta'),
+    ('editor.asm.typeKind', 'type', 'typ'),
     ('editor.doc.packageKeywords', '**Keywords:** {0}', '**Słowa kluczowe:** {0}'),
     ('editor.doc.packageModules', '**Modules:** {0}', '**Moduły:** {0}'),
     ('editor.doc.moduleOfPackage', 'Module of package **{0}**.', 'Moduł pakietu **{0}**.'),
@@ -2362,6 +2483,7 @@ end;
 procedure TTopazUIApplication.SetLanguage(const AValue: UnicodeString);
 var
   Value, OldTitle: UnicodeString;
+  Formats: TFormatSettings;
 begin
   Value := NormalizeGUILanguage(AValue);
   if Value = FLanguage then
@@ -2369,6 +2491,11 @@ begin
 
   OldTitle := TopazUIText(uitWindow, FLanguage);
   FLanguage := Value;
+  if (Value = 'pl') or (Copy(Value, 1, 3) = 'pl-') or (Value = 'en') or (Copy(Value, 1, 3) = 'en-') then begin
+    Formats := TopazVMFormatSettings;
+    TranslateErrorsRes(Copy(Value, 1, 2));
+    TopazVMFormatSettings := Formats;
+  end;
   UpdateLanguage(OldTitle);
 end;
 

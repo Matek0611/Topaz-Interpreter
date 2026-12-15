@@ -1101,7 +1101,10 @@ type
     tmAsmStackAtEnd,
     tmAsmVectorIndex,
     tmAsmArrangement,
-    tmAsmWrongKind
+    tmAsmWrongKind,
+    tmCannotZip,
+    tmCannotUnzip,
+    tmInvalidPackageManifest
   );
 
 var
@@ -2203,7 +2206,10 @@ const
     'The stack must be empty at "end".',
     'A vector load or store needs an index.',
     'Operand vectors must have the same arrangement.',
-    'Wrong kind of register for this operand.'
+    'Wrong kind of register for this operand.',
+    'Cannot create the archive "%s"',
+    'Cannot unpack the archive "%s"',
+    'Cannot read the package manifest "%s"'
   );
 
   TopazMessagesPolish: array[TTopazMessage] of UnicodeString = (
@@ -3289,7 +3295,10 @@ const
     'Przy „end” stos musi być pusty.',
     'Odczyt lub zapis wektora wymaga indeksu.',
     'Wektory operandów muszą mieć ten sam układ.',
-    'Niewłaściwy rodzaj rejestru dla tego operandu.'
+    'Niewłaściwy rodzaj rejestru dla tego operandu.',
+    'Nie można utworzyć archiwum „%s”',
+    'Nie można rozpakować archiwum „%s”',
+    'Nie można odczytać manifestu pakietu „%s”'
   );
 
 function TopazHasMessageCode(const AText: UnicodeString): Boolean;

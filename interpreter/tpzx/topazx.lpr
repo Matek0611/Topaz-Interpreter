@@ -981,7 +981,12 @@ begin
       RunVM.Packages.Path := TTopazSourceString(PackagePath);
     PackageSet := Trim(GetOptionValue('package-set')).DeQuotedString;
     if PackageSet <> '' then
-      RunVM.Packages.LoadCompressedSet(TTopazSourceString(PackageSet));
+      try
+        RunVM.Packages.LoadCompressedSet(TTopazSourceString(PackageSet));
+      except
+        on E: ETopazError do
+          AddTUIMessage(E.ToString, tmkError);
+      end;
     RunVM.Packages.UpdatePackages;
 
     OptionValue := GetOptionValue('O', 'optimization-level').Trim;
@@ -1959,7 +1964,14 @@ begin
     VM.Packages.Path := TTopazSourceString(Pom);
   Pom := Trim(GetOptionValue('package-set')).DeQuotedString;
   if Pom <> '' then
-    VM.Packages.LoadCompressedSet(TTopazSourceString(Pom));
+    try
+      VM.Packages.LoadCompressedSet(TTopazSourceString(Pom));
+    except
+      on E: ETopazError do begin
+        WriteLn(StdErr, E.ToString);
+        Halt(1);
+      end;
+    end;
   VM.Packages.UpdatePackages;
 
   case GetOptionValue('O', 'optimization-level').Trim of

@@ -1,4 +1,5 @@
 {** A compiled function larger than one 256 KB code block gets a block of its own size. *}
+use Core.Diagnostics(AssertTrue);
 
 @Native
 function Big(X: Integer): Integer;
@@ -3005,5 +3006,5 @@ function Big(X: Integer): Integer;
   Result := Result + X * 89;
 end;
 
-if Big(3) <> 431055 then raise Exception('large compiled function: wrong result ' + String(Big(3)));
+AssertTrue(Big(3) = 431055, 'large compiled function: wrong result ' + String(Big(3)));
 PrintLine('large compiled function: ok');

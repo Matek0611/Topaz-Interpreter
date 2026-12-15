@@ -79,6 +79,10 @@ function commonArguments(executable) {
   const result = [];
   const packages = findPackages(executable);
   if (packages) result.push(`--packages=${packages}`);
+  const packageSet = (settings().get('packageSet') || '').trim();
+  if (packageSet && (vscode.workspace.isTrusted || !vscode.workspace.workspaceFolders)) {
+    result.push(`--package-set=${packageSet}`);
+  }
   result.push(`--language=${settings().get('messageLanguage')}`);
   return result;
 }

@@ -342,6 +342,7 @@ begin
   Resolve(pango_layout_set_line_spacing, 'pango_layout_set_line_spacing');
   Resolve(pango_layout_get_pixel_size, 'pango_layout_get_pixel_size');
   Resolve(pango_cairo_create_layout, 'pango_cairo_create_layout');
+  Resolve(pango_cairo_update_layout, 'pango_cairo_update_layout');
   Resolve(pango_cairo_show_layout, 'pango_cairo_show_layout');
   Resolve(pango_cairo_layout_path, 'pango_cairo_layout_path');
 end;

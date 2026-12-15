@@ -1,73 +1,590 @@
 module Doubles;
 
+use Core.Text(Upper);
+use Core.Reflection(TypeName, GetMethodNames, CreateInstance, SameInstance, SetMethodHook, ClearMethodHook, SetFunctionHook, ClearFunctionHook, CallOriginalMethod, CallOriginalFunction);
 use UnitTest.Failures(TestFailure);
-use UnitTest.Values(Show, Same);
+use UnitTest.Values(Show, Same, ItemsOf, IsTextKind, IsNumberKind);
 
 type of
 
-  {** Test double that records calls and returns prepared answers. Forward a callback to Call from a plain function. *}
-  Spy = component
-    public var Calls: array of auto;
-    private var FAnswers: array of auto;
-    private var FNext: Integer;
+  {** Raised by a double prepared with Raises. *}
+  StubException = component(Exception)
+    public var &Message: String;
 
-    constructor New();
+    constructor New(AText: String);
+      Self.&Message := AText;
+    end;
+  end;
+
+  {** Stands in for an argument when a call is matched. Create one with AnyValue, OfType or Matching. *}
+  ArgumentMatcher = component
+    public var Kind: String;
+    public var Detail: String;
+    public var Predicate: auto;
+
+    constructor New(AKind: String, ADetail: String, APredicate: auto);
+      Self.Kind := AKind;
+      Self.Detail := ADetail;
+      Self.Predicate := APredicate;
+    end;
+
+    public method Accepts(AValue: auto): Boolean;
+      Result := True;
+      if Self.Kind = 'type' then begin
+        var Wanted := Upper(Self.Detail);
+        var Found := TypeName(AValue);
+        if Wanted = 'STRING' then Result := IsTextKind(Found)
+        else if Wanted = 'NUMBER' then Result := IsNumberKind(Found)
+        else Result := Upper(Found) = Wanted;
+      end
+      else if Self.Kind = 'predicate' then begin
+        var Test: auto := Self.Predicate;
+        Result := Test(AValue);
+      end;
+    end;
+
+    public method Describe(): String;
+      Result := '<any>';
+      if Self.Kind = 'type' then Result := '<' + Self.Detail + '>'
+      else if Self.Kind = 'predicate' then Result := '<matching>';
+    end;
+  end;
+
+  {** One answer a double gives, for every call or for the calls that match a pattern. *}
+  StubRule = component
+    public var Owner: auto;
+    public var Pattern: array of auto;
+    public var HasPattern: Boolean;
+    public var Answers: array of auto;
+    public var Failure: String;
+    public var Handler: auto;
+    public var HasHandler: Boolean;
+    public var Used: Integer;
+
+    constructor New(AOwner: auto, APattern: array of auto, AHasPattern: Boolean);
+      Self.Owner := AOwner;
+      Self.Pattern := APattern;
+      Self.HasPattern := AHasPattern;
+      Self.Answers := [];
+      Self.Failure := '';
+      Self.Handler := nil;
+      Self.HasHandler := False;
+      Self.Used := 0;
+    end;
+
+    public method HasAnswer(): Boolean;
+      Result := (Self.Answers.Size() > 0) or (Self.Failure <> '') or Self.HasHandler;
+    end;
+
+    {** Every call answered by this rule returns AValue. *}
+    public method Returns(AValue: auto): auto;
+      Self.Answers := [];
+      Self.Answers.Add(AValue);
+      Self.Used := 0;
+      Result := Self.Owner;
+    end;
+
+    {** The calls return the values in order, the last one repeats. *}
+    public method ReturnsInOrder(AValues: array of auto): auto;
+      Self.Answers := [];
+      for var Value in AValues do Self.Answers.Add(Value);
+      Self.Used := 0;
+      Result := Self.Owner;
+    end;
+
+    {** The calls raise a StubException with this message. *}
+    public method Raises(AMessage: String): auto;
+      Self.Failure := AMessage;
+      Result := Self.Owner;
+    end;
+
+    {** The calls run AHandler with the call arguments and return its result. *}
+    public method Invokes(AHandler: auto): auto;
+      Self.Handler := AHandler;
+      Self.HasHandler := True;
+      Result := Self.Owner;
+    end;
+  end;
+
+  {** One call, as kept in the shared call log. *}
+  CallEntry = component
+    public var Label: String;
+    public var Order: Integer;
+
+    constructor New(ALabel: String, AOrder: Integer);
+      Self.Label := ALabel;
+      Self.Order := AOrder;
+    end;
+  end;
+
+  {** Test double that records calls and answers from prepared rules. Arguments are passed as an array, so a call can have any number of them. *}
+  Spy = component
+    public var Name: String;
+    public var Calls: array of auto;
+    public var Orders: array of Integer;
+    public var Receiver: auto;
+    public var Forward: auto;
+    public var HasForward: Boolean;
+    private var FRules: array of auto;
+
+    constructor New(AName: String := '');
+      Self.Name := AName;
       Self.Calls := [];
-      Self.FAnswers := [];
-      Self.FNext := 0;
+      Self.Orders := [];
+      Self.Receiver := nil;
+      Self.Forward := nil;
+      Self.HasForward := False;
+      Self.FRules := [StubRule.New(Self, [], False)];
     end;
 
     property CallCount: Integer get Self.Calls.Size();
 
-    {** Every following call returns AValue. *}
+    public method Label(): String;
+      Result := 'the spy';
+      if Self.Name <> '' then Result := '"' + Self.Name + '"';
+    end;
+
+    private method DefaultRule(): StubRule;
+      Result := Self.FRules[0];
+    end;
+
+    {** Every call returns AValue. *}
     public method Returns(AValue: auto): Spy;
-      Self.FAnswers := [];
-      Self.FAnswers.Add(AValue);
-      Self.FNext := 0;
+      Self.DefaultRule().Returns(AValue);
       Result := Self;
     end;
 
-    {** Following calls return the items in order, the last one repeats. *}
+    {** The calls return the values in order, the last one repeats. *}
     public method ReturnsInOrder(AValues: array of auto): Spy;
-      Self.FAnswers := [];
-      for var Value in AValues do Self.FAnswers.Add(Value);
-      Self.FNext := 0;
+      Self.DefaultRule().ReturnsInOrder(AValues);
       Result := Self;
     end;
 
-    {** Records the argument and returns the prepared answer, or nil when none was prepared. *}
-    public method Call(AArgument: auto): auto;
-      Self.Calls.Add(AArgument);
+    {** Every call raises a StubException. *}
+    public method Raises(AMessage: String): Spy;
+      Self.DefaultRule().Raises(AMessage);
+      Result := Self;
+    end;
+
+    {** Every call runs AHandler with the arguments and returns its result. *}
+    public method Invokes(AHandler: auto): Spy;
+      Self.DefaultRule().Invokes(AHandler);
+      Result := Self;
+    end;
+
+    {** Starts a rule for the calls whose arguments match APattern. Items of the pattern can be matchers. The newest matching rule wins. *}
+    public method WhenCalledWith(APattern: array of auto): StubRule;
+      Result := StubRule.New(Self, APattern, True);
+      Self.FRules.Add(Result);
+    end;
+
+    private method Pick(AArguments: array of auto): auto;
       Result := nil;
-      if Self.FAnswers.Size() = 0 then exit;
-      var Index := Self.FNext;
-      if Index >= Self.FAnswers.Size() then Index := Self.FAnswers.Size() - 1;
-      Result := Self.FAnswers[Index];
-      Self.FNext := Self.FNext + 1;
+      var I := Self.FRules.Size() - 1;
+      while I >= 0 do begin
+        var Rule := Self.FRules[I];
+        if Rule.HasAnswer() then
+          if (not Rule.HasPattern) or ArgumentsMatch(Rule.Pattern, AArguments) then begin
+            Result := Rule;
+            break;
+          end;
+        I -= 1;
+      end;
     end;
 
-    public method CalledWith(AArgument: auto): Boolean;
-      Result := False;
+    {** Records a call and returns the prepared answer, or nil when none applies. *}
+    public method Call(AArguments: array of auto): auto;
+      Self.Calls.Add(AArguments);
+      var Order := NextOrder();
+      Self.Orders.Add(Order);
+      LogCall(Self.Name, Order);
+      Result := nil;
+      var Rule: auto := Self.Pick(AArguments);
+      if TypeName(Rule) = 'POINTER' then begin
+        if Self.HasForward then begin
+          var Run: auto := Self.Forward;
+          Result := Run(AArguments);
+        end;
+        exit;
+      end;
+      if Rule.Failure <> '' then raise StubException.New(Rule.Failure);
+      if Rule.HasHandler then begin
+        Result := Invoke(Rule.Handler, AArguments);
+        exit;
+      end;
+      var Index := Rule.Used;
+      if Index >= Rule.Answers.Size() then Index := Rule.Answers.Size() - 1;
+      Result := Rule.Answers[Index];
+      Rule.Used := Rule.Used + 1;
+    end;
+
+    {** Number of calls whose arguments match APattern. *}
+    public method CountWith(APattern: array of auto): Integer;
+      Result := 0;
       for var Item in Self.Calls do
-        if Same(Item, AArgument) then Result := True;
+        if ArgumentsMatch(APattern, Item) then Result += 1;
     end;
 
-    {** Forgets recorded calls and prepared answers. *}
+    public method CalledWith(APattern: array of auto): Boolean;
+      Result := Self.CountWith(APattern) > 0;
+    end;
+
+    {** True when the first call of this double came before the first call of AOther. *}
+    public method CalledBefore(AOther: Spy): Boolean;
+      Result := (Self.Orders.Size() > 0) and (AOther.Orders.Size() > 0) and (Self.Orders[0] < AOther.Orders[0]);
+    end;
+
+    {** Forgets calls, rules and forwarding. *}
     public method Reset();
       Self.Calls := [];
-      Self.FAnswers := [];
-      Self.FNext := 0;
+      Self.Orders := [];
+      Self.Forward := nil;
+      Self.HasForward := False;
+      Self.FRules := [StubRule.New(Self, [], False)];
     end;
 
     public method VerifyCalled(ATimes: Integer);
       if Self.Calls.Size() <> ATimes then
-        raise TestFailure.New('Expected ' + String(ATimes) + ' call(s) but there were ' + String(Self.Calls.Size()));
+        raise TestFailure.New('Expected ' + Self.Label() + ' to be called ' + String(ATimes) + ' time(s) but it was called ' + String(Self.Calls.Size()) + ' time(s)');
     end;
 
-    public method VerifyCalledWith(AArgument: auto);
-      if not Self.CalledWith(AArgument) then
-        raise TestFailure.New('Expected a call with ' + Show(AArgument) + ' but the calls were ' + Show(Self.Calls));
+    public method VerifyNotCalled();
+      if Self.Calls.Size() <> 0 then
+        raise TestFailure.New('Expected ' + Self.Label() + ' not to be called but the calls were ' + Show(Self.Calls));
+    end;
+
+    public method VerifyCalledAtLeast(ATimes: Integer);
+      if Self.Calls.Size() < ATimes then
+        raise TestFailure.New('Expected ' + Self.Label() + ' to be called at least ' + String(ATimes) + ' time(s) but it was called ' + String(Self.Calls.Size()) + ' time(s)');
+    end;
+
+    public method VerifyCalledWith(APattern: array of auto);
+      if not Self.CalledWith(APattern) then
+        raise TestFailure.New('Expected ' + Self.Label() + ' to be called with ' + ShowArguments(APattern) + ' but the calls were ' + Show(Self.Calls));
+    end;
+
+    public method VerifyNeverCalledWith(APattern: array of auto);
+      if Self.CalledWith(APattern) then
+        raise TestFailure.New('Expected ' + Self.Label() + ' never to be called with ' + ShowArguments(APattern) + ' but the calls were ' + Show(Self.Calls));
+    end;
+
+    public method VerifyCalledBefore(AOther: Spy);
+      if not Self.CalledBefore(AOther) then
+        raise TestFailure.New('Expected ' + Self.Label() + ' to be called before ' + AOther.Label());
     end;
   end;
 
+  {** A mock object: a real instance of a component type whose public methods are all replaced by spies. *}
+  Mock = component
+    public var Instance: auto;
+    public var Name: String;
+    public var Names: array of String;
+    public var Spies: array of auto;
+
+    constructor New(AInstance: auto, AName: String);
+      Self.Instance := AInstance;
+      Self.Name := AName;
+      Self.Names := [];
+      Self.Spies := [];
+    end;
+
+    {** The spy that stands in for a method. Configure it with Returns, WhenCalledWith and the other stubs, check it with the Verify methods. *}
+    public method Member(AName: String): Spy;
+      for var I := 0..Self.Names.Size() - 1 do
+        if Self.Names[I] = Upper(AName) then begin
+          Result := Self.Spies[I];
+          exit;
+        end;
+      raise TestFailure.New('The mock of "' + Self.Name + '" has no public method "' + AName + '"');
+    end;
+
+    {** A mock method answers with its real code instead of a stub. *}
+    public method CallsOriginal(AName: String): Mock;
+      var Probe: Spy := Self.Member(AName);
+      var Subject: auto := Self.Instance;
+      var Called := Upper(AName);
+      function Forwarded(AArguments: array of auto): auto;
+        Result := CallOriginalMethod(Subject, Called, AArguments);
+      end;
+      Probe.Forward := Forwarded;
+      Probe.HasForward := True;
+      Result := Self;
+    end;
+  end;
+
+  Interception = component
+    public var Name: String;
+    public var TypeKey: String;
+    public var Target: auto;
+    public var TypeWide: Boolean;
+    public var Probe: Spy;
+
+    constructor New(AName: String, ATypeKey: String, ATarget: auto, ATypeWide: Boolean, AProbe: Spy);
+      Self.Name := AName;
+      Self.TypeKey := ATypeKey;
+      Self.Target := ATarget;
+      Self.TypeWide := ATypeWide;
+      Self.Probe := AProbe;
+    end;
+  end;
+
+  HookedMethod = component
+    public var Key: String;
+    public var Anchor: auto;
+    public var Name: String;
+
+    constructor New(AKey: String, AAnchor: auto, AName: String);
+      Self.Key := AKey;
+      Self.Anchor := AAnchor;
+      Self.Name := AName;
+    end;
+  end;
+
+end;
+
+var Sequence: Integer := 0;
+var CallLog: array of auto := [];
+var Interceptions: array of auto := [];
+var HookedMethods: array of auto := [];
+var HookedFunctions: array of auto := [];
+var Unnamed: Integer := 0;
+
+function NextOrder(): Integer;
+  Sequence += 1;
+  Result := Sequence;
+end;
+
+function LogCall(ALabel: String, AOrder: Integer);
+  if ALabel <> '' then CallLog.Add(CallEntry.New(ALabel, AOrder));
+end;
+
+{** Calls AFunction with the items of AArguments as separate arguments. Up to six are supported. *}
+function Invoke(AFunction: auto, AArguments: array of auto): auto;
+  var Body: auto := AFunction;
+  var A := ItemsOf(AArguments);
+  Result := nil;
+  if A.Size() = 0 then Result := Body()
+  else if A.Size() = 1 then Result := Body(A[0])
+  else if A.Size() = 2 then Result := Body(A[0], A[1])
+  else if A.Size() = 3 then Result := Body(A[0], A[1], A[2])
+  else if A.Size() = 4 then Result := Body(A[0], A[1], A[2], A[3])
+  else if A.Size() = 5 then Result := Body(A[0], A[1], A[2], A[3], A[4])
+  else if A.Size() = 6 then Result := Body(A[0], A[1], A[2], A[3], A[4], A[5])
+  else raise TestFailure.New('A replacement can take at most 6 arguments');
+end;
+
+{** Matches any value. *}
+function AnyValue(): ArgumentMatcher;
+  Result := ArgumentMatcher.New('any', '', nil);
+end;
+
+{** Matches values of the named runtime type, ignoring case. *}
+function OfType(ATypeName: String): ArgumentMatcher;
+  Result := ArgumentMatcher.New('type', ATypeName, nil);
+end;
+
+{** Matches values for which APredicate(value) returns true. *}
+function Matching(APredicate: auto): ArgumentMatcher;
+  Result := ArgumentMatcher.New('predicate', '', APredicate);
+end;
+
+function ShowArgument(AValue: auto): String;
+  if TypeName(AValue) = 'ARGUMENTMATCHER' then Result := AValue.Describe() else Result := Show(AValue);
+end;
+
+function ShowArguments(APattern: auto): String;
+  Result := '[';
+  var First := True;
+  var Items := ItemsOf(APattern);
+  for var I := 0..Items.Size() - 1 do begin
+    if not First then Result := Result + ', ';
+    First := False;
+    Result := Result + ShowArgument(Items[I]);
+  end;
+  Result := Result + ']';
+end;
+
+{** True when the actual arguments fit the pattern. Plain values are compared deeply and matchers decide for themselves. *}
+function ArgumentsMatch(APattern: auto, AActual: auto): Boolean;
+  var Expected := ItemsOf(APattern);
+  var Found := ItemsOf(AActual);
+  Result := Expected.Size() = Found.Size();
+  if not Result then exit;
+  for var I := 0..Expected.Size() - 1 do begin
+    var Fits := False;
+    if TypeName(Expected[I]) = 'ARGUMENTMATCHER' then
+      Fits := Expected[I].Accepts(Found[I])
+    else
+      Fits := Same(Expected[I], Found[I]);
+    if not Fits then begin
+      Result := False;
+      exit;
+    end;
+  end;
+end;
+
+{** Passes when the labels appear in the call log in this order. Other calls may lie between them. Labels are the names of spies, and "Type.Method" for mock methods. *}
+function VerifyCallOrder(ALabels: array of String);
+  var Wanted := ItemsOf(ALabels);
+  var Next := 0;
+  var Seen := '';
+  for var Entry in CallLog do begin
+    if Seen <> '' then Seen := Seen + ', ';
+    Seen := Seen + Entry.Label;
+    if (Next < Wanted.Size()) and (Upper(Entry.Label) = Upper(Wanted[Next])) then Next += 1;
+  end;
+  if Next < Wanted.Size() then
+    raise TestFailure.New('Expected the calls ' + Show(Wanted) + ' in this order but the calls were [' + Seen + ']');
+end;
+
+function IsInstanceValue(AValue: auto): Boolean;
+  Result := TypeName(AValue) <> 'TYPE';
+end;
+
+function AnchorOf(ATarget: auto): auto;
+  if IsInstanceValue(ATarget) then Result := ATarget else Result := CreateInstance(ATarget);
+end;
+
+function FindInterception(AObject: auto, AName: String): Integer;
+  Result := -1;
+  var Key := TypeName(AObject);
+  var I := Interceptions.Size() - 1;
+  while I >= 0 do begin
+    var Item := Interceptions[I];
+    if (Item.Name = AName) and (Item.TypeKey = Key) then
+      if Item.TypeWide or SameInstance(AObject, Item.Target) then begin
+        Result := I;
+        exit;
+      end;
+    I -= 1;
+  end;
+end;
+
+function MakeMethodHook(AName: String): auto;
+  function Hook(AObject: auto, AArguments: array of auto): auto;
+    var Index := FindInterception(AObject, AName);
+    if Index < 0 then
+      Result := CallOriginalMethod(AObject, AName, AArguments)
+    else begin
+      var Probe: Spy := Interceptions[Index].Probe;
+      Probe.Receiver := AObject;
+      Result := Probe.Call(AArguments);
+    end;
+  end;
+  Result := Hook;
+end;
+
+function MakeFunctionHook(AProbe: Spy): auto;
+  function Hook(AArguments: array of auto): auto;
+    Result := AProbe.Call(AArguments);
+  end;
+  Result := Hook;
+end;
+
+function Intercept(ATarget: auto, AName: String, AProbe: Spy);
+  var Anchor := AnchorOf(ATarget);
+  var Name := Upper(AName);
+  var Key := TypeName(Anchor) + '.' + Name;
+  var Known := False;
+  for var Item in HookedMethods do
+    if Item.Key = Key then Known := True;
+  if not Known then begin
+    SetMethodHook(Anchor, Name, MakeMethodHook(Name));
+    HookedMethods.Add(HookedMethod.New(Key, Anchor, Name));
+  end;
+  Interceptions.Add(Interception.New(Name, TypeName(Anchor), ATarget, not IsInstanceValue(ATarget), AProbe));
+end;
+
+function MethodSpy(ATarget: auto, AName: String, AForward: Boolean): Spy;
+  var Anchor := AnchorOf(ATarget);
+  var Name := Upper(AName);
+  Result := Spy.New(TypeName(Anchor) + '.' + Name);
+  if AForward then begin
+    var Probe := Result;
+    function Forwarded(AArguments: array of auto): auto;
+      Result := CallOriginalMethod(Probe.Receiver, Name, AArguments);
+    end;
+    Result.Forward := Forwarded;
+    Result.HasForward := True;
+  end;
+  Intercept(ATarget, Name, Result);
+end;
+
+{** Records the calls of a method and runs the real code. ATarget is an instance, or a component type to cover every instance. *}
+function WatchMethod(ATarget: auto, AName: String): Spy;
+  Result := MethodSpy(ATarget, AName, True);
+end;
+
+{** Replaces a method by a spy that answers from its rules and returns nil otherwise. *}
+function StubMethod(ATarget: auto, AName: String): Spy;
+  Result := MethodSpy(ATarget, AName, False);
+end;
+
+{** Replaces a method by ABody, which gets the call arguments. The returned spy records the calls. *}
+function ReplaceMethod(ATarget: auto, AName: String, ABody: auto): Spy;
+  Result := MethodSpy(ATarget, AName, False);
+  Result.Invokes(ABody);
+end;
+
+function FunctionSpy(AFunction: auto, AName: String, AForward: Boolean): Spy;
+  var Label := AName;
+  if Label = '' then begin
+    Unnamed += 1;
+    Label := 'function ' + String(Unnamed);
+  end;
+  Result := Spy.New(Label);
+  if AForward then begin
+    var Probe := Result;
+    function Forwarded(AArguments: array of auto): auto;
+      Result := CallOriginalFunction(AFunction, AArguments);
+    end;
+    Result.Forward := Forwarded;
+    Result.HasForward := True;
+  end;
+  SetFunctionHook(AFunction, MakeFunctionHook(Result));
+  HookedFunctions.Add(AFunction);
+end;
+
+{** Records the calls of a function and runs the real code. AName labels the spy in call order checks. *}
+function Watch(AFunction: auto, AName: String := ''): Spy;
+  Result := FunctionSpy(AFunction, AName, True);
+end;
+
+{** Replaces a function by a spy that answers from its rules and returns nil otherwise. *}
+function Stub(AFunction: auto, AName: String := ''): Spy;
+  Result := FunctionSpy(AFunction, AName, False);
+end;
+
+{** Replaces a function by ABody, which gets the call arguments. The returned spy records the calls. *}
+function Replace(AFunction: auto, ABody: auto, AName: String := ''): Spy;
+  Result := FunctionSpy(AFunction, AName, False);
+  Result.Invokes(ABody);
+end;
+
+{** Creates a real instance of a component type with every public method replaced by a spy. The constructor is not run. Methods answer nil until stubbed. *}
+function MockOf(AType: auto, AName: String := ''): Mock;
+  var Subject: auto := CreateInstance(AType);
+  var Title := AName;
+  if Title = '' then Title := TypeName(Subject);
+  Result := Mock.New(Subject, Title);
+  for var Each in GetMethodNames(Subject) do begin
+    var Probe := Spy.New(Title + '.' + Each);
+    Result.Names.Add(Upper(Each));
+    Result.Spies.Add(Probe);
+    Intercept(Subject, Each, Probe);
+  end;
+end;
+
+{** Puts every replaced function and method back and forgets mocks and the call log. The runner calls it after each test. *}
+function RestoreAll();
+  for var Item in HookedMethods do
+    ClearMethodHook(Item.Anchor, Item.Name);
+  for var Item in HookedFunctions do
+    ClearFunctionHook(Item);
+  HookedMethods := [];
+  HookedFunctions := [];
+  Interceptions := [];
+  CallLog := [];
+  Sequence := 0;
+  Unnamed := 0;
 end;

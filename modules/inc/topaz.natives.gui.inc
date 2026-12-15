@@ -55,6 +55,7 @@ function GUIAPP_Run(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArra
 begin
   Result := True;
   TopazGCFloor := 262144;
+  TopazGCRecycleLimit := 0;
   if Assigned(GUIIdleVM) then begin
     TopazApplication^.Run;
     exit;
@@ -1831,6 +1832,9 @@ var
   Key: UnicodeString;
   ReturnValue: Double;
   I, RootedItemCount: SizeInt;
+  TouchMap, TouchEntry: TTopazXObject;
+  TouchPairs, TouchFields: TTopazXObjectArray;
+  PhaseName: UnicodeString;
 
   procedure RootItem(AObject: TTopazXObject);
   begin
@@ -1839,6 +1843,20 @@ var
     VM.GC.AddRoot(AObject);
     RootedItems[RootedItemCount] := AObject;
     Inc(RootedItemCount);
+  end;
+
+  { Appends a key and a value to the items of a nested map. }
+  procedure PutField(var AItems: TTopazXObjectArray; const AKey: UnicodeString;
+    AValue: TTopazXObject);
+  var
+    KeyObject: TTopazXObject;
+  begin
+    RootItem(AValue);
+    KeyObject := TTopazXObject(VM.CreateObjectUnicode(AKey));
+    RootItem(KeyObject);
+    SetLength(AItems, Length(AItems) + 2);
+    AItems[High(AItems) - 1] := KeyObject;
+    AItems[High(AItems)] := AValue;
   end;
 
   procedure Put(const AKey: UnicodeString; AValue: TTopazXObject);
@@ -1887,6 +1905,54 @@ begin
     end;
     Put('Width', TTopazXObject(NewInteger(VM, AEvent^.Dimensions.X)));
     Put('Height', TTopazXObject(NewInteger(VM, AEvent^.Dimensions.Y)));
+    if AEvent^.&Type = uieTouch then begin
+      TouchMap := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)));
+      RootItem(TouchMap);
+      TouchPairs := nil;
+      for I := 0 to High(AEvent^.Touches) do begin
+        TouchEntry := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(TopazGUIHashPropertyMap)));
+        RootItem(TouchEntry);
+        TouchFields := nil;
+        with AEvent^.Touches[I] do begin
+          case &Type of
+            ettBegin: PhaseName := 'Begin';
+            ettUpdate: PhaseName := 'Update';
+            ettEnd: PhaseName := 'End';
+            ettCancel: PhaseName := 'Cancel';
+          else
+            PhaseName := 'None';
+          end;
+          PutField(TouchFields, 'Phase', TTopazXObject(NewText(VM, PhaseName)));
+          PutField(TouchFields, 'ScreenX', TTopazXObject(NewInteger(VM, ScreenOrigin.X)));
+          PutField(TouchFields, 'ScreenY', TTopazXObject(NewInteger(VM, ScreenOrigin.Y)));
+          PutField(TouchFields, 'RadiusX', TTopazXObject(NewDouble(VM, Radius.X)));
+          PutField(TouchFields, 'RadiusY', TTopazXObject(NewDouble(VM, Radius.Y)));
+          PutField(TouchFields, 'Rotation', TTopazXObject(NewDouble(VM, Rotation)));
+          PutField(TouchFields, 'Force', TTopazXObject(NewDouble(VM, Force)));
+        end;
+        TTopazXTypeMap(TouchEntry.Typ).SetObjectItems(TouchEntry, TouchFields);
+        PutField(TouchPairs, IntToStr(I), TouchEntry);
+      end;
+      TTopazXTypeMap(TouchMap.Typ).SetObjectItems(TouchMap, TouchPairs);
+      Put('TouchCount', TTopazXObject(NewInteger(VM, Length(AEvent^.Touches))));
+      Put('Touches', TouchMap);
+    end;
+    if AEvent^.&Type = uieGesture then begin
+      case AEvent^.Gesture.&Type of
+        egStart: PhaseName := 'Start';
+        egEnd: PhaseName := 'End';
+        egZoom: PhaseName := 'Zoom';
+        egPan: PhaseName := 'Pan';
+        egRotate: PhaseName := 'Rotate';
+        egDoubleTap: PhaseName := 'DoubleTap';
+        egPressedTap: PhaseName := 'PressAndTap';
+      else
+        PhaseName := 'None';
+      end;
+      Put('Gesture', TTopazXObject(NewText(VM, PhaseName)));
+      Put('Scale', TTopazXObject(NewDouble(VM, AEvent^.Gesture.Scale)));
+      Put('Rotation', TTopazXObject(NewDouble(VM, AEvent^.Gesture.Rotation)));
+    end;
     if AEvent^.&Type = uieDrawItem then begin
       if AEvent^.DrawCanvas = nil then
         raise EInvalidOperation.Create(
@@ -4449,6 +4515,13 @@ begin
       Ev.LocalPosition.X := PInt64(AArguments[2].Data)^ + Round(O.X);
       Ev.LocalPosition.Y := PInt64(AArguments[3].Data)^ + Round(O.Y);
       Ev.GlobalPosition := Ev.LocalPosition;
+      if T = uieTouch then begin
+        { A fired touch simulates one finger that touches down at the point. }
+        SetLength(Ev.Touches, 1);
+        Ev.Touches[0].&Type := ettBegin;
+        Ev.Touches[0].ScreenOrigin := Ev.GlobalPosition;
+        Ev.Touches[0].Radius := TPointF.Create(1, 1);
+      end;
       AResult := TTopazXObject(AVM.CreateObjectBoolean(El^.Dispatch(@Ev)));
       exit;
     end;
@@ -7980,6 +8053,35 @@ begin
   end;
 end;
 
+function GUIWindow_GetTouchMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  if PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Base.TouchMode = etmAdvanced then
+    AResult := TTopazXObject(NewText(AVM, 'Advanced'))
+  else
+    AResult := TTopazXObject(NewText(AVM, 'Simple'));
+end;
+
+function GUIWindow_SetTouchMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Name: UnicodeString;
+begin
+  Result := True;
+  Name := TopazLowerCase(UnicodeString(AArguments[1].Data));
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    if Name = 'simple' then
+      Base.TouchMode := etmSimple
+    else if Name = 'advanced' then
+      Base.TouchMode := etmAdvanced
+    else
+      raise EArgumentOutOfRangeException.Create(
+        'TouchMode must be ''Simple'' or ''Advanced''.');
+    Update([wupTouchMode]);
+  end;
+end;
+
 function GUIWindow_GetFocusable(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -8507,6 +8609,28 @@ begin
           nil, 'VALUE',
           TTopazFunctionPrototypeParamProperty.Create(
             VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'TOUCHMODE', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETTOUCHMODE', @GUIWindow_GetTouchMode,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okUnicodeString)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETTOUCHMODE', @GUIWindow_SetTouchMode,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okUnicodeString), prfConst
           )
         )
       )

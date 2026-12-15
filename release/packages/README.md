@@ -20,6 +20,13 @@ parameters and pointer aliases).
 
 `Windows`, `Unix`-based code and `Apple` use `StdC` helpers, so install it too.
 
+## Installing packages
+
+`release/tools/tpm/tpm.tpz` is the package manager (see `release/tools/tpm/README.md`):
+`topaz -p release/packages/ release/tools/tpm/tpm.tpz install NAME`. A package may declare
+`requires := 'StdC' >= '1.0';` in `package.tpk`, which `tpm` installs and the interpreter verifies on import.
+`topaz --package-set=FILE.zip script.tpz` runs a script against a zip archive or folder of packages.
+
 ## Binding conventions
 
 - Imported functions and constants keep their original names.

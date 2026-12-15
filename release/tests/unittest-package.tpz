@@ -6,13 +6,37 @@ use UnitTest.Attributes(TestFixture, Test, TestCase, TestCases, SetUp, TearDown,
 use UnitTest.Expect(Expect, ExpectNot);
 use UnitTest.Failures(Fail, SkipTest);
 use UnitTest.Values(Show, Same);
-use UnitTest.Doubles(Spy);
+use UnitTest.Doubles(Spy, MockOf, Watch, Stub, Replace, WatchMethod, StubMethod, AnyValue, OfType, Matching, VerifyCallOrder, RestoreAll);
 use UnitTest.Registry(AddFixture, AddSuite, AddTest, AddTestCases, AddSkippedTest, BeforeAll, BeforeEach, AfterEach, AfterAll, TestCount, Clear);
 use UnitTest.Runner(RunOptions, Run, Execute, ParseArguments);
 use UnitTest.Reporters(TapText, JsonText, JUnitText);
 
 function Has(AText: String, APart: String): Boolean;
   Result := Find(AText, APart, 0) >= 0;
+end;
+
+type Gauge = component
+  public var Base: Integer;
+
+  public method Add(A: Integer, B: Integer): Integer;
+    Result := A + B + Self.Base;
+  end;
+
+  public method Close();
+    Self.Base := 0;
+  end;
+end;
+
+function Twice(X: Integer): Integer;
+  Result := X * 2;
+end;
+
+function UsesTwice(X: Integer): Integer;
+  Result := Twice(X) + 1;
+end;
+
+function PlusOne(X: Integer): Integer;
+  Result := X + 1;
 end;
 
 var Caught: String := '';
@@ -81,17 +105,90 @@ AssertTrue(Has(MessageOf(WrongRaise), 'returned normally'), 'ToRaise fails when 
 Expect(Explode).ToRaise('kab').ToRaiseType('TestFailure');
 ExpectNot(Calm).ToRaise();
 
+function RaiseFromMulti();
+  Multi.Call(['x', 2]);
+end;
+
+function VerifyMissing();
+  Multi.VerifyNeverCalledWith([9, 'a', True]);
+end;
+
+function WrongOrder();
+  VerifyCallOrder(['Gauge.Close', 'Gauge.Add']);
+end;
+
+function UnknownMember();
+  Fake.Member('Nope');
+end;
+
+function StubsTwice();
+  Stub(Twice).Returns(0);
+end;
+
+function SeesRealTwice();
+  Expect(UsesTwice(5)).ToEqual(11);
+end;
+
 {** Spies. *}
-var Recorder := Spy.New();
+var Recorder := Spy.New('recorder');
 Recorder.ReturnsInOrder([10, 20]);
-AssertTrue(Recorder.Call(1) = 10, 'First answer.');
-AssertTrue(Recorder.Call(2) = 20, 'Second answer.');
-AssertTrue(Recorder.Call(3) = 20, 'The last answer repeats.');
-AssertTrue((Recorder.CallCount = 3) and Recorder.CalledWith(2), 'Calls are recorded.');
+AssertTrue(Recorder.Call([1]) = 10, 'First answer.');
+AssertTrue(Recorder.Call([2]) = 20, 'Second answer.');
+AssertTrue(Recorder.Call([3]) = 20, 'The last answer repeats.');
+AssertTrue((Recorder.CallCount = 3) and Recorder.CalledWith([2]), 'Calls are recorded.');
 Recorder.VerifyCalled(3);
-Recorder.VerifyCalledWith(1);
+Recorder.VerifyCalledWith([1]);
 Recorder.Reset();
 AssertTrue(Recorder.CallCount = 0, 'Reset forgets calls.');
+
+{** Spies with several arguments, matchers and rules. *}
+var Multi := Spy.New('multi');
+Multi.Returns(7);
+Multi.WhenCalledWith([1, AnyValue()]).Returns(100);
+Multi.WhenCalledWith([OfType('string'), 2]).Raises('boom');
+AssertTrue(Multi.Call([9, 'a', True]) = 7, 'A spy takes any number of arguments.');
+AssertTrue(Multi.Call([1, 'zzz']) = 100, 'A rule with a matcher answers.');
+AssertTrue(Has(MessageOf(RaiseFromMulti), 'boom'), 'A rule can raise.');
+Multi.VerifyCalledWith([9, 'a', True]);
+Multi.VerifyNeverCalledWith([8, 8]);
+AssertTrue(Has(MessageOf(VerifyMissing), 'never to be called with'), 'A missing call is reported.');
+
+{** Replacing real code. *}
+var Probe := Watch(Twice, 'twice');
+AssertTrue(UsesTwice(5) = 11, 'A watched function still runs.');
+Probe.VerifyCalledWith([5]);
+Stub(Twice).Returns(1000);
+AssertTrue(UsesTwice(5) = 1001, 'A stubbed function answers from its rule.');
+Replace(Twice, PlusOne);
+AssertTrue(UsesTwice(5) = 7, 'A replaced function runs the replacement.');
+RestoreAll();
+AssertTrue(UsesTwice(5) = 11, 'RestoreAll puts the real code back.');
+
+var Counter := Gauge();
+Counter.Base := 10;
+var Watched := WatchMethod(Counter, 'Add');
+AssertTrue(Counter.Add(1, 2) = 13, 'A watched method still runs.');
+AssertTrue(Gauge().Add(1, 2) = 3, 'Other instances are not affected.');
+AssertTrue(Watched.CallCount = 1, 'Only the watched instance is recorded.');
+StubMethod(Gauge, 'Add').Returns(-1);
+AssertTrue((Counter.Add(1, 2) = -1) and (Gauge().Add(3, 3) = -1), 'A type wide stub covers every instance.');
+RestoreAll();
+AssertTrue(Counter.Add(1, 2) = 13, 'Methods are restored.');
+
+{** Mock objects and call order. *}
+var Fake := MockOf(Gauge);
+var Dummy: Gauge := Fake.Instance;
+Fake.Member('Add').Returns(42);
+Fake.Member('Add').WhenCalledWith([1, 1]).Returns(2);
+AssertTrue((Dummy.Add(5, 5) = 42) and (Dummy.Add(1, 1) = 2), 'A mock answers from its stubs.');
+Dummy.Close();
+Fake.Member('Add').VerifyCalled(2);
+Fake.Member('Close').VerifyCalled(1);
+Fake.Member('Add').VerifyCalledBefore(Fake.Member('Close'));
+VerifyCallOrder(['Gauge.Add', 'Gauge.Close']);
+AssertTrue(Has(MessageOf(WrongOrder), 'in this order'), 'A wrong order is reported.');
+AssertTrue(Has(MessageOf(UnknownMember), 'no public method'), 'An unknown method is reported.');
+RestoreAll();
 
 {** Fixtures: hooks, cases, skips, categories, errors and limits. *}
 var Trace: array of String := [];
@@ -278,6 +375,13 @@ AddTest('never runs', Check);
 var WithBroken := Run(Quiet(['--filter=Bad']));
 var Victim := Named(WithBroken, 'never runs');
 AssertTrue((Victim.Status = 'error') and Has(Victim.Text, 'cannot start'), 'A failing set up is an error.');
+
+Clear();
+AddSuite('Doubles are restored');
+AddTest('stubs', StubsTwice);
+AddTest('sees real code', SeesRealTwice);
+var Restored := Run(Quiet([]));
+AssertTrue((Restored.Passed = 2) and (UsesTwice(5) = 11), 'The runner restores replaced code after every test.');
 
 Clear();
 AddSuite('Bad tear down');

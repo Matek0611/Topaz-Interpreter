@@ -1,5 +1,7 @@
 {** Portable Topaz assembly: inline blocks, assembly functions and their types. *}
 use Core.Diagnostics(AssertTrue);
+use Core.Language;
+use Core.Text(Find);
 
 const Limit: Integer := 100;
 
@@ -705,5 +707,40 @@ var infinity: Double := huge * huge;
 AssertTrue((HighLow(2.0, 1.0) = 1) and (HighLow(1.0, 2.0) = 0), 'Unsigned condition on floating point values.');
 AssertTrue((Root(16.0) = 4.0) and (Root(infinity) = infinity), 'Square root of infinity.');
 AssertTrue(Crowded(100000) = 1297556708, 'More registers than the processor has, in a long loop.');
+
+var Listing: String := 'asm' + #10 + '  loop: add w0,w0,#1' + #10 + '    ldr w1, [w1]' + #10 + 'end;' + #10;
+var Tokens := Core.Language.Tokens(Listing);
+AssertTrue(Tokens.Size() > 0, 'The language service reads an assembly block.');
+var Kinds: String := '';
+for var Token in Tokens do Kinds := Kinds + Token + ' ';
+AssertTrue(Find(Kinds, '1|2|1|6|function', 0) >= 0, 'A label is a function name.');
+AssertTrue(Find(Kinds, '1|8|1|11|keyword', 0) >= 0, 'An instruction is a keyword.');
+AssertTrue(Find(Kinds, '1|12|1|14|enum', 0) >= 0, 'A register is a constant.');
+AssertTrue(Find(Kinds, '1|15|1|17|enum', 0) >= 0, 'Spacing between operands is optional.');
+AssertTrue(Find(Kinds, '2|13|2|15|identifier', 0) >= 0, 'A variable named like a register is a variable.');
+AssertTrue(Core.Language.Hover(Listing, 1, 9)[2] <> '', 'Hovering an instruction explains it.');
+AssertTrue(Core.Language.Format(Listing, 100) = Listing, 'Formatting keeps assembly lines as written.');
+
+var Branchy: String := '@Assembly' + #10 + 'function Count(Values: array of Integer): Integer;' + #10 + '    len w1, [Values]' + #10 +
+  '  again:' + #10 + '    cmp w0, w1' + #10 + '    b.lt again' + #10 + '    b ' + #10 + '    fadd ' + #10 + 'end;' + #10;
+var Targets := Core.Language.Complete(Branchy, 6, 6);
+AssertTrue((Targets.Size() = 1) and (Find(Targets[0], 'again', 0) >= 0), 'A branch offers the labels of its block.');
+var Floats := Core.Language.Complete(Branchy, 7, 9);
+AssertTrue((Find(Floats[0], 'd0', 0) >= 0) or (Find(Floats[0], 's0', 0) >= 0), 'A floating point instruction offers float registers.');
+AssertTrue(Core.Language.Signature(Branchy, 4, 12)[0] = 'cmp rn, rm | #imm', 'Signature help shows the operands of an instruction.');
+AssertTrue(Core.Language.Definition(Branchy, 5, 10)[0] = '3', 'A label reference leads to its definition.');
+AssertTrue(Core.Language.Diagnostics(Branchy).Size() >= 0, 'Diagnostics run on an unfinished block.');
+
+var Arrival: String := '@Assembly' + #10 + 'function Mixed(count: Integer, scale: Double, text: String): String;' + #10 + '    cvts    o1, w0' + #10 +
+  '    cvts    o2, d0' + #10 + '    add     o0, o0, o1' + #10 + '    mov     w0, #1' + #10 + '    add     w1, w0, w0' + #10 + 'end;' + #10;
+AssertTrue(Core.Language.Diagnostics(Arrival).Size() = 0, 'Parameters used through their registers are not reported as unused.');
+AssertTrue(Core.Language.Hover(Arrival, 3, 17)[1] = 'scale: Double', 'A register that carries a parameter names it.');
+AssertTrue(Core.Language.Hover(Arrival, 6, 17)[0] = 'keyword', 'A register that was overwritten no longer names the parameter.');
+var Pills := Core.Language.ParamHints(Arrival, 0, 8);
+AssertTrue((Pills.Size() = 9) and (Find(Pills[2], 'count', 0) >= 0) and (Find(Pills[3], 'scale', 0) >= 0) and (Find(Pills[4], 'text', 0) >= 0) and (Pills[6] = ''), 'Parameter pills stop once the register is overwritten.');
+var Offered := Core.Language.Complete(Arrival, 2, 16);
+var Described: String := '';
+for var Entry in Offered do Described := Described + Entry;
+AssertTrue(Find(Described, 'parameter count: Integer', 0) >= 0, 'Completion marks registers that carry parameters.');
 
 PrintLine('Assembly tests passed.');

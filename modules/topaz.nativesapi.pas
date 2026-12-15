@@ -477,6 +477,7 @@ begin
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-i' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--interactive', '-', TopazHelpInfo[7]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-l' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--language', TopazHelpInfo[8], TopazHelpInfo[9]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-p' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--packages', TopazHelpInfo[10], TopazHelpInfo[11]]);
+  table.AddRow([ConsoleAEC(AEC_ITALIC) + '--package-set', TopazHelpInfo[28], TopazHelpInfo[29]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '-v' + LineEnding + ConsoleAEC(AEC_ITALIC) + '--verbosity', TopazHelpInfo[12], TopazHelpInfo[13]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--virtual-terminal', '-', TopazHelpInfo[14]]);
   table.AddRow([ConsoleAEC(AEC_ITALIC) + '--tui', '-', TopazHelpInfo[15]]);
@@ -1591,6 +1592,7 @@ begin
           Delete(OptionName, Pos('=', OptionName), MaxInt);
         if (Pos('=', p) = 0) and
           ((OptionName = 'verbosity') or (OptionName = 'packages') or
+           (OptionName = 'package-set') or
            (OptionName = 'language') or (OptionName = 'code') or
            (OptionName = 'disassemble') or (OptionName = 'module')) then
           Inc(i);

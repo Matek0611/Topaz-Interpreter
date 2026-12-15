@@ -1,0 +1,168 @@
+name: release-topaz
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v1.0.0"
+        required: true
+      prerelease:
+        description: "Mark as pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, ws: "", exe: ".exe" }
+          - { name: linux, os: ubuntu-latest, ws: "", exe: "" }
+          - { name: macos, os: macos-latest, ws: "--ws=cocoa", exe: "" }
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install Lazarus
+        uses: gcarreno/setup-lazarus@v3.3.1
+        with:
+          lazarus-version: stable
+          with-cache: false
+
+      - name: Register Package
+        shell: bash
+        run: lazbuild ${{ matrix.ws }} --add-package-link package/topazpkg.lpk
+
+      - name: Build Package
+        shell: bash
+        run: lazbuild -B ${{ matrix.ws }} package/topazpkg.lpk
+
+      - name: Build Interpreter
+        shell: bash
+        run: lazbuild -B ${{ matrix.ws }} interpreter/tpzx/topazx.lpi
+
+      - name: Build Language Server
+        shell: bash
+        run: lazbuild -B ${{ matrix.ws }} interpreter/tpzlsp/topazlsp.lpi
+
+      - name: Smoke Test
+        if: matrix.name != 'linux'
+        shell: bash
+        run: ./release/bin/topaz${{ matrix.exe }} release/tests/workflow.tpz
+
+      - name: Smoke Test (Linux)
+        if: matrix.name == 'linux'
+        run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/workflow.tpz'
+
+      - name: Assemble Archive
+        shell: bash
+        run: |
+          set -e
+          name="topaz-${TAG}-${{ matrix.name }}"
+          mkdir -p "dist/$name/bin"
+          cp "release/bin/topaz${{ matrix.exe }}" "release/bin/topaz-lsp${{ matrix.exe }}" "dist/$name/bin/"
+          cp -r release/packages release/lang release/tools "dist/$name/"
+          cp release/LICENSE.txt release/NOTICE.txt README.md "dist/$name/"
+          cd dist
+          if [ "${{ matrix.name }}" = "windows" ]; then
+            7z a -tzip "$name.zip" "$name"
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+
+      - name: Upload Archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  vscode-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Package Extension
+        run: python extensions/topaz-vscode-plugin/package.py
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-extension
+          path: extensions/topaz-vscode-plugin/dist/*.vsix
+          if-no-files-found: error
+
+  intellij-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Plugin
+        working-directory: extensions/topaz-intellij-plugin
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon buildPlugin -Pversion="${TAG#v}"
+
+      - name: Upload Plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: intellij-plugin
+          path: extensions/topaz-intellij-plugin/build/distributions/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [ build, vscode-extension, intellij-plugin ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Topaz ${{ env.TAG }}
+          generate_release_notes: true
+          prerelease: ${{ github.event.inputs.prerelease == 'true' || contains(env.TAG, '-') }}
+          files: assets/*

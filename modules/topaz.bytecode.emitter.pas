@@ -7047,6 +7047,8 @@ var
       VirtualCode.Instruction := viAutoVar;
       VirtualCode.Destination := AInitialValue.Value;
       VirtualCode.Modes[msDestination] := AInitialValue.Mode;
+      if AStmt.Kind = skForeach then
+        VirtualCode.Metadata := 1;
     end;
     AState.AddVirtualCode(VirtualCode);
 

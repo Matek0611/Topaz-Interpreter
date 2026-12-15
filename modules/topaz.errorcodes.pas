@@ -45,7 +45,9 @@ type
     recInvalidFunctionCall, recFunctionCall, recFunctionCallInside, recInvalidTypeCast,
     recInvalidPackage, recInvalidPackageSource, recPackageLoaded, recIncompatibilePackage,
     recModuleNotFound, recModuleFileNotFound, recModuleImportFailed, recSourceReadFailed,
-    recValueOutOfRange, recMissingArguments, recValueExpected
+    recValueOutOfRange, recMissingArguments, recValueExpected,
+    recPackageSetNotFound, recPackageSetInvalid, recPackageSetUnsafe,
+    recPackageRequirementMissing, recPackageRequirementVersion
   );
 
   TTopazWarningCode = (
@@ -139,7 +141,7 @@ var
   TopazRuntimeErrorNames: array[TTopazRuntimeErrorCode] of UnicodeString;
   TopazWarningNames: array[TTopazWarningCode] of UnicodeString;
 
-  TopazHelpInfo: array[0..27] of UnicodeString;
+  TopazHelpInfo: array[0..29] of UnicodeString;
 
   function GetSystemLanguage: UnicodeString;
   procedure TranslateErrorsRes(AName: UnicodeString = '');
@@ -274,6 +276,11 @@ begin
   TopazRuntimeErrorNames[recValueOutOfRange] := 'Value %s is outside the range %s..%s.';
   TopazRuntimeErrorNames[recMissingArguments] := 'The call to "%s" needs at least %s argument(s), but %s were given.';
   TopazRuntimeErrorNames[recValueExpected] := 'A value of type "%s" is expected.';
+  TopazRuntimeErrorNames[recPackageSetNotFound] := 'The package set "%s" could not be found.';
+  TopazRuntimeErrorNames[recPackageSetInvalid] := 'The package set "%s" could not be unpacked.';
+  TopazRuntimeErrorNames[recPackageSetUnsafe] := 'The package set "%s" contains the unsafe entry "%s".';
+  TopazRuntimeErrorNames[recPackageRequirementMissing] := 'The package "%s" requires the package "%s", which is not available.';
+  TopazRuntimeErrorNames[recPackageRequirementVersion] := 'The package "%s" requires "%s" %s %s, but version %s is available.';
 
   TopazWarningNames[wcUnknown] := 'Unknown.';
   TopazWarningNames[wcNotification] := 'Note: %s';
@@ -307,6 +314,8 @@ begin
   TopazHelpInfo[25] := 'Enables or disables Rust-style source snippets in error messages (default: true).';
   TopazHelpInfo[26] := 'true or false';
   TopazHelpInfo[27] := 'Writes a translation template with all messages to the given .po file and exits.';
+  TopazHelpInfo[28] := 'file or folder';
+  TopazHelpInfo[29] := 'Loads packages from a package set, which is a .zip archive or a folder with one sub-folder per package. Its packages take precedence over those found in the packages path.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element "%s" is deprecated';
   TopazHintDirectivesMessages[hdExperimental] := 'Element "%s" is experimental';
@@ -580,6 +589,11 @@ begin
   TopazRuntimeErrorNames[recValueOutOfRange] := 'Wartość %s jest poza zakresem %s..%s.';
   TopazRuntimeErrorNames[recMissingArguments] := 'Wywołanie „%s” wymaga co najmniej %s argumentów, a podano %s.';
   TopazRuntimeErrorNames[recValueExpected] := 'Oczekiwano wartości typu „%s”.';
+  TopazRuntimeErrorNames[recPackageSetNotFound] := 'Nie znaleziono zestawu pakietów „%s”.';
+  TopazRuntimeErrorNames[recPackageSetInvalid] := 'Nie udało się rozpakować zestawu pakietów „%s”.';
+  TopazRuntimeErrorNames[recPackageSetUnsafe] := 'Zestaw pakietów „%s” zawiera niebezpieczny wpis „%s”.';
+  TopazRuntimeErrorNames[recPackageRequirementMissing] := 'Pakiet „%s” wymaga pakietu „%s”, który jest niedostępny.';
+  TopazRuntimeErrorNames[recPackageRequirementVersion] := 'Pakiet „%s” wymaga „%s” %s %s, ale dostępna jest wersja %s.';
 
   TopazWarningNames[wcUnknown] := 'Nieznane.';
   TopazWarningNames[wcNotification] := 'Powiadomienie: %s';
@@ -613,6 +627,8 @@ begin
   TopazHelpInfo[25] := 'Włącza lub wyłącza wycinki kodu źródłowego w komunikatach błędów (domyślnie true).';
   TopazHelpInfo[26] := 'true lub false';
   TopazHelpInfo[27] := 'Zapisuje szablon tłumaczenia ze wszystkimi komunikatami do podanego pliku .po i kończy działanie.';
+  TopazHelpInfo[28] := 'plik lub folder';
+  TopazHelpInfo[29] := 'Ładuje pakiety z zestawu pakietów, czyli archiwum .zip lub folderu z jednym podfolderem na pakiet. Jego pakiety mają pierwszeństwo przed pakietami ze ścieżki pakietów.';
 
   TopazHintDirectivesMessages[hdDeprecated] := 'Element „%s” jest przestarzały';
   TopazHintDirectivesMessages[hdExperimental] := 'Element „%s” jest eksperymentalny';

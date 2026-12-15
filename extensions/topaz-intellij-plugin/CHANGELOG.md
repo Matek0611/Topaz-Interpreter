@@ -6,6 +6,7 @@
 
 ### Added
 
+- Topaz Packages tool window backed by the `tpm` package manager, and package set and `tpm.tpz` settings (`--package-set` for run configurations).
 - Language server support through `topaz-lsp`: completion, diagnostics, documentation, navigation, rename,
   structure, folding, formatting, semantic highlighting, parameter info and inlay hints.
 - Settings page for the interpreter, language server and packages paths.

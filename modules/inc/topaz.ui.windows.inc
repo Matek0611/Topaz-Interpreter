@@ -9671,7 +9671,8 @@ begin
           else
             EventEx.Touches[i].&Type := ettNone;
 
-          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x, y);
+          { TOUCHINPUT reports hundredths of a pixel. }
+          EventEx.Touches[i].ScreenOrigin := TPoint.Create(x div 100, y div 100);
         end;
       finally
         CloseTouchInputHandle(ALParam);
@@ -9722,6 +9723,9 @@ begin
 
       if GetGestureInfo(ALParam, GsInfo) then
       try
+        EventEx.GlobalPosition := TPoint.Create(GsInfo.ptsLocation.x, GsInfo.ptsLocation.y);
+        EventEx.LocalPosition := EventEx.GlobalPosition;
+        if ScreenToClient(AHandle, EventEx.LocalPosition) then;
         case GsInfo.dwID of
           GID_BEGIN:
             EventEx.Gesture.&Type := egStart;

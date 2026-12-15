@@ -269,6 +269,26 @@ msgctxt "runtime.recValueExpected"
 msgid "A value of type \"%s\" is expected."
 msgstr ""
 
+msgctxt "runtime.recPackageSetNotFound"
+msgid "The package set \"%s\" could not be found."
+msgstr ""
+
+msgctxt "runtime.recPackageSetInvalid"
+msgid "The package set \"%s\" could not be unpacked."
+msgstr ""
+
+msgctxt "runtime.recPackageSetUnsafe"
+msgid "The package set \"%s\" contains the unsafe entry \"%s\"."
+msgstr ""
+
+msgctxt "runtime.recPackageRequirementMissing"
+msgid "The package \"%s\" requires the package \"%s\", which is not available."
+msgstr ""
+
+msgctxt "runtime.recPackageRequirementVersion"
+msgid "The package \"%s\" requires \"%s\" %s %s, but version %s is available."
+msgstr ""
+
 msgctxt "warning.wcUnknown"
 msgid "Unknown."
 msgstr ""
@@ -411,6 +431,14 @@ msgstr ""
 
 msgctxt "help.27"
 msgid "Writes a translation template with all messages to the given .po file and exits."
+msgstr ""
+
+msgctxt "help.28"
+msgid "file or folder"
+msgstr ""
+
+msgctxt "help.29"
+msgid "Loads packages from a package set, which is a .zip archive or a folder with one sub-folder per package. Its packages take precedence over those found in the packages path."
 msgstr ""
 
 msgctxt "tui.MenuBar.File"
@@ -5393,6 +5421,18 @@ msgctxt "TL1083"
 msgid "Wrong kind of register for this operand."
 msgstr ""
 
+msgctxt "TL1084"
+msgid "Cannot create the archive \"%s\""
+msgstr ""
+
+msgctxt "TL1085"
+msgid "Cannot unpack the archive \"%s\""
+msgstr ""
+
+msgctxt "TL1086"
+msgid "Cannot read the package manifest \"%s\""
+msgstr ""
+
 msgctxt "gui.window"
 msgid "Window"
 msgstr ""
@@ -6087,6 +6127,490 @@ msgstr ""
 
 msgctxt "editor.doc.packageAuthors"
 msgid "**Authors:** {0}"
+msgstr ""
+
+msgctxt "editor.asm.nop"
+msgid "Does nothing."
+msgstr ""
+
+msgctxt "editor.asm.mov"
+msgid "Copies a register, a constant `#n` or a string."
+msgstr ""
+
+msgctxt "editor.asm.ldr"
+msgid "Loads a variable, field or element `[name, index]` into a register."
+msgstr ""
+
+msgctxt "editor.asm.str"
+msgid "Stores a register into a variable, field or element `[name, index]`."
+msgstr ""
+
+msgctxt "editor.asm.cvt"
+msgid "Converts a value between register widths and kinds."
+msgstr ""
+
+msgctxt "editor.asm.cvts"
+msgid "Converts a value to a string in an object register."
+msgstr ""
+
+msgctxt "editor.asm.cast"
+msgid "Converts a value with any Topaz type: `cast rd, TypeName, rn`."
+msgstr ""
+
+msgctxt "editor.asm.push"
+msgid "Pushes a register onto the block stack."
+msgstr ""
+
+msgctxt "editor.asm.pop"
+msgid "Pops the block stack into a register."
+msgstr ""
+
+msgctxt "editor.asm.csel"
+msgid "Selects one of two registers by the condition of the preceding `cmp`."
+msgstr ""
+
+msgctxt "editor.asm.add"
+msgid "Adds two values."
+msgstr ""
+
+msgctxt "editor.asm.sub"
+msgid "Subtracts two values."
+msgstr ""
+
+msgctxt "editor.asm.mul"
+msgid "Multiplies two values."
+msgstr ""
+
+msgctxt "editor.asm.sdiv"
+msgid "Signed division. A zero divisor raises a catchable error."
+msgstr ""
+
+msgctxt "editor.asm.udiv"
+msgid "Unsigned division. A zero divisor raises a catchable error."
+msgstr ""
+
+msgctxt "editor.asm.srem"
+msgid "Signed remainder."
+msgstr ""
+
+msgctxt "editor.asm.urem"
+msgid "Unsigned remainder."
+msgstr ""
+
+msgctxt "editor.asm.neg"
+msgid "Negates a value."
+msgstr ""
+
+msgctxt "editor.asm.abs"
+msgid "Absolute value."
+msgstr ""
+
+msgctxt "editor.asm.inc"
+msgid "Adds one."
+msgstr ""
+
+msgctxt "editor.asm.dec"
+msgid "Subtracts one."
+msgstr ""
+
+msgctxt "editor.asm.sgn"
+msgid "Sign of a value: -1, 0 or 1."
+msgstr ""
+
+msgctxt "editor.asm.and"
+msgid "Bitwise and."
+msgstr ""
+
+msgctxt "editor.asm.orr"
+msgid "Bitwise or."
+msgstr ""
+
+msgctxt "editor.asm.eor"
+msgid "Bitwise exclusive or."
+msgstr ""
+
+msgctxt "editor.asm.mvn"
+msgid "Bitwise not."
+msgstr ""
+
+msgctxt "editor.asm.lsl"
+msgid "Logical shift left. A count out of range gives zero."
+msgstr ""
+
+msgctxt "editor.asm.lsr"
+msgid "Logical shift right. A count out of range gives zero."
+msgstr ""
+
+msgctxt "editor.asm.asr"
+msgid "Arithmetic shift right."
+msgstr ""
+
+msgctxt "editor.asm.ror"
+msgid "Rotate right."
+msgstr ""
+
+msgctxt "editor.asm.smin"
+msgid "Signed minimum."
+msgstr ""
+
+msgctxt "editor.asm.smax"
+msgid "Signed maximum."
+msgstr ""
+
+msgctxt "editor.asm.umin"
+msgid "Unsigned minimum."
+msgstr ""
+
+msgctxt "editor.asm.umax"
+msgid "Unsigned maximum."
+msgstr ""
+
+msgctxt "editor.asm.clz"
+msgid "Counts leading zero bits."
+msgstr ""
+
+msgctxt "editor.asm.ctz"
+msgid "Counts trailing zero bits."
+msgstr ""
+
+msgctxt "editor.asm.cnt"
+msgid "Counts set bits."
+msgstr ""
+
+msgctxt "editor.asm.rev"
+msgid "Reverses the byte order."
+msgstr ""
+
+msgctxt "editor.asm.fadd"
+msgid "Floating point addition."
+msgstr ""
+
+msgctxt "editor.asm.fsub"
+msgid "Floating point subtraction."
+msgstr ""
+
+msgctxt "editor.asm.fmul"
+msgid "Floating point multiplication."
+msgstr ""
+
+msgctxt "editor.asm.fdiv"
+msgid "Floating point division."
+msgstr ""
+
+msgctxt "editor.asm.fsqrt"
+msgid "Floating point square root."
+msgstr ""
+
+msgctxt "editor.asm.fmin"
+msgid "Floating point minimum."
+msgstr ""
+
+msgctxt "editor.asm.fmax"
+msgid "Floating point maximum."
+msgstr ""
+
+msgctxt "editor.asm.fmadd"
+msgid "Multiply and add, rounded twice."
+msgstr ""
+
+msgctxt "editor.asm.cmp"
+msgid "Compares two integers. Must be followed directly by `b.cond` or `csel`."
+msgstr ""
+
+msgctxt "editor.asm.fcmp"
+msgid "Compares two floating point values. Must be followed directly by `b.cond` or `csel`."
+msgstr ""
+
+msgctxt "editor.asm.cbz"
+msgid "Branches when a register is zero."
+msgstr ""
+
+msgctxt "editor.asm.cbnz"
+msgid "Branches when a register is not zero."
+msgstr ""
+
+msgctxt "editor.asm.b"
+msgid "Unconditional branch to a label in the same block."
+msgstr ""
+
+msgctxt "editor.asm.bl"
+msgid "Calls a function: `bl name, args` or `bl rd, name, args`."
+msgstr ""
+
+msgctxt "editor.asm.blr"
+msgid "Calls a function held in an object register."
+msgstr ""
+
+msgctxt "editor.asm.ret"
+msgid "Returns from an `@Assembly` function."
+msgstr ""
+
+msgctxt "editor.asm.new"
+msgid "Creates an object: `new od, TypeName, args`."
+msgstr ""
+
+msgctxt "editor.asm.yield"
+msgid "Yields a value from a generator."
+msgstr ""
+
+msgctxt "editor.asm.wait"
+msgid "Waits for a task."
+msgstr ""
+
+msgctxt "editor.asm.len"
+msgid "Length of an array, map or string."
+msgstr ""
+
+msgctxt "editor.asm.cpy"
+msgid "Copies a block of elements."
+msgstr ""
+
+msgctxt "editor.asm.set"
+msgid "Fills a block of elements."
+msgstr ""
+
+msgctxt "editor.asm.movi"
+msgid "Sets every lane of a vector to a constant."
+msgstr ""
+
+msgctxt "editor.asm.dup"
+msgid "Copies a scalar into every lane of a vector."
+msgstr ""
+
+msgctxt "editor.asm.addv"
+msgid "Adds all lanes of a vector."
+msgstr ""
+
+msgctxt "editor.asm.bic"
+msgid "Clears the bits of the first source that are set in the second."
+msgstr ""
+
+msgctxt "editor.asm.sqadd"
+msgid "Adds lanes and saturates to the signed range."
+msgstr ""
+
+msgctxt "editor.asm.sqsub"
+msgid "Subtracts lanes and saturates to the signed range."
+msgstr ""
+
+msgctxt "editor.asm.uqadd"
+msgid "Adds lanes and saturates to the unsigned range."
+msgstr ""
+
+msgctxt "editor.asm.uqsub"
+msgid "Subtracts lanes and saturates to the unsigned range."
+msgstr ""
+
+msgctxt "editor.asm.cmeq"
+msgid "Sets a lane to -1 when the lanes are equal and to 0 otherwise."
+msgstr ""
+
+msgctxt "editor.asm.cmgt"
+msgid "Sets a lane to -1 when the first is greater, compared with sign."
+msgstr ""
+
+msgctxt "editor.asm.cmge"
+msgid "Sets a lane to -1 when the first is greater or equal, compared with sign."
+msgstr ""
+
+msgctxt "editor.asm.cmhi"
+msgid "Sets a lane to -1 when the first is greater, compared without sign."
+msgstr ""
+
+msgctxt "editor.asm.cmhs"
+msgid "Sets a lane to -1 when the first is greater or equal, compared without sign."
+msgstr ""
+
+msgctxt "editor.asm.fcmeq"
+msgid "Compares floating point lanes for equality. The destination holds integer masks."
+msgstr ""
+
+msgctxt "editor.asm.fcmgt"
+msgid "Compares floating point lanes for greater. The destination holds integer masks."
+msgstr ""
+
+msgctxt "editor.asm.fcmge"
+msgid "Compares floating point lanes for greater or equal. The destination holds integer masks."
+msgstr ""
+
+msgctxt "editor.asm.bsl"
+msgid "Bit select. Takes bits of the first source where the destination has ones and of the second elsewhere."
+msgstr ""
+
+msgctxt "editor.asm.ins"
+msgid "Inserts a scalar into one lane of a vector."
+msgstr ""
+
+msgctxt "editor.asm.umov"
+msgid "Reads one lane of a vector without sign extension."
+msgstr ""
+
+msgctxt "editor.asm.smov"
+msgid "Reads one lane of a vector with sign extension."
+msgstr ""
+
+msgctxt "editor.asm.zip1"
+msgid "Interleaves the lower halves of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.zip2"
+msgid "Interleaves the upper halves of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.uzp1"
+msgid "Collects the even lanes of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.uzp2"
+msgid "Collects the odd lanes of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.trn1"
+msgid "Transposes the even lanes of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.trn2"
+msgid "Transposes the odd lanes of two vectors."
+msgstr ""
+
+msgctxt "editor.asm.ext"
+msgid "Extracts a vector from the concatenation of two vectors, starting at a byte offset."
+msgstr ""
+
+msgctxt "editor.asm.smaxv"
+msgid "Largest lane of a vector, compared with sign."
+msgstr ""
+
+msgctxt "editor.asm.sminv"
+msgid "Smallest lane of a vector, compared with sign."
+msgstr ""
+
+msgctxt "editor.asm.umaxv"
+msgid "Largest lane of a vector, compared without sign."
+msgstr ""
+
+msgctxt "editor.asm.uminv"
+msgid "Smallest lane of a vector, compared without sign."
+msgstr ""
+
+msgctxt "editor.asm.fmaxv"
+msgid "Largest floating point lane of a vector."
+msgstr ""
+
+msgctxt "editor.asm.fminv"
+msgid "Smallest floating point lane of a vector."
+msgstr ""
+
+msgctxt "editor.asm.scvtf"
+msgid "Converts integer lanes to floating point lanes."
+msgstr ""
+
+msgctxt "editor.asm.fcvtzs"
+msgid "Converts floating point lanes to integer lanes, truncating and saturating."
+msgstr ""
+
+msgctxt "editor.asm.sxtl"
+msgid "Widens the lower half of a vector with sign extension."
+msgstr ""
+
+msgctxt "editor.asm.uxtl"
+msgid "Widens the lower half of a vector with zero extension."
+msgstr ""
+
+msgctxt "editor.asm.frintz"
+msgid "Rounds floating point lanes toward zero."
+msgstr ""
+
+msgctxt "editor.asm.frintm"
+msgid "Rounds floating point lanes down."
+msgstr ""
+
+msgctxt "editor.asm.frintp"
+msgid "Rounds floating point lanes up."
+msgstr ""
+
+msgctxt "editor.asm.frintn"
+msgid "Rounds floating point lanes to the nearest even value."
+msgstr ""
+
+msgctxt "editor.asm.ldadd"
+msgid "Atomic add. Only inside a `synchronized` block."
+msgstr ""
+
+msgctxt "editor.asm.cas"
+msgid "Compare and swap. Only inside a `synchronized` block."
+msgstr ""
+
+msgctxt "editor.asm.dmb"
+msgid "Memory barrier. Does nothing."
+msgstr ""
+
+msgctxt "editor.asm.zero"
+msgid "Zero register. Reads as zero and ignores writes."
+msgstr ""
+
+msgctxt "editor.asm.reg_w"
+msgid "Integer register (32 bits, wraps)."
+msgstr ""
+
+msgctxt "editor.asm.reg_x"
+msgid "LongInteger register (64 bits, wraps)."
+msgstr ""
+
+msgctxt "editor.asm.reg_s"
+msgid "Single register."
+msgstr ""
+
+msgctxt "editor.asm.reg_d"
+msgid "Double register."
+msgstr ""
+
+msgctxt "editor.asm.reg_o"
+msgid "Object register. Holds any other value with its run-time type."
+msgstr ""
+
+msgctxt "editor.asm.reg_v"
+msgid "Vector register with 2, 4, 8 or 16 lanes."
+msgstr ""
+
+msgctxt "editor.asm.branch"
+msgid "Branches when the previous `cmp` or `fcmp` satisfies the condition {0}."
+msgstr ""
+
+msgctxt "editor.asm.paramNote"
+msgid "Parameter {0} arrives in {1}."
+msgstr ""
+
+msgctxt "editor.asm.resultToo"
+msgid "It also holds the result on return."
+msgstr ""
+
+msgctxt "editor.asm.resultOf"
+msgid "On return it holds the result ({0})."
+msgstr ""
+
+msgctxt "editor.asm.labelAt"
+msgid "Label defined on line {0}."
+msgstr ""
+
+msgctxt "editor.asm.callName"
+msgid "Name of a function to call."
+msgstr ""
+
+msgctxt "editor.asm.typeNote"
+msgid "Type used for a conversion or a new object."
+msgstr ""
+
+msgctxt "editor.asm.paramDetail"
+msgid "parameter {0}: {1}"
+msgstr ""
+
+msgctxt "editor.asm.labelKind"
+msgid "label"
+msgstr ""
+
+msgctxt "editor.asm.typeKind"
+msgid "type"
 msgstr ""
 
 msgctxt "editor.doc.packageKeywords"

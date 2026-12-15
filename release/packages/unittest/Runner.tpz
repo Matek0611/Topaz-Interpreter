@@ -5,6 +5,7 @@ use Core.IO;
 use Core.OS;
 use UnitTest.Failures(TestFailure, SkipSignal);
 use UnitTest.Registry(AllSuites);
+use UnitTest.Doubles(RestoreAll);
 use UnitTest.Results(TestResult, TestReport);
 use UnitTest.Reporters(ResultLine, Summary, TapText, JsonText, JUnitText);
 
@@ -132,6 +133,7 @@ function RunTest(ASuite: auto, ATest: auto): TestResult;
     end;
   end;
   var Cleanup := RunHooks(ASuite.AfterEachHooks, False);
+  RestoreAll();
   if (Cleanup <> '') and ((Status = 'passed') or (Status = 'skipped')) then begin
     Status := 'error';
     Text := 'Tear down failed: ' + Cleanup;

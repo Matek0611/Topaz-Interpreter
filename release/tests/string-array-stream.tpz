@@ -1,0 +1,10 @@
+{** Typed String arrays accept multi character strings in stream operations. *}
+use Core.Diagnostics(AssertTrue);
+
+var Cities: array of String := ['Siedlce', 'Lublin', 'Siedlce', 'Łuków'];
+AssertTrue(Cities.Distinct().Size() = 3, 'Distinct on a String array.');
+AssertTrue(Cities.Sorted()[0] = 'Lublin', 'Sorted on a String array.');
+AssertTrue(Cities.Count() = 4, 'Count on a String array.');
+AssertTrue(Cities.Filter(^function(S: String): Boolean; Result := S <> 'Siedlce'; end).Size() = 2, 'Filter on a String array.');
+AssertTrue(Cities.Take(2).Concat(Cities.Skip(2)).Size() = 4, 'Concat of String arrays.');
+PrintLine('string array stream: ok');

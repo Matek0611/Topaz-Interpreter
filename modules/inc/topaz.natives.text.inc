@@ -137,7 +137,7 @@ type
   TTextScanSpec = record
     Source, Keywords, Types, LineComment, Quotes: UnicodeString;
     HashKind: SizeInt;
-    CaseSensitive: Boolean;
+    CaseSensitive, Assembly: Boolean;
     BlockStarts, BlockEnds: array of UnicodeString;
     BlockKinds: array of SizeInt;
   end;
@@ -176,8 +176,8 @@ begin
   if (ASpec <> '') and (TextScanCache.Source = ASpec) then
     exit;
   TextScanCache.Source := ASpec;
-  SetLength(Fields, 7);
-  Split(ASpec, #30, Fields, 7);
+  SetLength(Fields, 8);
+  Split(ASpec, #30, Fields, 8);
   TextScanCache.Keywords := Fields[0];
   TextScanCache.Types := Fields[1];
   TextScanCache.LineComment := Fields[2];
@@ -185,6 +185,7 @@ begin
   TextScanCache.HashKind := StrToIntDef(string(Fields[4]), 0);
   TextScanCache.CaseSensitive := Fields[5] = '1';
   Blocks := Fields[6];
+  TextScanCache.Assembly := Fields[7] = '1';
   SetLength(TextScanCache.BlockStarts, 0);
   SetLength(TextScanCache.BlockEnds, 0);
   SetLength(TextScanCache.BlockKinds, 0);
@@ -217,10 +218,11 @@ function TextScanCode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectAr
 var
   VM: TTopazXVirtualMachine;
   Line, Word: UnicodeString;
-  State, I, Size, B, Found, Start, Close, Kind, Count, Delta: SizeInt;
+  State, I, Size, B, Found, Start, Close, Kind, Count, Delta, Depth: SizeInt;
   C, D: System.WideChar;
   Spans: array of SizeInt;
   Cache: ^TTextScanSpec;
+  InAsm, Pending: Boolean;
 
   procedure AddSpan(AStart, AEnd, AKind: SizeInt);
   begin
@@ -232,6 +234,111 @@ var
     Spans[Count + 1] := AEnd;
     Spans[Count + 2] := AKind;
     Inc(Count, 3);
+  end;
+
+  procedure ScanAsm;
+  var
+    P, Q, Words, Commas, Brackets, BrComma: SizeInt;
+    Op, W: UnicodeString;
+    Cls, Quote, Ch: System.WideChar;
+  begin
+    P := I;
+    while (P < Size) and (Line[P + 1] <= ' ') do
+      Inc(P);
+    if (P + 3 <= Size) and (UnicodeLowerCase(Copy(Line, P + 1, 3)) = 'end') and
+      ((P + 3 = Size) or not TextScanWordChar(Line[P + 4])) then begin
+      InAsm := False;
+      I := P;
+      exit;
+    end;
+    Words := 0;
+    Commas := 0;
+    Brackets := 0;
+    BrComma := 0;
+    Op := '';
+    while P < Size do begin
+      Ch := Line[P + 1];
+      if Ch <= ' ' then
+        Inc(P)
+      else if Ch = '{' then begin
+        Q := P;
+        while (Q < Size) and (Line[Q + 1] <> '}') do
+          Inc(Q);
+        if Q < Size then
+          Inc(Q);
+        AddSpan(P, Q, 3);
+        P := Q;
+      end else if (Ch = '/') and (P + 1 < Size) and (Line[P + 2] = '/') then begin
+        AddSpan(P, Size, 3);
+        P := Size;
+      end else if (Ch = '''') or (Ch = '"') then begin
+        Quote := Ch;
+        Q := P + 1;
+        while Q < Size do begin
+          if (Quote = '"') and (Line[Q + 1] = '\') then
+            Inc(Q, 2)
+          else if Line[Q + 1] = Quote then begin
+            Inc(Q);
+            break;
+          end else
+            Inc(Q);
+        end;
+        if Q > Size then
+          Q := Size;
+        AddSpan(P, Q, 2);
+        P := Q;
+      end else if Ch = '#' then begin
+        Q := P + 1;
+        if (Q < Size) and ((Line[Q + 1] = '-') or (Line[Q + 1] = '+')) then
+          Inc(Q);
+        while (Q < Size) and (TextScanWordChar(Line[Q + 1]) or (Line[Q + 1] = '.')) do
+          Inc(Q);
+        AddSpan(P, Q, 4);
+        P := Q;
+        Inc(Words);
+      end else if TextScanWordChar(Ch) then begin
+        Q := P;
+        while (Q < Size) and (TextScanWordChar(Line[Q + 1]) or (Line[Q + 1] = '.')) do
+          Inc(Q);
+        W := Copy(Line, P + 1, Q - P);
+        Cls := TopazAsmWordClass(W);
+        if (Ch >= '0') and (Ch <= '9') then
+          AddSpan(P, Q, 4)
+        else if (Q < Size) and (Line[Q + 1] = ':') and (Words = 0) then begin
+          AddSpan(P, Q, 12);
+          Inc(Q);
+          Words := -1;
+          Op := '';
+        end else if (Words = 0) and (Cls = 'm') then begin
+          AddSpan(P, Q, 1);
+          Op := UnicodeLowerCase(W);
+        end else if (Brackets > 0) and (BrComma = 0) and
+          not ((Cls = 'r') and (UnicodeLowerCase(Copy(W, 1, 1)) = 'o')) then
+          Words := Words
+        else if Cls = 'r' then
+          AddSpan(P, Q, 7)
+        else if Brackets > 0 then
+          Words := Words
+        else if ((Op = 'cast') or (Op = 'new')) and (Commas = 1) then
+          AddSpan(P, Q, 5)
+        else
+          AddSpan(P, Q, 12);
+        Inc(Words);
+        P := Q;
+      end else begin
+        if Ch = '[' then begin
+          Inc(Brackets);
+          BrComma := 0;
+        end else if (Ch = ']') and (Brackets > 0) then
+          Dec(Brackets)
+        else if Ch = ',' then begin
+          Inc(Commas);
+          Inc(BrComma);
+        end;
+        Inc(P);
+      end;
+    end;
+    I := Size;
   end;
 
   procedure Finish(AState: SizeInt);
@@ -256,6 +363,21 @@ begin
   Count := 0;
   I := 0;
   Result := True;
+  InAsm := False;
+  Pending := False;
+  Depth := 0;
+  if State >= 65000 then begin
+    InAsm := State = 65000;
+    Pending := State = 65001;
+    State := 0;
+  end;
+  if InAsm then begin
+    ScanAsm;
+    if InAsm then begin
+      Finish(65000);
+      exit;
+    end;
+  end;
   if State > 0 then begin
     B := State - 1;
     if B > High(Cache^.BlockEnds) then
@@ -345,11 +467,44 @@ begin
         Kind := 5;
       if Kind > 0 then
         AddSpan(Start, I, Kind);
+      if Cache^.Assembly then begin
+        if (UnicodeLowerCase(Word) = ' asm ') and not Pending then begin
+          InAsm := True;
+          ScanAsm;
+          if InAsm then begin
+            Finish(65000);
+            exit;
+          end;
+        end else if (UnicodeLowerCase(Word) = ' assembly ') and (Start > 0) and (Line[Start] = '@') then begin
+          Pending := True;
+          Depth := 0;
+        end;
+      end;
       continue;
+    end;
+    if Pending then begin
+      if C = '(' then
+        Inc(Depth)
+      else if C = ')' then
+        Dec(Depth)
+      else if (C = ';') and (Depth <= 0) then begin
+        Pending := False;
+        Inc(I);
+        InAsm := True;
+        ScanAsm;
+        if InAsm then begin
+          Finish(65000);
+          exit;
+        end;
+        continue;
+      end;
     end;
     Inc(I);
   end;
-  Finish(0);
+  if Pending then
+    Finish(65001)
+  else
+    Finish(0);
 end;
 
 function TextSplitLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;

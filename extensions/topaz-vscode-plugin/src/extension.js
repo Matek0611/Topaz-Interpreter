@@ -5,6 +5,7 @@ const { LanguageClient, selector } = require('./client');
 const { newFile, create, kinds } = require('./newFile');
 const outline = require('./outline');
 const { run, repl, taskProvider } = require('./run');
+const packages = require('./packages');
 
 let client;
 
@@ -40,6 +41,8 @@ function activate(context) {
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(restart),
   );
+
+  packages.register(context, output);
 
   const ready = start();
 

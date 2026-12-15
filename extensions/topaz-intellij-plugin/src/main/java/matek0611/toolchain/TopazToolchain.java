@@ -42,6 +42,43 @@ public final class TopazToolchain {
         return Files.isDirectory(sibling) ? sibling : null;
     }
 
+    public static @Nullable Path findTpm(@Nullable Project project, @Nullable Path interpreter) {
+        String configured = TopazSettings.getInstance().getState().tpmPath.trim();
+        if (!configured.isEmpty()) {
+            Path path = toPath(configured);
+            return path != null && Files.isRegularFile(path) ? path : null;
+        }
+
+        List<Path> candidates = new ArrayList<>();
+        String home = System.getenv("TOPAZ_HOME");
+        if (home != null && !home.isBlank() && toPath(home) != null) {
+            candidates.add(Path.of(home, "tools", "tpm", "tpm.tpz"));
+        }
+        if (interpreter != null && interpreter.getParent() != null && interpreter.getParent().getParent() != null) {
+            candidates.add(interpreter.getParent().getParent().resolve("tools").resolve("tpm").resolve("tpm.tpz"));
+        }
+        if (project != null && project.getBasePath() != null && TrustedProjects.isProjectTrusted(project)) {
+            candidates.add(Path.of(project.getBasePath(), "release", "tools", "tpm", "tpm.tpz"));
+        }
+
+        for (Path candidate : candidates) {
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    public static @Nullable String packageSetArgument(@Nullable Project project) {
+        String configured = TopazSettings.getInstance().getState().packageSet.trim();
+        if (configured.isEmpty() || (project != null && !TrustedProjects.isProjectTrusted(project))) {
+            return null;
+        }
+
+        return "--package-set=" + configured;
+    }
+
     private static @Nullable Path find(@Nullable Project project, @NotNull String configured, @NotNull String name) {
         if (!configured.trim().isEmpty()) {
             Path path = toPath(configured.trim());

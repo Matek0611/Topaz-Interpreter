@@ -715,6 +715,152 @@ begin
   Result := True;
 end;
 
+function ReflectionSameInstance(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  AResult := TTopazXTypeBoolean(TTopazXVirtualMachine(AVM).BasicTypeByKind(
+    okBoolean)).CreateObject((AArguments[0].TargetType.Kind = okInstance) and
+    (AArguments[1].TargetType.Kind = okInstance) and
+    Assigned(AArguments[0].Data) and (AArguments[0].Data = AArguments[1].Data));
+  Result := True;
+end;
+
+function ReflectionHookValue(const AValue: TTopazXObject): TTopazXObject;
+begin
+  if not Assigned(AValue) or (AValue.TargetType.Kind <> okFunctionOverloads) or
+    not Assigned(AValue.Data) then
+    raise EArgumentException.Create(TopazMessage(tmAFunctionOrMethodIsRequired));
+  Result := AValue;
+end;
+
+function ReflectionOverloadsOf(const AValue: TTopazXObject): TTopazXFunctionOverloads;
+begin
+  if not Assigned(AValue) or (AValue.TargetType.Kind <> okFunctionOverloads) or
+    not Assigned(AValue.Data) then
+    raise EArgumentException.Create(TopazMessage(tmAFunctionOrMethodIsRequired));
+  Result := TTopazXFunctionOverloads(AValue.Data);
+end;
+
+procedure ReflectionApplyHook(AVM: TTopazXVirtualMachine;
+  AOverloads: TTopazXFunctionOverloads; AHook: TTopazXObject);
+var
+  I: SizeInt;
+  Item: TTopazXFunctionOverload;
+begin
+  for I := 0 to AOverloads.Count - 1 do
+    if AOverloads[I].ClassType <> TTopazXFunctionDefaultOverload then
+      raise ETopazRuntimeError.Create(recInvalidOperation, []);
+  for I := 0 to AOverloads.Count - 1 do begin
+    Item := AOverloads[I];
+    if Assigned(Item.Hook) then
+      AVM.GC.RemoveRoot(Item.Hook);
+    if Assigned(AHook) then
+      AVM.GC.AddRoot(AHook);
+    TTopazXFunctionDefaultOverload(Item).InstallHook(AHook);
+  end;
+end;
+
+function ReflectionSetMethodHook(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Method: TTopazXFunction;
+begin
+  Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  ReflectionApplyHook(TTopazXVirtualMachine(AVM), Method.Overloads,
+    ReflectionHookValue(AArguments[2]));
+  AResult := nil;
+  Result := True;
+end;
+
+function ReflectionClearMethodHook(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Method: TTopazXFunction;
+begin
+  Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  ReflectionApplyHook(TTopazXVirtualMachine(AVM), Method.Overloads, nil);
+  AResult := nil;
+  Result := True;
+end;
+
+function ReflectionSetFunctionHook(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  ReflectionApplyHook(TTopazXVirtualMachine(AVM),
+    ReflectionOverloadsOf(AArguments[0]), ReflectionHookValue(AArguments[1]));
+  AResult := nil;
+  Result := True;
+end;
+
+function ReflectionClearFunctionHook(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+begin
+  ReflectionApplyHook(TTopazXVirtualMachine(AVM),
+    ReflectionOverloadsOf(AArguments[0]), nil);
+  AResult := nil;
+  Result := True;
+end;
+
+function ReflectionRunOriginal(AVM: TTopazXVirtualMachine;
+  AOverloads: TTopazXFunctionOverloads; const AArgs: TTopazXObjectArray): TTopazXObject;
+var
+  Overload: TTopazXFunctionOverload;
+begin
+  if AOverloads.Count = 1 then
+    Overload := AOverloads.First
+  else
+    Overload := AOverloads.Get(AArgs);
+  if not Assigned(Overload) then
+    raise EArgumentException.Create(TopazMessage(tmNoOverloadAcceptsTheArgument));
+  Overload.HookBypass := True;
+  try
+    Result := AVM.CallAccessor(Overload, AArgs);
+  finally
+    Overload.HookBypass := False;
+  end;
+  if not Assigned(Result) then
+    Result := TTopazXType(AVM.BasicTypeByKind(okPointer)).DefaultValue;
+end;
+
+function ReflectionCallOriginalMethod(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Method: TTopazXFunction;
+  Args: TTopazXObjectArray;
+  Data: TTopazXTypeArrayData;
+  I: SizeInt;
+begin
+  if AArguments[0].TargetType.Kind = okType then
+    raise EArgumentException.Create(TopazMessage(tmAComponentInstanceIsRequired));
+  Method := ReflectionPublicMethod(ReflectionComponentOf(AArguments[0]),
+    UnicodeString(AArguments[1].Data));
+  Data := TTopazXTypeArrayData(AArguments[2].TypData);
+  SetLength(Args, Data.Size + 1);
+  Args[0] := AArguments[0];
+  for I := 0 to Data.Size - 1 do
+    Args[I + 1] := Data[I];
+  AResult := ReflectionRunOriginal(TTopazXVirtualMachine(AVM), Method.Overloads, Args);
+  Result := True;
+end;
+
+function ReflectionCallOriginalFunction(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Args: TTopazXObjectArray;
+  Data: TTopazXTypeArrayData;
+  I: SizeInt;
+begin
+  Data := TTopazXTypeArrayData(AArguments[1].TypData);
+  SetLength(Args, Data.Size);
+  for I := 0 to Data.Size - 1 do
+    Args[I] := Data[I];
+  AResult := ReflectionRunOriginal(TTopazXVirtualMachine(AVM),
+    ReflectionOverloadsOf(AArguments[0]), Args);
+  Result := True;
+end;
+
 function ReflectionFindFunction(AModule: TTopazXModule;
   const AName: UnicodeString): TTopazXFunction;
 var
@@ -1060,4 +1206,70 @@ begin
   Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
   Proto.UpdateHash;
   AddFunction('CREATEINSTANCE', @ReflectionCreateInstance);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.UpdateHash;
+  AddFunction('CLEARMETHODHOOK', @ReflectionClearMethodHook);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('LEFT', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('RIGHT', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okBoolean);
+  Proto.UpdateHash;
+  AddFunction('SAMEINSTANCE', @ReflectionSameInstance);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.UpdateHash;
+
+  Proto.AddParam('HOOK', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.UpdateHash;
+  AddFunction('SETMETHODHOOK', @ReflectionSetMethodHook);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('FUNCTION', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.UpdateHash;
+  AddFunction('CLEARFUNCTIONHOOK', @ReflectionClearFunctionHook);
+
+  Proto.AddParam('HOOK', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.UpdateHash;
+  AddFunction('SETFUNCTIONHOOK', @ReflectionSetFunctionHook);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('FUNCTION', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('ARGUMENTS', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('CALLORIGINALFUNCTION', @ReflectionCallOriginalFunction);
+
+  Proto := Default(TTopazFunctionPrototype);
+  Proto.Flags := [fpfInbuilt];
+  Proto.AddParam('TARGET', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.AddParam('NAME', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okUnicodeString), prfConst));
+  Proto.AddParam('ARGUMENTS', TTopazFunctionPrototypeParamProperty.Create(
+    VM.BasicTypeByKind(okAuto), prfConst));
+  Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
+  Proto.UpdateHash;
+  AddFunction('CALLORIGINALMETHOD', @ReflectionCallOriginalMethod);
 end;

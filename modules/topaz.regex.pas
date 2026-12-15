@@ -1669,10 +1669,8 @@ begin
     end;
 
     Result := True;
-    if Ends <= Position then
-      Inc(Position)
-    else
-      Position := Ends + 1;
+    { Ends is exclusive, so the next search starts right at it. }
+    Position := Ends;
   end;
 end;
 
@@ -1785,10 +1783,14 @@ begin
       exit;
     end;
 
-    if Ends <= Position then
-      Inc(Position)
-    else
-      Position := Ends + 1;
+    { Ends is exclusive. An empty match copies the character it sits on so the
+      loop always advances; a non-empty match resumes right after itself. }
+    if Ends <= Starts then begin
+      if Starts <= Length(AText) then
+        Result += AText[Starts];
+      Position := Starts + 1;
+    end else
+      Position := Ends;
   end;
 
   if Position <= Length(AText) then

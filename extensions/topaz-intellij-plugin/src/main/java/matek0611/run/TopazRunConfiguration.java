@@ -89,6 +89,11 @@ public class TopazRunConfiguration extends LocatableConfigurationBase<TopazRunCo
             commandLine.addParameter("--packages=" + packages);
         }
 
+        String packageSet = TopazToolchain.packageSetArgument(getProject());
+        if (packageSet != null) {
+            commandLine.addParameter(packageSet);
+        }
+
         commandLine.addParameter("--language=" + TopazSettings.getInstance().getState().messageLanguage);
 
         if (!options.getOptimizationLevel().isBlank()) {

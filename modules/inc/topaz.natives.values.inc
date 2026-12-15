@@ -34,6 +34,7 @@ type
       out ACasted: TTopazXObject): Boolean; override;
     function Compare(AThisTyped, AAnother: TTopazXObject): TValueRelationship; override;
     function ObjectHash(AObject: TTopazXObject): UInt64; override;
+    function AsString(AObject: TTopazXObject; var ASeen: TTopazXObjectArray): UnicodeString; override;
   end;
 
 { TTopazValueData }
@@ -172,6 +173,38 @@ begin
   Result := True;
 end;
 
+{ Reads a value as text: calendar values as ISO text, the others as numbers. }
+function ValueAsText(AObject: TTopazXObject): UnicodeString;
+var
+  D: TTopazValueData;
+  S: string;
+begin
+  D := ValueData(AObject);
+  case AObject.Typ.SourceName of
+    'Decimal': S := D.Decimal.ToString;
+    'Date': S := D.Date.ToString;
+    'Time': S := D.Time.ToString;
+    'DateTime': S := D.DateTime.ToString;
+  else
+    S := IntToStr(D.Number);
+  end;
+  Result := UnicodeString(S);
+end;
+
+{ Instant.Now: nanoseconds since 1970-01-01 in UTC, with millisecond precision. }
+function ValueInstantNow(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  D: TTopazValueData;
+begin
+  D := TTopazValueData(AArguments[0].TypData);
+  D.Number := Round((LocalTimeToUniversal(SysUtils.Now) - EncodeDate(1970, 1, 1)) * 86400000) *
+    Int64(1000000);
+  D.Valid := True;
+  AResult := AArguments[0];
+  Result := True;
+end;
+
 function ValueNow(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -222,20 +255,8 @@ end;
 
 function ValueText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
-var
-  D: TTopazValueData;
-  S: string;
 begin
-  D := ValueData(AArguments[0]);
-  case AArguments[0].Typ.SourceName of
-    'Decimal': S := D.Decimal.ToString;
-    'Date': S := D.Date.ToString;
-    'Time': S := D.Time.ToString;
-    'DateTime': S := D.DateTime.ToString;
-  else
-    S := IntToStr(D.Number);
-  end;
-  AResult := SysStr(AVM, UnicodeString(S));
+  AResult := SysStr(AVM, ValueAsText(AArguments[0]));
   Result := True;
 end;
 
@@ -592,12 +613,22 @@ begin
   Result := inherited CompatibileWith(Target);
 end;
 
+function TTopazValueType.AsString(AObject: TTopazXObject;
+  var ASeen: TTopazXObjectArray): UnicodeString;
+begin
+  Result := ValueAsText(AObject);
+end;
+
 function TTopazValueType.Cast(AObject: TTopazXObject; AType: TTopazXType;
   out ACasted: TTopazXObject): Boolean;
 var
   Source: TTopazValueData;
 begin
   AType := AType.WithoutAlias;
+  if AType is TTopazXTypeString then begin
+    ACasted := SysStr(VM, ValueAsText(AObject));
+    exit(True);
+  end;
   if (SourceName <> 'DateTime') or not (AType is TTopazValueType) or
     ((AType.SourceName <> 'Date') and (AType.SourceName <> 'Time')) then
     exit(inherited Cast(AObject, AType, ACasted));
@@ -715,6 +746,8 @@ begin
     NativeMethod(Self, 'Divide', @ValueDecimalDivide, Self, ['Other', 'Rounding'], [Self, S]);
   end else if (SourceName = 'Duration') or (SourceName = 'Instant') then begin
     NativeMethod(Self, 'New', @ValueNewNumber, Self, ['Nanoseconds'], [I], 0, True);
+    if SourceName <> 'Duration' then
+      NativeMethod(Self, 'Now', @ValueInstantNow, Self, [], [], 0, True);
     NativeMethod(Self, 'Nanoseconds', @ValueNanos, I, [], []);
     NativeMethod(Self, 'Add', @ValueNumberAdd, Self, ['Duration'], [DurationType]);
     NativeMethod(Self, 'Subtract', @ValueNumberSubtract, DurationType, ['Other'], [Self]);

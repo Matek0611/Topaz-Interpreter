@@ -1,4 +1,5 @@
 {** Methods, functions and events that share parameter types keep their own parameter names. *}
+use Core.Diagnostics(AssertTrue);
 
 type Box = component
   public method A(C: Integer, (X, Y, Size): Double): Double;
@@ -13,7 +14,7 @@ type Box = component
 end;
 
 function Check(Name: String, Got: Double, Want: Double);
-  if Got <> Want then raise Exception(Name + ': expected ' + String(Want) + ', got ' + String(Got));
+  AssertTrue(Got = Want, Name + ': expected ' + String(Want) + ', got ' + String(Got));
 end;
 
 var Item := Box();

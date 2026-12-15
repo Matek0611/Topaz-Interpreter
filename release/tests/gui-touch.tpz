@@ -1,0 +1,40 @@
+{** Touch and gesture events reach Topaz handlers with their details. *}
+use Core.Diagnostics(AssertTrue);
+use Core.GUI(Window, Button);
+
+var Win := Window();
+AssertTrue(Win.TouchMode = 'Simple', 'A window starts in simple touch mode.');
+Win.TouchMode := 'Advanced';
+AssertTrue(Win.TouchMode = 'Advanced', 'The touch mode can change.');
+Win.TouchMode := 'simple';
+AssertTrue(Win.TouchMode = 'Simple', 'The touch mode ignores case.');
+var Rejected := false;
+try
+  Win.TouchMode := 'nope';
+except
+  Rejected := true;
+end;
+AssertTrue(Rejected, 'An unknown touch mode is rejected.');
+
+var Surface := Button();
+var Phase := '';
+var Count := 0;
+var Where := 0;
+var Seen := '';
+Surface.Events['Touch'] := ^@VarArgs function(): Boolean;
+  Count := VarArgs[1]['TouchCount'];
+  var First := VarArgs[1]['Touches']['0'];
+  Phase := First['Phase'];
+  Where := First['ScreenX'];
+  Result := true;
+end;
+Surface.Events['Gesture'] := ^@VarArgs function(): Boolean;
+  Seen := VarArgs[1]['Gesture'];
+  Result := true;
+end;
+Surface.Fire('Touch', 5, 6);
+AssertTrue((Count = 1) and (Phase = 'Begin'), 'A touch event carries its touch points.');
+AssertTrue(Where >= 5, 'A touch point has a screen position.');
+Surface.Fire('Gesture');
+AssertTrue(Seen = 'None', 'A gesture event carries its kind.');
+PrintLine('gui touch: ok');

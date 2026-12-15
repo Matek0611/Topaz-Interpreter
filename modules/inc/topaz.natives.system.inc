@@ -368,6 +368,31 @@ begin
     AResult := SysInt(AVM, DateTimeToUnix(FileDateToDateTime(Age), False));
 end;
 
+function IOZip(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Ok: Boolean;
+begin
+  Result := True;
+  Ok := TopazPackDirectory(SysPath(AArguments, 0), SysPath(AArguments, 1), SysPath(AArguments, 2));
+  if not Ok then
+    SysFail(TopazMessage(tmCannotZip, [SysPath(AArguments, 1)]));
+  AResult := SysBool(AVM, Ok);
+end;
+
+function IOUnzip(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Bad: String;
+  Ok: Boolean;
+begin
+  Result := True;
+  Ok := TopazUnpackArchive(SysPath(AArguments, 0), SysPath(AArguments, 1), Bad) = arOk;
+  if not Ok then
+    SysFail(TopazMessage(tmCannotUnzip, [SysPath(AArguments, 0)]));
+  AResult := SysBool(AVM, Ok);
+end;
+
 function IOLastError(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -801,6 +826,55 @@ begin
   AResult := SysStringArray(AVM, Items);
 end;
 
+function OSPackagesDir(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := SysStr(AVM, ExcludeTrailingPathDelimiter(UnicodeString(TTopazXVirtualMachine(AVM).Packages.Path)));
+end;
+
+function OSPackageInfo(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Pkg: TTopazPackage;
+  Raw: RawByteString;
+  Path: String;
+  Needs, Words: UnicodeString;
+  I: SizeInt;
+begin
+  Result := True;
+  Path := SysPath(AArguments, 0);
+  Pkg := nil;
+  try
+    if not (SysReadFile(Path, Raw) and TTopazPackage.Load(UnicodeString(Path), UTF8Decode(Raw), Pkg)) then begin
+      SysFail(TopazMessage(tmInvalidPackageManifest, [Path]));
+      AResult := SysStringArray(AVM, []);
+      exit;
+    end;
+    Needs := '';
+    for I := 0 to Pkg.Requires.Size - 1 do begin
+      if I > 0 then
+        Needs += ',';
+      Needs += Pkg.Requires[I].Name + TopazRequirementText(Pkg.Requires[I].Requirement) +
+        Pkg.Requires[I].Version.ToString;
+    end;
+    Words := '';
+    for I := 0 to Pkg.Keywords.Size - 1 do begin
+      if I > 0 then
+        Words += ',';
+      Words += Pkg.Keywords[I];
+    end;
+    AResult := SysStringArray(AVM, [Pkg.Name, Pkg.Version.ToString, Pkg.Description,
+      Pkg.Category, Words, Needs]);
+  except
+    on E: Exception do begin
+      SysFail(TopazMessage(tmInvalidPackageManifest, [Path]));
+      AResult := SysStringArray(AVM, []);
+    end;
+  end;
+  Pkg.Free;
+end;
+
 function OSScriptPath(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -916,6 +990,8 @@ begin
     Add('COPYFILE', @IOCopyFile, ['FROM', 'TO'], [S, S], B);
     Add('SIZE', @IOSize, ['PATH'], [S], I);
     Add('MODIFIED', @IOModified, ['PATH'], [S], I);
+    Add('ZIP', @IOZip, ['PATH', 'ARCHIVE', 'PREFIX'], [S, S, S], B);
+    Add('UNZIP', @IOUnzip, ['ARCHIVE', 'PATH'], [S, S], B);
     Add('LASTERROR', @IOLastError, [], [], S);
     Add('JOIN', @IOJoin, ['LEFT', 'RIGHT'], [S, S], S);
     Add('DIRNAME', @IODirName, ['PATH'], [S], S);
@@ -948,6 +1024,8 @@ begin
     Add('RELEASE', @OSRelease, ['HANDLE'], [I], B);
     Add('ARGUMENTS', @OSArguments, [], [], SA);
     Add('SCRIPTPATH', @OSScriptPath, [], [], S);
+    Add('PACKAGESDIR', @OSPackagesDir, [], [], S);
+    Add('PACKAGEINFO', @OSPackageInfo, ['PATH'], [S], SA);
     Add('MEMORYUSED', @OSMemoryUsed, [], [], I);
     Add('COLLECT', @OSCollect, [], [], I);
     Add('OPENPATH', @OSOpenPath, ['PATH'], [S], B);

@@ -418,6 +418,7 @@ var
   pango_layout_set_line_spacing: procedure(layout: Pointer; factor: single); cdecl;
   pango_layout_get_pixel_size: procedure(layout: Pointer; width, height: pcint); cdecl;
   pango_cairo_create_layout: function(cr: PCairo): Pointer; cdecl;
+  pango_cairo_update_layout: procedure(cr: PCairo; layout: Pointer); cdecl;
   pango_cairo_show_layout: procedure(cr: PCairo; layout: Pointer); cdecl;
   pango_cairo_layout_path: procedure(cr: PCairo; layout: Pointer); cdecl;
 

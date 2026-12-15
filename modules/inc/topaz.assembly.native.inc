@@ -72,6 +72,8 @@ type
     function ParseOffset(const AText: UnicodeString; out AValue: Int64): Boolean;
     function ArrayParam(APool: Integer): Integer;
     function VectorSupported(const AInstruction: TTopazAsmInstruction): Boolean;
+    function ExtraSupported(const AInstruction: TTopazAsmInstruction): Boolean;
+    function Sse41: Boolean; virtual;
     function Supported: Boolean;
     procedure Allocate;
     procedure AddFail(APosition: SizeInt);
@@ -259,11 +261,70 @@ begin
       exit(I);
 end;
 
+function NewVector(const AInstruction: TTopazAsmInstruction): Boolean;
+begin
+  Result := (AInstruction.Typ in [atV8H, atV16B, atV4S]) or
+    (AInstruction.Op in [aoNeg, aoAbs, aoMvn, aoFsqrt, aoLsl, aoLsr, aoAsr, aoUmin, aoUmax, aoBic,
+      aoSqadd, aoSqsub, aoUqadd, aoUqsub, aoCmeq, aoCmgt, aoCmge, aoCmhi, aoCmhs, aoFcmeq,
+      aoFcmgt, aoFcmge, aoBsl, aoIns, aoUmov, aoSmov, aoZip1, aoZip2, aoUzp1, aoUzp2, aoTrn1,
+      aoTrn2, aoExt, aoSmaxv, aoSminv, aoUmaxv, aoUminv, aoFmaxv, aoFminv, aoScvtf, aoFcvtzs,
+      aoSxtl, aoUxtl, aoFrintz, aoFrintm, aoFrintp, aoFrintn]) or
+    ((AInstruction.Op = aoDup) and (AInstruction.Ext <> 0));
+end;
+
+function TTopazAsmNative.Sse41: Boolean;
+begin
+  Result := True;
+end;
+
+function TTopazAsmNative.ExtraSupported(const AInstruction: TTopazAsmInstruction): Boolean;
+var
+  Typ: TTopazAsmType;
+  Value: Int64;
+begin
+  Result := False;
+  Typ := AInstruction.Typ;
+  if AInstruction.Immediate and not (AInstruction.Op in [aoLsl, aoLsr, aoAsr, aoMovi]) then
+    exit;
+  case AInstruction.Op of
+    aoLdr, aoStr: Result := Typ in [atV8H, atV16B, atV4S];
+    aoMovi:
+      if Typ = atV4S then
+        Result := Literal(AInstruction.Rb, atD, Value)
+      else
+        Result := Literal(AInstruction.Rb, atW, Value);
+    aoDup:
+      if AInstruction.Ext = 0 then
+        Result := (Typ in [atV8H, atV16B]) and (AInstruction.Ra <> ZeroRegister)
+      else
+        Result := Typ in [atV4I, atV4S];
+    aoAdd, aoSub, aoAnd, aoOrr, aoEor: Result := Typ in [atV8H, atV16B];
+    aoMul: Result := Typ = atV8H;
+    aoSmin, aoSmax: Result := (Typ = atV8H) or ((Typ = atV16B) and Sse41);
+    aoUmin, aoUmax: Result := (Typ = atV16B) or ((Typ in [atV8H, atV4I]) and Sse41);
+    aoBic, aoBsl, aoMvn, aoNeg, aoZip1, aoZip2: Result := Typ in [atV4I, atV8H, atV16B];
+    aoAbs: Result := (Typ in [atV4I, atV8H, atV16B]) and Sse41;
+    aoLsl, aoLsr, aoAsr: Result := (Typ in [atV4I, atV8H]) and AInstruction.Immediate;
+    aoSqadd, aoSqsub, aoUqadd, aoUqsub: Result := Typ in [atV8H, atV16B];
+    aoCmeq, aoCmgt, aoCmge: Result := Typ in [atV4I, atV8H, atV16B];
+    aoCmhi, aoCmhs: Result := (Typ = atV16B) or ((Typ in [atV4I, atV8H]) and Sse41);
+    aoFadd, aoFsub, aoFmul, aoFdiv, aoFmin, aoFmax, aoFmadd, aoFsqrt: Result := Typ = atV4S;
+    aoFrintz, aoFrintm, aoFrintp, aoFrintn: Result := (Typ = atV4S) and Sse41;
+    aoFcmeq, aoFcmgt, aoFcmge: Result := Typ = atV4I;
+    aoScvtf: Result := Typ = atV4S;
+    aoSxtl, aoUxtl: Result := (Typ in [atV4I, atV8H]) or ((Typ = atV2L) and Sse41);
+    aoIns: Result := (Typ in [atV4I, atV8H, atV16B]) and (AInstruction.Ra <> ZeroRegister);
+    aoUmov, aoSmov: Result := (Typ in [atV4I, atV8H, atV16B]) and (AInstruction.Rd <> ZeroRegister);
+  end;
+end;
+
 function TTopazAsmNative.VectorSupported(const AInstruction: TTopazAsmInstruction): Boolean;
 var
   Value: Int64;
 begin
   Result := False;
+  if NewVector(AInstruction) then
+    exit(ExtraSupported(AInstruction));
   if not (AInstruction.Typ in [atV4I, atV2D, atV2L]) then
     exit;
   case AInstruction.Op of
@@ -308,6 +369,8 @@ var
     Lane := Instr.Typ;
     if IsVector(Lane) then
       Lane := LaneType(Lane);
+    if Lane = atS then
+      Lane := atD;
     if Lane <> FElements[Param] then
       exit;
     case Item.Index of
@@ -357,6 +420,10 @@ begin
         exit;
       if (Instr.Op in [aoLdr, aoStr]) and not Accessed then
         exit;
+      if NewVector(Instr) then begin
+        FHasVectors := True;
+        continue;
+      end;
       if Instr.Op = aoAddv then begin
         if not Claim(Instr.Ra, Instr.Typ) then
           exit;
@@ -497,6 +564,36 @@ begin
       if Instr.Op = aoAddv then begin
         Inc(VectorWeight[Instr.Ra], Weight);
         Visit(TTopazAsmType(Instr.Ext), Instr.Rd);
+        continue;
+      end;
+      if NewVector(Instr) then begin
+        case Instr.Op of
+          aoUmov, aoSmov: begin
+            Inc(VectorWeight[Instr.Ra], Weight);
+            Visit(LaneType(Instr.Typ), Instr.Rd);
+          end;
+          aoIns: begin
+            Inc(VectorWeight[Instr.Rd], Weight);
+            Visit(LaneType(Instr.Typ), Instr.Ra);
+          end;
+          aoLdr, aoStr, aoMovi: Inc(VectorWeight[Instr.Rd], Weight);
+          aoDup: begin
+            Inc(VectorWeight[Instr.Rd], Weight);
+            if Instr.Ext = 0 then
+              Visit(LaneType(Instr.Typ), Instr.Ra)
+            else
+              Inc(VectorWeight[Instr.Ra], Weight);
+          end;
+          else begin
+            Inc(VectorWeight[Instr.Rd], Weight);
+            Inc(VectorWeight[Instr.Ra], Weight);
+            if not Instr.Immediate and not (Instr.Op in [aoNeg, aoAbs, aoMvn, aoFsqrt, aoFrintz,
+              aoFrintm, aoFrintp, aoFrintn, aoScvtf, aoSxtl, aoUxtl]) then
+              Inc(VectorWeight[Instr.Rb], Weight);
+            if Instr.Op = aoFmadd then
+              Inc(VectorWeight[Instr.Ext], Weight);
+          end;
+        end;
         continue;
       end;
       Inc(VectorWeight[Instr.Rd], Weight);

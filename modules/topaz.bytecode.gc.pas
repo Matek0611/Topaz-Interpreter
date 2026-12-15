@@ -18,6 +18,7 @@ unit Topaz.ByteCode.GC;
 interface
 
 uses
+  {$ifdef WINDOWS}Windows,{$endif}
   Classes, SysUtils, Math, syncobjs, Topaz.SourceUtils, Topaz.FastContainers,
   Topaz.Parser.Expressions, Topaz.ErrorMessages;
 
@@ -141,6 +142,9 @@ type
     FOnScan: TTopazXScanHook;
     FPending: TTopazXManagedObjectArray;
     FPendingCount: SizeInt;
+    FSweeping: Boolean;
+    FSweepStamp: Int64;
+    FSweepCurrent: TTopazXManagedObject;
 
     procedure DeferFinalizers;
     function IsObjectSmaller(const A, B: TTopazXManagedObject; const AParams: array of Pointer): Boolean;
@@ -152,6 +156,9 @@ type
     procedure ScanObject(AObject: TTopazXManagedObject);
 
     procedure Sweep;
+    procedure SweepStep(ABudget: SizeInt);
+    procedure FinishSweep;
+    procedure CollectNow(ALazy: Boolean);
     procedure Mark;
     procedure RememberForeign(AObject: TTopazXManagedObject);
     procedure ResetForeign;
@@ -204,8 +211,27 @@ const
 var
   TopazGCFloor: SizeInt = 16384;
   TopazGCByteFloor: SizeInt = 64 shl 20;
+  LazySweepChunk: SizeInt = 128;
+  LazySweepMicros: Int64 = 1500;
+  LazySweepGapMicros: Int64 = 8000;
+  TopazGCRecycleLimit: SizeInt = MAX_UNUSED_OBJECTS;
 
 implementation
+
+function GCMicros: Int64;
+{$ifdef WINDOWS}
+var
+  Counter, Frequency: Int64;
+begin
+  QueryPerformanceCounter(Counter);
+  QueryPerformanceFrequency(Frequency);
+  Result := Counter * 1000000 div Frequency;
+end;
+{$else}
+begin
+  Result := Int64(GetTickCount64) * 1000;
+end;
+{$endif}
 
 { TTopazXManagedObject }
 
@@ -951,6 +977,64 @@ begin
   end;
 end;
 
+procedure TTopazXGarbageCollector.SweepStep(ABudget: SizeInt);
+var
+  Cur, Prev, Next: TTopazXManagedObject;
+begin
+  Cur := FSweepCurrent;
+
+  while Assigned(Cur) and (ABudget > 0) do begin
+    Next := Cur.FNextObject;
+    Dec(ABudget);
+
+    if Cur.FMarkState = gmsCandidateForCollection then begin
+      Prev := Cur.FPrevObject;
+      if not Assigned(Prev) then
+        FObjects := Next
+      else
+        Prev.FNextObject := Next;
+
+      if Assigned(Next) then
+        Next.FPrevObject := Prev;
+
+      Cur.FPrevObject := nil;
+      Cur.FNextObject := nil;
+      Cur.FGrayIndex := -1;
+      Cur.FCollector := nil;
+      Cur.FIsTracked := False;
+      Cur.FIsRoot := False;
+      Dec(FObjectCount);
+      FSweepCurrent := Next;
+      if (FUnusedObjectsSize < 0) or not Cur.IsRecyclable or not AddUnusedObject(Cur) then
+        Cur.Free;
+      Next := FSweepCurrent;
+    end else
+      Cur.FMarkState := gmsCandidateForCollection;
+
+    Cur := Next;
+    FSweepCurrent := Cur;
+  end;
+
+  FSweepCurrent := Cur;
+  if not Assigned(Cur) then
+    FSweeping := False;
+end;
+
+procedure TTopazXGarbageCollector.FinishSweep;
+begin
+  if not FSweeping then
+    exit;
+
+  FCS.Enter;
+  try
+    SweepStep(High(SizeInt));
+    FSweeping := False;
+    FSweepCurrent := nil;
+  finally
+    FCS.Leave;
+  end;
+end;
+
 procedure TTopazXGarbageCollector.Sweep;
 var
   Cur, Prev, Next: TTopazXManagedObject;
@@ -1068,7 +1152,7 @@ begin
 
   FCS.Enter;
   try
-    if FUnusedObjectsSize >= MAX_UNUSED_OBJECTS then
+    if FUnusedObjectsSize >= TopazGCRecycleLimit then
       goto Done;
 
     AObject.Kill;
@@ -1172,6 +1256,7 @@ var
 begin
   FCS.Enter;
   try
+    FinishSweep;
     for i := 0 to FGrayStackCount - 1 do begin
       if Assigned(FGrayStack[i]) then begin
         FGrayStack[i].FGrayIndex := -1;
@@ -1215,6 +1300,11 @@ begin
 end;
 
 procedure TTopazXGarbageCollector.Collect;
+begin
+  CollectNow(False);
+end;
+
+procedure TTopazXGarbageCollector.CollectNow(ALazy: Boolean);
 label
   Done;
 begin
@@ -1223,6 +1313,7 @@ begin
     if FCollecting then
       goto Done;
 
+    FinishSweep;
     FCollecting := True;
     try
       StartIncrementalCollection;
@@ -1231,7 +1322,13 @@ begin
       DeferFinalizers;
       ResetForeign;
 
-      Sweep;
+      if ALazy and (FUnusedObjectsSize >= 0) then begin
+        FSweepCurrent := FObjects;
+        FSweeping := True;
+        SweepStep(LazySweepChunk);
+        FSweepStamp := GCMicros;
+      end else
+        Sweep;
       FStale := False;
       FAllocationsSinceCollection := 0;
       FBytesSinceCollection := 0;
@@ -1293,9 +1390,21 @@ end;
 procedure TTopazXGarbageCollector.AutoCollect;
 var
   DoCollect: Boolean;
+  Deadline: Int64;
 begin
   FCS.Enter;
   try
+    if FSweeping then begin
+      Deadline := GCMicros;
+      if Deadline - FSweepStamp >= LazySweepGapMicros then begin
+        Deadline := Deadline + LazySweepMicros;
+        repeat
+          SweepStep(LazySweepChunk);
+        until not FSweeping or (GCMicros >= Deadline);
+        FSweepStamp := GCMicros;
+      end;
+      exit;
+    end;
     DoCollect := (FAllocationsSinceCollection >=
       Max(TopazGCFloor, FObjectCount div 2)) or
       (FBytesSinceCollection >= TopazGCByteFloor);
@@ -1304,7 +1413,7 @@ begin
   end;
 
   if DoCollect then
-    Collect;
+    CollectNow(True);
 end;
 
 procedure TTopazXGarbageCollector.AddMemoryPressure(ABytes: SizeInt);
@@ -1326,6 +1435,11 @@ var
 begin
   FCS.Enter;
   try
+    if FSweeping then begin
+      SweepStep(LazySweepChunk * 8);
+      FSweepStamp := GCMicros;
+      exit;
+    end;
     DoCollect := FAllocationsSinceCollection >=
       Max(TopazGCFloor, FObjectCount div 2) div 2;
   finally
@@ -1333,7 +1447,7 @@ begin
   end;
 
   if DoCollect then
-    Collect;
+    CollectNow(True);
 end;
 
 procedure TTopazXGarbageCollector.Clear;
@@ -1349,6 +1463,8 @@ begin
       FGrayStack[i] := nil;
     end;
     FGrayStackCount := 0;
+    FSweeping := False;
+    FSweepCurrent := nil;
 
     Cur := FObjects;
     while Assigned(Cur) do begin
@@ -1462,6 +1578,8 @@ begin
     end;
 
     if AObject.FIsTracked and not AObject.IsLiteral then begin
+      if FSweepCurrent = AObject then
+        FSweepCurrent := AObject.FNextObject;
       if Assigned(AObject.FPrevObject) then
         AObject.FPrevObject.FNextObject := AObject.FNextObject
       else if FObjects = AObject then
@@ -1569,6 +1687,8 @@ begin
 
   FCS.Enter;
   try
+    if FSweeping then
+      exit;
     if (AParent.FMarkState = gmsReachableAndScanned) and
        (AChild.FMarkState = gmsCandidateForCollection) then
          DiscoverObject(AChild);

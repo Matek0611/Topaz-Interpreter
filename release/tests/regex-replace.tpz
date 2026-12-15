@@ -1,0 +1,17 @@
+{** Replace keeps the text between matches and resumes right after each match. *}
+
+use Core.Diagnostics(AssertTrue);
+
+AssertTrue(Core.RegEx.Replace('a', 'banana', 'X') = 'bXnXnX', 'Single-character matches keep the text between them.');
+AssertTrue(Core.RegEx.Replace('l', 'Hello', 'L') = 'HeLLo', 'Adjacent matches are all replaced.');
+AssertTrue(Core.RegEx.Replace('[a-z]', 'ab cd', '*') = '** **', 'A class replaces every character.');
+AssertTrue(Core.RegEx.Replace('\d', 'a1b22c', '#') = 'a#b##c', 'Digits are replaced one by one.');
+AssertTrue(Core.RegEx.Replace('\s+', 'a  b   c', ' ') = 'a b c', 'Longer matches still work.');
+AssertTrue(Core.RegEx.Replace('z', 'abc', 'Q') = 'abc', 'No match leaves the text unchanged.');
+AssertTrue(Core.RegEx.Replace('(\d{4})-(\d{2})-(\d{2})', 'on 2026-07-10!', '$3/$2/$1') = 'on 10/07/2026!', 'Groups and the tail are kept.');
+
+AssertTrue(Core.RegEx.Search('l', 'Hello').Size() = 2, 'Search finds adjacent single-character matches.');
+AssertTrue(Core.RegEx.Search('\d', 'a1b22c').Size() = 3, 'Search finds every digit.');
+AssertTrue(Core.RegEx.Search('aa', 'aaaa').Size() = 2, 'Search resumes right after a match.');
+
+PrintLine('regex replace: ok');

@@ -188,6 +188,16 @@ begin
     TTopazXTypeArray(PipelineArrayType(AVM, AElementType)));
 end;
 
+{ The names String and UnicodeString are two type objects with the same
+  representation. A value of one must count as an element of the other. }
+function PipelineSameElement(AFirst, ASecond: TTopazXType): Boolean;
+begin
+  Result := (AFirst = ASecond) or
+    ((AFirst is TTopazXTypeString) and (ASecond is TTopazXTypeString) and
+     (TTopazXTypeString(AFirst).Coding = TTopazXTypeString(ASecond).Coding) and
+     (TTopazXTypeString(AFirst).Coding <> tscCustom));
+end;
+
 function PipelineElementType(AObject: TTopazXObject): TTopazXType;
 begin
   if AObject.TargetType is TTopazXTypeArray then
@@ -464,7 +474,7 @@ begin
           raise EArgumentException.Create(TopazMessage(tmFlatMapMustReturnAnArray));
         Child := PipelineFromArray(VM, Mapped);
         Host.AddChild(Child);
-        if PipelineElementType(Child) <> PipelineElementType(Host) then
+        if not PipelineSameElement(PipelineElementType(Child), PipelineElementType(Host)) then
           raise EArgumentException.Create(
               TopazMessage(tmFlatMapReturnedAnArrayWithTheWrong));
         OpenPipeline(Child).Linked := True;
@@ -513,7 +523,7 @@ begin
     exit;
   if not Assigned(Value) or
     (not PipelineElementType(Host).IsAuto and
-      (Value.TargetType.WithoutAlias <> PipelineElementType(Host))) then
+      not PipelineSameElement(Value.TargetType.WithoutAlias, PipelineElementType(Host))) then
     raise EArgumentException.Create(TopazMessage(tmArrayStreamProducedAValueWithThe));
 
   Remember(Value);
@@ -596,7 +606,7 @@ begin
     end;
     psConcat: begin
       OtherData := OpenPipeline(AArguments[1]);
-      if PipelineElementType(AArguments[1]) <> Element then
+      if not PipelineSameElement(PipelineElementType(AArguments[1]), Element) then
         raise EArgumentException.Create(TopazMessage(tmConcatRequiresTheSameElementType));
       if Source = OtherData then
         raise EArgumentException.Create(

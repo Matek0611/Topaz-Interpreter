@@ -121,13 +121,19 @@ type
     procedure Sort; inline; overload;
   end;
 
+  TTopazArchiveResult = (arOk, arUnreadable, arUnsafe);
+
   { TTopazInternalPackageManager }
 
   TTopazInternalPackageManager = class
   private
     FPath: TTopazSourceString;
     FPackages: TTopazPackages;
+    FSetRoots: array of TTopazSourceString;
   protected
+    function LocatePackage(AName: TTopazSourceString; out APackage: TTopazPackage): Boolean;
+    function ExtractPackageSet(AFileName: TTopazSourceString): TTopazSourceString;
+    procedure LoadPackagesIn(ARoot: TTopazSourceString);
     function FindPackage(AName: TTopazSourceString; out APackage: TTopazPackage): SizeInt;
     procedure LoadPackageSource(AFileName, ASourceCode: UnicodeString);
   public
@@ -142,6 +148,7 @@ type
       ARaiseOnError: Boolean = False): Boolean;
     procedure UpdatePackages;
     function Check(APackage: TTopazPackage): Boolean;
+    procedure VerifyRequirements(APackage: TTopazPackage);
 
     function LoadModuleSource(APackageName, AModuleName: TTopazSourceString;
       out AFileName, ASourceCode: TTopazSourceString): Boolean;
@@ -150,9 +157,131 @@ type
     property Path: TTopazSourceString read FPath write FPath;
   end;
 
+function TopazUnpackArchive(const AArchive, ADirectory: String;
+  out ABadEntry: String): TTopazArchiveResult;
+function TopazPackDirectory(const ADirectory, AArchive, APrefix: String): Boolean;
+function TopazRequirementText(ARequirement: TTopazPackageRequirement): UnicodeString;
+
 implementation
 
 uses Zipper, Topaz.ErrorCodes, Topaz.Lexer, Topaz.NativesAPI;
+
+function TopazRequirementText(ARequirement: TTopazPackageRequirement): UnicodeString;
+begin
+  case ARequirement of
+    drOlder: Result := '<';
+    drOlderEqual: Result := '<=';
+    drNewer: Result := '>';
+    drNewerEqual: Result := '>=';
+    drEqual: Result := '=';
+    else Result := '<>';
+  end;
+end;
+
+function IsSafeArchiveEntry(const AName: String): Boolean;
+var
+  Parts: TStringArray;
+  I: SizeInt;
+begin
+  Result := False;
+  if (AName = '') or (AName[1] = '/') or (AName[1] = '\') then
+    exit;
+  if (Length(AName) > 1) and (AName[2] = ':') then
+    exit;
+  Parts := StringReplace(AName, '\', '/', [rfReplaceAll]).Split(['/']);
+  for I := 0 to High(Parts) do
+    if Parts[I] = '..' then
+      exit;
+  Result := True;
+end;
+
+function TopazUnpackArchive(const AArchive, ADirectory: String;
+  out ABadEntry: String): TTopazArchiveResult;
+var
+  Zip: TUnZipper;
+  I: SizeInt;
+begin
+  Result := arUnreadable;
+  ABadEntry := '';
+  Zip := TUnZipper.Create;
+  try
+    try
+      Zip.FileName := AArchive;
+      Zip.OutputPath := ADirectory;
+      Zip.Examine;
+      for I := 0 to Zip.Entries.Count - 1 do
+        if not IsSafeArchiveEntry(Zip.Entries[I].ArchiveFileName) then begin
+          ABadEntry := Zip.Entries[I].ArchiveFileName;
+          exit(arUnsafe);
+        end;
+      ForceDirectories(ADirectory);
+      Zip.UnZipAllFiles;
+      Result := arOk;
+    except
+      Result := arUnreadable;
+    end;
+  finally
+    Zip.Free;
+  end;
+end;
+
+function TopazPackDirectory(const ADirectory, AArchive, APrefix: String): Boolean;
+var
+  Zip: TZipper;
+  Base: String;
+
+  procedure Walk(const ASub: String);
+  var
+    SRec: TSearchRec;
+    Rel: String;
+  begin
+    if FindFirst(Base + ASub + '*', faAnyFile, SRec) <> 0 then
+      exit;
+    try
+      repeat
+        if (SRec.Name = '.') or (SRec.Name = '..') then
+          continue;
+        Rel := ASub + SRec.Name;
+        if (SRec.Attr and faDirectory) <> 0 then
+          Walk(Rel + '/')
+        else
+          Zip.Entries.AddFileEntry(Base + Rel, APrefix + Rel);
+      until FindNext(SRec) <> 0;
+    finally
+      FindClose(SRec);
+    end;
+  end;
+
+begin
+  Result := False;
+  Base := IncludeTrailingPathDelimiter(ADirectory);
+  if not DirectoryExists(ADirectory) then
+    exit;
+  Zip := TZipper.Create;
+  try
+    try
+      Zip.FileName := AArchive;
+      Walk('');
+      Zip.ZipAllFiles;
+      Result := True;
+    except
+      Result := False;
+    end;
+  finally
+    Zip.Free;
+  end;
+end;
+
+function Fnv1a(const AText: String): String;
+var
+  H: UInt32;
+  I: SizeInt;
+begin
+  H := 2166136261;
+  for I := 1 to Length(AText) do
+    H := (H xor Ord(AText[I])) * 16777619;
+  Result := LowerCase(IntToHex(H, 8));
+end;
 
 { TTopazPackageCompatibility }
 
@@ -560,19 +689,22 @@ var
             Dep.Requirement := drNewer;
           stkGreaterEqual:
             Dep.Requirement := drNewerEqual;
-          stkEqual:
+          stkEqual, stkAssign:
             Dep.Requirement := drEqual;
           stkNotEqual:
             Dep.Requirement := drNotEqual;
         end;
-        Dep.Version := TTopazPackageVersion.Create(AnsiString(GetString));
+        NextToken;
+        if not Dep.Version.Change(AnsiString(GetString)) then
+          raise ETopazSyntaxError.Create(Token.StartPos, Token.EndPos, secIllegalExpression, []);
       end;
 
       APackage.Requires.Add(Dep);
-    until not CheckToken([stkComma]);
 
-    if CheckToken([stkComma]) then
+      if not CheckToken([stkComma]) then
+        break;
       NextToken;
+    until False;
   end;
 
   procedure AnalyzeContains; inline;
@@ -803,11 +935,19 @@ begin
 end;
 
 procedure TTopazInternalPackageManager.UpdatePackages;
+begin
+  LoadPackagesIn(FPath);
+end;
+
+procedure TTopazInternalPackageManager.LoadPackagesIn(ARoot: TTopazSourceString);
 var
   SRec: TSearchRec;
   Pth, DPath: UnicodeString;
 begin
-  Pth := IncludeTrailingPathDelimiter(FPath);
+  Pth := IncludeTrailingPathDelimiter(ARoot);
+
+  if FileExists(Pth + 'package.tpk') then
+    LoadPackage(ExpandFileName(Pth + 'package.tpk'));
 
   if FindFirst(AnsiString(Pth) + '*', faDirectory, SRec) <> 0 then
     exit;
@@ -825,10 +965,6 @@ begin
 end;
 
 function TTopazInternalPackageManager.Check(APackage: TTopazPackage): Boolean;
-var
-  I: SizeInt;
-  Pkg: TTopazPackage;
-  Cmp: TValueRelationship;
 begin
   Result := False;
 
@@ -836,32 +972,50 @@ begin
     exit;
 
   Result := APackage.Compatibility.IsCompatibileWith(TOPAZ_MAJOR, TOPAZ_MINOR);
+end;
 
-  if not Result then
-    exit;
+procedure TTopazInternalPackageManager.VerifyRequirements(APackage: TTopazPackage);
+var
+  Visited: array of TTopazSourceString;
 
-  for I := 0 to APackage.Requires.Size-1 do
-    if FindPackage(APackage.Requires[I].Name, Pkg) > -1 then begin
-      Cmp := APackage.Requires[I].Version.Compare(APackage.Version);
-
-      case APackage.Requires[I].Requirement of
-        drOlder:
-          Result := Cmp = -1;
-        drOlderEqual:
-          Result := Cmp <= 0;
-        drNewer:
-          Result := Cmp = 1;
-        drNewerEqual:
-          Result := Cmp >= 0;
-        drEqual:
-          Result := Cmp = 0;
-        drNotEqual:
-          Result := Cmp <> 0;
-      end;
-
-      if not Result then
+  procedure Visit(APkg: TTopazPackage);
+  var
+    I: SizeInt;
+    Dep: TTopazPackageDependency;
+    Found: TTopazPackage;
+    Cmp: TValueRelationship;
+    Ok: Boolean;
+  begin
+    for I := 0 to High(Visited) do
+      if Visited[I] = APkg.Name then
         exit;
-    end else exit(False);
+    SetLength(Visited, Length(Visited) + 1);
+    Visited[High(Visited)] := APkg.Name;
+
+    for I := 0 to APkg.Requires.Size - 1 do begin
+      Dep := APkg.Requires[I];
+      if not LocatePackage(Dep.Name, Found) then
+        raise ETopazRuntimeError.Create(recPackageRequirementMissing, [APkg.Name, Dep.Name]);
+      Cmp := Found.Version.Compare(Dep.Version);
+      case Dep.Requirement of
+        drOlder: Ok := Cmp < 0;
+        drOlderEqual: Ok := Cmp <= 0;
+        drNewer: Ok := Cmp > 0;
+        drNewerEqual: Ok := Cmp >= 0;
+        drEqual: Ok := Cmp = 0;
+        else Ok := Cmp <> 0;
+      end;
+      if not Ok then
+        raise ETopazRuntimeError.Create(recPackageRequirementVersion,
+          [APkg.Name, Dep.Name, TopazRequirementText(Dep.Requirement),
+           Dep.Version.ToString, Found.Version.ToString]);
+      Visit(Found);
+    end;
+  end;
+
+begin
+  if Assigned(APackage) then
+    Visit(APackage);
 end;
 
 function TTopazInternalPackageManager.LoadModuleSource(APackageName,
@@ -937,13 +1091,86 @@ begin
   end;
 end;
 
-procedure TTopazInternalPackageManager.LoadCompressedSet(AFileName:
-  TTopazSourceString);
+function TTopazInternalPackageManager.LocatePackage(AName: TTopazSourceString;
+  out APackage: TTopazPackage): Boolean;
+var
+  I: SizeInt;
+  Root: TTopazSourceString;
+  Search: TSearchRec;
 begin
-  if not FileExists(AFileName) then
+  Result := FindPackage(AName, APackage) > -1;
+  if Result then
     exit;
 
+  for I := -1 to High(FSetRoots) do begin
+    if I < 0 then
+      Root := FPath
+    else
+      Root := FSetRoots[I];
 
+    if FindFirst(IncludeTrailingPathDelimiter(Root) + '*', faDirectory, Search) <> 0 then
+      continue;
+    try
+      repeat
+        if ((Search.Attr and faDirectory) <> 0) and
+          (TopazLowerCase(Search.Name) = TopazLowerCase(AName)) and
+          LoadPackage(ConcatPaths([Root, Search.Name, 'package.tpk'])) then begin
+          Result := FindPackage(AName, APackage) > -1;
+          if Result then
+            exit;
+        end;
+      until FindNext(Search) <> 0;
+    finally
+      FindClose(Search);
+    end;
+  end;
+end;
+
+function TTopazInternalPackageManager.ExtractPackageSet(AFileName:
+  TTopazSourceString): TTopazSourceString;
+var
+  Full, Cache, Bad: String;
+  Marker: TStringList;
+begin
+  Full := ExpandFileName(AFileName);
+  Cache := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'topaz-package-sets' +
+    PathDelim + Fnv1a(Full + '|' + IntToStr(FileAge(Full)));
+  Result := Cache;
+
+  if FileExists(Cache + PathDelim + '.complete') then
+    exit;
+
+  case TopazUnpackArchive(Full, Cache, Bad) of
+    arUnreadable:
+      raise ETopazRuntimeError.Create(recPackageSetInvalid, [AFileName]);
+    arUnsafe:
+      raise ETopazRuntimeError.Create(recPackageSetUnsafe, [AFileName, Bad]);
+  end;
+
+  Marker := TStringList.Create;
+  try
+    Marker.Add(Full);
+    Marker.SaveToFile(Cache + PathDelim + '.complete');
+  finally
+    Marker.Free;
+  end;
+end;
+
+procedure TTopazInternalPackageManager.LoadCompressedSet(AFileName:
+  TTopazSourceString);
+var
+  Root: TTopazSourceString;
+begin
+  if DirectoryExists(AFileName) then
+    Root := ExpandFileName(AFileName)
+  else if FileExists(AFileName) then
+    Root := ExtractPackageSet(AFileName)
+  else
+    raise ETopazRuntimeError.Create(recPackageSetNotFound, [AFileName]);
+
+  SetLength(FSetRoots, Length(FSetRoots) + 1);
+  FSetRoots[High(FSetRoots)] := Root;
+  LoadPackagesIn(Root);
 end;
 
 end.

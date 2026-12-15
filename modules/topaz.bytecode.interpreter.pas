@@ -1793,6 +1793,8 @@ type
   private
     FPrototype: TTopazFunctionPrototype;
     FInternalCode: UnicodeString;
+    FHook: TTopazXObject;
+    FHookBypass: Boolean;
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -1804,6 +1806,8 @@ type
 
     property Prototype: TTopazFunctionPrototype read FPrototype write FPrototype;
     property InternalCode: UnicodeString read FInternalCode write FInternalCode;
+    property Hook: TTopazXObject read FHook write FHook;
+    property HookBypass: Boolean read FHookBypass write FHookBypass;
   end;
 
   { TTopazXFunctionDefaultOverload }
@@ -1822,6 +1826,7 @@ type
 
     function IsSimpleCall(AArgCount: SizeInt): Boolean;
     function IsPoolableCall(AArgCount: SizeInt): Boolean;
+    procedure InstallHook(AHook: TTopazXObject);
 
     function Clone: TTopazXFunctionOverload; override;
     procedure RetainClosureFrames(AHost: TTopazXObject);
@@ -13332,6 +13337,16 @@ begin
       Ord(fpfMethod in FPrototype.Flags));
 end;
 
+procedure TTopazXFunctionDefaultOverload.InstallHook(AHook: TTopazXObject);
+begin
+  FHook := AHook;
+  FHookBypass := False;
+  if Assigned(AHook) then begin
+    FCPUAddress := nil;
+    FSimpleState := -1;
+  end;
+end;
+
 function TTopazXFunctionDefaultOverload.IsPoolableCall(AArgCount: SizeInt): Boolean;
 var
   I: SizeInt;
@@ -16010,6 +16025,34 @@ var
         [FuncLabel, IntToStr(Needed), IntToStr(Provided)]);
   end;
 
+  procedure ApplyHook;
+  var
+    ArgumentList: TTopazXObject;
+    HookArgs: TTopazXObjectArray;
+    Replacement: TTopazXFunctionOverload;
+    First, I: SizeInt;
+  begin
+    First := Ord(fpfMethod in AOverload.FPrototype.Flags);
+    if Length(AArgs) < First then
+      exit;
+    ArgumentList := TTopazXObject.New(Self, TTopazXType(GetType(
+      Hash('CORE.REFLECTION'), Hash('REFLECTIONATTRIBUTES'))));
+    ArgumentList.Collector := FGC;
+    for I := First to High(AArgs) do
+      TTopazXTypeArrayData(ArgumentList.TypData).Add(AArgs[I]);
+    if First = 1 then
+      HookArgs := [AArgs[0], ArgumentList]
+    else
+      HookArgs := [ArgumentList];
+    Replacement := TTopazXFunctionOverloads(AOverload.FHook.FData).Get(HookArgs);
+    if not Assigned(Replacement) then begin
+      InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
+      exit;
+    end;
+    AOverload := Replacement;
+    AArgs := HookArgs;
+  end;
+
   procedure DoCreateCArgs(AOwner: TTopazXObject);
   var
     I: SizeInt;
@@ -17102,6 +17145,12 @@ begin
   if not Assigned(AOverload) then
     InternalRaiseTopazException(AState, recInvalidFunctionCall, []);
 
+  if Assigned(AOverload.FHook) and not AOverload.FHookBypass then begin
+    ApplyHook;
+    if AState.PendingException or AState.ControlTransferred then
+      exit;
+  end;
+
   Prototype := @AOverload.FPrototype;
   if (fpfMethod in Prototype^.Flags) and (Length(AArgs) = 0) then begin
     InternalRaiseTopazException(AState, recFunctionCall,
@@ -17426,7 +17475,9 @@ procedure TTopazXVirtualMachine.PerformAUTOVARCONST(
   var AState: TTopazXVirtualMachineRunState);
 var
   v: TTopazXAnyVariable;
-  Obj: TTopazXObject;
+  Obj, Coll: TTopazXObject;
+  Keep: Boolean = False;
+  Back: Integer;
   PName: PTopazSourceString = nil;
   Name: TTopazSourceString = '';
   Typ: TTopazXType;
@@ -17441,12 +17492,34 @@ begin
     exit;
   Typ := Obj.Typ;
 
-  if Typ.Kind = okAttribute then
+  Coll := nil;
+  if AState.Code[AState.Position].Metadata = 1 then begin
+    for Back := 1 to 4 do
+      if (AState.Position >= Back) and
+        (AState.Code[AState.Position - Back].Instruction = viIteratorNext) then begin
+        Coll := InternalGetXObject(AState,
+          AState.Code[AState.Position - Back].Source.First,
+          AState.Code[AState.Position - Back].Modes[msFirstSource]);
+        if AState.PendingException or AState.ControlTransferred then
+          exit;
+        break;
+      end;
+    if Assigned(Coll) and (Coll.TargetType.WithoutAlias is TTopazXTypeArray) and
+      (TTopazXTypeArray(Coll.TargetType.WithoutAlias).ArrayType.WithoutAlias.Kind = okAuto) then
+      Keep := True;
+  end;
+
+  if Keep then
+    Typ := TTopazXType(BasicTypeByKind(okAuto))
+  else if Typ.Kind = okAttribute then
     Typ := TTopazXType(BasicTypeByKind(okAuto))
   else if Typ.WithoutAlias.Kind in TopazInternalObjectKinds then
     InternalRaiseTopazException(AState, recInvalidOperation, []);
 
-  if AState.Code[AState.Position].Instruction = viAutoConst then
+  if Keep and (AState.Code[AState.Position].Instruction = viAutoVar) then begin
+    v := TTopazXVariable.Create(Name, Typ);
+    TTopazXVariable(v).Value := Obj;
+  end else if AState.Code[AState.Position].Instruction = viAutoConst then
     v := TTopazXConstant.Create(Name, Typ, Obj)
   else
     v := TTopazXVariable.Create(Name, Typ, Obj);
@@ -22731,6 +22804,9 @@ begin
     if I < High(ANamespace) then
       MName += '.';
   end;
+
+  if Packages.GetPackage(Pkg, IPkg) then
+    FPackages.VerifyRequirements(IPkg);
 
   Result := FPackages.LoadModuleSource(Pkg, MName, FName, Src);
   if Result then

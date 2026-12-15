@@ -67,7 +67,12 @@ type
     procedure LaneExtremum(AGreater: Boolean);
     procedure VectorArithmetic(const AInstruction: TTopazAsmInstruction);
     procedure VectorEmit(const AInstruction: TTopazAsmInstruction);
+    procedure Packed38(AOpcode: Byte; ADestination, ASource: Integer);
+    procedure SimdLoad(const AInstruction: TTopazAsmInstruction);
+    procedure SimdStore(const AInstruction: TTopazAsmInstruction);
+    procedure SimdEmit(const AInstruction: TTopazAsmInstruction);
   protected
+    function Sse41: Boolean; override;
     procedure Prologue; override;
     procedure Epilogue; override;
     procedure PollCheck; override;
@@ -942,10 +947,418 @@ begin
   StoreVector(AInstruction.Rd, 0);
 end;
 
+var
+  X64Sse41: Integer = -1;
+
+{$asmmode intel}
+function CpuHasSse41: Boolean; assembler; nostackframe;
+asm
+  push rbx
+  mov eax, 1
+  cpuid
+  mov eax, ecx
+  shr eax, 19
+  and eax, 1
+  pop rbx
+end;
+{$asmmode att}
+
+function TTopazAsmX64.Sse41: Boolean;
+begin
+  if X64Sse41 < 0 then
+    X64Sse41 := Ord(CpuHasSse41);
+  Result := X64Sse41 = 1;
+end;
+
+procedure TTopazAsmX64.Packed38(AOpcode: Byte; ADestination, ASource: Integer);
+begin
+  Instruction($66, [$0F, $38, AOpcode], ADestination, Host(ASource), False);
+end;
+
+procedure TTopazAsmX64.SimdLoad(const AInstruction: TTopazAsmInstruction);
+var
+  Lanes, I, Width: Integer;
+begin
+  Address(AInstruction);
+  Lanes := LaneCount(AInstruction.Typ);
+  Width := LaneBits(AInstruction.Typ) div 8;
+  for I := 0 to Lanes - 1 do begin
+    Lane(I);
+    AddFail(ForwardLong([$0F, $83]));
+    Element(RDX);
+    if AInstruction.Typ = atV4S then begin
+      Memory($F2, [$0F, $10], 0, RAX, 0, False);
+      Instruction($F2, [$0F, $5A], 0, Host(0), False);
+      Memory($F3, [$0F, $11], 0, RBP, FrameOffset(SLOT_VALUES + 1) + Width * I, False);
+    end else begin
+      Memory(0, [$8B], RDX, RAX, 0, True);
+      case Width of
+        1: Memory(0, [$88], RDX, RBP, FrameOffset(SLOT_VALUES + 1) + I, False);
+        else Memory($66, [$89], RDX, RBP, FrameOffset(SLOT_VALUES + 1) + Width * I, False);
+      end;
+    end;
+    Load(RAX, Slot(SLOT_ARRAYS + ArrayParam(AInstruction.Rb)), True);
+  end;
+  Instruction($F3, [$0F, $6F], 0, VectorSlot(SLOT_VALUES), False);
+  StoreVector(AInstruction.Rd, 0);
+end;
+
+procedure TTopazAsmX64.SimdStore(const AInstruction: TTopazAsmInstruction);
+var
+  Lanes, I, Width: Integer;
+  Skip: SizeInt;
+begin
+  Memory(0, [$C6], 0, RBP, FrameOffset(SLOT_DIRTY), False);
+  Byte_(1);
+  Lanes := LaneCount(AInstruction.Typ);
+  Width := LaneBits(AInstruction.Typ) div 8;
+  LoadVector(0, AInstruction.Rd);
+  Instruction($F3, [$0F, $7F], 0, VectorSlot(SLOT_VALUES), False);
+  Address(AInstruction);
+  for I := 0 to Lanes - 1 do begin
+    Lane(I);
+    Skip := ForwardLong([$0F, $83]);
+    Element(RDX);
+    if AInstruction.Typ = atV4S then begin
+      Memory($F3, [$0F, $10], 0, RBP, FrameOffset(SLOT_VALUES + 1) + Width * I, False);
+      Instruction($F3, [$0F, $5A], 0, Host(0), False);
+      Memory($F2, [$0F, $11], 0, RAX, 0, False);
+    end else begin
+      case Width of
+        1: Memory(0, [$0F, $BE], RDX, RBP, FrameOffset(SLOT_VALUES + 1) + I, True);
+        else Memory(0, [$0F, $BF], RDX, RBP, FrameOffset(SLOT_VALUES + 1) + Width * I, True);
+      end;
+      Memory(0, [$89], RDX, RAX, 0, True);
+    end;
+    Load(RAX, Slot(SLOT_ARRAYS + ArrayParam(AInstruction.Rb)), True);
+    Land(Skip);
+  end;
+end;
+
+procedure TTopazAsmX64.SimdEmit(const AInstruction: TTopazAsmInstruction);
+var
+  Typ: TTopazAsmType;
+  Size, Mode: Integer;
+  Value: Int64;
+  Pattern: UInt32;
+  Number: Double;
+  Narrow: Single;
+  Offset: SizeInt;
+
+  procedure Pair(AFirst, ASecond: Integer);
+  begin
+    LoadVector(0, AFirst);
+    LoadVector(1, ASecond);
+  end;
+
+  procedure Plain(AOpcode: Byte);
+  begin
+    Pair(AInstruction.Ra, AInstruction.Rb);
+    Packed_(AOpcode, 0, 1);
+    StoreVector(AInstruction.Rd, 0);
+  end;
+
+  procedure Sized(const AOpcodes: array of Byte);
+  begin
+    Plain(AOpcodes[Size]);
+  end;
+
+  procedure Extended(AOpcode: Byte);
+  begin
+    Pair(AInstruction.Ra, AInstruction.Rb);
+    Packed38(AOpcode, 0, 1);
+    StoreVector(AInstruction.Rd, 0);
+  end;
+
+  procedure Single_(AOpcode: Byte);
+  begin
+    Pair(AInstruction.Ra, AInstruction.Rb);
+    Instruction(0, [$0F, AOpcode], 0, Host(1), False);
+    StoreVector(AInstruction.Rd, 0);
+  end;
+
+  procedure Invert(ARegister: Integer);
+  begin
+    Packed_($76, 2, 2);
+    Packed_($EF, ARegister, 2);
+  end;
+
+  procedure UnsignedMax(ADestination, ASource: Integer);
+  begin
+    case Size of
+      0: Packed_($DE, ADestination, ASource);
+      1: Packed38($3E, ADestination, ASource);
+      else Packed38($3F, ADestination, ASource);
+    end;
+  end;
+
+  procedure Slot_;
+  begin
+    Instruction($F3, [$0F, $7F], 0, VectorSlot(SLOT_VALUES), False);
+  end;
+
+  function LaneDisplacement(ALane: Integer): SizeInt;
+  begin
+    Result := FrameOffset(SLOT_VALUES + 1) + ALane * (LaneBits(Typ) div 8);
+  end;
+
+begin
+  Typ := AInstruction.Typ;
+  case Typ of
+    atV16B: Size := 0;
+    atV8H: Size := 1;
+    else Size := 2;
+  end;
+  case AInstruction.Op of
+    aoLdr: SimdLoad(AInstruction);
+    aoStr: SimdStore(AInstruction);
+    aoMovi: begin
+      if Typ = atV4S then begin
+        Literal(AInstruction.Rb, atD, Value);
+        Number := PDouble(@Value)^;
+        Narrow := Number;
+        Pattern := PUInt32(@Narrow)^;
+      end else begin
+        Literal(AInstruction.Rb, atW, Value);
+        case Size of
+          0: Pattern := UInt32(Value and $FF) * $01010101;
+          1: Pattern := UInt32(Value and $FFFF) * $10001;
+          else Pattern := UInt32(Value and $FFFFFFFF);
+        end;
+      end;
+      Load(RAX, Constant(Int64(Pattern)), False);
+      Instruction($66, [$0F, $6E], 0, Host(RAX), False);
+      Shuffle(0, 0, 0);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoDup: begin
+      if AInstruction.Ext = 0 then begin
+        Load(RAX, IntReg(AInstruction.Ra), False);
+        Instruction($66, [$0F, $6E], 0, Host(RAX), False);
+        if Size = 0 then
+          Packed_($60, 0, 0);
+        Packed_($61, 0, 0);
+        Shuffle(0, 0, 0);
+      end else begin
+        LoadVector(0, AInstruction.Ra);
+        Shuffle(0, 0, Byte((AInstruction.Ext - 1) * $55));
+      end;
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoAdd: Sized([$FC, $FD, $FE]);
+    aoSub: Sized([$F8, $F9, $FA]);
+    aoMul: Plain($D5);
+    aoAnd: Plain($DB);
+    aoOrr: Plain($EB);
+    aoEor: Plain($EF);
+    aoSqadd: Sized([$EC, $ED]);
+    aoSqsub: Sized([$E8, $E9]);
+    aoUqadd: Sized([$DC, $DD]);
+    aoUqsub: Sized([$D8, $D9]);
+    aoSmin:
+      if Size = 0 then
+        Extended($38)
+      else
+        Plain($EA);
+    aoSmax:
+      if Size = 0 then
+        Extended($3C)
+      else
+        Plain($EE);
+    aoUmin:
+      case Size of
+        0: Plain($DA);
+        1: Extended($3A);
+        else Extended($3B);
+      end;
+    aoUmax:
+      case Size of
+        0: Plain($DE);
+        1: Extended($3E);
+        else Extended($3F);
+      end;
+    aoZip1: Sized([$60, $61, $62]);
+    aoZip2: Sized([$68, $69, $6A]);
+    aoCmeq: Sized([$74, $75, $76]);
+    aoCmgt: Sized([$64, $65, $66]);
+    aoCmge: begin
+      Pair(AInstruction.Rb, AInstruction.Ra);
+      Packed_($64 + Size, 0, 1);
+      Invert(0);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoCmhs: begin
+      Pair(AInstruction.Ra, AInstruction.Rb);
+      Packed_($6F, 2, 0);
+      UnsignedMax(2, 1);
+      Packed_($74 + Size, 0, 2);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoCmhi: begin
+      Pair(AInstruction.Rb, AInstruction.Ra);
+      Packed_($6F, 2, 0);
+      UnsignedMax(2, 1);
+      Packed_($74 + Size, 0, 2);
+      Invert(0);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoBic: begin
+      Pair(AInstruction.Rb, AInstruction.Ra);
+      Packed_($DF, 0, 1);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoBsl: begin
+      LoadVector(0, AInstruction.Rd);
+      LoadVector(1, AInstruction.Ra);
+      LoadVector(2, AInstruction.Rb);
+      Packed_($DB, 1, 0);
+      Packed_($DF, 0, 2);
+      Packed_($EB, 0, 1);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoMvn: begin
+      LoadVector(0, AInstruction.Ra);
+      Packed_($76, 1, 1);
+      Packed_($EF, 0, 1);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoNeg: begin
+      LoadVector(1, AInstruction.Ra);
+      Packed_($EF, 0, 0);
+      Packed_($F8 + Size, 0, 1);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoAbs: begin
+      LoadVector(1, AInstruction.Ra);
+      Packed38($1C + Size, 0, 1);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoLsl, aoLsr, aoAsr: begin
+      Literal(AInstruction.Rb, atW, Value);
+      LoadVector(0, AInstruction.Ra);
+      case AInstruction.Op of
+        aoLsl: Mode := 6;
+        aoLsr: Mode := 2;
+        else Mode := 4;
+      end;
+      if Typ = atV8H then
+        PackedShift($71, Mode, 0, Value)
+      else
+        PackedShift($72, Mode, 0, Value);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoFadd: Single_($58);
+    aoFsub: Single_($5C);
+    aoFmul: Single_($59);
+    aoFdiv: Single_($5E);
+    aoFmin: Single_($5D);
+    aoFmax: Single_($5F);
+    aoFmadd: begin
+      Pair(AInstruction.Ra, AInstruction.Rb);
+      Instruction(0, [$0F, $59], 0, Host(1), False);
+      LoadVector(1, AInstruction.Ext);
+      Instruction(0, [$0F, $58], 0, Host(1), False);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoFsqrt: begin
+      LoadVector(1, AInstruction.Ra);
+      Instruction(0, [$0F, $51], 0, Host(1), False);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoFrintz, aoFrintm, aoFrintp, aoFrintn: begin
+      case AInstruction.Op of
+        aoFrintn: Mode := 0;
+        aoFrintm: Mode := 1;
+        aoFrintp: Mode := 2;
+        else Mode := 3;
+      end;
+      LoadVector(1, AInstruction.Ra);
+      Instruction($66, [$0F, $3A, $08], 0, Host(1), False);
+      Byte_(Mode or 8);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoFcmeq, aoFcmgt, aoFcmge: begin
+      if AInstruction.Op = aoFcmeq then begin
+        Pair(AInstruction.Ra, AInstruction.Rb);
+        Mode := 0;
+      end else begin
+        Pair(AInstruction.Rb, AInstruction.Ra);
+        if AInstruction.Op = aoFcmgt then
+          Mode := 1
+        else
+          Mode := 2;
+      end;
+      Instruction(0, [$0F, $C2], 0, Host(1), False);
+      Byte_(Mode);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoScvtf: begin
+      LoadVector(1, AInstruction.Ra);
+      Instruction(0, [$0F, $5B], 0, Host(1), False);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoSxtl, aoUxtl: begin
+      LoadVector(0, AInstruction.Ra);
+      if Typ = atV2L then begin
+        if AInstruction.Op = aoSxtl then
+          Packed38($25, 0, 0)
+        else
+          Packed38($35, 0, 0);
+      end else if AInstruction.Op = aoUxtl then begin
+        Packed_($EF, 1, 1);
+        Packed_($5F + Size, 0, 1);
+      end else begin
+        Packed_($5F + Size, 0, 0);
+        if Typ = atV8H then
+          PackedShift($71, 4, 0, 8)
+        else
+          PackedShift($72, 4, 0, 16);
+      end;
+      StoreVector(AInstruction.Rd, 0);
+    end;
+    aoUmov, aoSmov: begin
+      LoadVector(0, AInstruction.Ra);
+      Slot_;
+      Offset := LaneDisplacement(AInstruction.Ext);
+      case Size of
+        0:
+          if AInstruction.Op = aoUmov then
+            Memory(0, [$0F, $B6], RAX, RBP, Offset, False)
+          else
+            Memory(0, [$0F, $BE], RAX, RBP, Offset, False);
+        1:
+          if AInstruction.Op = aoUmov then
+            Memory(0, [$0F, $B7], RAX, RBP, Offset, False)
+          else
+            Memory(0, [$0F, $BF], RAX, RBP, Offset, False);
+        else Memory(0, [$8B], RAX, RBP, Offset, False);
+      end;
+      Store(IntReg(AInstruction.Rd), RAX, False);
+    end;
+    aoIns: begin
+      Load(RAX, IntReg(AInstruction.Ra), False);
+      LoadVector(0, AInstruction.Rd);
+      Slot_;
+      Offset := LaneDisplacement(AInstruction.Ext);
+      case Size of
+        0: Memory(0, [$88], RAX, RBP, Offset, False);
+        1: Memory($66, [$89], RAX, RBP, Offset, False);
+        else Memory(0, [$89], RAX, RBP, Offset, False);
+      end;
+      Instruction($F3, [$0F, $6F], 0, VectorSlot(SLOT_VALUES), False);
+      StoreVector(AInstruction.Rd, 0);
+    end;
+  end;
+end;
+
 procedure TTopazAsmX64.VectorEmit(const AInstruction: TTopazAsmInstruction);
 var
   Value: Int64;
 begin
+  if NewVector(AInstruction) then begin
+    SimdEmit(AInstruction);
+    exit;
+  end;
   case AInstruction.Op of
     aoLdr: LoadElement(AInstruction);
     aoStr: StoreElement(AInstruction);

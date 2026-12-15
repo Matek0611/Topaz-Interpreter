@@ -17,6 +17,8 @@ public class TopazConfigurable implements Configurable {
     private TextFieldWithBrowseButton interpreter;
     private TextFieldWithBrowseButton server;
     private TextFieldWithBrowseButton packages;
+    private TextFieldWithBrowseButton packageSet;
+    private TextFieldWithBrowseButton tpm;
     private ComboBox<String> language;
     private JSpinner indent;
     private JBCheckBox useServer;
@@ -34,6 +36,10 @@ public class TopazConfigurable implements Configurable {
         server.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFileDescriptor());
         packages = new TextFieldWithBrowseButton();
         packages.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFolderDescriptor());
+        packageSet = new TextFieldWithBrowseButton();
+        packageSet.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFileOrFolderDescriptor());
+        tpm = new TextFieldWithBrowseButton();
+        tpm.addBrowseFolderListener(null, FileChooserDescriptorFactory.createSingleFileDescriptor());
         language = new ComboBox<>(new String[]{"en", "pl", "auto"});
         indent = new JSpinner(new SpinnerNumberModel(2, 1, 8, 1));
         useServer = new JBCheckBox("Use the Topaz language server");
@@ -46,6 +52,8 @@ public class TopazConfigurable implements Configurable {
                 .addLabeledComponent("Interpreter (topaz):", interpreter)
                 .addLabeledComponent("Language server (topaz-lsp):", server)
                 .addLabeledComponent("Packages directory:", packages)
+                .addLabeledComponent("Package set (.zip or folder):", packageSet)
+                .addLabeledComponent("Package manager (tpm.tpz):", tpm)
                 .addComponent(hint)
                 .addLabeledComponent("Message language:", language)
                 .addLabeledComponent("Indent width for formatting:", indent)
@@ -60,6 +68,8 @@ public class TopazConfigurable implements Configurable {
         return !interpreter.getText().equals(data.interpreterPath)
                 || !server.getText().equals(data.serverPath)
                 || !packages.getText().equals(data.packagesPath)
+                || !packageSet.getText().equals(data.packageSet)
+                || !tpm.getText().equals(data.tpmPath)
                 || !data.messageLanguage.equals(language.getSelectedItem())
                 || data.indentWidth != (Integer) indent.getValue()
                 || data.useLanguageServer != useServer.isSelected();
@@ -71,6 +81,8 @@ public class TopazConfigurable implements Configurable {
         data.interpreterPath = interpreter.getText().trim();
         data.serverPath = server.getText().trim();
         data.packagesPath = packages.getText().trim();
+        data.packageSet = packageSet.getText().trim();
+        data.tpmPath = tpm.getText().trim();
         data.messageLanguage = String.valueOf(language.getSelectedItem());
         data.indentWidth = (Integer) indent.getValue();
         data.useLanguageServer = useServer.isSelected();
@@ -83,6 +95,8 @@ public class TopazConfigurable implements Configurable {
         interpreter.setText(data.interpreterPath);
         server.setText(data.serverPath);
         packages.setText(data.packagesPath);
+        packageSet.setText(data.packageSet);
+        tpm.setText(data.tpmPath);
         language.setSelectedItem(data.messageLanguage);
         indent.setValue(data.indentWidth);
         useServer.setSelected(data.useLanguageServer);

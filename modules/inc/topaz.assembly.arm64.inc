@@ -81,6 +81,9 @@ type
     procedure ArrayLength(const AInstruction: TTopazAsmInstruction);
     procedure VectorArithmetic(const AInstruction: TTopazAsmInstruction);
     procedure VectorEmit(const AInstruction: TTopazAsmInstruction);
+    procedure SimdLoad(const AInstruction: TTopazAsmInstruction);
+    procedure SimdStore(const AInstruction: TTopazAsmInstruction);
+    procedure SimdEmit(const AInstruction: TTopazAsmInstruction);
   protected
     procedure Prologue; override;
     procedure Epilogue; override;
@@ -534,11 +537,278 @@ begin
   CommitVector(AInstruction.Rd, 2);
 end;
 
+procedure TTopazAsmARM64.SimdLoad(const AInstruction: TTopazAsmInstruction);
+var
+  Lanes, I: Integer;
+begin
+  Address(AInstruction);
+  Lanes := LaneCount(AInstruction.Typ);
+  for I := 0 to Lanes - 1 do begin
+    Lane(I);
+    AddFail(Forward_($54000000 or COND_HS));
+    Element(2);
+    case AInstruction.Typ of
+      atV4S: begin
+        Pair($FD400000, 0, 1);
+        Pair($1E624000, 0, 0);
+        Word_($BD0003E0 or (UInt32(2 * SLOT_VALUES + I) shl 10));
+      end;
+      atV8H: begin
+        Pair($F9400000, 3, 1);
+        Word_($790003E0 or (UInt32(4 * SLOT_VALUES + I) shl 10) or 3);
+      end;
+      else begin
+        Pair($F9400000, 3, 1);
+        Word_($390003E0 or (UInt32(8 * SLOT_VALUES + I) shl 10) or 3);
+      end;
+    end;
+  end;
+  LoadSlotVector(0, SLOT_VALUES);
+  CommitVector(AInstruction.Rd, 0);
+end;
+
+procedure TTopazAsmARM64.SimdStore(const AInstruction: TTopazAsmInstruction);
+var
+  Lanes, I, From: Integer;
+  Skip: SizeInt;
+begin
+  MoveConstant(3, 1, False);
+  StoreSlot(3, SLOT_DIRTY);
+  Lanes := LaneCount(AInstruction.Typ);
+  From := VectorValue(AInstruction.Rd, 0);
+  StoreSlotVector(From, SLOT_VALUES);
+  Address(AInstruction);
+  for I := 0 to Lanes - 1 do begin
+    Lane(I);
+    Skip := Forward_($54000000 or COND_HS);
+    Element(2);
+    case AInstruction.Typ of
+      atV4S: begin
+        Word_($BD4003E0 or (UInt32(2 * SLOT_VALUES + I) shl 10));
+        Pair($1E22C000, 0, 0);
+        Pair($FD000000, 0, 1);
+      end;
+      atV8H: begin
+        Word_($798003E0 or (UInt32(4 * SLOT_VALUES + I) shl 10) or 3);
+        Pair($F9000000, 3, 1);
+      end;
+      else begin
+        Word_($398003E0 or (UInt32(8 * SLOT_VALUES + I) shl 10) or 3);
+        Pair($F9000000, 3, 1);
+      end;
+    end;
+    Land(Skip);
+  end;
+end;
+
+procedure TTopazAsmARM64.SimdEmit(const AInstruction: TTopazAsmInstruction);
+var
+  Typ: TTopazAsmType;
+  Size, Count, Escape, From: Integer;
+  SizeBits, Immediate: UInt32;
+  Value_: Int64;
+  Number: Double;
+  Narrow: Single;
+  Pattern: UInt32;
+  Left, Right: Integer;
+
+  procedure Three(ABase: UInt32; ASized: Boolean);
+  begin
+    Left := VectorValue(AInstruction.Ra, 0);
+    Right := VectorValue(AInstruction.Rb, 1);
+    if ASized then
+      ABase := ABase or SizeBits;
+    Triple(ABase, 2, Left, Right, False);
+    CommitVector(AInstruction.Rd, 2);
+  end;
+
+  procedure Two(ABase: UInt32; ASized: Boolean);
+  begin
+    Left := VectorValue(AInstruction.Ra, 0);
+    if ASized then
+      ABase := ABase or SizeBits;
+    Pair(ABase, 2, Left);
+    CommitVector(AInstruction.Rd, 2);
+  end;
+
+  function LaneCode(ALane: Integer): UInt32;
+  begin
+    case Size of
+      0: Result := UInt32((ALane shl 1) or 1);
+      1: Result := UInt32((ALane shl 2) or 2);
+      else Result := UInt32((ALane shl 3) or 4);
+    end;
+  end;
+
+begin
+  Typ := AInstruction.Typ;
+  case Typ of
+    atV16B: Size := 0;
+    atV8H: Size := 1;
+    else Size := 2;
+  end;
+  SizeBits := UInt32(Size) shl 22;
+  case AInstruction.Op of
+    aoLdr: SimdLoad(AInstruction);
+    aoStr: SimdStore(AInstruction);
+    aoMovi: begin
+      if Typ = atV4S then begin
+        Literal(AInstruction.Rb, atD, Value_);
+        Number := PDouble(@Value_)^;
+        Narrow := Number;
+        Pattern := PUInt32(@Narrow)^;
+      end else begin
+        Literal(AInstruction.Rb, atW, Value_);
+        case Size of
+          0: Pattern := UInt32(Value_ and $FF) * $01010101;
+          1: Pattern := UInt32(Value_ and $FFFF) * $10001;
+          else Pattern := UInt32(Value_ and $FFFFFFFF);
+        end;
+      end;
+      MoveConstant(3, Int32(Pattern), False);
+      Pair($4E040C00, 0, 3);
+      CommitVector(AInstruction.Rd, 0);
+    end;
+    aoDup: begin
+      if AInstruction.Ext = 0 then begin
+        From := Value(IntReg(AInstruction.Ra), 3, False);
+        Pair($4E000C00 or (LaneCode(0) shl 16), 0, From);
+        CommitVector(AInstruction.Rd, 0);
+      end else begin
+        Left := VectorValue(AInstruction.Ra, 0);
+        Pair($4E000400 or (LaneCode(AInstruction.Ext - 1) shl 16), 2, Left);
+        CommitVector(AInstruction.Rd, 2);
+      end;
+    end;
+    aoAdd: Three($4E208400, True);
+    aoSub: Three($6E208400, True);
+    aoMul: Three($4E209C00, True);
+    aoAnd: Three($4E201C00, False);
+    aoOrr: Three($4EA01C00, False);
+    aoEor: Three($6E201C00, False);
+    aoBic: Three($4E601C00, False);
+    aoSqadd: Three($4E200C00, True);
+    aoUqadd: Three($6E200C00, True);
+    aoSqsub: Three($4E202C00, True);
+    aoUqsub: Three($6E202C00, True);
+    aoSmax: Three($4E206400, True);
+    aoSmin: Three($4E206C00, True);
+    aoUmax: Three($6E206400, True);
+    aoUmin: Three($6E206C00, True);
+    aoCmeq: Three($6E208C00, True);
+    aoCmgt: Three($4E203400, True);
+    aoCmge: Three($4E203C00, True);
+    aoCmhi: Three($6E203400, True);
+    aoCmhs: Three($6E203C00, True);
+    aoZip1: Three($4E003800, True);
+    aoZip2: Three($4E007800, True);
+    aoBsl: begin
+      Left := VectorValue(AInstruction.Ra, 0);
+      Right := VectorValue(AInstruction.Rb, 1);
+      LoadVector(2, AInstruction.Rd);
+      Triple($6E601C00, 2, Left, Right, False);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoMvn: Two($6E205800, False);
+    aoNeg: Two($6E20B800, True);
+    aoAbs: Two($4E20B800, True);
+    aoLsl, aoLsr, aoAsr: begin
+      Literal(AInstruction.Rb, atW, Value_);
+      Count := Value_;
+      Escape := 8 shl Size;
+      Left := VectorValue(AInstruction.Ra, 0);
+      if (Count = 0) and (AInstruction.Op <> aoLsl) then
+        Triple($4EA01C00, 2, Left, Left, False)
+      else begin
+        case AInstruction.Op of
+          aoLsl: begin
+            Immediate := UInt32(Escape + Count);
+            Pair($4F005400 or (Immediate shl 16), 2, Left);
+          end;
+          aoLsr: begin
+            Immediate := UInt32(2 * Escape - Count);
+            Pair($6F000400 or (Immediate shl 16), 2, Left);
+          end;
+          else begin
+            Immediate := UInt32(2 * Escape - Count);
+            Pair($4F000400 or (Immediate shl 16), 2, Left);
+          end;
+        end;
+      end;
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoFadd: Three($4E20D400, False);
+    aoFsub: Three($4EA0D400, False);
+    aoFmul: Three($6E20DC00, False);
+    aoFdiv: Three($6E20FC00, False);
+    aoFmin: begin
+      Left := VectorValue(AInstruction.Ra, 0);
+      Right := VectorValue(AInstruction.Rb, 1);
+      Triple($6EA0E400, 2, Left, Right, False);
+      Triple($6E601C00, 2, Right, Left, False);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoFmax: begin
+      Left := VectorValue(AInstruction.Ra, 0);
+      Right := VectorValue(AInstruction.Rb, 1);
+      Triple($6EA0E400, 2, Right, Left, False);
+      Triple($6E601C00, 2, Right, Left, False);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoFmadd: begin
+      Left := VectorValue(AInstruction.Ra, 0);
+      Right := VectorValue(AInstruction.Rb, 1);
+      Triple($6E20DC00, 2, Left, Right, False);
+      Triple($4E20D400, 2, 2, VectorValue(AInstruction.Ext, 3), False);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoFsqrt: Two($6EA1F800, False);
+    aoFrintn: Two($4E218800, False);
+    aoFrintm: Two($4E219800, False);
+    aoFrintp: Two($4EA18800, False);
+    aoFrintz: Two($4EA19800, False);
+    aoFcmeq: Three($4E20E400, False);
+    aoFcmge: Three($6E20E400, False);
+    aoFcmgt: Three($6EA0E400, False);
+    aoScvtf: Two($4E21D800, False);
+    aoSxtl, aoUxtl: begin
+      case Typ of
+        atV8H: Immediate := $0F08A400;
+        atV4I: Immediate := $0F10A400;
+        else Immediate := $0F20A400;
+      end;
+      if AInstruction.Op = aoUxtl then
+        Immediate := Immediate or $20000000;
+      Left := VectorValue(AInstruction.Ra, 0);
+      Pair(Immediate, 2, Left);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+    aoUmov, aoSmov: begin
+      Left := VectorValue(AInstruction.Ra, 0);
+      if (AInstruction.Op = aoSmov) and (Size < 2) then
+        Pair($0E002C00 or (LaneCode(AInstruction.Ext) shl 16), 3, Left)
+      else
+        Pair($0E003C00 or (LaneCode(AInstruction.Ext) shl 16), 3, Left);
+      Commit(IntReg(AInstruction.Rd), 3, False);
+    end;
+    aoIns: begin
+      LoadVector(2, AInstruction.Rd);
+      From := Value(IntReg(AInstruction.Ra), 3, False);
+      Pair($4E001C00 or (LaneCode(AInstruction.Ext) shl 16), 2, From);
+      CommitVector(AInstruction.Rd, 2);
+    end;
+  end;
+end;
+
 procedure TTopazAsmARM64.VectorEmit(const AInstruction: TTopazAsmInstruction);
 var
   Number: Int64;
   From: Integer;
 begin
+  if NewVector(AInstruction) then begin
+    SimdEmit(AInstruction);
+    exit;
+  end;
   case AInstruction.Op of
     aoLdr: LoadElement(AInstruction);
     aoStr: StoreElement(AInstruction);

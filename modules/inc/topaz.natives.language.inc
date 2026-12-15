@@ -11,7 +11,7 @@ type
 
   TLTok = record
     Line, Col, EndLine, EndCol: Integer;
-    Kind: Char;
+    Kind, AsmKind: Char;
     Text, Low: UnicodeString;
     Raw: TTopazSourceTokenKind;
   end;
@@ -408,6 +408,7 @@ begin
 end;
 
 threadvar
+  LangAsmFirst, LangAsmLast, LangAsmHead: array of Integer;
   LangCacheText: UnicodeString;
   LangCacheToks: TLToks;
   LangSymsList: TList;
@@ -1107,6 +1108,639 @@ threadvar
   LangCacheDefines: TLDefines;
   LangCacheRefs: TLRefs;
 
+function LangAsmEnd(const AText: UnicodeString; AFrom: SizeInt): SizeInt;
+var
+  I, Depth: SizeInt;
+  LineStart: Boolean;
+  Quote: System.WideChar;
+begin
+  Depth := 0;
+  Quote := #0;
+  LineStart := True;
+  I := AFrom;
+  while I <= Length(AText) do begin
+    if LineStart and (Depth = 0) and not (AText[I] in [#9, #32, #13, #10]) then begin
+      if (I + 2 <= Length(AText)) and (LowerCase(Copy(AText, I, 3)) = 'end') and
+        ((I + 3 > Length(AText)) or not LangIsIdent(AText[I + 3])) then
+        exit(I);
+      LineStart := False;
+    end;
+    if Quote <> #0 then begin
+      if (AText[I] = Quote) or (AText[I] = #10) then
+        Quote := #0;
+    end else if (AText[I] = '''') or (AText[I] = '"') then
+      Quote := AText[I]
+    else if AText[I] = '{' then
+      Inc(Depth)
+    else if (AText[I] = '}') and (Depth > 0) then
+      Dec(Depth);
+    if AText[I] = #10 then
+      LineStart := True;
+    Inc(I);
+  end;
+  Result := Length(AText) + 1;
+end;
+
+function LangAsmInside(ALine: Integer): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := False;
+  for I := 0 to High(LangAsmFirst) do
+    if (ALine > LangAsmFirst[I]) and (ALine < LangAsmLast[I]) then
+      exit(True);
+end;
+
+function LangAsmRetokenize(const AText: UnicodeString; const AToks: TLToks): TLToks;
+var
+  Starts: array of SizeInt;
+  Count, I, N, Body, Stop, Depth, Line, PendingLine, HeadLine: SizeInt;
+  Pending: Boolean;
+
+  function Offset(const AToken: TLTok): SizeInt;
+  begin
+    if AToken.Line < Length(Starts) then
+      Result := Starts[AToken.Line] + AToken.Col
+    else
+      Result := Length(AText) + 1;
+  end;
+
+  procedure Put(const AToken: TLTok);
+  begin
+    if Count = Length(Result) then
+      SetLength(Result, Count * 2 + 64);
+    Result[Count] := AToken;
+    Inc(Count);
+  end;
+
+  procedure Emit(AFrom, ATo, ALine: SizeInt; AKind, AAsm: Char; ARaw: TTopazSourceTokenKind);
+  var
+    Token: TLTok;
+    Cur: SizeInt;
+  begin
+    Token := Default(TLTok);
+    Token.Kind := AKind;
+    Token.AsmKind := AAsm;
+    Token.Raw := ARaw;
+    Token.Text := Copy(AText, AFrom, ATo - AFrom);
+    Token.Low := LowerCase(Token.Text);
+    Token.Line := ALine;
+    Token.Col := AFrom - Starts[ALine];
+    Token.EndLine := ALine;
+    Token.EndCol := Token.Col + Length(Token.Text) - 1;
+    for Cur := 1 to Length(Token.Text) do
+      if (Token.Text[Cur] = #10) or ((Token.Text[Cur] = #13) and ((Cur = Length(Token.Text)) or
+        (Token.Text[Cur + 1] <> #10))) then begin
+        Inc(Token.EndLine);
+        Token.EndCol := Length(Token.Text) - Cur - 1;
+      end;
+    Put(Token);
+  end;
+
+  procedure Scan(AFrom, ATo, AStartLine: SizeInt);
+  var
+    P, Q, Cur, Words, Commas, Brackets, BrComma, Seg, K: SizeInt;
+    Op, Word: UnicodeString;
+    C: System.WideChar;
+    Cls: Char;
+  begin
+    P := AFrom;
+    Cur := AStartLine;
+    Words := 0;
+    Commas := 0;
+    Brackets := 0;
+    BrComma := 0;
+    Op := '';
+    while P < ATo do begin
+      C := AText[P];
+      if C = #10 then begin
+        Inc(Cur);
+        Words := 0;
+        Commas := 0;
+        Brackets := 0;
+        Op := '';
+        Inc(P);
+      end else if C <= ' ' then
+        Inc(P)
+      else if C = '{' then begin
+        Q := P;
+        while (Q < ATo) and (AText[Q] <> '}') do
+          Inc(Q);
+        if Q < ATo then
+          Inc(Q);
+        Emit(P, Q, Cur, 'c', #0, stkComment);
+        while P < Q do begin
+          if AText[P] = #10 then
+            Inc(Cur);
+          Inc(P);
+        end;
+      end else if (C = '/') and (P + 1 < ATo) and (AText[P + 1] = '/') then begin
+        Q := P;
+        while (Q < ATo) and (AText[Q] <> #10) and (AText[Q] <> #13) do
+          Inc(Q);
+        Emit(P, Q, Cur, 'c', #0, stkComment);
+        P := Q;
+      end else if (C = '''') or (C = '"') then begin
+        Q := P + 1;
+        while (Q < ATo) and (AText[Q] <> #10) and (AText[Q] <> #13) do begin
+          if (C = '"') and (AText[Q] = '\') and (Q + 1 < ATo) and (AText[Q + 1] <> #10) then
+            Inc(Q, 2)
+          else if AText[Q] = C then
+            break
+          else
+            Inc(Q);
+        end;
+        if (Q < ATo) and (AText[Q] = C) then
+          Inc(Q);
+        Emit(P, Q, Cur, 's', #0, stkString);
+        P := Q;
+      end else if C = '#' then begin
+        Q := P + 1;
+        if (Q < ATo) and ((AText[Q] = '-') or (AText[Q] = '+')) then
+          Inc(Q);
+        while (Q < ATo) and (LangIsIdent(AText[Q]) or (AText[Q] = '.')) do
+          Inc(Q);
+        Emit(P, Q, Cur, 'n', #0, stkInteger);
+        P := Q;
+        Inc(Words);
+      end else if LangIsIdent(C) then begin
+        Q := P;
+        while (Q < ATo) and (LangIsIdent(AText[Q]) or (AText[Q] = '.')) do
+          Inc(Q);
+        Word := Copy(AText, P, Q - P);
+        if (C >= '0') and (C <= '9') then
+          Emit(P, Q, Cur, 'n', #0, stkInteger)
+        else begin
+          Cls := TopazAsmWordClass(Word);
+          if (Q < ATo) and (AText[Q] = ':') and (Words = 0) then begin
+            Emit(P, Q, Cur, 'a', 'd', stkEOF);
+            Inc(Q);
+            Words := 0;
+            Op := '';
+            P := Q;
+            continue;
+          end else if (Words = 0) and (Cls = 'm') then begin
+            Emit(P, Q, Cur, 'a', 'm', stkEOF);
+            Op := LowerCase(Word);
+          end else if (Brackets > 0) and (BrComma = 0) and not ((Cls = 'r') and (LowerCase(Word[1]) = 'o')) then begin
+            Seg := P;
+            for K := P to Q do
+              if (K = Q) or (AText[K] = '.') then begin
+                Emit(Seg, K, Cur, 'i', 'v', stkIdentifier);
+                if K < Q then
+                  Emit(K, K + 1, Cur, 'p', #0, stkDot);
+                Seg := K + 1;
+              end;
+          end else if (Brackets > 0) and (Cls <> 'r') then
+            Emit(P, Q, Cur, 'i', 'v', stkIdentifier)
+          else if Cls = 'r' then
+            Emit(P, Q, Cur, 'a', 'r', stkEOF)
+          else if ((Op = 'cast') or (Op = 'new')) and (Commas = 1) then
+            Emit(P, Q, Cur, 'a', 't', stkEOF)
+          else
+            Emit(P, Q, Cur, 'a', 'l', stkEOF);
+        end;
+        Inc(Words);
+        P := Q;
+      end else begin
+        if C = '[' then begin
+          Inc(Brackets);
+          BrComma := 0;
+          Emit(P, P + 1, Cur, 'a', 'p', stkEOF);
+        end else if C = ']' then begin
+          if Brackets > 0 then
+            Dec(Brackets);
+          Emit(P, P + 1, Cur, 'a', 'p', stkEOF);
+        end else if C = ',' then begin
+          Inc(Commas);
+          Inc(BrComma);
+        end;
+        Inc(P);
+      end;
+    end;
+    Line := Cur;
+  end;
+
+begin
+  Result := nil;
+  SetLength(LangAsmFirst, 0);
+  SetLength(LangAsmLast, 0);
+  SetLength(LangAsmHead, 0);
+  I := 0;
+  while I <= High(AToks) do
+    if (AToks[I].Raw = stkAsm) or ((AToks[I].Text = '@') and (I < High(AToks)) and
+      (AToks[I + 1].Low = 'assembly')) then
+      break
+    else
+      Inc(I);
+  if I > High(AToks) then
+    exit(AToks);
+  SetLength(Starts, 1);
+  Starts[0] := 1;
+  for N := 1 to Length(AText) do
+    if AText[N] = #10 then begin
+      SetLength(Starts, Length(Starts) + 1);
+      Starts[High(Starts)] := N + 1;
+    end;
+  Count := 0;
+  Pending := False;
+  PendingLine := 0;
+  HeadLine := -1;
+  Depth := 0;
+  I := 0;
+  while I <= High(AToks) do begin
+    Put(AToks[I]);
+    Body := 0;
+    if (AToks[I].Raw = stkAsm) and (AToks[I].AsmKind = #0) then begin
+      HeadLine := -1;
+      Body := Offset(AToks[I]) + Length(AToks[I].Text);
+    end else if (AToks[I].Text = '@') and (I < High(AToks)) and (AToks[I + 1].Low = 'assembly') then begin
+      Pending := True;
+      PendingLine := AToks[I].Line;
+      Depth := 0;
+    end else if Pending then begin
+      if AToks[I].Text = '(' then
+        Inc(Depth)
+      else if AToks[I].Text = ')' then
+        Dec(Depth)
+      else if (AToks[I].Text = ';') and (Depth <= 0) then begin
+        Pending := False;
+        HeadLine := PendingLine;
+        Body := Offset(AToks[I]) + 1;
+      end;
+    end;
+    if (Body > 0) and (Body <= Length(AText) + 1) then begin
+      Stop := LangAsmEnd(AText, Body);
+      Line := AToks[I].Line;
+      N := AToks[I].EndLine;
+      while (I < High(AToks)) and (Offset(AToks[I + 1]) < Stop) do
+        Inc(I);
+      Scan(Body, Stop, N);
+      SetLength(LangAsmFirst, Length(LangAsmFirst) + 1);
+      SetLength(LangAsmLast, Length(LangAsmLast) + 1);
+      SetLength(LangAsmHead, Length(LangAsmHead) + 1);
+      LangAsmFirst[High(LangAsmFirst)] := N;
+      LangAsmLast[High(LangAsmLast)] := Line;
+      LangAsmHead[High(LangAsmHead)] := HeadLine;
+    end;
+    Inc(I);
+  end;
+  SetLength(Result, Count);
+end;
+
+function LangItem(const AKind, ALabel, ADetail, ADoc, AInsert: UnicodeString): UnicodeString; forward;
+
+function LangAsmRegion(ALine: Integer): SizeInt;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  for I := 0 to High(LangAsmFirst) do
+    if (ALine > LangAsmFirst[I]) and (ALine < LangAsmLast[I]) then
+      exit(I);
+end;
+
+function LangAsmTokenAt(const AToks: TLToks; ALine, ACol: Integer): SizeInt;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  for I := 0 to High(AToks) do
+    if (AToks[I].AsmKind <> #0) and (AToks[I].Line = ALine) and (AToks[I].Col <= ACol) and
+      (AToks[I].EndCol >= ACol) then
+      exit(I);
+end;
+
+function LangAsmLabel(const AToks: TLToks; const AName: UnicodeString; ARegion: SizeInt): SizeInt;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  if ARegion < 0 then
+    exit;
+  for I := 0 to High(AToks) do
+    if (AToks[I].AsmKind = 'd') and (AToks[I].Low = AName) and (AToks[I].Line > LangAsmFirst[ARegion]) and
+      (AToks[I].Line < LangAsmLast[ARegion]) then
+      exit(I);
+end;
+
+type
+
+  { TLAsmParam }
+
+  TLAsmParam = record
+    Name, TypeName, Reg: UnicodeString;
+    Line, Col: Integer;
+  end;
+  TLAsmParams = array of TLAsmParam;
+
+function LangAsmRegFile(const AReg: UnicodeString; out ANumber: Integer): Char;
+var
+  Word: UnicodeString;
+begin
+  Result := #0;
+  ANumber := -1;
+  Word := LowerCase(AReg);
+  if (Length(Word) < 2) or (Length(Word) > 3) then
+    exit;
+  ANumber := StrToIntDef(string(Copy(Word, 2, 2)), -1);
+  if ANumber < 0 then
+    exit;
+  case Word[1] of
+    'w', 'x': Result := 'i';
+    's', 'd': Result := 'f';
+    'o': Result := 'o';
+  end;
+end;
+
+function LangAsmSameRegister(const AFirst, ASecond: UnicodeString): Boolean;
+var
+  A, B: Integer;
+begin
+  Result := (LangAsmRegFile(AFirst, A) <> #0) and (LangAsmRegFile(AFirst, A) = LangAsmRegFile(ASecond, B)) and
+    (A = B);
+end;
+
+function LangAsmParams(const AToks: TLToks; ARegion: SizeInt; out AResultReg, AResultType: UnicodeString): TLAsmParams;
+var
+  I, J, Depth, TypeDepth, K: SizeInt;
+  Names: array of SizeInt;
+  TypeText: UnicodeString;
+  InType: Boolean;
+  Ints, Floats, Objects: Integer;
+
+  procedure Flush;
+  var
+    N: SizeInt;
+    Entry: TLAsmParam;
+  begin
+    for N := 0 to High(Names) do begin
+      Entry.Name := AToks[Names[N]].Text;
+      Entry.TypeName := TypeText;
+      Entry.Reg := TopazAsmParamRegister(TypeText, Ints, Floats, Objects);
+      Entry.Line := AToks[Names[N]].Line;
+      Entry.Col := AToks[Names[N]].Col;
+      SetLength(Result, Length(Result) + 1);
+      Result[High(Result)] := Entry;
+    end;
+    SetLength(Names, 0);
+    InType := False;
+    TypeText := '';
+  end;
+
+begin
+  Result := nil;
+  AResultReg := '';
+  AResultType := '';
+  if (ARegion < 0) or (LangAsmHead[ARegion] < 0) then
+    exit;
+  Ints := 0;
+  Floats := 0;
+  Objects := 0;
+  Names := nil;
+  InType := False;
+  TypeText := '';
+  I := 0;
+  while (I <= High(AToks)) and (AToks[I].Line < LangAsmHead[ARegion]) do
+    Inc(I);
+  while (I <= High(AToks)) and (AToks[I].Line <= LangAsmFirst[ARegion]) and not ((AToks[I].Low = 'function') or
+    (AToks[I].Low = 'generator') or (AToks[I].Low = 'method')) do
+    Inc(I);
+  if (I + 2 > High(AToks)) or (AToks[I].Line > LangAsmFirst[ARegion]) or (AToks[I + 2].Text <> '(') then
+    exit;
+  J := I + 3;
+  Depth := 1;
+  TypeDepth := 1;
+  while (J <= High(AToks)) and (AToks[J].Line <= LangAsmFirst[ARegion]) do begin
+    if AToks[J].Kind in ['c', 'd'] then begin
+      Inc(J);
+      continue;
+    end;
+    if AToks[J].Text = '(' then
+      Inc(Depth)
+    else if AToks[J].Text = ')' then begin
+      Dec(Depth);
+      if Depth = 0 then begin
+        if InType then
+          Flush;
+        break;
+      end;
+    end else if (AToks[J].Text = ':') and not InType then begin
+      InType := True;
+      TypeText := '';
+      TypeDepth := Depth;
+    end else if (AToks[J].Text = ',') and InType and (Depth = TypeDepth) then
+      Flush
+    else if InType then begin
+      if TypeText = '' then
+        TypeText := AToks[J].Text;
+    end else if (AToks[J].Kind = 'i') and (AToks[J].Low <> 'const') and (AToks[J].Low <> 'var') and
+      (AToks[J].Low <> 'out') then begin
+      K := Length(Names);
+      SetLength(Names, K + 1);
+      Names[K] := J;
+    end;
+    Inc(J);
+  end;
+  Inc(J);
+  if (J + 1 <= High(AToks)) and (AToks[J].Text = ':') then begin
+    AResultType := AToks[J + 1].Text;
+    Ints := 0;
+    Floats := 0;
+    Objects := 0;
+    AResultReg := TopazAsmParamRegister(AResultType, Ints, Floats, Objects);
+  end;
+end;
+
+function LangAsmParamOf(const AParams: TLAsmParams; const AReg: UnicodeString): SizeInt;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  for I := 0 to High(AParams) do
+    if LangAsmSameRegister(AParams[I].Reg, AReg) then
+      exit(I);
+end;
+
+function LangAsmFunctionRegion(AFuncLine: Integer): SizeInt;
+var
+  I: SizeInt;
+begin
+  Result := -1;
+  for I := 0 to High(LangAsmFirst) do
+    if (LangAsmHead[I] >= 0) and (AFuncLine >= LangAsmHead[I]) and (AFuncLine <= LangAsmFirst[I]) then
+      exit(I);
+end;
+
+function LangAsmParamUsed(const AToks: TLToks; AFuncLine: Integer; const AName: UnicodeString): Boolean;
+var
+  Region: SizeInt;
+  Params: TLAsmParams;
+  Index: SizeInt;
+  ResultReg, ResultType: UnicodeString;
+  I: SizeInt;
+begin
+  Result := False;
+  Region := LangAsmFunctionRegion(AFuncLine);
+  if Region < 0 then
+    exit;
+  Params := LangAsmParams(AToks, Region, ResultReg, ResultType);
+  Index := -1;
+  for I := 0 to High(Params) do
+    if LowerCase(Params[I].Name) = LowerCase(AName) then
+      Index := I;
+  if Index < 0 then
+    exit;
+  for I := 0 to High(AToks) do
+    if (AToks[I].AsmKind = 'r') and (AToks[I].Line > LangAsmFirst[Region]) and (AToks[I].Line < LangAsmLast[Region]) and
+      LangAsmSameRegister(Params[Index].Reg, AToks[I].Text) then
+      exit(True);
+end;
+
+function LangAsmWrites(const AOp: UnicodeString): Boolean;
+begin
+  case AOp of
+    'cmp', 'cmn', 'tst', 'fcmp', 'cbz', 'cbnz', 'push', 'str', 'yield', 'b', 'ret', 'dmb', 'cpy', 'set': Result := False;
+  else
+    Result := Copy(AOp, 1, 2) <> 'b.';
+  end;
+end;
+
+function LangAsmWrittenBefore(const AToks: TLToks; ARegion: SizeInt; const AReg: UnicodeString; AUntil: SizeInt): Boolean;
+var
+  I: SizeInt;
+  Op: UnicodeString;
+  Pending: Boolean;
+begin
+  Result := False;
+  Pending := False;
+  Op := '';
+  for I := 0 to AUntil - 1 do begin
+    if (AToks[I].Line <= LangAsmFirst[ARegion]) or (AToks[I].Line >= LangAsmLast[ARegion]) then
+      continue;
+    if AToks[I].AsmKind = 'm' then begin
+      if Pending then
+        exit(True);
+      Op := AToks[I].Low;
+    end else if (AToks[I].AsmKind = 'r') and (I > 0) and (AToks[I - 1].AsmKind = 'm') and LangAsmWrites(Op) and
+      LangAsmSameRegister(AToks[I].Text, AReg) then
+      Pending := True;
+  end;
+end;
+
+procedure LangAsmHints(const AToks: TLToks; AFrom, AUpto: Integer; AFound: TStringList);
+var
+  R, I, K: SizeInt;
+  Params: TLAsmParams;
+  Live: array of Boolean;
+  Dead: array of SizeInt;
+  ResultReg, ResultType, Op: UnicodeString;
+  Dest: Boolean;
+begin
+  for R := 0 to High(LangAsmFirst) do begin
+    if (LangAsmHead[R] < 0) or (LangAsmLast[R] < AFrom) or (LangAsmFirst[R] > AUpto) then
+      continue;
+    Params := LangAsmParams(AToks, R, ResultReg, ResultType);
+    if Length(Params) = 0 then
+      continue;
+    Live := nil;
+    SetLength(Live, Length(Params));
+    for K := 0 to High(Live) do
+      Live[K] := True;
+    Dead := nil;
+    Op := '';
+    for I := 0 to High(AToks) do begin
+      if (AToks[I].Line <= LangAsmFirst[R]) or (AToks[I].Line >= LangAsmLast[R]) then
+        continue;
+      if AToks[I].AsmKind = 'm' then begin
+        for K := 0 to High(Dead) do
+          Live[Dead[K]] := False;
+        Dead := nil;
+        Op := AToks[I].Low;
+      end else if AToks[I].AsmKind = 'r' then begin
+        K := LangAsmParamOf(Params, AToks[I].Text);
+        if K < 0 then
+          continue;
+        Dest := (I > 0) and (AToks[I - 1].AsmKind = 'm') and LangAsmWrites(Op);
+        if Dest then begin
+          SetLength(Dead, Length(Dead) + 1);
+          Dead[High(Dead)] := K;
+        end else if Live[K] and (AToks[I].Line >= AFrom) and (AToks[I].Line <= AUpto) then
+          AFound.Add(Format('%.7d:%.5d:', [AToks[I].Line, AToks[I].Col]) +
+            string(UTF8Encode(System.WideChar(AToks[I].Col + 1) + Copy(Params[K].Name, 1, 24))));
+      end;
+    end;
+  end;
+end;
+
+function LangText(const AKey: UnicodeString): UnicodeString; forward;
+function LangTextArgs(const AKey: UnicodeString; const AArgs: array of UnicodeString): UnicodeString; forward;
+
+function LangAsmDescribe(const AWord: UnicodeString): UnicodeString;
+var
+  Name, Key, Translated: UnicodeString;
+begin
+  Name := LowerCase(AWord);
+  Result := UnicodeString(TopazAsmDescribe(AWord));
+  if Result = '' then
+    exit;
+  if Copy(Name, 1, 2) = 'b.' then
+    Key := 'editor.asm.branch'
+  else if (Name = 'wzr') or (Name = 'xzr') then
+    Key := 'editor.asm.zero'
+  else if TopazAsmWordClass(Name) = 'r' then
+    Key := 'editor.asm.reg_' + Copy(Name, 1, 1)
+  else
+    Key := 'editor.asm.' + Name;
+  Translated := LangText(Key);
+  if Translated = Key then
+    exit;
+  if Copy(Name, 1, 2) = 'b.' then
+    Translated := UnicodeStringReplace(Translated, '{0}', Copy(Name, 3, 2), [rfReplaceAll]);
+  Result := Translated;
+end;
+
+procedure LangAsmAdd(AOut: TStringList; const AKind, ALabel, ADetail, ADoc, APrefix: UnicodeString);
+begin
+  if (APrefix = '') or (LowerCase(Copy(ALabel, 1, Length(APrefix))) = LowerCase(APrefix)) then
+    AOut.Add(UTF8Encode(LangItem(AKind, ALabel, ADetail, ADoc, ALabel)));
+end;
+
+procedure LangAsmRegisters(AOut: TStringList; const ALetters: UnicodeString; const APrefix: UnicodeString;
+  const AParams: TLAsmParams);
+var
+  Owner: SizeInt;
+  I, L: SizeInt;
+  Letter: UnicodeString;
+  Last: Integer;
+begin
+  for L := 1 to Length(ALetters) do begin
+    Letter := Copy(ALetters, L, 1);
+    Last := 30;
+    if (Letter = 's') or (Letter = 'd') or (Letter = 'v') then
+      Last := 31;
+    for I := 0 to Last do
+      if Letter = 'v' then begin
+        LangAsmAdd(AOut, 'const', 'v' + UnicodeString(IntToStr(I)) + '.4s', LangAsmDescribe('v0.4s'), '', APrefix);
+        LangAsmAdd(AOut, 'const', 'v' + UnicodeString(IntToStr(I)) + '.4i', LangAsmDescribe('v0.4s'), '', APrefix);
+        LangAsmAdd(AOut, 'const', 'v' + UnicodeString(IntToStr(I)) + '.2d', LangAsmDescribe('v0.4s'), '', APrefix);
+        LangAsmAdd(AOut, 'const', 'v' + UnicodeString(IntToStr(I)) + '.2l', LangAsmDescribe('v0.4s'), '', APrefix);
+      end else
+begin
+        Owner := LangAsmParamOf(AParams, Letter + UnicodeString(IntToStr(I)));
+        if Owner >= 0 then
+          LangAsmAdd(AOut, 'param', Letter + UnicodeString(IntToStr(I)), LangTextArgs('editor.asm.paramDetail', [AParams[Owner].Name,
+            AParams[Owner].TypeName]), LangAsmDescribe(Letter + '0'), APrefix)
+        else
+          LangAsmAdd(AOut, 'const', Letter + UnicodeString(IntToStr(I)), LangAsmDescribe(Letter + '0'), '', APrefix);
+      end;
+  end;
+  if (Pos('w', ALetters) > 0) or (Pos('x', ALetters) > 0) then begin
+    LangAsmAdd(AOut, 'const', 'wzr', LangAsmDescribe('wzr'), '', APrefix);
+    LangAsmAdd(AOut, 'const', 'xzr', LangAsmDescribe('xzr'), '', APrefix);
+  end;
+end;
+
 function LangLex(const AText: UnicodeString): TLToks;
 var
   Fresh: TLToks;
@@ -1126,6 +1760,7 @@ begin
     LangFell := False;
     Fresh := LangLexChunk(Clean, 0);
   end;
+  Fresh := LangAsmRetokenize(Clean, Fresh);
   LangDropDerived;
   LangCacheRaw := AText;
   LangCacheRegions := Regions;
@@ -3203,7 +3838,7 @@ procedure LangCheck(AVM: TTopazXVirtualMachine; const AToks: TLToks; ACount: Siz
 const
   Contextual: UnicodeString = ' overload override virtual reintroduce final sealed strict published protected readonly ' + 'await new super inherited otherwise default on with out step downto to core self result value nil true false ' + 'enum extension repeatable specialize globalthreadindex ';
   Declarators: UnicodeString = ' var const method function constructor destructor property event get set operator type as ' + 'generator feature component use label module package ';
-  Builtins: UnicodeString = ' native kernel varargs mapargs external inline deprecated experimental platform message ';
+  Builtins: UnicodeString = ' native kernel varargs mapargs external inline deprecated experimental platform message assembly ';
   Headers: UnicodeString = ' function method constructor destructor operator generator event task ';
 var
   Declared, Spots, Members, Wild, Index_, TypeNames: TStringList;
@@ -4060,6 +4695,8 @@ var
     if (Reads > 0) or not HasBody or InText(Name) or Bodyless(AFunc) then
       exit;
     if ASym.Kind = 'param' then begin
+      if LangAsmParamUsed(All, AFunc.Line, Name) then
+        exit;
       if (Assigned_ = 0) and (Name <> 'sender') and not Declared(AFunc, 'public') then
         Report(ASym.Line, ASym.Col, Length(ASym.Name), 'hint', LangTextArgs('editor.diag.unusedParam',
           [ASym.Name]));
@@ -4413,7 +5050,10 @@ begin
         LangLint(VM, Text, Found);
         Project := TTopazASTProject.Create;
         try
-          LangParseErrors(Project, Text, Path, Found);
+          if Path = '' then
+            LangParseErrors(Project, Text, LangDocumentPath(Text), Found)
+          else
+            LangParseErrors(Project, Text, Path, Found);
         finally
           Project.Free;
         end;
@@ -4421,6 +5061,7 @@ begin
         on E: Exception do
           Found.InsertObject(0, UTF8Encode(LangLintText(0, 0, 1, 'error', UnicodeString(E.Message))), nil);
       end;
+      Found.CustomSort(@LangCompareLint);
       InterlockedExchange(State, 2);
     end;
   finally
@@ -4444,17 +5085,25 @@ begin
     ReleaseLangJob;
 end;
 
-function LangSorted(AVM: TTopazVirtualMachineBase; AFound: TStringList): TTopazXObject;
+function LangPacked(AVM: TTopazVirtualMachineBase; AFound: TStringList; ALimit: Integer): TTopazXObject;
 var
   Items: array of UnicodeString;
-  I: Integer;
+  I, Count: Integer;
 begin
   Items := nil;
-  AFound.CustomSort(@LangCompareLint);
-  SetLength(Items, AFound.Count);
-  for I := 0 to AFound.Count - 1 do
+  Count := AFound.Count;
+  if (ALimit > 0) and (Count > ALimit) then
+    Count := ALimit;
+  SetLength(Items, Count);
+  for I := 0 to Count - 1 do
     Items[I] := UTF8Decode(AFound[I]);
   Result := SysStringArray(AVM, Items);
+end;
+
+function LangSorted(AVM: TTopazVirtualMachineBase; AFound: TStringList): TTopazXObject;
+begin
+  AFound.CustomSort(@LangCompareLint);
+  Result := LangPacked(AVM, AFound, 0);
 end;
 
 function LangDiagnostics(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -4512,8 +5161,6 @@ begin
   Path := '';
   if Length(AArguments) > 1 then
     Path := TextArg(AArguments, 1);
-  if Path = '' then
-    Path := LangDocumentPath(Text);
   if LangJob = nil then begin
     if not LangJobExitRegistered then begin
       AddExitProc(@ReleaseLangJob);
@@ -4525,7 +5172,7 @@ begin
     if (LangJob.Text = Text) and (LangJob.Path = Path) and (LangJob.VM = TTopazXVirtualMachine(
       AVM)) then begin
       LangJob.State := 0;
-      AResult := LangSorted(AVM, LangJob.Found);
+      AResult := LangPacked(AVM, LangJob.Found, 1000);
       LangJob.Found.Clear;
       LangJob.Text := '';
       exit;
@@ -4817,6 +5464,8 @@ function LangComplete(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectAr
 var
   Text, LineText, Prefix: UnicodeString;
   Line, Col, P, I, J: Integer;
+  AsmParams: TLAsmParams;
+  AsmResultReg, AsmResultType: UnicodeString;
   Syms, Members: TList;
   Out_: TStringList;
   Chain: TStringArray;
@@ -4825,7 +5474,9 @@ var
   Items: array of UnicodeString;
   Modules: TStringList;
   Seen: TStringList;
-  TypeName: UnicodeString;
+  TypeName, Head, Op, Kinds, Kind: UnicodeString;
+  K, Idx: Integer;
+  Toks: TLToks;
   MemberCtx: Boolean;
 
   function Humps(const ALabel: UnicodeString; AFrom, AAt: SizeInt): Boolean;
@@ -4892,6 +5543,96 @@ begin
   Seen := TStringList.Create;
   Syms := LangSymbols(LangLex(Text));
   try
+    if LangAsmInside(Line) then begin
+      Toks := LangLex(Text);
+      AsmParams := LangAsmParams(Toks, LangAsmRegion(Line), AsmResultReg, AsmResultType);
+      P := Col;
+      while (P > 0) and (LangIsIdent(LineText[P]) or (LineText[P] = '.')) do
+        Dec(P);
+      Prefix := Copy(LineText, P + 1, Col - P);
+      Head := Copy(LineText, 1, P);
+      J := 0;
+      K := 0;
+      for I := 1 to Length(Head) do
+        if Head[I] = '[' then begin
+          Inc(J);
+          K := 0;
+        end else if (Head[I] = ']') and (J > 0) then
+          Dec(J)
+        else if (Head[I] = ',') and (J > 0) then
+          Inc(K);
+      Head := Trim(Head);
+      Idx := Pos(':', Head);
+      if (Idx > 0) and (Pos('[', Copy(Head, 1, Idx)) = 0) then
+        Head := Trim(Copy(Head, Idx + 1, Length(Head)));
+      if Head = '' then begin
+        for Word in SplitString(UTF8Encode(TopazAsmMnemonics), ' ') do
+          LangAsmAdd(Out_, 'keyword', UTF8Decode(Word), UTF8Decode(Word) + ' ' + TopazAsmForm(UTF8Decode(Word), Kinds),
+            LangAsmDescribe(UTF8Decode(Word)), Prefix);
+      end else if J > 0 then begin
+        if K = 0 then begin
+          Owner := LangInnermost(Syms, Line, True);
+          for I := 0 to Syms.Count - 1 do begin
+            Sym := TLSym(Syms[I]);
+            if Sym.IsType or Sym.IsFunc or (Sym.Kind = 'module') or (Sym.Kind = 'enummember') then
+              continue;
+            if (Sym.Parent <> '') and ((Owner = nil) or (Sym.Parent <> Owner.Name) or
+              not LangIsLocalKind(Sym.Kind) or (Sym.Line > Line)) then
+              continue;
+            AddSym(Sym);
+          end;
+          LangAsmRegisters(Out_, 'o', Prefix, AsmParams);
+        end else
+          LangAsmRegisters(Out_, 'wx', Prefix, AsmParams);
+      end else begin
+        Idx := Pos(' ', Head);
+        if Idx = 0 then
+          Op := LowerCase(Head)
+        else
+          Op := LowerCase(Copy(Head, 1, Idx - 1));
+        TopazAsmForm(Op, Kinds);
+        K := 0;
+        for I := 1 to Length(Head) do
+          if Head[I] = ',' then
+            Inc(K);
+        Kind := 'A';
+        if K < Length(Kinds) then
+          Kind := Kinds[K + 1];
+        case Kind of
+          'R': LangAsmRegisters(Out_, 'wx', Prefix, AsmParams);
+          'F': LangAsmRegisters(Out_, 'sd', Prefix, AsmParams);
+          'O': LangAsmRegisters(Out_, 'o', Prefix, AsmParams);
+          'V': LangAsmRegisters(Out_, 'v', Prefix, AsmParams);
+          'L': begin
+            Idx := LangAsmRegion(Line);
+            for I := 0 to High(Toks) do
+              if (Toks[I].AsmKind = 'd') and (Idx >= 0) and (Toks[I].Line > LangAsmFirst[Idx]) and
+                (Toks[I].Line < LangAsmLast[Idx]) then
+                LangAsmAdd(Out_, 'function', Toks[I].Text, LangText('editor.asm.labelKind'), '', Prefix);
+          end;
+          'T': begin
+            for Word in SplitString(UTF8Encode(' Integer LongInteger Natural LongNatural Single Double Boolean Char String '), ' ') do
+              if Word <> '' then
+                LangAsmAdd(Out_, 'type', UTF8Decode(Word), LangText('editor.asm.typeKind'), '', Prefix);
+            for I := 0 to Syms.Count - 1 do
+              if TLSym(Syms[I]).IsType then
+                LangAsmAdd(Out_, 'type', TLSym(Syms[I]).Name, LangText('editor.asm.typeKind'), '', Prefix);
+          end;
+          'M': ;
+        else
+          LangAsmRegisters(Out_, 'wxsdo', Prefix, AsmParams);
+        end;
+        if (Op = 'bl') and (K >= 1) then
+          for I := 0 to Syms.Count - 1 do
+            if TLSym(Syms[I]).IsFunc and (TLSym(Syms[I]).Parent = '') then
+              AddSym(TLSym(Syms[I]));
+      end;
+      SetLength(Items, Out_.Count);
+      for I := 0 to Out_.Count - 1 do
+        Items[I] := UTF8Decode(Out_[I]);
+      AResult := SysStringArray(AVM, Items);
+      exit;
+    end;
     if MemberCtx then begin
       Chain := LangChainBefore(LineText, P - 1);
       if Length(Chain) > 0 then begin
@@ -6889,6 +7630,9 @@ var
   Func: TTopazXFunction;
   Bind, Decl: TLBinding;
   B: SizeInt;
+  Region: SizeInt;
+  Parameters: TLAsmParams;
+  ResultReg, ResultType, Note: UnicodeString;
 begin
   Result := True;
   LangArgs(AArguments, Text, Line, Col);
@@ -6898,6 +7642,48 @@ begin
     exit(True);
   LangInferFor(TTopazXVirtualMachine(AVM), Text, Line);
   Toks := LangLex(Text);
+  T := LangAsmTokenAt(Toks, Line, Col);
+  if (T >= 0) and (Toks[T].AsmKind in ['m', 'r']) then begin
+    Name := Toks[T].Text;
+    if Toks[T].AsmKind = 'm' then begin
+      TopazAsmForm(Name, NativeParams);
+      Name := Name + ' ' + TopazAsmForm(Toks[T].Text, NativeParams);
+    end;
+    if Toks[T].AsmKind = 'r' then begin
+      Region := LangAsmRegion(Line);
+      Parameters := LangAsmParams(Toks, Region, ResultReg, ResultType);
+      B := LangAsmParamOf(Parameters, Toks[T].Text);
+      if (B >= 0) and LangAsmWrittenBefore(Toks, Region, Toks[T].Text, T) then
+        B := -1;
+      Note := UnicodeString(LangAsmDescribe(Toks[T].Text));
+      if B >= 0 then begin
+        Note := LangTextArgs('editor.asm.paramNote', [Parameters[B].Name, Parameters[B].Reg]) + ' ' + Note;
+        if LangAsmSameRegister(ResultReg, Toks[T].Text) then
+          Note := Note + ' ' + LangText('editor.asm.resultToo');
+        AResult := SysStringArray(AVM, ['param', Parameters[B].Name + ': ' + Parameters[B].TypeName, Note, '']);
+        exit(True);
+      end;
+      if (ResultReg <> '') and LangAsmSameRegister(ResultReg, Toks[T].Text) then
+        Note := Note + ' ' + LangTextArgs('editor.asm.resultOf', [ResultType]);
+      AResult := SysStringArray(AVM, ['keyword', Trim(Name), Note, '']);
+      exit(True);
+    end;
+    AResult := SysStringArray(AVM, ['keyword', Trim(Name), UnicodeString(LangAsmDescribe(Toks[T].Text)), '']);
+    exit(True);
+  end;
+  if (T >= 0) and (Toks[T].AsmKind in ['l', 'd']) then begin
+    B := LangAsmLabel(Toks, Toks[T].Low, LangAsmRegion(Line));
+    if B >= 0 then
+      AResult := SysStringArray(AVM, ['function', Toks[T].Text + ':', LangTextArgs('editor.asm.labelAt',
+        [UnicodeString(IntToStr(Toks[B].Line + 1))]), ''])
+    else
+      AResult := SysStringArray(AVM, ['function', Toks[T].Text, LangText('editor.asm.callName'), '']);
+    exit(True);
+  end;
+  if (T >= 0) and (Toks[T].AsmKind = 't') then begin
+    AResult := SysStringArray(AVM, ['type', Toks[T].Text, LangText('editor.asm.typeNote'), '']);
+    exit(True);
+  end;
   T := LangTokenAt(Toks, Line, Col);
   Found := False;
   AResult := nil;
@@ -7072,6 +7858,40 @@ begin
   LangArgs(AArguments, Text, Line, Col);
   if LangAttributeSignature(TTopazXVirtualMachine(AVM), Text, Line, Col, AResult) then
     exit(True);
+  LangLex(Text);
+  if LangAsmInside(Line) then begin
+    LineText := LangLine(Text, Line);
+    if Col > Length(LineText) then
+      Col := Length(LineText);
+    Params := Trim(Copy(LineText, 1, Col));
+    Depth := Pos(':', Params);
+    if (Depth > 0) and (Pos('[', Copy(Params, 1, Depth)) = 0) then
+      Params := Trim(Copy(Params, Depth + 1, Length(Params)));
+    Depth := Pos(' ', Params);
+    if Depth > 0 then begin
+      Sig := LowerCase(Copy(Params, 1, Depth - 1));
+      Active := 0;
+      for I := Depth to Length(Params) do
+        if Params[I] = ',' then
+          Inc(Active);
+      Module := '';
+      Sig := Sig + ' ' + TopazAsmForm(Sig, Module);
+      Fields := SplitString(UTF8Encode(Trim(Copy(Sig, Pos(' ', Sig) + 1, Length(Sig)))), ',');
+      SetLength(Items, 2 + Length(Fields));
+      Items[0] := Trim(Sig);
+      Items[1] := UnicodeString(IntToStr(Active));
+      for I := 0 to High(Fields) do
+        Items[2 + I] := UTF8Decode(Trim(Fields[I]));
+      if Trim(Copy(Sig, Pos(' ', Sig) + 1, Length(Sig))) = '' then
+        SetLength(Items, 2);
+      if TopazAsmWordClass(Copy(Sig, 1, Pos(' ', Sig) - 1)) = 'm' then begin
+        AResult := SysStringArray(AVM, Items);
+        exit(True);
+      end;
+    end;
+    AResult := SysStringArray(AVM, []);
+    exit(True);
+  end;
   LangInferFor(TTopazXVirtualMachine(AVM), Text, Line);
   LineText := LangLine(Text, Line);
   if Col > Length(LineText) then
@@ -7223,6 +8043,15 @@ begin
   Result := True;
   LangArgs(AArguments, Text, Line, Col);
   Toks := LangLex(Text);
+  T := LangAsmTokenAt(Toks, Line, Col);
+  if (T >= 0) and (Toks[T].AsmKind in ['l', 'd']) then begin
+    B := LangAsmLabel(Toks, Toks[T].Low, LangAsmRegion(Line));
+    if B >= 0 then
+      AResult := SysStringArray(AVM, [UnicodeString(IntToStr(Toks[B].Line)), UnicodeString(IntToStr(Toks[B].Col))])
+    else
+      AResult := SysStringArray(AVM, []);
+    exit(True);
+  end;
   T := LangTokenAt(Toks, Line, Col);
   AResult := nil;
   if T >= 0 then begin
@@ -7262,8 +8091,21 @@ begin
   Result := True;
   LangArgs(AArguments, Text, Line, Col);
   Toks := LangLex(Text);
-  T := LangTokenAt(Toks, Line, Col);
   Items := nil;
+  T := LangAsmTokenAt(Toks, Line, Col);
+  if (T >= 0) and (Toks[T].AsmKind in ['l', 'd']) then begin
+    B := LangAsmRegion(Line);
+    for I := 0 to High(Toks) do
+      if (Toks[I].AsmKind in ['l', 'd']) and (Toks[I].Low = Toks[T].Low) and (B >= 0) and
+        (Toks[I].Line > LangAsmFirst[B]) and (Toks[I].Line < LangAsmLast[B]) then begin
+        SetLength(Items, Length(Items) + 1);
+        Items[High(Items)] := UnicodeString(IntToStr(Toks[I].Line)) + '|' +
+          UnicodeString(IntToStr(Toks[I].Col)) + '|' + UnicodeString(IntToStr(Length(Toks[I].Text)));
+      end;
+    AResult := SysStringArray(AVM, Items);
+    exit(True);
+  end;
+  T := LangTokenAt(Toks, Line, Col);
   if T >= 0 then begin
     Syms := LangSymbols(Toks);
     try
@@ -7640,7 +8482,7 @@ begin
   T := 0;
   Last := -1;
   for Line := 0 to High(Lines) do begin
-    Verbatim := (Last >= 0) and (Toks[Last].EndLine >= Line) and (Toks[Last].Line < Line);
+    Verbatim := ((Last >= 0) and (Toks[Last].EndLine >= Line) and (Toks[Last].Line < Line)) or LangAsmInside(Line);
     while (T < Length(Toks)) and (Toks[T].Line < Line) do
       Inc(T);
     First := T;
@@ -7842,6 +8684,14 @@ var
   I: SizeInt;
   Sym: TLSym;
 begin
+  case AToken.AsmKind of
+    'm': exit('keyword');
+    'r': exit('enum');
+    'l', 'd': exit('function');
+    'v': exit('identifier');
+    't': exit('type');
+    'p': exit('operator');
+  end;
   case AToken.Kind of
     'c': exit('comment');
     'd': exit('doc');
@@ -8108,8 +8958,10 @@ begin
   SetLength(Result, Count);
 end;
 
-function LangSpans(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+type
+  TLangStrings = array of UnicodeString;
+
+procedure LangSpansCompute(const AText: UnicodeString; AFrom, AUpto: Integer; out ABuf: TLangStrings);
 var
   Text: UnicodeString;
   Toks: TLToks;
@@ -8137,10 +8989,9 @@ var
   end;
 
 begin
-  Result := True;
-  Text := TextArg(AArguments, 0);
-  From := Integer(TextInt(AArguments, 1));
-  Upto := Integer(TextInt(AArguments, 2));
+  Text := AText;
+  From := AFrom;
+  Upto := AUpto;
   Toks := LangLex(Text);
   Syms := LangSymbols(Toks);
   try
@@ -8205,11 +9056,23 @@ begin
       end;
     end;
     Flush(MaxInt, 0);
-    AResult := SysStringArray(AVM, Buf);
+    ABuf := Buf;
   finally
     LangFreeSyms(Syms);
   end;
 end;
+
+function LangSpans(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Buf: TLangStrings;
+begin
+  Result := True;
+  Buf := nil;
+  LangSpansCompute(TextArg(AArguments, 0), Integer(TextInt(AArguments, 1)), Integer(TextInt(AArguments, 2)), Buf);
+  AResult := SysStringArray(AVM, Buf);
+end;
+
 
 function LangKeywordsNative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
@@ -8344,8 +9207,7 @@ begin
     AResult := SysStringArray(AVM, []);
 end;
 
-function LangFoldMap(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+function LangFoldMapCompute(const AText: UnicodeString): UnicodeString;
 var
   Text, Map: UnicodeString;
   Toks: TLToks;
@@ -8354,8 +9216,7 @@ var
   Lines, I, From, Upto, Cut: Integer;
   Entry: String;
 begin
-  Result := True;
-  Text := TextArg(AArguments, 0);
+  Text := AText;
   Toks := LangLex(Text);
   Syms := LangSymbols(Toks);
   Out_ := TStringList.Create;
@@ -8382,11 +9243,117 @@ begin
           Map[From + 1] := System.WideChar(Upto - From);
       end;
     end;
-    AResult := SysStr(AVM, Map);
+    Result := Map;
   finally
     Out_.Free;
     LangFreeSyms(Syms);
   end;
+end;
+
+function LangFoldMap(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := SysStr(AVM, LangFoldMapCompute(TextArg(AArguments, 0)));
+end;
+
+type
+
+  { TLangFoldThread }
+
+  TLangFoldThread = class(TThread)
+  public
+    Wake: PRTLEvent;
+    State: LongInt;
+    Text, Map: UnicodeString;
+    DocDir: String;
+    constructor Create;
+    destructor Destroy; override;
+  protected
+    procedure Execute; override;
+  end;
+
+var
+  LangFoldJob: TLangFoldThread = nil;
+  LangFoldJobExitRegistered: Boolean = False;
+
+constructor TLangFoldThread.Create;
+begin
+  Wake := RTLEventCreate;
+  inherited Create(False);
+end;
+
+destructor TLangFoldThread.Destroy;
+begin
+  inherited Destroy;
+  RTLEventDestroy(Wake);
+end;
+
+procedure TLangFoldThread.Execute;
+begin
+  try
+    while not Terminated do begin
+      RTLEventWaitFor(Wake);
+      if Terminated then
+        break;
+      if InterlockedCompareExchange(State, 1, 1) <> 1 then
+        continue;
+      try
+        LangDocDir := DocDir;
+        Map := LangFoldMapCompute(Text);
+      except
+        Map := '';
+      end;
+      InterlockedExchange(State, 2);
+    end;
+  finally
+    LangThreadRelease;
+  end;
+end;
+
+procedure ReleaseLangFoldJob;
+begin
+  if LangFoldJob = nil then
+    exit;
+  LangFoldJob.Terminate;
+  RTLEventSetEvent(LangFoldJob.Wake);
+  LangFoldJob.WaitFor;
+  FreeAndNil(LangFoldJob);
+end;
+
+function LangFoldMapAsync(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+begin
+  Result := True;
+  Text := TextArg(AArguments, 0);
+  if LangFoldJob = nil then begin
+    if not LangFoldJobExitRegistered then begin
+      AddExitProc(@ReleaseLangFoldJob);
+      LangFoldJobExitRegistered := True;
+    end;
+    LangFoldJob := TLangFoldThread.Create;
+  end;
+  if InterlockedCompareExchange(LangFoldJob.State, 2, 2) = 2 then begin
+    if LangFoldJob.Text = Text then begin
+      AResult := SysStr(AVM, LangFoldJob.Map);
+      LangFoldJob.Map := '';
+      LangFoldJob.Text := '';
+      LangFoldJob.State := 0;
+      exit;
+    end;
+    LangFoldJob.State := 0;
+  end;
+  if InterlockedCompareExchange(LangFoldJob.State, 0, 0) = 0 then begin
+    LangFoldJob.Text := Text;
+    LangFoldJob.DocDir := LangDocDir;
+    UniqueString(LangFoldJob.Text);
+    UniqueString(LangFoldJob.DocDir);
+    InterlockedExchange(LangFoldJob.State, 1);
+    RTLEventSetEvent(LangFoldJob.Wake);
+  end;
+  AResult := SysStr(AVM, System.WideChar(65535));
 end;
 
 function LangSticky(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -8447,8 +9414,8 @@ begin
   end;
 end;
 
-function LangLens(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+procedure LangLensCompute(AVM: TTopazVirtualMachineBase; const AText: UnicodeString; AFrom, AUpto: Integer;
+  out AItems: TLangStrings);
 var
   Toks: TLToks;
   Syms: TList;
@@ -8463,16 +9430,15 @@ var
   Uses_: Integer;
   Note: UnicodeString;
 begin
-  Result := True;
   Counts := nil;
-  From := Integer(TextInt(AArguments, 1));
-  Upto := Integer(TextInt(AArguments, 2));
+  From := AFrom;
+  Upto := AUpto;
   Items := nil;
   if Upto < From then begin
-    AResult := SysStringArray(AVM, Items);
+    AItems := Items;
     exit;
   end;
-  Toks := LangLex(TextArg(AArguments, 0));
+  Toks := LangLex(AText);
   Syms := LangSymbols(Toks);
   SetLength(Items, Upto - From + 1);
   Cand := TStringList.Create;
@@ -8494,7 +9460,7 @@ begin
         Cand.AddObject(UTF8Encode(LowerCase(Sym.Name)), nil);
     end;
     if Cand.Count = 0 then begin
-      AResult := SysStringArray(AVM, Items);
+      AItems := Items;
       exit;
     end;
     Wanted := TLangList.Create;
@@ -8503,7 +9469,7 @@ begin
       Wanted.Duplicates := dupIgnore;
       for I := 0 to Cand.Count - 1 do
         Wanted.Add(Cand[I]);
-      LangBind(TTopazXVirtualMachine(AVM), TextArg(AArguments, 0), Toks, Syms, Wanted, Bind, Decl);
+      LangBind(TTopazXVirtualMachine(AVM), AText, Toks, Syms, Wanted, Bind, Decl);
     finally
       Wanted.Free;
     end;
@@ -8540,15 +9506,15 @@ begin
         Note := LangTextArgs('editor.usages.many', [UnicodeString(IntToStr(Uses_))]);
       Items[Sym.Line - From] := System.WideChar(LangNameCol(Toks, Sym) + 1) + Note;
     end;
-    AResult := SysStringArray(AVM, Items);
+    AItems := Items;
   finally
     Cand.Free;
     LangFreeSyms(Syms);
   end;
 end;
 
-function LangParamHints(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
-  var AResult: TTopazXObject): Boolean;
+procedure LangHintsCompute(AVM: TTopazVirtualMachineBase; const AText: UnicodeString; AFrom, AUpto: Integer;
+  out AItems: TLangStrings);
 var
   Toks: TLToks;
   Syms, Source, Other: TList;
@@ -8562,16 +9528,15 @@ var
   Prev, Name: UnicodeString;
   Key: String;
 begin
-  Result := True;
-  From := Integer(TextInt(AArguments, 1));
-  Upto := Integer(TextInt(AArguments, 2));
+  From := AFrom;
+  Upto := AUpto;
   Items := nil;
   if Upto < From then begin
-    AResult := SysStringArray(AVM, Items);
+    AItems := Items;
     exit;
   end;
   SetLength(Items, Upto - From + 1);
-  Toks := LangLex(TextArg(AArguments, 0));
+  Toks := LangLex(AText);
   Syms := LangSymbols(Toks);
   Found := TStringList.Create;
   Found.Sorted := True;
@@ -8666,6 +9631,7 @@ begin
       end;
       Inc(T);
     end;
+    LangAsmHints(Toks, From, Upto, Found);
     for T := 0 to Found.Count - 1 do begin
       Key := Found[T];
       P := StrToIntDef(Copy(Key, 1, 7), -1) - From;
@@ -8676,11 +9642,166 @@ begin
         Items[P] := Items[P] + Name;
       end;
     end;
-    AResult := SysStringArray(AVM, Items);
+    AItems := Items;
   finally
     Found.Free;
     LangFreeSyms(Syms);
   end;
+end;
+
+function LangLens(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Items: TLangStrings;
+begin
+  Result := True;
+  Items := nil;
+  LangLensCompute(AVM, TextArg(AArguments, 0), Integer(TextInt(AArguments, 1)), Integer(TextInt(AArguments, 2)), Items);
+  AResult := SysStringArray(AVM, Items);
+end;
+
+function LangParamHints(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Items: TLangStrings;
+begin
+  Result := True;
+  Items := nil;
+  LangHintsCompute(AVM, TextArg(AArguments, 0), Integer(TextInt(AArguments, 1)), Integer(TextInt(AArguments, 2)), Items);
+  AResult := SysStringArray(AVM, Items);
+end;
+
+type
+
+  { TLangLayerThread }
+
+  TLangLayerThread = class(TThread)
+  public
+    Wake: PRTLEvent;
+    State: LongInt;
+    VM: TTopazVirtualMachineBase;
+    Text: UnicodeString;
+    From, Upto, Want: Integer;
+    DocDir: String;
+    Spans, Hints, Lenses: TLangStrings;
+    constructor Create;
+    destructor Destroy; override;
+  protected
+    procedure Execute; override;
+  end;
+
+var
+  LangLayerJob: TLangLayerThread = nil;
+  LangLayerJobExitRegistered: Boolean = False;
+
+constructor TLangLayerThread.Create;
+begin
+  Wake := RTLEventCreate;
+  inherited Create(False);
+end;
+
+destructor TLangLayerThread.Destroy;
+begin
+  inherited Destroy;
+  RTLEventDestroy(Wake);
+end;
+
+procedure TLangLayerThread.Execute;
+begin
+  try
+    while not Terminated do begin
+      RTLEventWaitFor(Wake);
+      if Terminated then
+        break;
+      if InterlockedCompareExchange(State, 1, 1) <> 1 then
+        continue;
+      try
+        Spans := nil;
+        Hints := nil;
+        Lenses := nil;
+        LangDocDir := DocDir;
+        LangSpansCompute(Text, From, Upto, Spans);
+        if Want and 1 <> 0 then
+          LangHintsCompute(VM, Text, From, Upto, Hints);
+        if Want and 2 <> 0 then
+          LangLensCompute(VM, Text, From, Upto, Lenses);
+      except
+        Spans := nil;
+        Hints := nil;
+        Lenses := nil;
+      end;
+      InterlockedExchange(State, 2);
+    end;
+  finally
+    LangThreadRelease;
+  end;
+end;
+
+procedure ReleaseLangLayerJob;
+begin
+  if LangLayerJob = nil then
+    exit;
+  LangLayerJob.Terminate;
+  RTLEventSetEvent(LangLayerJob.Wake);
+  LangLayerJob.WaitFor;
+  FreeAndNil(LangLayerJob);
+end;
+
+function LangLayersAsync(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Text: UnicodeString;
+  From, Upto, Want, I: Integer;
+  Items: TLangStrings;
+begin
+  Result := True;
+  Text := TextArg(AArguments, 0);
+  From := Integer(TextInt(AArguments, 1));
+  Upto := Integer(TextInt(AArguments, 2));
+  Want := Integer(TextInt(AArguments, 3));
+  if LangLayerJob = nil then begin
+    if not LangLayerJobExitRegistered then begin
+      AddExitProc(@ReleaseLangLayerJob);
+      LangLayerJobExitRegistered := True;
+    end;
+    LangLayerJob := TLangLayerThread.Create;
+  end;
+  if InterlockedCompareExchange(LangLayerJob.State, 2, 2) = 2 then begin
+    if (LangLayerJob.From = From) and (LangLayerJob.Upto = Upto) and (LangLayerJob.Want = Want) and
+      (LangLayerJob.Text = Text) then begin
+      Items := nil;
+      SetLength(Items, 1 + Length(LangLayerJob.Spans) + Length(LangLayerJob.Hints) + Length(LangLayerJob.Lenses));
+      Items[0] := UnicodeString(IntToStr(Length(LangLayerJob.Spans))) + '|' + UnicodeString(IntToStr(
+        Length(LangLayerJob.Hints))) + '|' + UnicodeString(IntToStr(Length(LangLayerJob.Lenses)));
+      for I := 0 to High(LangLayerJob.Spans) do
+        Items[1 + I] := LangLayerJob.Spans[I];
+      for I := 0 to High(LangLayerJob.Hints) do
+        Items[1 + Length(LangLayerJob.Spans) + I] := LangLayerJob.Hints[I];
+      for I := 0 to High(LangLayerJob.Lenses) do
+        Items[1 + Length(LangLayerJob.Spans) + Length(LangLayerJob.Hints) + I] := LangLayerJob.Lenses[I];
+      LangLayerJob.Spans := nil;
+      LangLayerJob.Hints := nil;
+      LangLayerJob.Lenses := nil;
+      LangLayerJob.Text := '';
+      LangLayerJob.State := 0;
+      AResult := SysStringArray(AVM, Items);
+      exit;
+    end;
+    LangLayerJob.State := 0;
+  end;
+  if InterlockedCompareExchange(LangLayerJob.State, 0, 0) = 0 then begin
+    LangLayerJob.VM := AVM;
+    LangLayerJob.Text := Text;
+    LangLayerJob.From := From;
+    LangLayerJob.Upto := Upto;
+    LangLayerJob.Want := Want;
+    LangLayerJob.DocDir := LangDocDir;
+    UniqueString(LangLayerJob.Text);
+    UniqueString(LangLayerJob.DocDir);
+    InterlockedExchange(LangLayerJob.State, 1);
+    RTLEventSetEvent(LangLayerJob.Wake);
+  end;
+  AResult := SysStringArray(AVM, ['pending']);
 end;
 
 function LangFolds(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -8929,8 +10050,10 @@ begin
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'FOLDS', @LangFolds, ['TEXT'], [S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'KEYWORDS', @LangKeywordsNative, [], [], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'SPANS', @LangSpans, ['TEXT', 'FROM', 'TO'], [S, I, I], SA);
+  SysAddFunc(AVM, 'CORE.LANGUAGE', 'LAYERSASYNC', @LangLayersAsync, ['TEXT', 'FROM', 'TO', 'WANT'], [S, I, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'SYMBOLAT', @LangSymbolAt, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'FOLDMAP', @LangFoldMap, ['TEXT'], [S], S);
+  SysAddFunc(AVM, 'CORE.LANGUAGE', 'FOLDMAPASYNC', @LangFoldMapAsync, ['TEXT'], [S], S);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'STICKY', @LangSticky, ['TEXT', 'LINE'], [S, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'LENS', @LangLens, ['TEXT', 'FROM', 'TO'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'PARAMHINTS', @LangParamHints, ['TEXT', 'FROM', 'TO'], [S, I, I], SA);

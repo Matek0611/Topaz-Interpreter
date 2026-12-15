@@ -1,0 +1,73 @@
+{** Tests --package-set, package requirements and the tpm package manager. Run with: topaz release/tests/package-sets.tpz *}
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.IO;
+use Core.OS;
+
+var Root := Core.IO.Join(Core.OS.TempDir(), 'topaz-package-set-test');
+Core.IO.RemoveTree(Root);
+Core.IO.CreateDir(Core.IO.Join(Root, 'src/alpha'));
+Core.IO.CreateDir(Core.IO.Join(Root, 'src/beta'));
+Core.IO.CreateDir(Core.IO.Join(Root, 'empty'));
+Core.IO.WriteText(Core.IO.Join(Root, 'src/alpha/package.tpk'), "package Alpha; version := '1.2.0'; compatibility >= '2026.1'; description := 'Alpha'; contains := '.'; end.");
+Core.IO.WriteText(Core.IO.Join(Root, 'src/alpha/Greet.tpz'), "module Greet; function Hello(): String; Result := 'hello'; end;");
+Core.IO.WriteText(Core.IO.Join(Root, 'src/beta/package.tpk'), "package Beta; version := '0.3.0'; compatibility >= '2026.1'; requires := 'Alpha' >= '1.0.0'; contains := '.'; end.");
+Core.IO.WriteText(Core.IO.Join(Root, 'src/beta/Tool.tpz'), "module Tool; use Alpha.Greet(Hello); function Run(): String; Result := Hello() + ' beta'; end;");
+Core.IO.WriteText(Core.IO.Join(Root, 'use.tpz'), 'use Beta.Tool(Run); PrintLine(Run());');
+
+var Packed := Core.IO.Zip(Core.IO.Join(Root, 'src'), Core.IO.Join(Root, 'set.zip'), '');
+AssertTrue(Packed, 'Zip creates an archive.');
+var Unpacked := Core.IO.Unzip(Core.IO.Join(Root, 'set.zip'), Core.IO.Join(Root, 'out'));
+AssertTrue(Unpacked and Core.IO.Exists(Core.IO.Join(Root, 'out/beta/package.tpk')), 'Unzip restores the folders.');
+
+var Info := Core.OS.PackageInfo(Core.IO.Join(Root, 'src/beta/package.tpk'));
+AssertTrue((Info[0] = 'beta') and (Info[1] = '0.3.0') and (Info[5] = 'alpha>=1.0.0'), 'PackageInfo reads the manifest and requirements.');
+AssertTrue(Core.OS.PackageInfo(Core.IO.Join(Root, 'nothing.tpk')).Size() = 0, 'PackageInfo returns nothing for a missing manifest.');
+
+function Interp(AOptions: array of String, AScript: String): array of String;
+  var Arguments: array of String := [];
+  for var Item in AOptions do Arguments.Add(Item);
+  Arguments.Add(AScript);
+  Result := Core.OS.Execute(Core.OS.ExePath(), Arguments, Root);
+end;
+
+var Empty := Core.IO.Join(Root, 'empty');
+var Script := Core.IO.Join(Root, 'use.tpz');
+
+var Bare := Interp(['--packages=' + Empty], Script);
+AssertTrue(Find(Bare[1], 'hello beta', 0) < 0, 'Without a set the packages are missing.');
+
+var FromZip := Interp(['--packages=' + Empty, '--package-set=' + Core.IO.Join(Root, 'set.zip')], Script);
+AssertTrue(Find(FromZip[1], 'hello beta', 0) >= 0, 'A zip package set provides packages: ' + FromZip[1]);
+
+var FromFolder := Interp(['--packages=' + Empty, '--package-set=' + Core.IO.Join(Root, 'src')], Script);
+AssertTrue(Find(FromFolder[1], 'hello beta', 0) >= 0, 'A folder package set provides packages.');
+
+var Missing := Interp(['--packages=' + Empty, '--package-set=' + Core.IO.Join(Root, 'none.zip')], Script);
+AssertTrue(Missing[0] <> '0', 'A missing package set is an error.');
+
+Core.IO.CreateDir(Core.IO.Join(Root, 'only-beta'));
+Core.IO.CreateDir(Core.IO.Join(Root, 'only-beta/beta'));
+Core.IO.WriteText(Core.IO.Join(Root, 'only-beta/beta/package.tpk'), Core.IO.ReadText(Core.IO.Join(Root, 'src/beta/package.tpk')));
+Core.IO.WriteText(Core.IO.Join(Root, 'only-beta/beta/Tool.tpz'), Core.IO.ReadText(Core.IO.Join(Root, 'src/beta/Tool.tpz')));
+var NoRequirement := Interp(['--packages=' + Empty, '--package-set=' + Core.IO.Join(Root, 'only-beta')], Script);
+AssertTrue((Find(NoRequirement[1], 'requires', 0) >= 0) or (Find(NoRequirement[1], 'wymaga', 0) >= 0), 'A missing required package is reported: ' + NoRequirement[1]);
+
+var Tpm := Core.IO.Join(Core.IO.DirName(Core.OS.ScriptPath()), '../tools/tpm/tpm.tpz');
+var Installed := Core.IO.Join(Root, 'installed');
+Core.IO.CreateDir(Installed);
+var Made := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'pack', Core.IO.Join(Root, 'src/alpha'), '--output=' + Core.IO.Join(Root, 'repo')], Root);
+AssertTrue(Core.IO.Exists(Core.IO.Join(Root, 'repo/alpha-1.2.0.tpkg')), 'tpm pack creates NAME-VERSION.tpkg: ' + Made[1]);
+Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'pack', Core.IO.Join(Root, 'src/beta'), '--output=' + Core.IO.Join(Root, 'repo')], Root);
+var Install := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, '--source=' + Core.IO.Join(Root, 'repo'), 'install', 'beta'], Root);
+AssertTrue(Core.IO.Exists(Core.IO.Join(Installed, 'alpha/package.tpk')) and Core.IO.Exists(Core.IO.Join(Installed, 'beta/package.tpk')), 'tpm install also installs requirements: ' + Install[1]);
+var Run := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Script], Root);
+AssertTrue(Find(Run[1], 'hello beta', 0) >= 0, 'Installed packages can be used.');
+var Refused := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'uninstall', 'alpha'], Root);
+AssertTrue((Refused[0] <> '0') and Core.IO.Exists(Core.IO.Join(Installed, 'alpha')), 'tpm refuses to remove a required package.');
+Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'uninstall', 'beta'], Root);
+Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'uninstall', 'alpha'], Root);
+AssertTrue(not Core.IO.Exists(Core.IO.Join(Installed, 'alpha')), 'tpm uninstall removes the package.');
+
+Core.IO.RemoveTree(Root);
+PrintLine('package-sets: ok');

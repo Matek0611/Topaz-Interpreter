@@ -34,7 +34,11 @@ end;
 {** Copies the items of an array into an untyped array. *}
 function ItemsOf(AValue: auto): array of auto;
   Result := [];
-  for var Item in AValue do Result.Add(Item);
+  if IsMapKind(TypeName(AValue)) then begin
+    for var Item in AValue do Result.Add(Item);
+  end else begin
+    for var I := 0..AValue.Size() - 1 do Result.Add(AValue[I]);
+  end;
 end;
 
 function ShowNested(AValue: auto, ADepth: Integer): String;

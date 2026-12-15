@@ -5,7 +5,7 @@ use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, UnregisterThemed);
 use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
 use Crystal.Attributes(Inspectable);
-use Core.Language(Complete, Hover, Signature, Diagnostics, References, Definition, WordAt, Format, Spans, SymbolAt, DiagnosticsAsync, FoldMap, Sticky, Breadcrumb, Lens, ParamHints);
+use Core.Language(Complete, Hover, Signature, Diagnostics, References, Definition, WordAt, Format, Spans, LayersAsync, SymbolAt, DiagnosticsAsync, FoldMapAsync, Sticky, Breadcrumb, Lens, ParamHints);
 
 const
   TOPAZ_BUILTINS := 'PrintLine(Values...)|Print(Values...)|Copy(Text: String, Start: Integer, Length: Integer): String|Length(Text: String): Integer|Find(Text: String, Part: String, Start: Integer): Integer|Insert(Text: String, Index: Integer, Part: String): String|Delete(Text: String, Index: Integer, Count: Integer): String|Upper(Text: String): String|Lower(Text: String): String|Trim(Text: String): String|CharCode(Text: String, Index: Integer): Integer|FromCharCode(Code: Integer): String|Window()|Panel()|Graphic()|Font()|Sin(Value: Double): Double|Cos(Value: Double): Double|Abs(Value: Double): Double|Floor(Value: Double): Integer|KeyPressed(Code: Integer): Boolean|SetClipboardText(Text: String)|GetClipboardText(): String|OpenUrl(Url: String)|System.Ticks(): Integer';
@@ -1631,8 +1631,10 @@ type of
       end;
       var Flag := '0';
       if Self.CaseSensitive then Flag := '1';
+      var Assembly := '0';
+      if Self.Language = 'topaz' then Assembly := '1';
       Result := ' ' + JoinLines(Self.Keywords, ' ') + ' ' + RS + ' ' + JoinLines(Self.Types, ' ') + ' ' + RS + Self.LineComment + RS +
-        Self.Quotes + RS + String(Self.HashKind) + RS + Flag + RS + Blocks;
+        Self.Quotes + RS + String(Self.HashKind) + RS + Flag + RS + Blocks + RS + Assembly;
     end;
 
     public method ScanRaw(ALine: String, AState: Integer): String;
@@ -1763,10 +1765,17 @@ type of
     private var FRuleDock: String;
     private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     public var OnChange: ControlEvent;
-    private var FWheelZoom: Boolean;
+    private var FWheelZoom, FSmoothWheel, FWheelOn: Boolean;
+    private var FWheelTarget, FWheelPos: Double;
+    private var FPartsStale, FSemWaiting, FFoldWait: Boolean;
+    private var FFoldPoll: Integer;
+    private var FSemPoll: Integer;
+    private var FWheelTick, FWheelLast, FWheelBurst: Integer;
+    private var FWheelTau: Double;
     private var FLines: array of String;
     private var FFolded: array of Boolean;
-    private var FFoldLen, FVisible, FInState, FOutState, FIndentC: array of Integer;
+    private var FFoldLen, FVisible, FInState, FOutState, FIndentC, FCover: array of Integer;
+    private var FCoverStamp: Integer;
     private var FSpans: array of String;
     private var FVLo, FVHi: Integer;
     private var FRatio: Double;
@@ -1814,7 +1823,7 @@ type of
     private var FUsageLine, FUsageCol, FSymLine, FSymEnd, FStickyLine: array of Integer;
     private var FRenameLine, FRenameCol, FSemFrom, FSemTo, FPaintLine, FDocStamp: Integer;
     private var FDocCache, FCtxKey: String;
-    private var FCtxStamp, FMiniStamp, FRenameFrom, FRenameLen: Integer;
+    private var FCtxStamp, FCtxTick, FMiniStamp, FRenameFrom, FRenameLen: Integer;
     private var FFileName: String;
     private var FCtxPending: Boolean;
     private var FCard: auto;
@@ -1945,6 +1954,7 @@ type of
       Self.FSmoothY := -1;
       Self.FSmoothCaret := True;
       Self.FWheelZoom := True;
+      Self.FSmoothWheel := True;
       Self.FCaretAlpha := 1;
       Self.FChevronLine := -1;
       Self.FPopupT.Duration := 140;
@@ -2178,13 +2188,46 @@ type of
       Description := #['default': 'en', 'en': 'Ctrl with the mouse wheel changes the font size.', 'pl': 'Ctrl i kółko myszy zmieniają rozmiar czcionki.'])
     property WheelZoom: Boolean get Self.FWheelZoom set Self.FWheelZoom := value;
 
+    {** Turns the mouse wheel into an eased glide instead of a jump of three lines. *}
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Smooth scrolling', 'pl': 'Płynne przewijanie'],
+      Description := #['default': 'en', 'en': 'The mouse wheel glides to its target instead of jumping.', 'pl': 'Kółko myszy przewija płynnie zamiast skokami.'])
+    property SmoothScroll: Boolean get Self.FSmoothWheel set Self.FSmoothWheel := value;
+
     public method Wheel((DeltaX, DeltaY): Double): Boolean;
       Result := False;
-      if not Self.FWheelZoom then exit;
-      if not KeyPressed(17) then exit;
+      if Self.FWheelZoom and KeyPressed(17) then begin
+        Result := True;
+        if DeltaY > 0 then Self.FontSize := Self.FFont.Size + 1
+        else if DeltaY < 0 then Self.FontSize := Self.FFont.Size - 1;
+        exit;
+      end;
+      if (not Self.FSmoothWheel) or (DeltaY = 0) or KeyPressed(16) then exit;
+      var Notch := DeltaY;
+      if Notch < 0 then Notch := -Notch;
+      if Notch > 1 then Notch := 1;
+      var Base := Self.ScrollY();
+      if Self.FWheelOn then Base := Self.FWheelTarget;
+      var Stamp := Integer(System.Ticks());
+      if Stamp - Self.FWheelLast < 160 then Self.FWheelBurst += 1 else Self.FWheelBurst := 0;
+      Self.FWheelLast := Stamp;
+      var Burst := Self.FWheelBurst;
+      if Burst > 24 then Burst := 24;
+      var Lines := 5.0 * (1.0 + Burst * 0.5);
+      var Target := Base - Notch * Lines * Self.FLineH;
+      if DeltaY < 0 then Target := Base + Notch * Lines * Self.FLineH;
+      Self.FWheelTau := 60;
+      var Most := Self.FSpacerH - Self.FHeight;
+      if Target > Most then Target := Most;
+      if Target < 0 then Target := 0;
       Result := True;
-      if DeltaY > 0 then Self.FontSize := Self.FFont.Size + 1
-      else if DeltaY < 0 then Self.FontSize := Self.FFont.Size - 1;
+      Self.FScrollT.Jump(Self.ScrollY());
+      if not Self.FWheelOn then begin
+        Self.FWheelPos := Self.ScrollY();
+        Self.FWheelTick := Integer(System.Ticks());
+        Self.FWheelOn := True;
+      end;
+      Self.FWheelTarget := Target;
+      Self.Root.RequestAnimationFrame();
     end;
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline',
@@ -2628,6 +2671,7 @@ type of
 
     {** Called when the mouse wheel turns over the information card: the card closes and the editor scrolls. *}
     public method PopupWheel(ADelta: Double);
+      Self.FWheelOn := False;
       Self.HideCard();
       var Target := Self.ScrollY() + Self.FLineH * 3;
       if ADelta > 0 then Target := Self.ScrollY() - Self.FLineH * 3;
@@ -2741,8 +2785,7 @@ type of
     end;
 
     private method Clone(APart: auto, AText: String): auto;
-      Result := #['text': AText, 'color': APart['color'], 'font': APart['font'], 'valign': 'top',
-        'wrap': 'none', 'overflow': '', 'lineheight': Self.FLineH];
+      Result := #['text': AText, 'color': APart['color'], 'font': APart['font']];
     end;
 
     private method SplitParts(AParts: PartList): PartList;
@@ -2806,6 +2849,10 @@ type of
       var Lenses: array of String := [];
       if Self.FInlayHints then Hints := ParamHints(Text, AFirst, ALast);
       if Self.FUsageLens then Lenses := Lens(Text, AFirst, ALast);
+      Self.ApplyAnnoData(AFirst, ALast, Hints, Lenses);
+    end;
+
+    private method ApplyAnnoData((AFirst, ALast): Integer, Hints: array of String, Lenses: array of String);
       var N := Self.FLines.Size();
       var K := 0;
       while K <= ALast - AFirst do begin
@@ -2905,7 +2952,7 @@ type of
       Result := -1;
       if Self.FHighlighter.Language <> 'topaz' then exit;
       var Text := Self.FLines[ALine];
-      if Self.FInState[ALine] = 0 then begin
+      if (Self.FInState[ALine] = 0) or (Self.FInState[ALine] >= 65000) then begin
         if Find(Text, '{**', 0) < 0 then exit;
         if Copy(Text, Self.Indent(Text), 3) <> '{**' then exit;
       end;
@@ -2926,6 +2973,14 @@ type of
         L -= 1;
         Steps += 1;
       end;
+    end;
+
+    private method CaretSensitive(ALine: Integer): Boolean;
+      Result := False;
+      if (not Self.FRenderDocs) or (ALine < 0) or (ALine >= Self.FLines.Size()) then exit;
+      var State := Self.FInState[ALine];
+      if (State > 0) and (State < 65000) then exit True;
+      Result := Find(Self.FLines[ALine], '{**', 0) >= 0;
     end;
 
     private method ResetBlockParts(ALine: Integer);
@@ -3307,20 +3362,51 @@ type of
       if First < 0 then First := 0;
       var Last := First + Integer(Self.FHeight / Self.FLineH) + 140;
       if Last >= N then Last := N - 1;
+      var Want := 0;
+      if Self.FInlayHints then Want += 1;
+      if Self.FUsageLens then Want += 2;
+      var Layers := LayersAsync(Self.DocText(), First, Last, Want);
+      if (Layers.Size() = 1) and (Layers[0] = 'pending') then begin
+        Self.FSemDirty := True;
+        Self.FSemWaiting := True;
+        Self.FSemPoll := Integer(System.Ticks());
+        exit;
+      end;
+      Self.FSemWaiting := False;
       Self.FSemFrom := First;
       Self.FSemTo := Last;
-      var Found := Spans(Self.DocText(), First, Last);
+      var Found: array of String := [];
+      var Hints: array of String := [];
+      var Lenses: array of String := [];
+      var Changed := False;
+      var Q := 1;
+      var Group := 0;
+      while Group < 3 do begin
+        var Count := Integer(Self.PField(Layers[0], Group));
+        var Taken := 0;
+        while Taken < Count do begin
+          if Group = 0 then Found.Add(Layers[Q])
+          else if Group = 1 then Hints.Add(Layers[Q])
+          else Lenses.Add(Layers[Q]);
+          Q += 1;
+          Taken += 1;
+        end;
+        Group += 1;
+      end;
       var K := 0;
       while K < Found.Size() do begin
         var Line := First + K;
         if Line < N then begin
-          Self.FSpans[Line] := Found[K];
-          Self.FCacheText[Line] := Self.FLines[Line];
-          Self.FParts[Line] := [];
+          if (Self.FSpans[Line] <> Found[K]) or (Self.FCacheText[Line] <> Self.FLines[Line]) then begin
+            Self.FSpans[Line] := Found[K];
+            Self.FCacheText[Line] := Self.FLines[Line];
+            Self.FParts[Line] := [];
+            Changed := True;
+          end;
         end;
         K += 1;
       end;
-      if Self.FInlayHints or Self.FUsageLens then Self.ApplyAnno(First, Last);
+      if Self.FInlayHints or Self.FUsageLens then Self.ApplyAnnoData(First, Last, Hints, Lenses);
       Self.FVKey := '';
       Self.Invalidate();
     end;
@@ -3351,7 +3437,8 @@ type of
       var Gutter := Self.Gutter();
       var Key := String(FirstLine) + ':' + String(Self.FLine) + ':' + String(Self.FEditStamp);
       if Key <> Self.FCtxKey then begin
-        if (Self.FCtxStamp = Self.FEditStamp) or (Integer(System.Ticks()) - Self.FLastEdit > 400) then begin
+        if ((Self.FCtxStamp = Self.FEditStamp) or (Integer(System.Ticks()) - Self.FLastEdit > 400)) and (Integer(System.Ticks()) - Self.FCtxTick >= 90) then begin
+          Self.FCtxTick := Integer(System.Ticks());
           Self.FCtxKey := Key;
           Self.FCtxStamp := Self.FEditStamp;
           Self.FCtxPending := False;
@@ -4049,20 +4136,28 @@ type of
       Self.FFoldCursor := 0;
       Self.FFoldLast := -1;
       if Self.FFolding and Self.LangActive() and (Self.FLines.Size() < 30000) then begin
-        var Count := Self.FLines.Size();
-        var FoldCodes := FoldMap(Self.DocText());
-        var Limit := Length(FoldCodes);
-        if Limit > Count then Limit := Count;
-        var MI := 0;
-        while MI < Limit do begin
-          var Span := CharCode(FoldCodes, MI);
-          if Span > 0 then Self.FFoldNew[MI] := Span;
-          MI += 1;
-        end;
-        Self.FoldFinish();
+        Self.FFoldWait := True;
+        Self.FFoldPoll := 0;
         exit;
       end;
       if (not Self.FFolding) or (Self.FLines.Size() >= 30000) then Self.FoldFinish();
+    end;
+
+    private method FoldPoll();
+      Self.FFoldPoll := Integer(System.Ticks());
+      var FoldCodes := FoldMapAsync(Self.DocText());
+      if (Length(FoldCodes) = 1) and (CharCode(FoldCodes, 0) = 65535) then exit;
+      Self.FFoldWait := False;
+      var Count := Self.FLines.Size();
+      var Limit := Length(FoldCodes);
+      if Limit > Count then Limit := Count;
+      var MI := 0;
+      while MI < Limit do begin
+        var Span := CharCode(FoldCodes, MI);
+        if Span > 0 then Self.FFoldNew[MI] := Span;
+        MI += 1;
+      end;
+      Self.FoldFinish();
     end;
 
     private method FoldFinish();
@@ -4074,7 +4169,9 @@ type of
         Top -= 1;
       end;
       Self.FFoldLen := Self.FFoldNew;
+      Self.BuildCover();
       Self.FFoldRunning := False;
+      Self.FFoldWait := False;
       if Self.FFoldCount > 0 then begin
         var I := 0;
         while I < Count do begin
@@ -4094,8 +4191,9 @@ type of
       var Count := Self.FLines.Size();
       var Stop := Self.FFoldCursor + AChunk;
       if Stop > Count then Stop := Count;
+      var Began := Integer(System.Ticks());
       var I := Self.FFoldCursor;
-      while I < Stop do begin
+      while (I < Stop) and (Integer(System.Ticks()) - Began < 5) do begin
         var Ind := Core.Text.Indent(Self.FLines[I]);
         if Ind >= 0 then begin
           var Top: Integer := Self.FFoldStackInd.Size() - 1;
@@ -4116,13 +4214,15 @@ type of
         end;
         I += 1;
       end;
-      Self.FFoldCursor := Stop;
-      if Stop >= Count then Self.FoldFinish();
+      Self.FFoldCursor := I;
+      if I >= Count then Self.FoldFinish();
     end;
 
     private method ComputeFolds();
       Self.FoldBegin();
-      while Self.FFoldRunning do Self.FoldStep(1000000);
+      while Self.FFoldRunning do begin
+        if Self.FFoldWait then Self.FoldPoll() else Self.FoldStep(1000000);
+      end;
     end;
 
     private method UpdateSpacer();
@@ -4385,8 +4485,9 @@ type of
       var State := 0;
       if (Self.FBgCursor > 0) and (Self.FCacheText[Self.FBgCursor - 1] = Self.FLines[Self.FBgCursor - 1]) then
         State := Self.FOutState[Self.FBgCursor - 1];
+      var Began := Integer(System.Ticks());
       var I := Self.FBgCursor;
-      while I < Stop do begin
+      while (I < Stop) and (Integer(System.Ticks()) - Began < 5) do begin
         if (Self.FCacheText[I] = Self.FLines[I]) and (Self.FInState[I] = State) then
           State := Self.FOutState[I]
         else begin
@@ -4397,8 +4498,8 @@ type of
         end;
         I += 1;
       end;
-      Self.FBgCursor := Stop;
-      if Stop >= Count then Self.FBgDone := True;
+      Self.FBgCursor := I;
+      if I >= Count then Self.FBgDone := True;
     end;
 
     private method Refresh(ACanvas: Canvas);
@@ -4670,6 +4771,7 @@ type of
       if Row < 0 then exit;
       var Top := Row * Self.FLineH;
       var Scroll := Self.ScrollY();
+      if Self.FWheelOn then Scroll := Self.FWheelTarget;
       var View := Self.FHeight - 24;
       var Target := Scroll;
       if Top < Scroll then Target := Top
@@ -4677,7 +4779,14 @@ type of
       if Target < 0 then Target := 0;
       if Target <> Scroll then begin
         Self.FScrollT.Jump(Scroll);
-        if Self.FScrollT.Go(Target) then Self.Root.RequestAnimationFrame();
+        Self.FWheelTau := 28;
+        if not Self.FWheelOn then begin
+          Self.FWheelPos := Scroll;
+          Self.FWheelTick := Integer(System.Ticks());
+          Self.FWheelOn := True;
+        end;
+        Self.FWheelTarget := Target;
+        Self.Root.RequestAnimationFrame();
       end;
       var Left := Self.CellX(Self.FLine, Self.FCol, True);
       var ScrollLeft := Self.ScrollX();
@@ -4695,9 +4804,32 @@ type of
     public method AnimationFrame();
       var Active := False;
       var Repaint := False;
-      if Self.FScrollT.Step() then begin
+      if Self.FWheelOn then begin
+        var Now := Integer(System.Ticks());
+        var Elapsed := Now - Self.FWheelTick;
+        if Elapsed < 1 then Elapsed := 1;
+        if Elapsed > 40 then Elapsed := 40;
+        Self.FWheelTick := Now;
+        var Gap := Self.FWheelTarget - Self.FWheelPos;
+        if (Gap < 0.5) and (Gap > -0.5) then begin
+          Self.FWheelPos := Self.FWheelTarget;
+          Self.FWheelOn := False;
+        end else begin
+          var Tau := Self.FWheelTau;
+          var Far := Gap;
+          if Far < 0 then Far := -Far;
+          if Far > Self.FLineH * 24 then Tau := Tau * Self.FLineH * 24 / Far;
+          if Tau < 6 then Tau := 6;
+          Self.FWheelPos := Self.FWheelPos + Gap * Elapsed / (Elapsed + Tau);
+          Active := True;
+        end;
+        Self.Root.Update(#['ScrollY': Integer(Self.FWheelPos + 0.5)]);
+        Repaint := True;
+      end;
+      var Gliding := Self.FScrollT.Running;
+      if Self.FScrollT.Step() then Active := True;
+      if Gliding then begin
         Self.Root.Update(#['ScrollY': Self.FScrollT.Value]);
-        Active := True;
         Repaint := True;
       end;
       if Self.FHoverPending then begin
@@ -4731,7 +4863,7 @@ type of
       var Idle := Integer(System.Ticks()) - Self.FLastEdit;
       if Self.FDragging then Idle := 0;
       if Self.FCtxPending then begin
-        if Idle > 400 then begin
+        if (Idle > 400) or ((Self.FCtxStamp = Self.FEditStamp) and (Integer(System.Ticks()) - Self.FCtxTick >= 90)) then begin
           Self.FCtxPending := False;
           Repaint := True;
         end;
@@ -4745,12 +4877,16 @@ type of
         if not Waiting then Self.SetDiagnostics(Found);
       end;
       if Self.LangActive() and (Idle > 300) then begin
-        if Self.SemanticStale() and (Self.FSemDirty or (Integer(Self.ScrollY()) = Self.FLastScroll)) then begin
+        if Self.SemanticStale() and (Self.FSemDirty or (Integer(Self.ScrollY()) = Self.FLastScroll)) and
+          ((not Self.FSemWaiting) or (Integer(System.Ticks()) - Self.FSemPoll > 80)) then begin
           Self.ApplySemantic();
           Repaint := True;
         end;
       end;
-      if Self.FFoldRunning then begin
+      if Self.FFoldRunning and Self.FFoldWait then begin
+        if Integer(System.Ticks()) - Self.FFoldPoll >= 40 then Self.FoldPoll();
+        Active := True;
+      end else if Self.FFoldRunning then begin
         Self.FoldStep(160);
         Active := True;
       end else if (not Self.FBgDone) and (Idle > 600) and (Integer(Self.ScrollY()) = Self.FLastScroll) then begin
@@ -4892,6 +5028,17 @@ type of
     end;
 
     private method BuildParts(ALine: Integer): PartList;
+      Result := Self.BuildRawParts(ALine);
+      if Result.Size() > 0 then begin
+        var Lead := Result[0];
+        Lead['valign'] := 'top';
+        Lead['wrap'] := 'none';
+        Lead['overflow'] := '';
+        Lead['lineheight'] := Self.FLineH;
+      end;
+    end;
+
+    private method BuildRawParts(ALine: Integer): PartList;
       Result := [];
       var Text := Self.FLines[ALine];
       var Size := Length(Text);
@@ -4989,7 +5136,7 @@ type of
       Result := False;
       if Self.FHighlighter.Language <> 'topaz' then exit;
       if Copy(AText, AFrom, 3) = '{**' then Result := True
-      else if (AFrom = 0) and (Self.FInState[ALine] > 0) then Result := True;
+      else if (AFrom = 0) and (Self.FInState[ALine] > 0) and (Self.FInState[ALine] < 65000) then Result := True;
     end;
 
     {** Splits a doc comment into styled parts: **bold**, *italic*, `code` and @tags. ARender hides the markers, like a rendered doc comment. *}
@@ -5062,8 +5209,7 @@ type of
 
     private method MakePart(AText: String, AKind: Integer): auto;
       var Ink: LongInteger := Self.KindColor(AKind);
-      Result := #['text': AText, 'color': Ink, 'font': Self.FontFor(AKind), 'valign': 'top',
-        'wrap': 'none', 'overflow': '', 'lineheight': Self.FLineH];
+      Result := #['text': AText, 'color': Ink, 'font': Self.FontFor(AKind)];
     end;
 
     private method DrawMinimap(ACanvas: Canvas, (X, H, SY): Double);
@@ -5131,6 +5277,7 @@ type of
     end;
 
     private method MiniScroll(Y: Double);
+      Self.FWheelOn := False;
       var Rows := Self.VisCount();
       var Row := Integer((Y + Self.FMiniTop) / 3.0);
       if Row < 0 then Row := 0;
@@ -5159,12 +5306,12 @@ type of
       end;
       Self.Refresh(ACanvas);
       if Self.FLine <> Self.FPaintLine then begin
-        if (Self.FPaintLine >= 0) and (Self.FPaintLine < Self.FParts.Size()) then Self.FParts[Self.FPaintLine] := [];
-        if Self.FLine < Self.FParts.Size() then Self.FParts[Self.FLine] := [];
+        if (Self.FPaintLine >= 0) and (Self.FPaintLine < Self.FParts.Size()) and Self.CaretSensitive(Self.FPaintLine) then Self.FParts[Self.FPaintLine] := [];
+        if (Self.FLine < Self.FParts.Size()) and Self.CaretSensitive(Self.FLine) then Self.FParts[Self.FLine] := [];
         Self.ResetBlockParts(Self.FPaintLine);
         Self.ResetBlockParts(Self.FLine);
         Self.FPaintLine := Self.FLine;
-        Self.FVKey := '';
+        Self.FPartsStale := True;
       end;
       var SX := Self.ScrollX();
       var SY := Self.ScrollY();
@@ -5179,7 +5326,13 @@ type of
       if LastRow >= Rows then LastRow := Rows - 1;
       var Key := String(FirstRow) + ':' + String(LastRow) + ':' + String(Self.FEditStamp) + ':' + String(Self.FFoldStamp) + ':' +
         String(Self.FLines.Size()) + ':' + String(Integer(Dark));
-      if Key <> Self.FVKey then begin
+      if Key = Self.FVKey then begin
+        if Self.FPartsStale then begin
+          Self.FPartsStale := False;
+          Self.FillParts(FirstRow, LastRow);
+        end;
+      end else begin
+        Self.FPartsStale := False;
         Self.FVKey := Key;
         Self.BuildViewport(FirstRow, LastRow);
       end;
@@ -5275,6 +5428,7 @@ type of
         if Self.FParts[PLine].Size() > 1 then ACanvas.DrawRichText(Self.FParts[PLine], TextX, IRow * LH + 8 - SY, RowW, LH + 2);
         IRow += 1;
       end;
+      if Self.FWheelOn then Self.WarmAhead(ACanvas, FirstRow, LastRow, H);
       if Self.FDiagLine.Size() > 0 then Self.DrawDiagnostics(ACanvas, TextX, SY, FirstRow, LastRow);
       if Self.FHintAny then Self.DrawHints(ACanvas, TextX, SY, FirstRow, LastRow);
       if Self.FUsageLens then Self.DrawLens(ACanvas, TextX, SY, FirstRow, LastRow);
@@ -5449,8 +5603,86 @@ type of
         'align': 'end', 'lineheight': Self.FLineH]);
     end;
 
+    private method WarmAhead(ACanvas: Canvas, (FirstRow, LastRow): Integer, AHeight: Double);
+      var Forward := Self.FWheelTarget >= Self.FWheelPos;
+      var Count := Self.VisCount();
+      var Started := Integer(System.Ticks());
+      var Step := 0;
+      var Row := LastRow + 1;
+      if not Forward then Row := FirstRow - 1;
+      while (Step < 40) and (Row >= 0) and (Row < Count) do begin
+        var Line := Self.VisLine(Row);
+        if Self.FCacheText[Line] <> Self.FLines[Line] then begin
+          var Previous := 0;
+          if (Line > 0) and (Self.FCacheText[Line - 1] = Self.FLines[Line - 1]) then Previous := Self.FOutState[Line - 1];
+          Self.ScanLineAt(Line, Previous);
+        end;
+        if Self.FParts[Line].Size() = 0 then Self.FParts[Line] := Self.BuildParts(Line);
+        if Self.FParts[Line].Size() > 1 then ACanvas.DrawRichText(Self.FParts[Line], 0, AHeight + 400, Self.FSpacerW + 200, Self.FLineH + 2);
+        if Self.FUsageLens and (Self.FLensData[Line] <> '') and (Self.FAnnoSrc[Line] = Self.FLines[Line]) then begin
+          var Data := Self.FLensData[Line];
+          var Label := Copy(Data, 1, Length(Data) - 1);
+          Self.Pill(ACanvas, Label, 0, AHeight + 400, Self.HintWidth(Label) + 14, Fade(Self.FTheme.SecondaryText, 0.95), Fade(Self.FTheme.SecondaryText, 0.13));
+        end;
+        if Forward then Row += 1 else Row -= 1;
+        Step += 1;
+        if Integer(System.Ticks()) - Started >= 5 then break;
+      end;
+    end;
+
+    private method FillParts((FirstRow, LastRow): Integer);
+      var Row := FirstRow;
+      while Row <= LastRow do begin
+        var Line := Self.VisLine(Row);
+        if Self.FParts[Line].Size() = 0 then Self.FParts[Line] := Self.BuildParts(Line);
+        Row += 1;
+      end;
+    end;
+
+    private method BuildCover();
+      var N := Self.FLines.Size();
+      Self.FCover := [];
+      Self.FCover.Resize(N);
+      var StackLine: array of Integer := [];
+      var StackEnd: array of Integer := [];
+      var L := 0;
+      while L < N do begin
+        var Top: Integer := StackLine.Size() - 1;
+        while (Top >= 0) and (StackEnd[Top] < L) do begin
+          StackLine.Remove(Top);
+          StackEnd.Remove(Top);
+          Top -= 1;
+        end;
+        if Top >= 0 then Self.FCover[L] := StackLine[Top] + 1;
+        if Self.FFoldLen[L] > 0 then begin
+          StackLine.Add(L);
+          StackEnd.Add(Self.FoldEndOf(L));
+        end;
+        L += 1;
+      end;
+      Self.FCoverStamp := Self.FEditStamp;
+    end;
+
     private method AddOpenFolds(ATopLine: Integer);
       var Found: array of Integer := [];
+      if (Self.FCoverStamp = Self.FEditStamp) and (Self.FCover.Size() = Self.FLines.Size()) and (ATopLine >= 0) and (ATopLine < Self.FCover.Size()) then begin
+        var Up: Integer := Self.FCover[ATopLine] - 1;
+        while Up >= 0 do begin
+          if (not Self.FFolded[Up]) and (Self.FoldEndOf(Up) >= ATopLine) then Found.Add(Up);
+          Up := Self.FCover[Up] - 1;
+        end;
+        var KK: Integer := Found.Size() - 1;
+        while KK >= 0 do begin
+          var Opened := Found[KK];
+          Self.FVFoldRow.Add(Self.RowOf(Opened));
+          Self.FVFoldLine.Add(Opened);
+          Self.FVFoldEnd.Add(Self.RowOf(Self.FoldEndOf(Opened)));
+          var Ink: LongInteger := Self.FoldInk(Self.FoldDepth(Opened));
+          Self.FVFoldInk.Add(Ink);
+          KK -= 1;
+        end;
+        exit;
+      end;
       var Line := ATopLine - 1;
       while Line >= 0 do begin
         if Self.FFoldLen[Line] > 0 then

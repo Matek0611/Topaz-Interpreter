@@ -672,6 +672,45 @@ begin
   Result.Y := Count * LineHeight;
 end;
 
+const
+  GTK_TEXT_CACHE_BUCKETS = 256;
+  GTK_TEXT_CACHE_WAYS = 2;
+
+type
+
+  { TTopazGtkTextEntry }
+
+  TTopazGtkTextEntry = record
+    Key: UnicodeString;
+    Layout: Pointer;
+    Extent: TPointF;
+    Lead: Double;
+  end;
+
+var
+  GtkTextLayouts: array[0..GTK_TEXT_CACHE_BUCKETS * GTK_TEXT_CACHE_WAYS - 1] of TTopazGtkTextEntry;
+  GtkNextTextLayout: array[0..GTK_TEXT_CACHE_BUCKETS - 1] of Byte;
+
+function GtkTextKey(constref ABlock: TTopazUIElementTextBlock; AWidth, AHeight: Double): UnicodeString;
+begin
+  with ABlock.Parts[0] do
+    Result := GtkMarkup(ABlock) + #1 + UnicodeString(IntToStr(Round(AWidth * 64))) + #1 +
+      UnicodeString(IntToStr(Round(AHeight * 64))) + #1 + UnicodeString(IntToStr(Ord(Wrap))) + #1 +
+      Overflow + #1 + UnicodeString(IntToStr(Ord(HorizontalPosition))) + #1 +
+      UnicodeString(IntToStr(Round(Indent * 64))) + #1 + UnicodeString(IntToStr(Round(LineHeight * 64)));
+end;
+
+function GtkKeyBucket(const AKey: UnicodeString): SizeInt;
+var
+  Hash: UInt32;
+  I: SizeInt;
+begin
+  Hash := 2166136261;
+  for I := 1 to Length(AKey) do
+    Hash := UInt32((UInt64(Hash xor Ord(AKey[I])) * 16777619) and $FFFFFFFF);
+  Result := Hash mod GTK_TEXT_CACHE_BUCKETS;
+end;
+
 function TopazUIMeasureText(constref ABlock: TTopazUIElementTextBlock;
   AMaxWidth: Double): TPointF;
 var
@@ -696,12 +735,41 @@ var
   Layout: Pointer;
   Extent: TPointF;
   X, Y, Lead: Double;
+  Key: UnicodeString;
+  Bucket, Slot, I: SizeInt;
+  Cached: Boolean;
 begin
   if not Assigned(Context) or (Length(ABlock.Parts) = 0) or (ARect.Width <= 0) then
     exit;
   Cr := GtkCr(Self);
-  Layout := GtkTextLayout(Cr, ABlock, ARect.Width, ARect.Height);
-  Extent := GtkLayoutExtent(Layout, ABlock, ARect.Width, Lead);
+  Key := GtkTextKey(ABlock, ARect.Width, ARect.Height);
+  Cached := Length(Key) <= 4096;
+  Layout := nil;
+  if Cached then begin
+    Bucket := GtkKeyBucket(Key);
+    for I := Bucket * GTK_TEXT_CACHE_WAYS to (Bucket + 1) * GTK_TEXT_CACHE_WAYS - 1 do
+      if Assigned(GtkTextLayouts[I].Layout) and (GtkTextLayouts[I].Key = Key) then begin
+        Layout := GtkTextLayouts[I].Layout;
+        Extent := GtkTextLayouts[I].Extent;
+        Lead := GtkTextLayouts[I].Lead;
+        pango_cairo_update_layout(Cr, Layout);
+        break;
+      end;
+  end;
+  if not Assigned(Layout) then begin
+    Layout := GtkTextLayout(Cr, ABlock, ARect.Width, ARect.Height);
+    Extent := GtkLayoutExtent(Layout, ABlock, ARect.Width, Lead);
+    if Cached then begin
+      Slot := Bucket * GTK_TEXT_CACHE_WAYS + GtkNextTextLayout[Bucket];
+      if Assigned(GtkTextLayouts[Slot].Layout) then
+        g_object_unref(GtkTextLayouts[Slot].Layout);
+      GtkTextLayouts[Slot].Key := Key;
+      GtkTextLayouts[Slot].Layout := Layout;
+      GtkTextLayouts[Slot].Extent := Extent;
+      GtkTextLayouts[Slot].Lead := Lead;
+      GtkNextTextLayout[Bucket] := (GtkNextTextLayout[Bucket] + 1) mod GTK_TEXT_CACHE_WAYS;
+    end;
+  end;
   X := ARect.Left + ABlock.Parts[0].Offset.X;
   Y := ARect.Top + ABlock.Parts[0].Offset.Y;
   case ABlock.Parts[0].VerticalPosition of
@@ -734,7 +802,8 @@ begin
     cairo_paint_with_alpha(Cr, PTopazGtkContext(Context)^.State.Opacity);
   end;
   cairo_restore(Cr);
-  g_object_unref(Layout);
+  if not Cached then
+    g_object_unref(Layout);
 end;
 
 function GtkNewImage(AWidth, AHeight: Integer): PTopazGtkImage;

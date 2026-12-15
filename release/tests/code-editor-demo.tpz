@@ -16,6 +16,14 @@ end;
 
 var NL := Core.Text.FromCharCode(10);
 
+var Polish := False;
+App.Language := 'en';
+
+{** Picks the English or the Polish text, following the language switch. *}
+function Say(AEnglish: String, APolish: String): String;
+  if Polish then Result := APolish else Result := AEnglish;
+end;
+
 var Sample :=
   'use Core.GUI(Window, Panel);' + NL + NL +
   '{** Adds **one** to the value, see *Next* and `Result`.' + NL +
@@ -66,7 +74,7 @@ var Bar := Panel();
 Bar.Update(#['Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'wrap', 'Width': '100%', 'Gap': 8, 'AlignItems': 'center',
   'Padding': #['Left': 10, 'Right': 10, 'Top': 8, 'Bottom': 8]]);
 
-var Status := CrystalLabel.New('F12 declaration | Alt+F7 usages | Shift+F6 rename | Alt+Enter actions | Ctrl+Space completion | Ctrl+Alt+L format');
+var Status := CrystalLabel.New('');
 Status.Root.Update(#['Width': '100%', 'Padding': #['Left': 10, 'Top': 4, 'Bottom': 6]]);
 
 var Code := CodeEditor();
@@ -77,16 +85,16 @@ Code.LanguageService := True;
 Code.SetRunLines([5, 18]);
 
 Code.OnRun := ^function();
-  Status.Caption := 'Run requested from line ' + String(Code.GutterLine + 1);
+  Status.Caption := Say('Run requested from line ', 'Zażądano uruchomienia od wiersza ') + String(Code.GutterLine + 1);
 end;
 Code.OnBreakpoint := ^function();
-  Status.Caption := 'Breakpoints: ' + String(Code.Breakpoints().Size());
+  Status.Caption := Say('Breakpoints: ', 'Punkty przerwania: ') + String(Code.Breakpoints().Size());
 end;
 Code.OnQuickFix := ^function();
-  Code.AddQuickFix('Wrap line in PrintLine', 'wrap');
+  Code.AddQuickFix(Say('Wrap line in PrintLine', 'Zawiń wiersz w PrintLine'), 'wrap');
 end;
 Code.OnAction := ^function();
-  Status.Caption := 'Custom action: ' + Code.ActionId;
+  Status.Caption := Say('Custom action: ', 'Akcja własna: ') + Code.ActionId;
 end;
 
 {** Loads a source file into the editor, picking the language from its extension, and reports its size and load time. *}
@@ -111,7 +119,7 @@ function Load(APath: String);
   Code.SetRunLines([]);
   Code.FileName := APath;
   Code.Text := Source;
-  Status.Caption := APath + ' | ' + String(Code.LineCount) + ' lines | loaded in ' + String(Integer(System.Ticks()) - Started) + ' ms';
+  Status.Caption := APath + ' | ' + String(Code.LineCount) + Say(' lines | loaded in ', ' wierszy | wczytano w ') + String(Integer(System.Ticks()) - Started) + ' ms';
 end;
 
 function Tool(ACaption: String): CrystalButton;
@@ -119,73 +127,80 @@ function Tool(ACaption: String): CrystalButton;
   Bar.AddChild(Result.Root);
 end;
 
-Tool('Open...').OnClick := ^function();
-  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': 'Open source file',
-    'Filter': 'Source files|*.tpz;*.pas;*.inc;*.py;*.js;*.ts;*.c;*.cpp;*.h|All files|*.*']);
+var OpenButton := Tool('');
+OpenButton.OnClick := ^function();
+  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': Say('Open source file', 'Otwórz plik źródłowy'),
+    'Filter': Say('Source files|*.tpz;*.pas;*.inc;*.py;*.js;*.ts;*.c;*.cpp;*.h|All files|*.*', 'Pliki źródłowe|*.tpz;*.pas;*.inc;*.py;*.js;*.ts;*.c;*.cpp;*.h|Wszystkie pliki|*.*')]);
   if Picked['Accepted'] then Load(Picked['Path']);
 end;
-Tool('Declaration').OnClick := ^function();
+var DeclarationButton := Tool('');
+DeclarationButton.OnClick := ^function();
   Code.GoToDefinition();
 end;
-Tool('Usages').OnClick := ^function();
+var UsagesButton := Tool('');
+UsagesButton.OnClick := ^function();
   Code.FindUsages();
 end;
-Tool('Rename').OnClick := ^function();
+var RenameButton := Tool('');
+RenameButton.OnClick := ^function();
   Code.BeginRename();
 end;
-Tool('Actions').OnClick := ^function();
+var ActionsButton := Tool('');
+ActionsButton.OnClick := ^function();
   Code.ShowActions();
 end;
-Tool('Format').OnClick := ^function();
+var FormatButton := Tool('');
+FormatButton.OnClick := ^function();
   Code.FormatDocument();
 end;
-Tool('Reset').OnClick := ^function();
+var ResetButton := Tool('');
+ResetButton.OnClick := ^function();
   Code.Language := 'topaz';
   Code.LanguageService := True;
   Code.FileName := '';
   Code.Text := Sample;
   Code.SetRunLines([5, 18]);
-  Status.Caption := 'Sample restored';
+  Status.Caption := Say('Sample restored', 'Przywrócono przykład');
 end;
 
-var Docs := CrystalCheckBox.New('Rendered docs');
+var Docs := CrystalCheckBox.New('');
 Docs.Checked := True;
 Docs.OnClick := ^function();
   Code.RenderDocs := Docs.Checked;
 end;
-var Sticky := CrystalCheckBox.New('Sticky scroll');
+var Sticky := CrystalCheckBox.New('');
 Sticky.Checked := True;
 Sticky.OnClick := ^function();
   Code.StickyScroll := Sticky.Checked;
 end;
-var Crumbs := CrystalCheckBox.New('Breadcrumbs');
+var Crumbs := CrystalCheckBox.New('');
 Crumbs.Checked := True;
 Crumbs.OnClick := ^function();
   Code.Breadcrumbs := Crumbs.Checked;
 end;
-var Inlays := CrystalCheckBox.New('Inline errors');
+var Inlays := CrystalCheckBox.New('');
 Inlays.Checked := True;
 Inlays.OnClick := ^function();
   Code.InlayMessages := Inlays.Checked;
 end;
-var Hints := CrystalCheckBox.New('Parameter hints');
+var Hints := CrystalCheckBox.New('');
 Hints.Checked := True;
 Hints.OnClick := ^function();
   Code.InlayHints := Hints.Checked;
 end;
-var Lens := CrystalCheckBox.New('Usage lens');
+var Lens := CrystalCheckBox.New('');
 Lens.Checked := True;
 Lens.OnClick := ^function();
   Code.UsageLens := Lens.Checked;
 end;
-var Ligatures := CrystalCheckBox.New('Ligatures');
+var Ligatures := CrystalCheckBox.New('');
 Ligatures.OnClick := ^function();
   var Face := 'Consolas';
   if Ligatures.Checked then Face := 'Cascadia Code';
   Code.SetFont(Face, 13);
   Code.Ligatures := Ligatures.Checked;
 end;
-var Minimap := CrystalCheckBox.New('Minimap');
+var Minimap := CrystalCheckBox.New('');
 Minimap.Checked := True;
 Minimap.OnClick := ^function();
   Code.ShowMinimap := Minimap.Checked;
@@ -198,6 +213,42 @@ Bar.AddChild(Inlays.Root);
 Bar.AddChild(Hints.Root);
 Bar.AddChild(Lens.Root);
 Bar.AddChild(Ligatures.Root);
+
+var Switch := CrystalCheckBox.New('Polski');
+Bar.AddChild(Switch.Root);
+
+{** Sets every caption of the demo in the current language. *}
+function Relabel();
+  W.Title := Say('Code editor demo', 'Demo edytora kodu');
+  OpenButton.Caption := Say('Open...', 'Otwórz...');
+  DeclarationButton.Caption := Say('Declaration', 'Deklaracja');
+  UsagesButton.Caption := Say('Usages', 'Użycia');
+  RenameButton.Caption := Say('Rename', 'Zmień nazwę');
+  ActionsButton.Caption := Say('Actions', 'Akcje');
+  FormatButton.Caption := Say('Format', 'Formatuj');
+  ResetButton.Caption := Say('Reset', 'Przywróć');
+  Minimap.Caption := Say('Minimap', 'Minimapa');
+  Docs.Caption := Say('Rendered docs', 'Renderowana dokumentacja');
+  Sticky.Caption := Say('Sticky scroll', 'Przyklejone nagłówki');
+  Crumbs.Caption := Say('Breadcrumbs', 'Okruszki');
+  Inlays.Caption := Say('Inline errors', 'Błędy w wierszu');
+  Hints.Caption := Say('Parameter hints', 'Podpowiedzi parametrów');
+  Lens.Caption := Say('Usage lens', 'Liczba użyć');
+  Ligatures.Caption := Say('Ligatures', 'Ligatury');
+  Status.Caption := Say('F12 declaration | Alt+F7 usages | Shift+F6 rename | Alt+Enter actions | Ctrl+Space completion | Ctrl+Alt+L format',
+    'F12 deklaracja | Alt+F7 użycia | Shift+F6 zmiana nazwy | Alt+Enter akcje | Ctrl+Spacja uzupełnianie | Ctrl+Alt+L formatowanie');
+end;
+
+Switch.OnClick := ^function();
+  Polish := Switch.Checked;
+  if Polish then App.Language := 'pl' else App.Language := 'en';
+  Relabel();
+  if Code.Language = 'topaz' then begin
+    Code.LanguageService := False;
+    Code.LanguageService := True;
+  end;
+end;
+Relabel();
 
 Root.AddChild(Bar);
 Root.AddChild(Code.Root);

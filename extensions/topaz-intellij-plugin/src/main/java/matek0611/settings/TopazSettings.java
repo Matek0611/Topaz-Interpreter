@@ -14,6 +14,8 @@ public final class TopazSettings implements PersistentStateComponent<TopazSettin
         public String interpreterPath = "";
         public String serverPath = "";
         public String packagesPath = "";
+        public String packageSet = "";
+        public String tpmPath = "";
         public String messageLanguage = "en";
         public int indentWidth = 2;
         public boolean useLanguageServer = true;

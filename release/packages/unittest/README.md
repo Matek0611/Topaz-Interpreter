@@ -131,24 +131,69 @@ exit RunTests();
 
 `UnitTest.Failures` adds `Fail(message)` and `SkipTest(reason)`.
 
-## Spies
+## Test doubles
 
-`UnitTest.Doubles.Spy` records calls and returns prepared answers. Forward a callback to it from a plain function.
+Everything lives in `UnitTest.Doubles`. A double records its calls and answers from rules. Arguments always travel as an array, so a call can have any number of them.
+
+### Spies
 
 ```
-use UnitTest.Doubles(Spy);
+use UnitTest.Doubles(Spy, AnyValue, OfType, Matching);
 
-var Saved := Spy.New();
-
-function Save(AValue: auto): auto;
-  Result := Saved.Call(AValue);
-end;
-
+var Saved := Spy.New('saved');
 Saved.ReturnsInOrder([True, False]);
-Save('first');
+Saved.WhenCalledWith([1, AnyValue()]).Returns(100);
+Saved.WhenCalledWith([OfType('string'), 2]).Raises('boom');
+
+Saved.Call(['first', 'second']);
 Saved.VerifyCalled(1);
-Saved.VerifyCalledWith('first');
+Saved.VerifyCalledWith(['first', AnyValue()]);
+Saved.VerifyNeverCalledWith([9, 9]);
 ```
+
+| Member | Meaning |
+| --- | --- |
+| `Returns(v)`, `ReturnsInOrder(list)`, `Raises(text)`, `Invokes(fn)` | Default answer, also on the rules made by `WhenCalledWith` |
+| `WhenCalledWith(pattern)` | Rule for calls that match, the newest matching rule wins |
+| `Call(args)` | Records the call and answers (`nil` without a rule) |
+| `Calls`, `CallCount`, `CountWith`, `CalledWith`, `Reset` | Inspection |
+| `VerifyCalled(n)`, `VerifyNotCalled`, `VerifyCalledAtLeast(n)`, `VerifyCalledWith`, `VerifyNeverCalledWith` | Verification |
+
+Pattern items are compared deeply, or are matchers: `AnyValue()`, `OfType(name)` (`'string'` and `'number'` cover every text and number type) and `Matching(fn)`.
+
+### Replacing real code
+
+Functions and methods written in Topaz can be swapped out while a test runs. Native functions cannot.
+
+```
+var Probe := Watch(Twice, 'twice');        runs the real code and records
+Stub(Twice).Returns(1000);                 answers from rules
+Replace(Twice, PlusOne);                   runs another function with the same arguments
+
+var Spied := WatchMethod(Account, 'Add');  Account is an instance, or a type for every instance
+StubMethod(Account, 'Add').Returns(-1);
+ReplaceMethod(Account, 'Add', Handler);
+```
+
+`Replace` handlers take the call arguments as ordinary parameters, up to six. The runner calls `RestoreAll()` after every test, so nothing leaks into the next one. Call it yourself when you use doubles outside the runner.
+
+### Mock objects
+
+`MockOf(Type)` creates an instance of a component type, without running its constructor, whose public methods all go to spies.
+
+```
+var Fake := MockOf(Mailer);
+var Mail: Mailer := Fake.Instance;
+Fake.Member('Send').Returns(True);
+
+Notify(Mail);
+Fake.Member('Send').VerifyCalledWith(['hi']);
+Fake.CallsOriginal('Close');
+```
+
+### Call order
+
+Spies with a name, mock methods (`Type.Method`) and watched functions share one call log. `VerifyCallOrder(['A', 'B'])` passes when the names appear in that order, other calls may lie between them. `first.VerifyCalledBefore(second)` compares two spies.
 
 ## Command line
 

@@ -1,0 +1,361 @@
+{** Vector operations of Topaz assembly on 8 bit, 16 bit, 32 bit and floating point lanes. *}
+use Core.Diagnostics(AssertTrue);
+
+{** Adds with signed saturation on 8 bit lanes. *}
+@Assembly
+function SignedSaturation(): Integer;
+    movi    v0.16b, #100
+    movi    v1.16b, #100
+    sqadd   v2.16b, v0.16b, v1.16b
+    smov    w0, v2.16b, #3
+end;
+
+{** Adds and subtracts with unsigned saturation on 8 bit lanes. *}
+@Assembly
+function UnsignedSaturation(): Integer;
+    movi    v0.16b, #200
+    movi    v1.16b, #100
+    uqadd   v2.16b, v0.16b, v1.16b
+    uqsub   v3.16b, v1.16b, v0.16b
+    uqsub   v4.16b, v0.16b, v1.16b
+    umov    w0, v2.16b, #15
+    umov    w1, v3.16b, #0
+    umov    w2, v4.16b, #7
+    lsl     w0, w0, #16
+    lsl     w1, w1, #8
+    orr     w0, w0, w1
+    orr     w0, w0, w2
+end;
+
+{** Wraps 8 bit lanes around. *}
+@Assembly
+function WrapBytes(): Integer;
+    movi    v0.16b, #127
+    movi    v1.16b, #1
+    add     v2.16b, v0.16b, v1.16b
+    smov    w0, v2.16b, #5
+    umov    w1, v2.16b, #5
+    lsl     w1, w1, #8
+    add     w0, w0, w1
+end;
+
+{** Multiplies 16 bit lanes, discarding the high half. *}
+@Assembly
+function HalfProduct(): Integer;
+    movi    v0.8h, #300
+    mul     v1.8h, v0.8h, v0.8h
+    umov    w0, v1.8h, #7
+end;
+
+{** Compares and selects the larger lane with a mask. *}
+@Assembly
+function MaskSelect(): Integer;
+    movi    v0.4i, #5
+    movi    v1.4i, #3
+    cmgt    v2.4i, v0.4i, v1.4i
+    bsl     v2.4i, v0.4i, v1.4i
+    umov    w0, v2.4i, #2
+    cmgt    v3.4i, v1.4i, v0.4i
+    umov    w1, v3.4i, #1
+    add     w0, w0, w1
+end;
+
+{** Unsigned comparison treats negative lanes as large. *}
+@Assembly
+function UnsignedCompare(): Integer;
+    movi    v0.4i, #-1
+    movi    v1.4i, #1
+    cmhi    v2.4i, v0.4i, v1.4i
+    cmgt    v3.4i, v0.4i, v1.4i
+    umov    w0, v2.4i, #0
+    umov    w1, v3.4i, #0
+    add     w0, w0, w1
+    add     w0, w0, #10
+end;
+
+{** Shifts lanes by immediate counts. *}
+@Assembly
+function Shifts(): Integer;
+    movi    v0.4i, #-16
+    asr     v1.4i, v0.4i, #2
+    lsr     v2.4i, v0.4i, #28
+    movi    v3.8h, #255
+    lsl     v4.8h, v3.8h, #8
+    lsr     v5.8h, v4.8h, #4
+    umov    w0, v2.4i, #0
+    umov    w1, v5.8h, #0
+    smov    w2, v1.4i, #3
+    lsl     w0, w0, #20
+    add     w0, w0, w1
+    add     w0, w0, w2
+end;
+
+{** Converts between integer and floating point lanes and rounds. *}
+@Assembly
+function Conversions(): Integer;
+    movi    v0.4s, #2.75
+    fcvtzs  v1.4i, v0.4s
+    movi    v2.4s, #-2.5
+    frintm  v3.4s, v2.4s
+    fcvtzs  v4.4i, v3.4s
+    movi    v5.4s, #2.5
+    frintn  v6.4s, v5.4s
+    fcvtzs  v7.4i, v6.4s
+    movi    v8.4s, #2.1
+    frintp  v9.4s, v8.4s
+    fcvtzs  v10.4i, v9.4s
+    movi    v11.4s, #-2.7
+    frintz  v12.4s, v11.4s
+    fcvtzs  v13.4i, v12.4s
+    umov    w0, v1.4i, #0
+    smov    w1, v4.4i, #1
+    umov    w2, v7.4i, #2
+    umov    w3, v10.4i, #3
+    smov    w4, v13.4i, #0
+    mul     w0, w0, #10000
+    mul     w1, w1, #1000
+    mul     w2, w2, #100
+    mul     w3, w3, #10
+    add     w0, w0, w1
+    add     w0, w0, w2
+    add     w0, w0, w3
+    add     w0, w0, w4
+end;
+
+{** Converts integers to Single lanes and compares them. *}
+@Assembly
+function FloatCompare(): Integer;
+    movi    v0.4i, #7
+    scvtf   v1.4s, v0.4i
+    movi    v2.4i, #3
+    scvtf   v3.4s, v2.4i
+    fcmgt   v4.4i, v1.4s, v3.4s
+    fcmeq   v5.4i, v1.4s, v3.4s
+    umov    w0, v4.4i, #2
+    umov    w1, v5.4i, #2
+    add     w0, w0, w1
+    add     w0, w0, #5
+end;
+
+{** Rearranges lanes. *}
+@Assembly
+function Shuffles(): Integer;
+    movi    v0.4i, #0
+    movi    v1.4i, #0
+    mov     w1, #0
+    ins     v0.4i, #0, w1
+    mov     w1, #1
+    ins     v0.4i, #1, w1
+    mov     w1, #2
+    ins     v0.4i, #2, w1
+    mov     w1, #3
+    ins     v0.4i, #3, w1
+    mov     w1, #10
+    ins     v1.4i, #0, w1
+    mov     w1, #11
+    ins     v1.4i, #1, w1
+    mov     w1, #12
+    ins     v1.4i, #2, w1
+    mov     w1, #13
+    ins     v1.4i, #3, w1
+    zip1    v2.4i, v0.4i, v1.4i
+    zip2    v3.4i, v0.4i, v1.4i
+    uzp2    v4.4i, v0.4i, v1.4i
+    trn1    v5.4i, v0.4i, v1.4i
+    ext     v6.4i, v0.4i, v1.4i, #8
+    dup     v7.4i, v0.4i, #2
+    umov    w0, v2.4i, #1
+    umov    w2, v3.4i, #1
+    umov    w3, v4.4i, #2
+    umov    w4, v5.4i, #3
+    umov    w5, v6.4i, #3
+    umov    w6, v7.4i, #3
+    mul     w0, w0, #1000000
+    mul     w2, w2, #10000
+    mul     w3, w3, #100
+    add     w0, w0, w2
+    add     w0, w0, w3
+    add     w0, w0, w4
+    add     w0, w0, w5
+    add     w0, w0, w6
+end;
+
+{** Reduces across lanes. *}
+@Assembly
+function Reductions(): Integer;
+    movi    v0.8h, #-3
+    mov     w1, #9
+    ins     v0.8h, #4, w1
+    smaxv   w0, v0.8h
+    sminv   w2, v0.8h
+    umaxv   w3, v0.8h
+    mul     w0, w0, #100000
+    mul     w2, w2, #1000
+    add     w0, w0, w2
+    add     w0, w0, w3
+end;
+
+{** Widens lanes with and without sign. *}
+@Assembly
+function Widening(): Integer;
+    movi    v0.8h, #-5
+    sxtl    v1.4i, v0.8h
+    uxtl    v2.4i, v0.8h
+    smov    w0, v1.4i, #2
+    umov    w1, v2.4i, #2
+    sub     w1, w1, #65500
+    mul     w0, w0, #100
+    add     w0, w0, w1
+end;
+
+{** Negates, takes absolute values and complements lanes. *}
+@Assembly
+function Unary(): Integer;
+    movi    v0.4i, #-7
+    neg     v1.4i, v0.4i
+    abs     v2.4i, v0.4i
+    mvn     v3.4i, v0.4i
+    movi    v4.4i, #12
+    bic     v5.4i, v4.4i, v1.4i
+    umov    w0, v1.4i, #0
+    umov    w1, v2.4i, #1
+    umov    w2, v3.4i, #2
+    umov    w3, v5.4i, #3
+    mul     w0, w0, #1000
+    mul     w1, w1, #100
+    mul     w2, w2, #10
+    add     w0, w0, w1
+    add     w0, w0, w2
+    add     w0, w0, w3
+end;
+
+{** Combines two halves of a byte array with saturation, translated natively. *}
+@Assembly
+function CombineNative(Values: array of Integer): Integer;
+    ldr     v0.16b, [Values, #0]
+    ldr     v1.16b, [Values, #16]
+    uqadd   v2.16b, v0.16b, v1.16b
+    sqsub   v3.16b, v0.16b, v1.16b
+    str     v2.16b, [Values, #0]
+    str     v3.16b, [Values, #16]
+    umov    w0, v2.16b, #3
+end;
+
+{** The same operations lowered to Topaz code. *}
+function CombineLowered(const Values: array of Integer): Integer;
+    var total: Integer := 0;
+    asm
+        ldr     v0.16b, [Values, #0]
+        ldr     v1.16b, [Values, #16]
+        uqadd   v2.16b, v0.16b, v1.16b
+        sqsub   v3.16b, v0.16b, v1.16b
+        str     v2.16b, [Values, #0]
+        str     v3.16b, [Values, #16]
+        umov    w0, v2.16b, #3
+        str     w0, [total]
+    end;
+    Result := total;
+end;
+
+{** Halves, widens and scales 16 bit lanes, translated natively. *}
+@Assembly
+function HalvesNative(Values: array of Integer): Integer;
+    ldr     v0.8h, [Values, #0]
+    movi    v1.8h, #3
+    mul     v2.8h, v0.8h, v1.8h
+    asr     v3.8h, v2.8h, #1
+    smax    v4.8h, v3.8h, v0.8h
+    sxtl    v5.4i, v4.8h
+    str     v4.8h, [Values, #8]
+    smov    w0, v5.4i, #1
+end;
+
+{** The same operations lowered to Topaz code. *}
+function HalvesLowered(const Values: array of Integer): Integer;
+    var total: Integer := 0;
+    asm
+        ldr     v0.8h, [Values, #0]
+        movi    v1.8h, #3
+        mul     v2.8h, v0.8h, v1.8h
+        asr     v3.8h, v2.8h, #1
+        smax    v4.8h, v3.8h, v0.8h
+        sxtl    v5.4i, v4.8h
+        str     v4.8h, [Values, #8]
+        smov    w0, v5.4i, #1
+        str     w0, [total]
+    end;
+    Result := total;
+end;
+
+{** Scales and roots four Single lanes, translated natively. *}
+@Assembly
+function RootNative(Values: array of Double): Integer;
+    ldr     v0.4s, [Values, #0]
+    fmul    v1.4s, v0.4s, v0.4s
+    fadd    v2.4s, v1.4s, v0.4s
+    fsqrt   v3.4s, v2.4s
+    fcmgt   v4.4i, v3.4s, v0.4s
+    str     v3.4s, [Values, #4]
+    umov    w0, v4.4i, #2
+end;
+
+{** The same operations lowered to Topaz code. *}
+function RootLowered(const Values: array of Double): Integer;
+    var total: Integer := 0;
+    asm
+        ldr     v0.4s, [Values, #0]
+        fmul    v1.4s, v0.4s, v0.4s
+        fadd    v2.4s, v1.4s, v0.4s
+        fsqrt   v3.4s, v2.4s
+        fcmgt   v4.4i, v3.4s, v0.4s
+        str     v3.4s, [Values, #4]
+        umov    w0, v4.4i, #2
+        str     w0, [total]
+    end;
+    Result := total;
+end;
+
+{** Dense integers that cover signs, wrap-around and saturation. *}
+function Samples(): array of Integer;
+  var I: Integer;
+  for I := 0..31 do
+    Result.Add((I * 37 + 11) mod 301 - 150);
+end;
+
+function Fractions(): array of Double;
+  var I: Integer;
+  for I := 0..7 do
+    Result.Add(I * 1.25 + 0.5);
+end;
+
+AssertTrue(SignedSaturation() = 127, 'signed saturation');
+AssertTrue(UnsignedSaturation() = (255 shl 16) + 0 + 100, 'unsigned saturation');
+AssertTrue(WrapBytes() = -128 + (128 shl 8), 'byte wrap');
+AssertTrue(HalfProduct() = 24464, 'half product');
+AssertTrue(MaskSelect() = 5, 'mask select');
+AssertTrue(UnsignedCompare() = 9, 'unsigned compare');
+AssertTrue(Shifts() = (15 shl 20) + 4080 - 4, 'shifts');
+AssertTrue(Conversions() = 20000 - 3000 + 200 + 30 - 2, 'conversions');
+AssertTrue(FloatCompare() = 4, 'float compare');
+AssertTrue(Shuffles() = 10000000 + 120000 + 1100 + 12 + 11 + 2, 'shuffles');
+AssertTrue(Reductions() = 900000 - 3000 + 65533, 'reductions');
+AssertTrue(Widening() = -500 + 31, 'widening');
+AssertTrue(Unary() = 7000 + 700 + 60 + 8, 'unary');
+var First := Samples();
+var Second := Samples();
+AssertTrue(CombineNative(First) = CombineLowered(Second), 'native bytes result');
+var K: Integer;
+for K := 0..31 do
+  AssertTrue(First[K] = Second[K], 'native bytes memory ' + String(K));
+First := Samples();
+Second := Samples();
+AssertTrue(HalvesNative(First) = HalvesLowered(Second), 'native halves result');
+for K := 0..31 do
+  AssertTrue(First[K] = Second[K], 'native halves memory ' + String(K));
+var Left := Fractions();
+var Right := Fractions();
+AssertTrue(RootNative(Left) = RootLowered(Right), 'native single result');
+for K := 0..7 do
+  AssertTrue(Left[K] = Right[K], 'native single memory ' + String(K));
+
+PrintLine('SIMD operation tests passed.');

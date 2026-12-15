@@ -1,0 +1,42 @@
+{** Call hooks: SetMethodHook and SetFunctionHook replace Topaz code, CallOriginal* reaches the real code, SameInstance compares identity. *}
+use Core.Diagnostics(AssertTrue);
+use Core.Reflection(SetMethodHook, ClearMethodHook, SetFunctionHook, ClearFunctionHook, CallOriginalMethod, CallOriginalFunction, SameInstance);
+
+type Calc = component
+  public var Base: Integer;
+
+  public method Add(A: Integer, B: Integer): Integer;
+    Result := A + B + Self.Base;
+  end;
+end;
+
+function Twice(X: Integer): Integer;
+  Result := X * 2;
+end;
+
+function MethodHook(AObject: auto, AArguments: array of auto): auto;
+  Result := CallOriginalMethod(AObject, 'Add', AArguments) * 10;
+end;
+
+function FunctionHook(AArguments: array of auto): auto;
+  Result := CallOriginalFunction(Twice, AArguments) + 1;
+end;
+
+var C := Calc();
+C.Base := 1;
+AssertTrue(C.Add(1, 2) = 4, 'Real method.');
+SetMethodHook(Calc, 'Add', MethodHook);
+AssertTrue(C.Add(1, 2) = 40, 'A type wide hook replaces the method.');
+ClearMethodHook(Calc, 'Add');
+AssertTrue(C.Add(1, 2) = 4, 'Clearing restores the method.');
+
+var Sum := 0;
+SetFunctionHook(Twice, FunctionHook);
+for var I := 1..5 do Sum += Twice(I);
+AssertTrue(Sum = 35, 'A hook replaces a function called in a loop.');
+ClearFunctionHook(Twice);
+AssertTrue(Twice(4) = 8, 'Clearing restores the function.');
+
+var Other := Calc();
+AssertTrue(SameInstance(C, C) and not SameInstance(C, Other) and not SameInstance(C, 1), 'SameInstance compares identity.');
+PrintLine('reflection hooks: ok');

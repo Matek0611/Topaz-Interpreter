@@ -41,6 +41,8 @@
         <applicationConfigurable parentId="language" id="matek0611.topaz.settings" displayName="Topaz"
                                  instance="matek0611.settings.TopazConfigurable"/>
         <notificationGroup id="Topaz" displayType="BALLOON"/>
+        <toolWindow id="Topaz Packages" anchor="right" secondary="true" icon="AllIcons.Nodes.PpLib"
+                    factoryClass="matek0611.packages.TopazPackagesToolWindowFactory"/>
 
         <configurationType implementation="matek0611.run.TopazRunConfigurationType"/>
         <runConfigurationProducer implementation="matek0611.run.TopazRunConfigurationProducer"/>

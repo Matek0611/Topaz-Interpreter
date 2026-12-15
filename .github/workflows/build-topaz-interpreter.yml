@@ -7,93 +7,193 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-windows:
-    runs-on: ${{ matrix.operating-system }}
+    runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
-        operating-system: [windows-latest]
         lazarus-versions: [dist, stable]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
-        
+
       - name: Install Lazarus
         uses: gcarreno/setup-lazarus@v3.3.1
         with:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: false
-          
+
       - name: Register Package
         run: lazbuild --add-package-link package/topazpkg.lpk
 
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
 
+      - name: Build Language Server
+        run: lazbuild -B "interpreter/tpzlsp/topazlsp.lpi"
+
       - name: Test Interpreter
-        if: success() || failure()
         run: release/bin/topaz.exe release/tests/workflow.tpz
 
       - name: Heap Info
         if: success() || failure()
         run: type release/bin/heapinfo.txt
-      
+
+      - name: Upload Binaries
+        if: success() && matrix.lazarus-versions == 'stable'
+        uses: actions/upload-artifact@v4
+        with:
+          name: topaz-windows
+          path: |
+            release/bin/topaz.exe
+            release/bin/topaz-lsp.exe
+          if-no-files-found: error
+
   build-linux:
-    runs-on: ${{ matrix.operating-system }}
+    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        operating-system: [ubuntu-latest]
         lazarus-versions: [dist, stable]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
-        
+
       - name: Install Lazarus
         uses: gcarreno/setup-lazarus@v3.3.1
         with:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: false
-          
+
       - name: Build Package
         run: lazbuild -B "package/topazpkg.lpk"
 
       - name: Build Interpreter
         run: lazbuild -B --bm=Debug "interpreter/tpzx/topazx.lpi"
 
-      - name: Set Memory
-        run: ulimit -s unlimited
+      - name: Build Language Server
+        run: lazbuild -B "interpreter/tpzlsp/topazlsp.lpi"
 
       - name: Test Interpreter
-        if: success() || failure()
-        run: sudo xvfb-run ./release/bin/topaz release/tests/workflow.tpz
+        run: |
+          ulimit -s unlimited
+          sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/workflow.tpz'
 
       - name: Heap Info
         if: success() || failure()
         run: cat release/bin/heapinfo.txt
 
+      - name: Upload Binaries
+        if: success() && matrix.lazarus-versions == 'stable'
+        uses: actions/upload-artifact@v4
+        with:
+          name: topaz-linux
+          path: |
+            release/bin/topaz
+            release/bin/topaz-lsp
+          if-no-files-found: error
+
   build-macos:
-    runs-on: ${{ matrix.operating-system }}
+    runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
-        operating-system: [macos-latest]
         lazarus-versions: [dist, stable]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
-    
+
       - name: Install Lazarus
         uses: gcarreno/setup-lazarus@v3.3.1
         with:
           lazarus-version: ${{ matrix.lazarus-versions }}
           with-cache: false
-        
+
       - name: Build Package
         run: lazbuild -B --ws=cocoa "package/topazpkg.lpk"
 
       - name: Build Interpreter
         run: lazbuild -B --ws=cocoa --bm=Debug "interpreter/tpzx/topazx.lpi"
 
-      - name: Test Interpreter
-        if: success() || failure()
-        run: open ./release/bin/topaz --args release/tests/workflow.tpz
+      - name: Build Language Server
+        run: lazbuild -B --ws=cocoa "interpreter/tpzlsp/topazlsp.lpi"
 
+      - name: Test Interpreter
+        run: ./release/bin/topaz release/tests/workflow.tpz
+
+      - name: Upload Binaries
+        if: success() && matrix.lazarus-versions == 'stable'
+        uses: actions/upload-artifact@v4
+        with:
+          name: topaz-macos
+          path: |
+            release/bin/topaz
+            release/bin/topaz-lsp
+          if-no-files-found: error
+
+  vscode-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check Sources
+        run: |
+          for f in $(find extensions/topaz-vscode-plugin/src -name '*.js'); do node --check "$f"; done
+          for f in extensions/topaz-vscode-plugin/package.json extensions/shared/topaz.tmLanguage.json; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))"; done
+
+      - name: Package Extension
+        run: python extensions/topaz-vscode-plugin/package.py
+
+      - name: Upload VSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: topaz-vscode-extension
+          path: extensions/topaz-vscode-plugin/dist/*.vsix
+          if-no-files-found: error
+
+  intellij-plugin:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extensions/topaz-intellij-plugin
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Plugin
+        run: chmod +x gradlew && ./gradlew --no-daemon buildPlugin
+
+      - name: Upload Plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: topaz-intellij-plugin
+          path: extensions/topaz-intellij-plugin/build/distributions/*.zip
+          if-no-files-found: error
