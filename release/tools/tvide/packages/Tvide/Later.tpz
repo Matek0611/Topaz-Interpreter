@@ -1,0 +1,59 @@
+module Later;
+
+{** Work that is done once a run of changes is over, so that it does not slow each of them down. *}
+
+use Core.GUI(Panel, Canvas, CustomControl);
+use Tvide.Layout(Root);
+
+type of
+  Deferred = component(CustomControl)
+    public var Root: Panel;
+    private var FPending: Boolean;
+    private var FAsked, FDelay: Integer;
+    private var FAction: auto;
+
+    constructor New(ADelay: Integer, AAction: auto);
+      Self.FDelay := ADelay;
+      Self.FAction := AAction;
+      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+    end;
+
+    property Pending: Boolean get Self.FPending;
+
+    {** Runs the action once nothing has asked for it for the delay. *}
+    public method Ask();
+      Self.FAsked := Integer(System.Ticks());
+      if Self.FPending then exit;
+      Self.FPending := True;
+      Self.Root.RequestAnimationFrame(Self.FDelay);
+    end;
+
+    {** Runs a waiting action at once, for those who need its result now. *}
+    public method Flush();
+      if not Self.FPending then exit;
+      Self.FPending := False;
+      var Run := Self.FAction;
+      Run();
+    end;
+
+    public method Cancel();
+      Self.FPending := False;
+    end;
+
+    public method AnimationFrame();
+      if not Self.FPending then exit;
+      var Quiet := Integer(System.Ticks()) - Self.FAsked;
+      if Quiet < Self.FDelay then Self.Root.RequestAnimationFrame(Self.FDelay - Quiet)
+      else Self.Flush();
+    end;
+  end;
+end;
+
+function Later(ADelay: Integer, AAction: auto): auto;
+  Result := Deferred.New(ADelay, AAction);
+  Root.AddChild(Result.Root);
+end;

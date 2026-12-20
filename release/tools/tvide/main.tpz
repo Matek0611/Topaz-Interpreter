@@ -16,13 +16,15 @@ use package Tvide in 'packages';
 Core.OS.SetCwd(Home);
 
 use Crystal.Themes(SharedTheme);
+use Crystal.Splash(SplashScreen);
 use Tvide.Env(Interpreter, PackagesDir, RegistrationDir);
-use Tvide.Prefs(T);
+use Tvide.Prefs(T, Dark);
 use Tvide.Documents(Docs);
 use Tvide.Messages(RefreshHeader);
 use Tvide.Structure;
 use Tvide.Projects(RestoreProjects, OpenProjects);
 use Tvide.ProjectView;
+use Tvide.ProjectView(FollowProjects);
 use Tvide.ProjectWork(OpenProjectFile, PackageAction);
 use Tvide.Editing(ProjectRequested, PackageActionRequested);
 use Tvide.Layout(ProjectsChanged, ShowProjects);
@@ -121,8 +123,7 @@ end;
 
 ContextChanged := ^function();
   UpdateContext();
-  ProjectsChanged();
-  RefreshActions();
+  FollowProjects();
 end;
 
 ProjectRequested := ^function((APath): auto); OpenProjectFile(APath); end;
@@ -156,27 +157,6 @@ end;
 
 // The interpreter polls system events between instructions until App.Run has started, which makes
 // heavy work such as loading a window very slow. So it is done from the first frame of the window.
-type of
-  Startup = component(CustomControl)
-    public var Root: Panel;
-    private var FDone: Boolean;
-
-    constructor();
-      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
-      Self.Initialize();
-    end;
-
-    public method Paint(ACanvas: Canvas);
-    end;
-
-    public method AnimationFrame();
-      if Self.FDone then exit;
-      Self.FDone := True;
-      Start();
-    end;
-  end;
-end;
-
 {** Opens what was asked for. *}
 function Start();
   Restyle();
@@ -188,7 +168,7 @@ function Start();
   if OpenProjects.Size() > 0 then ShowProjects();
   for var Path in CommandLineFiles() do OpenPath(Path);
   if ComponentsFailed then
-    Say(T('tvide.status.buildFailed', 'Installed components could not be loaded; running without them.'));
+    Say(T('tvide.status.buildFailed', 'Installed components could not be loaded. Running without them.'));
 end;
 
 var EditorMenu: auto := nil;
@@ -215,13 +195,16 @@ Search.OnOpen := ^function(); OpenPalette(); end;
 Bar.AddControl(Search);
 Bar.Window := W;
 
-var Starter := Startup();
-Root.AddChild(Starter.Root);
 Root.AddChild(Commander.Root);
 
 App.Name := 'Topaz Visual IDE';
-W.Show();
-Starter.Root.RequestAnimationFrame();
+var StartScreen := SplashScreen();
+StartScreen.Title := 'Topaz Visual IDE';
+StartScreen.Icon := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), 'topaz.png');
+// The theme is applied while loading, so the screen is told the colour it will end up with.
+StartScreen.Background := $F3F3F3FF;
+if Dark then StartScreen.Background := $1E1F22FF;
+StartScreen.Show(W, Root, ^function(); Start(); end);
 App.Run();
 
 if RestartRequested then begin

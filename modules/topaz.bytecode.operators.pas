@@ -7130,6 +7130,34 @@ begin
   TopazWriteInteger(AResult, ResultKind, Value);
 end;
 
+function TopazCompareOrdinal(const ALeft, ARight: UnicodeString): Integer;
+var
+  I, Count: SizeInt;
+  L, R: LongInt;
+begin
+  Count := Length(ALeft);
+  if Length(ARight) < Count then
+    Count := Length(ARight);
+  for I := 1 to Count do
+    if ALeft[I] <> ARight[I] then begin
+      L := Ord(ALeft[I]);
+      R := Ord(ARight[I]);
+      if (L >= $D800) and (R >= $D800) then begin
+        if L >= $E000 then Dec(L, $800) else Inc(L, $2000);
+        if R >= $E000 then Dec(R, $800) else Inc(R, $2000);
+      end;
+      if L < R then
+        exit(-1);
+      exit(1);
+    end;
+  if Length(ALeft) < Length(ARight) then
+    Result := -1
+  else if Length(ALeft) > Length(ARight) then
+    Result := 1
+  else
+    Result := 0;
+end;
+
 procedure TopazCompareOperator(AParams: array of Pointer; var AResult: Pointer);
 var
   Op: TTopazSourceTokenKind;
@@ -7149,7 +7177,10 @@ begin
   if IsTopazStringKind(LeftKind) or (LeftKind in [okChar, okWideChar]) then begin
     LeftString := TopazReadOperatorString(AParams[0], LeftKind);
     RightString := TopazReadOperatorString(AParams[1], RightKind);
-    Comparison := CompareStr(LeftString, RightString);
+    if Op in [stkEqual, stkNotEqual, stkDifference] then
+      Comparison := Ord(LeftString <> RightString)
+    else
+      Comparison := TopazCompareOrdinal(LeftString, RightString);
   end else if (LeftKind = okBoolean) and (RightKind = okBoolean) then begin
     Comparison := Ord(PBoolean(AParams[0])^) - Ord(PBoolean(AParams[1])^);
   end else if (LeftKind in [okByte, okWord, okLongWord, okQWord, okShortInt, okSmallInt, okLongInt, okInt64]) and

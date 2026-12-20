@@ -172,11 +172,11 @@ type of
     property Scheme: String get Self.FScheme set begin Self.FScheme := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 6, Editor := 'color',
-      Description := #['default': 'en', 'en': 'Screen colour; transparent means the scheme decides.', 'pl': 'Kolor ekranu; przezroczysty oznacza kolor ze schematu.'])
+      Description := #['default': 'en', 'en': 'Screen colour. Transparent means the scheme decides.', 'pl': 'Kolor ekranu. Przezroczysty oznacza kolor ze schematu.'])
     property Background: Color get Self.FPaper set begin Self.FPaper := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 7, Editor := 'color',
-      Description := #['default': 'en', 'en': 'Default text colour; transparent means the theme decides.', 'pl': 'Domyślny kolor tekstu; przezroczysty oznacza kolor z motywu.'])
+      Description := #['default': 'en', 'en': 'Default text colour. Transparent means the theme decides.', 'pl': 'Domyślny kolor tekstu. Przezroczysty oznacza kolor z motywu.'])
     property Foreground: Color get Self.FInk set begin Self.FInk := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Cursor shape', 'pl': 'Kształt kursora'], Order := 8,

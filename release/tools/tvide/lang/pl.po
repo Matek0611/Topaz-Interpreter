@@ -42,9 +42,9 @@ msgstr "Wartość"
 msgid "tvide.status.ready"
 msgstr "Gotowe"
 
-#. Installed components could not be loaded; running without them.
+#. Installed components could not be loaded. Running without them.
 msgid "tvide.status.buildFailed"
-msgstr "Nie można załadować zainstalowanych komponentów; program działa bez nich."
+msgstr "Nie można załadować zainstalowanych komponentów. Program działa bez nich."
 
 #. Open
 msgid "tvide.dialog.open"
@@ -82,9 +82,9 @@ msgstr "To nie jest poprawny manifest pakietu."
 msgid "tvide.status.noComponents"
 msgstr "Pakiet nie zawiera komponentów do projektowania."
 
-#. The package was not installed; see the output.
+#. The package was not installed. See the output.
 msgid "tvide.status.packageFailed"
-msgstr "Nie zainstalowano pakietu; szczegóły w oknie wyjścia."
+msgstr "Nie zainstalowano pakietu. Szczegóły są w oknie wyjścia."
 
 #. Installed package: 
 msgid "tvide.status.installed"
@@ -1053,3 +1053,84 @@ msgstr "Program okienkowy, który zbudujesz i przekażesz dalej"
 
 msgid "tvide.start.openProject"
 msgstr "Pracuj nad wieloma projektami naraz"
+
+msgid "tvide.structure.sort"
+msgstr "A–Z"
+
+msgid "tvide.structure.fields"
+msgstr "Pola"
+
+msgid "tvide.structure.private"
+msgstr "Prywatne"
+
+msgid "tvide.structure.search"
+msgstr "Szukaj"
+
+msgid "tvide.structure.empty"
+msgstr "Brak elementów"
+
+msgid "tvide.settings.title"
+msgstr "Ustawienia projektu"
+
+msgid "tvide.settings.general"
+msgstr "Ogólne"
+
+msgid "tvide.settings.build"
+msgstr "Kompilacja"
+
+msgid "tvide.settings.run"
+msgstr "Uruchamianie"
+
+msgid "tvide.settings.application"
+msgstr "Informacje o aplikacji"
+
+msgid "tvide.settings.version"
+msgstr "Informacje o wersji"
+
+msgid "tvide.settings.program"
+msgstr "Program"
+
+msgid "tvide.settings.signing"
+msgstr "Podpisywanie"
+
+msgid "tvide.settings.bundle"
+msgstr "Pakiet aplikacji"
+
+msgid "tvide.settings.integration"
+msgstr "Integracja z systemem"
+
+msgid "tvide.settings.menu"
+msgstr "Menu aplikacji"
+
+msgid "tvide.settings.behaviour"
+msgstr "Działanie"
+
+msgid "tvide.settings.cancel"
+msgstr "Anuluj"
+
+msgid "tvide.settings.apply"
+msgstr "Zastosuj"
+
+msgid "tvide.group.allSystems"
+msgstr "Wszystkie systemy"
+
+msgid "tvide.panel.locate"
+msgstr "Pokaż bieżący plik"
+
+msgid "tvide.panel.expandAll"
+msgstr "Rozwiń wszystko"
+
+msgid "tvide.panel.collapseAll"
+msgstr "Zwiń wszystko"
+
+msgid "tvide.status.line"
+msgstr "Wiersz"
+
+msgid "tvide.status.column"
+msgstr "Kol."
+
+msgid "tvide.cmd.folding"
+msgstr "Zwijanie kodu"
+
+msgid "tvide.cmd.blockColors"
+msgstr "Kolorowanie bloków"

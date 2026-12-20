@@ -64,6 +64,18 @@ function DrawSeverity(ACanvas: Canvas, (AX, AY): Double, ASeverity: Integer);
   end;
 end;
 
+// The operator pair starting at AAt that is drawn as one sign, or 0.
+function LigatureAt(AText: String, AAt: Integer): Integer;
+  Result := 0;
+  var Pair := Copy(AText, AAt, 2);
+  if Pair = ':=' then Result := 1
+  else if Pair = '<=' then Result := 2
+  else if Pair = '>=' then Result := 3
+  else if Pair = '<>' then Result := 4
+  else if Pair = '->' then Result := 5
+  else if Pair = '=>' then Result := 6;
+end;
+
 function QuickFixKeys(): String;
   Result := 'Alt+Enter';
   if Core.OS.OsName() = 'macos' then Result := '⌥↩';
@@ -1772,6 +1784,9 @@ type of
     private var FRuleDock: String;
     private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     public var OnChange: ControlEvent;
+    {** The caret moved or the text size changed. *}
+    public var OnViewChanged: ControlEvent;
+    private var FViewSeen: String;
     private var FWheelZoom, FSmoothWheel, FWheelOn: Boolean;
     private var FWheelTarget, FWheelPos: Double;
     private var FPartsStale, FSemWaiting, FFoldWait: Boolean;
@@ -1833,7 +1848,7 @@ type of
     private var FResolve: auto;
     private var FHasResolve: Boolean;
     private var FLinkLine, FLinkFrom, FLinkLen: Integer;
-    private var FRenameLine, FRenameCol, FSemFrom, FSemTo, FPaintLine, FDocStamp: Integer;
+    private var FRenameLine, FRenameCol, FSemFrom, FSemTo, FPaintLine, FDocStamp, FPopDue, FPopCost: Integer;
     private var FDocCache, FCtxKey: String;
     private var FCtxStamp, FCtxTick, FMiniStamp, FRenameFrom, FRenameLen: Integer;
     private var FFileName: String;
@@ -1872,7 +1887,7 @@ type of
     private var FKindBold, FKindItalic: array of Boolean;
     private var FHighlighter: SyntaxHighlighter;
     private var FWords, FItems: array of String;
-    private var FPopupOn, FDragging, FFocused, FDirty, FReadOnly, FLineNumbers, FAutoComplete, FFolding, FGuides: Boolean;
+    private var FPopupOn, FDragging, FFocused, FDirty, FReadOnly, FLineNumbers, FAutoComplete, FFolding, FGuides, FBlockColors: Boolean;
     private var FAutoClose: Boolean;
     private var FPopupSel: Integer;
     private var FPrefix, FCursorName: String;
@@ -1964,6 +1979,7 @@ type of
       Self.FAutoComplete := True;
       Self.FAutoClose := True;
       Self.FFolding := True;
+      Self.FBlockColors := True;
       Self.FGuides := True;
       Self.FDirty := True;
       Self.FDirtyFrom := 0;
@@ -2157,6 +2173,8 @@ type of
     private method SetLigatures(AValue: Boolean);
       Self.FLigatures := AValue;
       Self.ApplyLigatures();
+      Self.FParts := [];
+      Self.FParts.Resize(Self.FLines.Size());
       Self.FVKey := '';
       Self.Rehighlight();
       Self.Invalidate();
@@ -2290,6 +2308,10 @@ type of
       Description := #['default': 'en', 'en': 'Sets the code folding setting.', 'pl': 'Ustawia opcję „Zwijanie kodu”.'])
     property Folding: Boolean get Self.FFolding set begin Self.FFolding := value; Self.FDirty := True; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Block colors', 'pl': 'Kolorowanie bloków'],
+      Description := #['default': 'en', 'en': 'Marks every block of code with its own colour.', 'pl': 'Oznacza każdy blok kodu własnym kolorem.'])
+    property BlockColors: Boolean get Self.FBlockColors set begin Self.FBlockColors := value; Self.FDirty := True; Self.Invalidate(); end;
+
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indent guides', 'pl': 'Linie wcięć'],
       Description := #['default': 'en', 'en': 'Sets the indent guides setting.', 'pl': 'Ustawia opcję „Linie wcięć”.'])
     property IndentGuides: Boolean get Self.FGuides set begin Self.FGuides := value; Self.Invalidate(); end;
@@ -2367,7 +2389,7 @@ type of
     property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Right margin column', 'pl': 'Kolumna prawego marginesu'], Order := 82,
-      Description := #['default': 'en', 'en': 'Draws a guide after this column; zero hides it.', 'pl': 'Rysuje linię za tą kolumną; zero ją ukrywa.'])
+      Description := #['default': 'en', 'en': 'Draws a guide after this column. Zero hides it.', 'pl': 'Rysuje linię za tą kolumną. Zero ją ukrywa.'])
     property RulerColumn: Integer get Self.FRulerColumn set begin Self.FRulerColumn := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Right margin color', 'pl': 'Kolor prawego marginesu'], Order := 83,
@@ -3615,10 +3637,10 @@ type of
         end;
       end;
       if Self.FBreadcrumbs and (Self.FBreadcrumb <> '') then begin
-        var BY := H - 22;
-        ACanvas.FillRect(1, BY, W - 2, 21, Fade(Self.FTheme.Surface, 0.95));
-        ACanvas.DrawLine(1, BY + 0.5, W - 1, BY + 0.5, Self.FTheme.Separator, 1);
-        ACanvas.DrawText(Self.FBreadcrumb, Gutter + 8, BY + 1, W - Gutter - 20, 20, Self.FTheme.SecondaryText, 12, 'start', 'center', Self.FFont);
+        var BY := H - 24;
+        ACanvas.FillRect(0, BY, W, 24, PickColor(Self.FFillColor, Self.FTheme.Surface));
+        ACanvas.DrawLine(0, BY + 0.5, W, BY + 0.5, Self.FTheme.Separator, 1);
+        ACanvas.DrawText(Self.FBreadcrumb, Gutter + 8, BY + 1, W - Gutter - 20, 23, Self.FTheme.SecondaryText, 12, 'start', 'center', Self.FFont);
       end;
     end;
 
@@ -4163,7 +4185,7 @@ type of
       Self.FACol := Self.FCol;
       Self.FWantCol := Self.FCol;
       Self.Changed();
-      Self.UpdatePopup();
+      Self.AskPopup();
     end;
 
     private method DeleteForward();
@@ -4759,7 +4781,7 @@ type of
       Self.FFoldLast := -1;
       if Self.FFolding and Self.LangActive() and (Self.FLines.Size() < 30000) then begin
         Self.FFoldWait := True;
-        Self.FFoldPoll := 0;
+        Self.FFoldPoll := Integer(System.Ticks()) - 1000;
         exit;
       end;
       if (not Self.FFolding) or (Self.FLines.Size() >= 30000) then Self.FoldFinish();
@@ -4851,6 +4873,8 @@ type of
       var Width := Self.Gutter() + Self.FMaxLen * Self.FCharW + 40;
       if Self.FUsageLens or Self.FInlayHints then Width += 26 * Self.FCharW;
       var Height := Self.VisCount() * Self.FLineH + 16;
+      // Room to scroll the last line above the navigation bar.
+      if Self.FBreadcrumbs then Height += 24;
       if (Width <> Self.FSpacerW) or (Height <> Self.FSpacerH) then begin
         Self.FSpacerW := Width;
         Self.FSpacerH := Height;
@@ -5300,6 +5324,7 @@ type of
     end;
 
     private method ClosePopup();
+      Self.FPopDue := 0;
       Self.FDocWordsValid := False;
       if Self.FWinShown then begin
         Self.FWin.Hide();
@@ -5311,7 +5336,28 @@ type of
       Self.Invalidate();
     end;
 
+    {** Completes at once while that is quick. In a file where it is slow, waits for a pause in typing. *}
+    private method AskPopup();
+      if Self.FPopCost <= 8 then begin
+        Self.UpdatePopup();
+        exit;
+      end;
+      if Self.FPopupOn then begin
+        Self.FPrefix := Self.CaretWord();
+        Self.Invalidate();
+      end;
+      Self.FPopDue := Integer(System.Ticks()) + 90;
+      Self.Root.RequestAnimationFrame();
+    end;
+
     public method UpdatePopup();
+      var Began := Integer(System.Ticks());
+      Self.FPopDue := 0;
+      Self.ComputePopup();
+      Self.FPopCost := Integer(System.Ticks()) - Began;
+    end;
+
+    private method ComputePopup();
       if not Self.FAutoComplete or Self.FReadOnly then begin
         Self.ClosePopup();
         exit;
@@ -5482,6 +5528,10 @@ type of
           Repaint := True;
         end;
       end;
+      if (Self.FPopDue <> 0) and (Integer(System.Ticks()) - Self.FPopDue >= 0) then begin
+        Self.UpdatePopup();
+        Repaint := True;
+      end;
       var Idle := Integer(System.Ticks()) - Self.FLastEdit;
       if Self.FDragging then Idle := 0;
       if Self.FCtxPending then begin
@@ -5558,6 +5608,7 @@ type of
       var Idle := Now - Self.FLastEdit;
       if Self.FDragging then Idle := 0;
       var Best := 0;
+      if Self.FPopDue <> 0 then Best := Self.Sooner(Best, Self.FPopDue - Now);
       if Self.FHoverPending then Best := Self.Sooner(Best, 560 - (Now - Self.FHoverTick));
       if Self.FRefPending then Best := Self.Sooner(Best, 260 - (Now - Self.FRefTick));
       if Self.FCtxPending then Best := Self.Sooner(Best, 410 - Idle);
@@ -5744,14 +5795,100 @@ type of
             Blank := False;
           end;
         end else begin
-          AParts.Add(Self.MakePart(Run, Kind));
+          Self.AddRun(AParts, Run, Kind);
           Run := Text;
           Kind := AKinds[I];
           Blank := False;
         end;
         I += 1;
       end;
-      AParts.Add(Self.MakePart(Run, Kind));
+      Self.AddRun(AParts, Run, Kind);
+    end;
+
+    // With ligatures on, an operator pair keeps its two cells but is all but transparent (alpha 1)
+    // and is drawn over as one sign, so any font gets them and columns stay where they were.
+    private method AddRun(AParts: PartList, AText: String, AKind: Integer);
+      var Size := Length(AText);
+      var Start := 0;
+      var I := 0;
+      while Self.FLigatures and (I + 1 < Size) do begin
+        var Sign := LigatureAt(AText, I);
+        if Sign > 0 then begin
+          if I > Start then AParts.Add(Self.MakePart(Copy(AText, Start, I - Start), AKind));
+          var Part := Self.MakePart(Copy(AText, I, 2), AKind);
+          var Ink: LongInteger := Part['color'];
+          Part['color'] := Ink - Ink mod 256 + 1;
+          AParts.Add(Part);
+          I += 2;
+          Start := I;
+        end else I += 1;
+      end;
+      if Start = 0 then AParts.Add(Self.MakePart(AText, AKind))
+      else if Start < Size then AParts.Add(Self.MakePart(Copy(AText, Start, Size - Start), AKind));
+    end;
+
+    private method DrawLigatures(ACanvas: Canvas, AParts: PartList, (AX, AY): Double);
+      var Col := 0;
+      var W := 2 * Self.FCharW;
+      var H := Self.FFont.Size * 0.6;
+      for var Part in AParts do begin
+        var Text: String := Part['text'];
+        var Ink: LongInteger := Part['color'];
+        var Sign := 0;
+        if (Ink mod 256 = 1) and (Length(Text) = 2) then Sign := LigatureAt(Text, 0);
+        if Sign > 0 then begin
+          var L := AX + Col * Self.FCharW + 2;
+          var R := AX + Col * Self.FCharW + W - 2;
+          var M := AY + Self.FLineH / 2;
+          Ink := Ink + 254;
+          ACanvas.BeginPath();
+          if Sign = 1 then begin
+            var B := L + (R - L) * 0.38;
+            ACanvas.FillRect(L + 1, M - H * 0.28 - 1, 2, 2, Ink, 1);
+            ACanvas.FillRect(L + 1, M + H * 0.28 - 1, 2, 2, Ink, 1);
+            ACanvas.MoveTo(B, M - H * 0.28);
+            ACanvas.LineTo(R, M - H * 0.28);
+            ACanvas.MoveTo(B, M + H * 0.28);
+            ACanvas.LineTo(R, M + H * 0.28);
+          end else if (Sign = 2) or (Sign = 3) then begin
+            var Tip := L + 1;
+            var Wide := R - 1;
+            if Sign = 3 then begin
+              Tip := R - 1;
+              Wide := L + 1;
+            end;
+            ACanvas.MoveTo(Wide, M - H * 0.6);
+            ACanvas.LineTo(Tip, M - H * 0.15);
+            ACanvas.LineTo(Wide, M + H * 0.3);
+            ACanvas.MoveTo(L + 1, M + H * 0.6);
+            ACanvas.LineTo(R - 1, M + H * 0.6);
+          end else if Sign = 4 then begin
+            var C := (L + R) / 2;
+            ACanvas.MoveTo(L + 1, M - H * 0.2);
+            ACanvas.LineTo(R - 1, M - H * 0.2);
+            ACanvas.MoveTo(L + 1, M + H * 0.25);
+            ACanvas.LineTo(R - 1, M + H * 0.25);
+            ACanvas.MoveTo(C - H * 0.3, M + H * 0.65);
+            ACanvas.LineTo(C + H * 0.3, M - H * 0.6);
+          end else if Sign = 5 then begin
+            ACanvas.MoveTo(L, M);
+            ACanvas.LineTo(R, M);
+            ACanvas.MoveTo(R - H * 0.5, M - H * 0.4);
+            ACanvas.LineTo(R, M);
+            ACanvas.LineTo(R - H * 0.5, M + H * 0.4);
+          end else begin
+            ACanvas.MoveTo(L, M - H * 0.22);
+            ACanvas.LineTo(R - 2, M - H * 0.22);
+            ACanvas.MoveTo(L, M + H * 0.22);
+            ACanvas.LineTo(R - 2, M + H * 0.22);
+            ACanvas.MoveTo(R - H * 0.6, M - H * 0.55);
+            ACanvas.LineTo(R, M);
+            ACanvas.LineTo(R - H * 0.6, M + H * 0.55);
+          end;
+          ACanvas.StrokePath(Ink, 1.2);
+        end;
+        Col += Length(Text);
+      end;
     end;
 
     private method IsDocSpan(ALine: Integer, AText: String, AFrom: Integer): Boolean;
@@ -5927,6 +6064,11 @@ type of
         Self.Rehighlight();
       end;
       Self.Refresh(ACanvas);
+      var Seen := String(Self.FLine) + ':' + String(Self.FCol) + ':' + String(Self.GetFontSize());
+      if Seen <> Self.FViewSeen then begin
+        Self.FViewSeen := Seen;
+        if Self.OnViewChanged then Self.OnViewChanged(Signal(Self, 'viewchanged'));
+      end;
       if Self.FLine <> Self.FPaintLine then begin
         if (Self.FPaintLine >= 0) and (Self.FPaintLine < Self.FParts.Size()) and Self.CaretSensitive(Self.FPaintLine) then Self.FParts[Self.FPaintLine] := [];
         if (Self.FLine < Self.FParts.Size()) and Self.CaretSensitive(Self.FLine) then Self.FParts[Self.FLine] := [];
@@ -6037,7 +6179,7 @@ type of
       var T := 0;
       while T < Self.FVFoldRow.Size() do begin
         var TLine := Self.FVFoldLine[T];
-        if (not Self.FFolded[TLine]) and (Self.FVFoldEnd[T] <> Self.FVFoldRow[T]) then begin
+        if Self.FBlockColors and (not Self.FFolded[TLine]) and (Self.FVFoldEnd[T] <> Self.FVFoldRow[T]) then begin
           var EndRow := Self.FVFoldEnd[T];
           if (EndRow < 0) or (EndRow > LastRow) then EndRow := LastRow;
           var Ink: LongInteger := Self.FVFoldInk[T];
@@ -6051,7 +6193,10 @@ type of
       var RowW := Self.FSpacerW + 200;
       while IRow <= LastRow do begin
         var PLine := Self.VisLine(IRow);
-        if Self.FParts[PLine].Size() > 1 then ACanvas.DrawRichText(Self.FParts[PLine], TextX, IRow * LH + 8 - SY, RowW, LH + 2);
+        if Self.FParts[PLine].Size() > 1 then begin
+          ACanvas.DrawRichText(Self.FParts[PLine], TextX, IRow * LH + 8 - SY, RowW, LH + 2);
+          if Self.FLigatures then Self.DrawLigatures(ACanvas, Self.FParts[PLine], TextX, IRow * LH + 8 - SY);
+        end;
         IRow += 1;
       end;
       if Self.FWheelOn then Self.WarmAhead(ACanvas, FirstRow, LastRow, H);
@@ -6414,6 +6559,7 @@ type of
         var Y := Self.FVFoldRow[I] * LH + 8 - SY + LH / 2;
         var Open := 1.0;
         var Ink: LongInteger := Self.FVFoldInk[I];
+        if not Self.FBlockColors then Ink := Self.FTheme.SecondaryText;
         if Self.FFolded[Line] then Open := 0;
         if Line = Self.FChevronLine then Open := Self.FChevronT.Value;
         if not Self.FFolded[Line] then begin
@@ -6965,13 +7111,21 @@ type of
         if not Self.TypeBracket(Code, AText) then Self.InsertString(AText);
         var Trigger := Self.IsWordChar(Code);
         if (Code = 46) and Self.ProviderOn() then Trigger := True;
-        if Trigger then Self.UpdatePopup() else Self.ClosePopup();
+        if Trigger then begin
+          if Code = 46 then Self.ClosePopup();
+          Self.AskPopup();
+        end else
+          Self.ClosePopup();
       end;
     end;
 
     public method KeyDown(Key: Integer);
       Self.FHoverTitle := '';
       Self.HideCard();
+      // A list still being computed must be current before a key picks from it.
+      if (Self.FPopDue <> 0) and ((Key = 9) or (Key = 13) or (Key = 33) or (Key = 34) or (Key = 38) or (Key = 40)) then begin
+        if Self.FPopupOn then Self.UpdatePopup() else Self.FPopDue := 0;
+      end;
       if Self.FRenaming then begin
         if Key = 27 then Self.CancelRename()
         else if Key = 13 then Self.CommitRename()

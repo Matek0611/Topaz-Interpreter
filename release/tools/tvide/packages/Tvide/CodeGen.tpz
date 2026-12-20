@@ -5,9 +5,9 @@ module CodeGen;
 
 use Core.Text(Lower, Copy, Find, Length, FromCharCode);
 use Core.IO;
-use Crystal.Views(HexColor);
+use Crystal.Views(HexColor, QuoteText);
 use Tvide.Env(NL);
-use Tvide.Util(ReplaceText, SplitText);
+use Tvide.Util(ReplaceText, SplitText, EndsWithText);
 use Tvide.ComponentLibrary(PackageKinds, PackageModules, UsePackage, PackageOf);
 use Tvide.WindowFile(TargetIndexOfControl, TargetName, PrettyEventName);
 use Tvide.Documents(DesignName);
@@ -81,6 +81,7 @@ function DesignPart(ADoc: auto): String;
     if not Present then Natives.Add(Needed);
   end;
   Designer.TrayApart := True;
+  if Designer.DesignedWindow.ShowSplash then Uses := Uses + 'use Crystal.Splash(SplashScreen);' + NL;
   var List := '';
   for var Native in Natives do List := List + Native + ', ';
   Result := 'use Core.GUI(' + List + 'Application as App);' + NL + Uses + EventImport() + NL + NL +
@@ -172,13 +173,16 @@ function WiringPart(ADoc: auto): String;
       Controls := Controls + Name + '.' + PrettyEventName(Binding.EventName) + ' := ^function(E: EventArgs);' + NL +
         DispatchLine(Handler, 'E') + 'end;' + NL;
   end;
-  var Tray := TakeStubs(Designer.TrayCode('MainWindow'));
+  var Tray := '';
+  // The first OnUpdate has to wait until the program has registered its procedures.
+  for var Line in SplitText(TakeStubs(Designer.TrayCode('MainWindow')), NL) do
+    if EndsWithText(Line, '.Update();') then Shown := Shown + '  ' + Line + NL
+    else if Line <> '' then Tray := Tray + Line + NL;
   var Forwarders := '';
   for var Handler in TrayHandlers do
     if Find(Forwarders, 'function ' + Handler + '(', 0) < 0 then
       Forwarders := Forwarders + 'function ' + Handler + '();' + NL +
         DispatchLine(Handler, 'Signal(nil, ' + Q + 'click' + Q + ')') + 'end;' + NL + NL;
-  var Title := ReplaceText(F.Title, Q, Q + Q);
   var Bars := '';
   for var I := 0..Designer.ControlCount - 1 do
     if Designer.KindAt(I) = 'CrystalTitleBar' then begin
@@ -213,6 +217,16 @@ function WiringPart(ADoc: auto): String;
   if F.Opacity < 1 then Chrome := Chrome + 'MainWindow.Opacity := ' + String(Integer(F.Opacity * 255)) + ';' + NL;
   if F.Blur or F.Backdrop then Chrome := Chrome + 'MainWindow.Color := $00000000;' + NL;
   Windows := Chrome + Windows;
+  var ShowLines := '  MainWindow.Show();' + NL;
+  if F.ShowSplash then begin
+    var Fill := Copy(HexColor(F.Background), 1, 6);
+    ShowLines := '  var StartScreen := SplashScreen();' + NL +
+      '  StartScreen.Title := ' + QuoteText(F.Title) + ';' + NL;
+    if F.SplashIcon <> '' then
+      ShowLines := ShowLines + '  StartScreen.Icon := ' + QuoteText(F.SplashIcon) + ';' + NL;
+    ShowLines := ShowLines + '  StartScreen.Background := $' + Fill + 'FF;' + NL +
+      '  StartScreen.Show(MainWindow, RootPanel, nil);' + NL;
+  end;
   Result := 'var HandlerNames: array of String := [];' + NL +
     'var HandlerTargets: array of auto := [];' + NL + NL +
     'function Handle(AName: String, AHandler: auto);' + NL +
@@ -228,12 +242,12 @@ function WiringPart(ADoc: auto): String;
     'end;' + NL + NL +
     Forwarders + Controls +
     'var MainWindow := Window();' + NL +
-    'MainWindow.Title := ' + Q + Title + Q + ';' + NL +
+    'MainWindow.Title := ' + QuoteText(F.Title) + ';' + NL +
     'MainWindow.Resize(' + String(Integer(F.Width)) + ', ' + String(Integer(F.Height)) + ');' + NL +
     'MainWindow.Center();' + NL + Windows + Tray +
     'MainWindow.AddElement(RootPanel);' + NL + Bars + NL +
     'function RunWindow();' + NL +
-    '  MainWindow.Show();' + NL + Opening + Shown +
+    ShowLines + Opening + Shown +
     '  App.Run();' + NL +
     'end;' + NL;
 end;

@@ -2,7 +2,7 @@ module Buttons;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, BottomEdge, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Core.Text(Upper);
 
@@ -62,9 +62,9 @@ type of
       Self.FEnabled := True;
       Self.FWidth := 120;
       Self.FHeight := 32;
-      Self.FFont.Size := 13;
+      Self.FFont.Size := UiTextSize;
       Self.FFrameWidth := 1;
-      Self.FRounding := 5;
+      Self.FRounding := UiRounding;
       Self.FContentAlign := 'center';
       Self.FContentPadding := 8;
       Self.FIconSize := 16;
@@ -451,7 +451,7 @@ type of
 
     private method Setup(ACaption: String);
       Self.FCaption := ACaption;
-      Self.FFont.Size := 13;
+      Self.FFont.Size := UiTextSize;
       Self.FBoxSize := 18;
       Self.FBoxRounding := 4;
       Self.FBoxPlacement := 'left';

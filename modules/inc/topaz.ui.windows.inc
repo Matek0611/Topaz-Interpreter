@@ -9078,6 +9078,8 @@ begin
     Dec(Result, $10000);
 end;
 
+procedure Win32SyncModal(AWindow: PTopazUIWindow; ALeaving: Boolean); forward;
+
 function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM):
   LRESULT; stdcall;
 const
@@ -9213,6 +9215,7 @@ begin
       if not CanClose then
         exit(0);
 
+      Win32SyncModal(Self, True);
       ShowWindow(AHandle, SW_HIDE);
 
       if Assigned(Self^.Application) and not Self^.PassivePopup then
@@ -10106,6 +10109,9 @@ begin
   Resizeable := True;
   Focusable := True;
   PassivePopup := False;
+  Modal := False;
+  ModalStamp := 0;
+  ModalHeld := False;
   PassiveClickable := False;
   Topmost := False;
   Color := TOPAZ_WINDOW_COLOR;
@@ -10143,6 +10149,8 @@ procedure TTopazUIWindow.Done;
 begin
   if not Base.Initialized then
     exit;
+
+  Win32SyncModal(@Self, True);
 
   if CapturedPopup = @Self then begin
     CapturedPopup := nil;
@@ -10574,8 +10582,46 @@ begin
   end;
 end;
 
+procedure Win32SyncModal(AWindow: PTopazUIWindow; ALeaving: Boolean);
+var
+  App: PTopazUIApplication;
+  Candidate, Top: PTopazUIWindow;
+  I: SizeInt;
+  Floating, Blocked: Boolean;
+begin
+  App := AWindow^.Application;
+  if not Assigned(App) then
+    exit;
+  Top := nil;
+  for I := 0 to High(App^.Windows) do begin
+    Candidate := App^.Windows[I];
+    if not Assigned(Candidate) or not Candidate^.Modal or not Candidate^.Base.Initialized or
+      (ALeaving and (Candidate = AWindow)) or not IsWindowVisible(Candidate^.Base.Handle) then
+      continue;
+    if not Assigned(Top) or (Candidate^.ModalStamp > Top^.ModalStamp) then
+      Top := Candidate;
+  end;
+  for I := 0 to High(App^.Windows) do begin
+    Candidate := App^.Windows[I];
+    if not Assigned(Candidate) or not Candidate^.Base.Initialized then
+      continue;
+    Floating := Candidate^.PassivePopup or (Assigned(Candidate^.Base.Metadata) and
+      PTopazWin32WindowMetadata(Candidate^.Base.Metadata)^.PopupMode);
+    Blocked := TopazModalBlocks(Top, Candidate, Floating);
+    if Blocked and IsWindowEnabled(Candidate^.Base.Handle) then begin
+      EnableWindow(Candidate^.Base.Handle, False);
+      Candidate^.ModalHeld := True;
+    end else if not Blocked and Candidate^.ModalHeld then begin
+      EnableWindow(Candidate^.Base.Handle, True);
+      Candidate^.ModalHeld := False;
+    end;
+  end;
+end;
+
 procedure TTopazUIWindow.Show;
 begin
+  if not IsWindowVisible(Base.Handle) then
+    TopazStampModal(@Self);
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
     LayoutElements;
     Win32RenderBeforeShow(@Self);
@@ -10584,6 +10630,7 @@ begin
     ShowWindow(Base.Handle, SW_SHOW);
     LayoutElements;
   end;
+  Win32SyncModal(@Self, False);
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode and not PassivePopup then
     Win32CapturePopup(@Self);
 end;
@@ -10803,6 +10850,7 @@ begin
     Win32RemovePopupHook;
   end;
   if IsWindowVisible(Base.Handle) then begin
+    Win32SyncModal(@Self, True);
     ShowWindow(Base.Handle, SW_HIDE);
     if Assigned(Application) and not PassivePopup then
       InterlockedDecrement(Application^.VisibleWindows);
@@ -10967,6 +11015,31 @@ begin
   FName := AValue;
 end;
 
+function TopazFontFamilyFound(var AFont: ENUMLOGFONTEXW; var AMetrics: NEWTEXTMETRICEXW;
+  AKind: LongInt; AData: LPARAM): LongInt; stdcall;
+var
+  Name: UnicodeString;
+begin
+  Name := PWideChar(@AFont.elfLogFont.lfFaceName[0]);
+  if (Name <> '') and (Name[1] <> '@') then
+    TStrings(Pointer(AData)).Add(UTF8Encode(Name));
+  Result := 1;
+end;
+
+procedure TopazUIFontFamilies(ANames: TStrings);
+var
+  Screen: HDC;
+  Wanted: LOGFONTW;
+begin
+  Screen := GetDC(0);
+  if Screen = 0 then
+    exit;
+  Wanted := Default(LOGFONTW);
+  Wanted.lfCharSet := DEFAULT_CHARSET;
+  EnumFontFamiliesExW(Screen, @Wanted, @TopazFontFamilyFound, LPARAM(Pointer(ANames)), 0);
+  ReleaseDC(0, Screen);
+end;
+
 procedure TTopazUIApplication.Init;
 var
   DC: HDC;
@@ -11004,7 +11077,10 @@ begin
   if Handle = 0 then
     RaiseLastOSError;
 
-  SetName('Topaz');
+  if TopazDefaultApplicationName <> '' then
+    SetName(TopazDefaultApplicationName)
+  else
+    SetName('Topaz');
   MainMenu.Init(nil);
 end;
 

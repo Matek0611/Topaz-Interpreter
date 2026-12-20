@@ -3,7 +3,7 @@ module Sliders;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Font);
 use Core.Text(FromCharCode, Lower);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween, MixColor, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, FontSettings, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, FontSettings, PickColor, Signal, UiTextSize);
 use Crystal.Attributes(Inspectable);
 
 type of
@@ -67,7 +67,7 @@ type of
       Self.FHeight := 44;
       Self.FHoverT.Duration := 120;
       Self.FPressT.Duration := 90;
-      Self.FFont.Size := 12;
+      Self.FFont.Size := UiTextSize;
       Self.FTrackThickness := 4;
       Self.FThumbSize := 20;
       Self.FThumbStyle := 'round';

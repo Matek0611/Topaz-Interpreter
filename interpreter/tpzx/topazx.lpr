@@ -1975,6 +1975,9 @@ begin
     end;
   VM.Packages.UpdatePackages;
 
+  if HasOption('app-name') then
+    TopazDefaultApplicationName := UTF8Decode(Trim(GetOptionValue('app-name')).DeQuotedString);
+
   case GetOptionValue('O', 'optimization-level').Trim of
     '0': VM.OptimizationLevel := tlO0;
     '1': VM.OptimizationLevel := tlO1;
@@ -2089,14 +2092,15 @@ procedure setlocale(cat: integer; p: PAnsiChar); cdecl; external clib;
 
 function RunStandalone: Boolean;
 var
-  MainFile, PackagesDir, Optimization: String;
+  MainFile, PackagesDir, Optimization, AppName: String;
   AppVM: TTopazXVirtualMachine;
   I: SizeInt;
 begin
   Result := False;
   try
-    if not TopazStandaloneUnpack(MainFile, PackagesDir, Optimization) then
+    if not TopazStandaloneUnpack(MainFile, PackagesDir, Optimization, AppName) then
       exit;
+    TopazDefaultApplicationName := UTF8Decode(AppName);
     Result := True;
 
     SetLength(TopazArguments, ParamCount + 1);

@@ -58,11 +58,11 @@ function RefreshHeader();
       PanelHead.ChipInks.Add(KindInks[K]);
       PanelHead.ChipOn.Add(KindOn[K]);
     end;
-    PanelHead.Actions := [T('tvide.messages.clear', 'Clear')];
+    PanelHead.Actions := ['#clear|' + T('tvide.messages.clear', 'Clear')];
   end else if BottomBar.Chosen = 0 then begin
     PanelHead.Glyph := 'output';
     PanelHead.Title := T('tvide.panel.output', 'Output');
-    PanelHead.Actions := [T('tvide.messages.copy', 'Copy'), T('tvide.messages.clear', 'Clear')];
+    PanelHead.Actions := ['#copy|' + T('tvide.messages.copy', 'Copy'), '#clear|' + T('tvide.messages.clear', 'Clear')];
   end else begin
     PanelHead.Glyph := 'variables';
     PanelHead.Title := T('tvide.panel.variables', 'Variables');

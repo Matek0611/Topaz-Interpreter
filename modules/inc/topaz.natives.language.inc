@@ -8775,6 +8775,49 @@ begin
   end;
 end;
 
+function LangMembers(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Syms: TList;
+  Types: TStringList;
+  Items: array of UnicodeString;
+  I, Count: SizeInt;
+  S: TLSym;
+  Depth: Integer;
+begin
+  Result := True;
+  Items := nil;
+  Count := 0;
+  Syms := LangSymbols(LangLex(TextArg(AArguments, 0)));
+  Types := TStringList.Create;
+  try
+    Types.CaseSensitive := False;
+    for I := 0 to Syms.Count - 1 do
+      if TLSym(Syms[I]).IsType then
+        Types.Add(UTF8Encode(TLSym(Syms[I]).Name));
+    SetLength(Items, Syms.Count);
+    for I := 0 to Syms.Count - 1 do begin
+      S := TLSym(Syms[I]);
+      if (S.Kind = 'module') or (S.Kind = 'import') then
+        continue;
+      Depth := 0;
+      if S.Parent <> '' then begin
+        if Types.IndexOf(UTF8Encode(S.Parent)) < 0 then
+          continue;
+        Depth := 1;
+      end;
+      Items[Count] := UnicodeString(IntToStr(Depth)) + '|' + UnicodeString(IntToStr(S.Line)) + '|' +
+        LangClean(S.Kind) + '|' + LangClean(S.Name) + '|' + LangClean(S.Sig);
+      Inc(Count);
+    end;
+    SetLength(Items, Count);
+    AResult := SysStringArray(AVM, Items);
+  finally
+    Types.Free;
+    LangFreeSyms(Syms);
+  end;
+end;
+
 function LangBreadcrumb(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -10170,6 +10213,7 @@ begin
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'WORDAT', @LangWord, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], S);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'FORMAT', @LangFormat, ['TEXT', 'WIDTH'], [S, I], S);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'OUTLINE', @LangOutline, ['TEXT'], [S], SA);
+  SysAddFunc(AVM, 'CORE.LANGUAGE', 'MEMBERS', @LangMembers, ['TEXT'], [S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'BREADCRUMB', @LangBreadcrumb, ['TEXT', 'LINE'], [S, I], S);
   TopazLSPLanguageQuery := @LangQuery;
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'TOKENS', @LangTokens, ['TEXT'], [S], SA);

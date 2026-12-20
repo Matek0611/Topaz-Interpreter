@@ -4,19 +4,23 @@ module ProjectView;
 
 use Tvide.Util(Present);
 use Core.IO;
-use Core.Text(Copy, Lower);
+use Core.Text(Copy, Lower, Length);
+use Core.GUI(Panel, Canvas, CustomControl);
 use Tvide.Prefs(T);
 use Tvide.Env(WindowExt);
 use Tvide.Util(EndsWithText);
 use Tvide.Documents(Docs, HasDoc, Current);
 use Tvide.Projects(Project, OpenProjects, ActivePath, ProjectExt, ProjectOf, ReloadProjects, ActiveProject);
-use Tvide.Layout(ProjectHead, ProjectTree, ProjectWanted, ProjectsChanged, W);
+use Tvide.Layout(ProjectHead, ProjectTree, ProjectWanted, ProjectsChanged, W, Root);
 use Tvide.Editing(OpenPath);
 
 // Set by the menus: opens the context menu of the explorer.
 var ProjectMenuRequested: auto := nil;
 var Folded: array of String := [];
 var Known: array of auto := [];
+// Every file of the tree, to find the one of the document in front.
+var Files: array of auto := [];
+var Located := '';
 
 function IsFolded(AKey: String): Boolean;
   Result := False;
@@ -30,13 +34,28 @@ function IsShown((AFolder, AName): String): Boolean;
   if EndsWithText(AName, 'Design.tpz') then Result := False;
 end;
 
+function Dress(ANode: auto, AName: String);
+  var Name := Lower(AName);
+  ANode.Badge := 'file';
+  ANode.BadgeColor := $7A828CFF;
+  if EndsWithText(Name, '.tpz') then ANode.BadgeColor := $2F6FEBFF
+  else if EndsWithText(Name, Lower(WindowExt)) then begin ANode.Badge := 'W'; ANode.BadgeColor := $8B5CF6FF; end
+  else if EndsWithText(Name, Lower(ProjectExt)) then begin ANode.Badge := 'P'; ANode.BadgeColor := $14996BFF; end
+  else if EndsWithText(Name, '.tpk') then begin ANode.Badge := 'K'; ANode.BadgeColor := $D98A0BFF; end
+  else if EndsWithText(Name, '.png') or EndsWithText(Name, '.svg') or EndsWithText(Name, '.jpg') or EndsWithText(Name, '.ico')
+    then ANode.BadgeColor := $D9467AFF
+  else if EndsWithText(Name, '.po') or EndsWithText(Name, '.json') or EndsWithText(Name, '.xml') then ANode.BadgeColor := $D98A0BFF;
+end;
+
 function AddFolder(AParent: auto, AFolder: String, ADepth: Integer);
   for var Sub in Core.IO.ListDirs(AFolder) do begin
     var Name := Core.IO.FileName(Sub);
     if (Copy(Name, 0, 1) = '.') or (Name = 'build') or (ADepth > 5) then continue;
     var Path := Core.IO.Join(AFolder, Name);
-    var Node := ProjectTree.AddTo(AParent, Name + '/');
+    var Node := ProjectTree.AddTo(AParent, Name);
     Node.Data := Path;
+    Node.Badge := 'folder';
+    Node.BadgeColor := $8A94A6FF;
     Node.Expanded := not IsFolded(Path);
     Known.Add(Node);
     AddFolder(Node, Path, ADepth + 1);
@@ -49,11 +68,25 @@ function AddFolder(AParent: auto, AFolder: String, ADepth: Integer);
     if EndsWithText(Name, '.tpz') and Core.IO.Exists(Core.IO.ChangeExt(Path, WindowExt)) then continue;
     var Node := ProjectTree.AddTo(AParent, Name);
     Node.Data := Path;
+    Dress(Node, Name);
+    Files.Add(Node);
   end;
+end;
+
+// What the tree was built from, so that switching tabs does not read the folders again.
+var Listed := '';
+
+function ListingKey(): String;
+  Result := ActivePath + '|';
+  for var Item in OpenProjects do Result := Result + Item.Path + '|';
+  for var Doc in Docs do
+    if (Doc.Path = '') or not Present(ProjectOf(Doc.Path)) then Result := Result + Doc.Title() + '|'
+    else Result := Result + Doc.Path + '|';
 end;
 
 function RefreshProjects();
   if not ProjectWanted then exit;
+  Listed := ListingKey();
   for var Node in Known do
     if Node.Expanded then begin
       var I := Folded.Size() - 1;
@@ -63,13 +96,17 @@ function RefreshProjects();
       end;
     end else if not IsFolded(String(Node.Data)) then Folded.Add(String(Node.Data));
   Known := [];
+  Files := [];
+  Located := '';
   ReloadProjects();
   ProjectTree.Clear();
   for var Item in OpenProjects do begin
-    var Caption := Item.Name + '  (' + Item.Kind + ')';
-    if Item.Path = ActivePath then Caption := '● ' + Caption;
-    var Node := ProjectTree.Add(Caption);
+    var Node := ProjectTree.Add(Item.Name);
     Node.Data := Item.Path;
+    Node.Detail := Item.Kind + '  ·  ' + Item.Folder();
+    Node.Badge := 'folder';
+    Node.BadgeColor := $8A94A6FF;
+    if Item.Path = ActivePath then Node.BadgeColor := $2F6FEBFF;
     Node.Expanded := not IsFolded(Item.Path);
     Known.Add(Node);
     AddFolder(Node, Item.Folder(), 0);
@@ -81,13 +118,19 @@ function RefreshProjects();
         Loose := ProjectTree.Add(T('tvide.project.standalone', 'Standalone files'));
         Loose.Data := '';
         Loose.Expanded := True;
+        Loose.Badge := 'folder';
+        Loose.BadgeColor := $8A94A6FF;
       end;
       var Node := ProjectTree.AddTo(Loose, Doc.Title());
       Node.Data := Doc.Path;
+      Dress(Node, Doc.Title());
+      Files.Add(Node);
     end;
   ProjectHead.Glyph := 'project';
   ProjectHead.Title := T('tvide.panel.project', 'Project');
   ProjectHead.Summary := '';
+  ProjectHead.Actions := ['#locate|' + T('tvide.panel.locate', 'Show current file'),
+    '#expand|' + T('tvide.panel.expandAll', 'Expand all'), '#collapse|' + T('tvide.panel.collapseAll', 'Collapse all')];
   ProjectHead.Invalidate();
   ProjectTree.Invalidate();
 end;
@@ -127,4 +170,65 @@ ProjectTree.OnRowMenu := ^function();
   if ProjectMenuRequested then ProjectMenuRequested();
 end;
 
-ProjectsChanged := ^function(); RefreshProjects(); end;
+{** Opens the folders down to the file of the document in front and selects it. *}
+function Locate();
+  if not HasDoc() then exit;
+  var Path := Current().Path;
+  Located := Path;
+  if Path = '' then exit;
+  for var Node in Files do
+    if String(Node.Data) = Path then begin
+      for var Folder in Known do begin
+        var Base := String(Folder.Data);
+        if EndsWithText(Base, ProjectExt) then Base := Core.IO.DirName(Base);
+        if Copy(Path, 0, Length(Base) + 1) = Base + '/' then Folder.Expanded := True;
+      end;
+      ProjectTree.Reveal(Node);
+      exit;
+    end;
+end;
+
+ProjectHead.OnAction := ^function(AIndex: Integer);
+  if AIndex = 0 then Locate()
+  else begin
+    for var Folder in Known do Folder.Expanded := AIndex = 1;
+    ProjectTree.Invalidate();
+  end;
+end;
+
+// Keeps the file of the document in front selected.
+type of
+  Follower = component(CustomControl)
+    public var Root: Panel;
+
+    constructor();
+      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+    end;
+
+    public method AnimationFrame();
+      if not ProjectWanted then exit;
+      if HasDoc() then
+        if Current().Path <> Located then Locate();
+      Self.Root.RequestAnimationFrame(250);
+    end;
+  end;
+end;
+
+var Following := Follower();
+Root.AddChild(Following.Root);
+
+ProjectsChanged := ^function();
+  RefreshProjects();
+  if ProjectWanted then Following.Root.RequestAnimationFrame();
+end;
+
+{** After a switch: builds the tree again only when what it lists has changed. *}
+function FollowProjects();
+  if not ProjectWanted then exit;
+  if ListingKey() <> Listed then ProjectsChanged()
+  else Following.Root.RequestAnimationFrame();
+end;

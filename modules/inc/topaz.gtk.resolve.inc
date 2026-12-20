@@ -90,6 +90,7 @@ begin
   Resolve(gtk_window_set_deletable, 'gtk_window_set_deletable');
   Resolve(gtk_window_set_keep_above, 'gtk_window_set_keep_above');
   Resolve(gtk_window_set_transient_for, 'gtk_window_set_transient_for');
+  Resolve(gtk_window_set_modal, 'gtk_window_set_modal');
   Resolve(gtk_window_set_type_hint, 'gtk_window_set_type_hint');
   Resolve(gtk_window_set_skip_taskbar_hint, 'gtk_window_set_skip_taskbar_hint');
   Resolve(gtk_window_set_accept_focus, 'gtk_window_set_accept_focus');
@@ -366,6 +367,9 @@ begin
   Resolve(pango_layout_set_line_spacing, 'pango_layout_set_line_spacing');
   Resolve(pango_layout_get_pixel_size, 'pango_layout_get_pixel_size');
   Resolve(pango_cairo_create_layout, 'pango_cairo_create_layout');
+  Resolve(pango_cairo_font_map_get_default, 'pango_cairo_font_map_get_default');
+  Resolve(pango_font_map_list_families, 'pango_font_map_list_families');
+  Resolve(pango_font_family_get_name, 'pango_font_family_get_name');
   Resolve(pango_cairo_update_layout, 'pango_cairo_update_layout');
   Resolve(pango_cairo_show_layout, 'pango_cairo_show_layout');
   Resolve(pango_cairo_layout_path, 'pango_cairo_layout_path');

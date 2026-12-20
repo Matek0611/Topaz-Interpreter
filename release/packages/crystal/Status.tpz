@@ -3,7 +3,7 @@ module Status;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
-use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal, UiRounding);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Resources(LoadGraphicRef, IsResourceRef);
@@ -97,7 +97,7 @@ type of
     private var FMenu: CrystalContextMenu;
     private var FSliding: Integer;
     private var FStructure: String;
-    private var FGrip, FBorder, FDense: Boolean;
+    private var FGrip, FBorder, FDense, FClear: Boolean;
     private var FWidth, FHeight: Double;
     private var FHover: Integer;
     private var FLast: StatusBarPart;
@@ -134,7 +134,7 @@ type of
         Self.Invalidate();
       end);
       Self.FBorder := True;
-      Self.FRounding := 4;
+      Self.FRounding := UiRounding;
       Self.FPartPadding := 10;
       Self.FEdgePadding := 4;
       Self.FProgressThickness := 4;
@@ -253,6 +253,10 @@ type of
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'], Order := 2,
       Description := #['default': 'en', 'en': 'Draws a thin line along the top edge.', 'pl': 'Rysuje cienką linię wzdłuż górnej krawędzi.'])
     property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show background', 'pl': 'Pokaż tło'], Order := 3,
+      Description := #['default': 'en', 'en': 'Fills the bar. Without it the bar is transparent.', 'pl': 'Wypełnia pasek. Bez tego pasek jest przezroczysty.'])
+    property ShowBackground: Boolean get not Self.FClear set begin Self.FClear := not value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Size grip', 'pl': 'Uchwyt rozmiaru'], Order := 3,
       Description := #['default': 'en', 'en': 'Draws a resize grip in the right corner.', 'pl': 'Rysuje uchwyt zmiany rozmiaru w prawym rogu.'])
@@ -644,7 +648,7 @@ type of
       Self.FWidth := W;
       Self.FHeight := H;
       Self.LayoutParts(ACanvas);
-      ACanvas.FillRect(0, 0, W, H, PickColor(Self.FFillColor, Self.FTheme.Background));
+      if not Self.FClear then ACanvas.FillRect(0, 0, W, H, PickColor(Self.FFillColor, Self.FTheme.Background));
       var Rule := PickColor(Self.FLineColor, Self.FTheme.SurfaceBorder);
       if Self.FBorder then ACanvas.DrawLine(0, 0.5, W, 0.5, Rule, 1);
       var All := Self.Arranged();

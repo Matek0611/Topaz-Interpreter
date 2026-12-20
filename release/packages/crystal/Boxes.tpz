@@ -3,7 +3,7 @@ module Boxes;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, TextBox as NativeTextBox, Font);
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Crystal.Ribbon(RibbonItem);
 
@@ -75,7 +75,7 @@ type of
       Self.FTone := 'normal';
       Self.FSize := 13;
       Self.FVerticalAlign := 'center';
-      Self.FFont.Size := 13;
+      Self.FFont.Size := UiTextSize;
       Self.FSwap.Jump(1);
       Self.FSwap.Duration := 220;
       Self.Root.Update(#['Width': 160, 'Height': 24, 'FlexShrink': 0, 'CustomPaint': True]);
@@ -193,7 +193,7 @@ type of
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 30,
-      Description := #['default': 'en', 'en': 'Color of the text; zero follows the theme.', 'pl': 'Kolor tekstu; zero oznacza kolor motywu.'])
+      Description := #['default': 'en', 'en': 'Color of the text. Zero follows the theme.', 'pl': 'Kolor tekstu. Zero oznacza kolor motywu.'])
     property TextColor: Color get Color(Self.FInk) set begin Self.FInk := LongInteger(value); Self.Invalidate(); end;
 
     public method AnimationFrame();
@@ -303,14 +303,14 @@ type of
         Self.Invalidate();
       end);
       Self.FFocusT.Duration := 220;
-      Self.FRounding := 5;
+      Self.FRounding := UiRounding;
       Self.FFrameWidth := 1;
-      Self.FTextSize := 11;
+      Self.FTextSize := UiTextSize;
       Self.FCharacterCase := 'normal';
       Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
-      Self.FEditor.Update(#['Position': 'absolute', 'Left': 9, 'Top': 7, 'Width': 182, 'Height': 18,
-        'NativeBorder': False, 'FontSize': 11, 'Background': Self.FTheme.Surface, 'Color': Self.FTheme.Text]);
+      Self.FEditor.Update(#['Position': 'absolute', 'Left': 9, 'Top': 6, 'Width': 182, 'Height': 20,
+        'NativeBorder': False, 'FontSize': UiTextSize, 'Background': Self.FTheme.Surface, 'Color': Self.FTheme.Text]);
       Self.Root.AddChild(Self.FEditor);
       Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
         if not Self.FUpdating then begin
@@ -381,6 +381,7 @@ type of
     property Multiline: Boolean get Self.FMultiline set begin
       Self.FMultiline := value;
       Self.FEditor.Update(#['Multiline': value]);
+      Self.Arrange(Self.Width, Self.Height);
     end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Tekst zastępczy'],
@@ -481,7 +482,7 @@ type of
     property ReadOnly: Boolean get Self.FReadOnly set Self.FReadOnly := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Maximum length', 'pl': 'Maksymalna długość'], Order := 31,
-      Description := #['default': 'en', 'en': 'Most characters that can be typed; zero means no limit.', 'pl': 'Najwięcej znaków, jakie można wpisać; zero to brak limitu.'])
+      Description := #['default': 'en', 'en': 'Most characters that can be typed. Zero means no limit.', 'pl': 'Najwięcej znaków, jakie można wpisać. Zero to brak limitu.'])
     property MaxLength: Integer get Self.FMaxLength set Self.FMaxLength := value;
 
     {** Moves the keyboard focus into the text field. *}
@@ -526,8 +527,16 @@ type of
       var Room := AWidth - 18 - Self.LeftRoom() - Self.RightRoom();
       if Room < 20 then Room := 20.0;
       var Tall := Self.FTextSize + 7;
-      Self.FEditor.Update(#['Left': 9 + Self.LeftRoom(), 'Width': Room, 'Height': Tall, 'Top': (AHeight - Tall) / 2 + 1,
-        'FontSize': Self.FTextSize, 'Background': PickColor(Self.FFillColor, Self.FTheme.Surface),
+      var Top := (AHeight - Tall) / 2 + 1;
+      if Self.FMultiline then begin
+        Tall := AHeight - 10;
+        if Self.FErrorText <> '' then Tall := Tall - 12;
+        if Tall < 18 then Tall := 18.0;
+        Top := 5.0;
+      end;
+      Self.FEditor.Update(#['Left': 9 + Self.LeftRoom(), 'Width': Room, 'Height': Tall, 'Top': Top,
+        'FontSize': Self.FTextSize,
+        'Background': PickColor(Color(LongInteger(Self.Root.Retrieve('background'))), PickColor(Self.FFillColor, Self.FTheme.Surface)),
         'Color': PickColor(Self.FTextColor, Self.FTheme.Text)]);
     end;
 
@@ -611,12 +620,17 @@ type of
     public var OnChange: ControlEvent;
     private var FItems: array of String;
     private var FSelected, FHover: Integer;
+    private var FPicked: String;
+    private var FSpacerH: Double;
     private var FItemHeight, FWidth, FHeight: Double;
     private var FFont: Font;
     private var FTheme: RibbonTheme;
     private var FSpacer: Panel;
     private var FSpacerW: Double;
     private var FHScroll: Boolean;
+    private var FPreviewFonts: Boolean;
+    private var FWide: Double;
+    private var FWideCount: Integer;
     private var FSelectT, FHoverT, FFocusT: Tween;
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
@@ -646,14 +660,14 @@ type of
 
     constructor();
       Self.FTheme := SharedTheme();
-      Self.FFont.Size := 13;
+      Self.FFont.Size := UiTextSize;
       RegisterThemed(^function();
         Self.Invalidate();
       end);
       Self.FSelected := -1;
       Self.FHover := -1;
       Self.FItemHeight := 30;
-      Self.FRounding := 6;
+      Self.FRounding := UiRounding;
       Self.FItemAlign := 'start';
       Self.FItemIndent := 14;
       Self.FHScroll := True;
@@ -772,9 +786,14 @@ type of
       Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
     property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Preview fonts', 'pl': 'Podgląd czcionek'], Order := 85,
+      Description := #['default': 'en', 'en': 'Draws every item in the font it names.', 'pl': 'Rysuje każdy element czcionką o jego nazwie.'])
+    property PreviewFonts: Boolean get Self.FPreviewFonts set begin Self.FPreviewFonts := value; Self.Invalidate(); end;
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     private method Changed();
+      Self.FWideCount := -1;
       Self.FSpacer.Update(#['Height': Self.FItems.Size() * Self.FItemHeight + 8]);
       Self.Invalidate();
     end;
@@ -809,7 +828,9 @@ type of
       Description := #['default': 'en', 'en': 'Shows a horizontal scroll bar when an item is wider than the list.', 'pl': 'Pokazuje poziomy pasek przewijania, gdy element jest szerszy niż lista.'])
     property HorizontalScroll: Boolean get Self.FHScroll set begin Self.FHScroll := value; Self.Invalidate(); end;
 
+    {** Measuring every item on every frame is what made long lists slow, so the width is kept. *}
     private method ContentWidth(): Double;
+      if Self.FWideCount = Self.FItems.Size() then exit Self.FWide;
       Result := 0;
       var I := 0;
       while I < Self.FItems.Size() do begin
@@ -817,6 +838,8 @@ type of
         if Wanted > Result then Result := Wanted;
         I += 1;
       end;
+      Self.FWide := Result;
+      Self.FWideCount := Self.FItems.Size();
     end;
 
     public method Select(AIndex: Integer);
@@ -825,6 +848,8 @@ type of
       if AIndex = Self.FSelected then exit;
       if Self.FSelected < 0 then Self.FSelectT.Jump(AIndex * Self.FItemHeight);
       Self.FSelected := AIndex;
+      Self.FPicked := '';
+      if AIndex >= 0 then Self.FPicked := Self.FItems[AIndex];
       if AIndex >= 0 then begin
         if Self.FSelectT.Go(AIndex * Self.FItemHeight) then Self.Root.RequestAnimationFrame();
         var Top := AIndex * Self.FItemHeight;
@@ -835,6 +860,18 @@ type of
       end;
       Self.Invalidate();
       if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
+    end;
+
+    {** Keeps the selection on the same text when items are added, removed or replaced. *}
+    private method FollowSelection();
+      if Self.FHover >= Self.FItems.Size() then Self.FHover := -1;
+      if Self.FSelected < 0 then exit;
+      if (Self.FSelected < Self.FItems.Size()) and (Self.FItems[Self.FSelected] = Self.FPicked) then exit;
+      var Found := -1;
+      for var I := 0..Self.FItems.Size() - 1 do
+        if Self.FItems[I] = Self.FPicked then begin Found := I; break; end;
+      Self.FSelected := Found;
+      if Found >= 0 then Self.FSelectT.Jump(Found * Self.FItemHeight);
     end;
 
     private method IndexAt(Y: Integer): Integer;
@@ -859,6 +896,12 @@ type of
       var W := ACanvas.Width;
       var H := ACanvas.Height;
       Self.FHeight := H;
+      Self.FollowSelection();
+      var Tall := Self.FItems.Size() * Self.FItemHeight + 8;
+      if Tall <> Self.FSpacerH then begin
+        Self.FSpacerH := Tall;
+        Self.FSpacer.Update(#['Height': Tall]);
+      end;
       var Needed := Self.ContentWidth();
       var SpacerW := 1.0;
       if Self.FHScroll and (Needed > W) then SpacerW := Needed;
@@ -867,6 +910,12 @@ type of
         Self.FSpacer.Update(#['Width': SpacerW]);
       end;
       var Scroll := Self.ScrollY();
+      var Lowest := Tall - H;
+      if Lowest < 0 then Lowest := 0;
+      if Scroll > Lowest then begin
+        Scroll := Lowest;
+        Self.Root.Update(#['ScrollY': Lowest]);
+      end;
       var ScrollLeft := Self.ScrollX();
       ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFillColor, Self.FTheme.Surface), Self.FRounding);
       ACanvas.Save();
@@ -895,7 +944,14 @@ type of
         if Self.FNumbered then Text := String(I + 1) + '. ' + Text;
         var Span := Needed + 40;
         if Self.FItemAlign <> 'start' then Span := W - Self.FItemIndent * 2;
-        ACanvas.DrawText(Text, Self.FItemIndent - ScrollLeft, Y, Span, Self.FItemHeight - 2, Ink, Self.FFont.Size, Self.FItemAlign, 'center', Self.FFont);
+        var Face: Font := Self.FFont;
+        var Size := Self.FFont.Size;
+        if Self.FPreviewFonts then begin
+          Face.Name := Self.FItems[I];
+          Size := Self.FFont.Size + 2;
+          Face.Size := Size;
+        end;
+        ACanvas.DrawText(Text, Self.FItemIndent - ScrollLeft, Y, Span, Self.FItemHeight - 2, Ink, Size, Self.FItemAlign, 'center', Face);
         if Self.FRowLines then ACanvas.FillRect(8, Y + Self.FItemHeight - 1.5, W - 16, 1, Fade(Self.FTheme.Text, 0.08));
         I += 1;
       end;
@@ -956,7 +1012,10 @@ type of
     private var FRuleDock: String;
     private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     public var OnChange: ControlEvent;
+    public var OnEnter: ControlEvent;
     private var FItem: RibbonItem;
+    private var FEditor: NativeTextBox;
+    private var FSyncing: Boolean;
     private var FHover, FPressed: Boolean;
     private var FTheme: RibbonTheme;
     private var FWidth, FHeight: Double;
@@ -986,10 +1045,14 @@ type of
     constructor();
       Self.FTheme := SharedTheme();
       RegisterThemed(^function();
+        Self.SyncEditor();
         Self.Invalidate();
       end);
       Self.FItem := RibbonItem.NewComboBox('');
+      Self.FItem.BounceArrow := True;
+      Self.FItem.FieldTextSize := UiTextSize;
       Self.FItem.OnChange := ^function();
+        Self.SyncEditor();
         Self.FFlash.Jump(1);
         Self.FFlash.Go(0);
         Self.Root.RequestAnimationFrame();
@@ -999,13 +1062,62 @@ type of
       Self.FFlash.Duration := 400;
       Self.FWidth := 200;
       Self.FFrameWidth := 1;
-      Self.FRounding := 4;
+      Self.FRounding := UiRounding;
       Self.FHeight := 32;
       Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
+      // The field an editable box is typed into; it covers the text of the box and leaves the arrow free.
+      Self.FEditor.Update(#['Position': 'absolute', 'Left': 9, 'Top': 6, 'Width': 160, 'Height': 20,
+        'NativeBorder': False, 'FontSize': UiTextSize, 'Visible': False]);
+      Self.Root.AddChild(Self.FEditor);
+      Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
+        if not Self.FSyncing and Self.FItem.Editable then begin
+          Self.FItem.Value := Self.FEditor.Text;
+          if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
+        end;
+        Result := False;
+      end;
+      Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
+        Result := False;
+        var Key := Integer(VarArgs[1]['Key']);
+        if Key = 40 then begin
+          Self.OpenList();
+          Result := True;
+        end else if Key = 13 then
+          if Self.OnEnter then begin
+            Self.OnEnter(Signal(Self, 'enter'));
+            Result := True;
+          end;
+      end;
       Self.WireEvents();
       Self.WireMoreEvents();
       Self.WireClick();
+    end;
+
+    private method SyncEditor();
+      var Typing := Self.FItem.Editable;
+      Self.FItem.HideValue := Typing;
+      if not Typing then begin
+        Self.FEditor.Update(#['Visible': False]);
+        exit;
+      end;
+      Self.FEditor.Update(#['Visible': True, 'Left': 9, 'Top': (Self.FHeight - 20) / 2, 'Width': Self.FWidth - 40, 'Height': 20,
+        'Enabled': Self.FItem.Enabled, 'Placeholder': Self.FPlaceholder,
+        'Background': PickColor(Color(LongInteger(Self.Root.Retrieve('background'))), PickColor(Self.FFillColor, Self.FTheme.Surface)),
+        'Color': Self.FTheme.Text]);
+      // Writing back what was just typed would move the caret.
+      if String(Self.FEditor.Text) <> Self.FItem.Value then begin
+        Self.FSyncing := True;
+        try
+          Self.FEditor.Text := Self.FItem.Value;
+        finally
+          Self.FSyncing := False;
+        end;
+      end;
+    end;
+
+    public method OpenList();
+      Self.FItem.ShowComboPopup(Self.Root, False, Self, 0, 0, Self.FWidth, Self.FHeight);
     end;
 
     property Items: array of String get Self.FItem.Options set begin Self.FItem.Options := value; Self.Invalidate(); end;
@@ -1019,8 +1131,12 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Style', 'pl': 'Styl'], Editor := 'list',
       Options := 'dropdown|dropdownlist',
-      Description := #['default': 'en', 'en': 'dropdown lets the user type; dropdownlist only picks from the items.', 'pl': 'dropdown pozwala wpisywać tekst; dropdownlist tylko wybierać z listy.'])
-    property Style: String get Self.StyleName() set Self.FItem.Editable := value = 'dropdown';
+      Description := #['default': 'en', 'en': 'With dropdown the user can type. With dropdownlist the user only picks from the items.', 'pl': 'Styl dropdown pozwala wpisywać tekst, a dropdownlist tylko wybierać z listy.'])
+    property Style: String get Self.StyleName() set begin
+      Self.FItem.Editable := value = 'dropdown';
+      Self.SyncEditor();
+      Self.Invalidate();
+    end;
 
     private method StyleName(): String;
       Result := 'dropdownlist';
@@ -1032,6 +1148,7 @@ type of
     property SelectedIndex: Integer get Self.IndexOfText() set begin
       if (value >= 0) and (value < Self.FItem.Options.Size()) then Self.FItem.Value := Self.FItem.Options[value]
       else Self.FItem.Value := '';
+      Self.SyncEditor();
       Self.Invalidate();
     end;
 
@@ -1043,15 +1160,15 @@ type of
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'],
       Description := #['default': 'en', 'en': 'Text displayed or edited by the control.', 'pl': 'Tekst wyświetlany lub edytowany przez kontrolkę.'])
-    property Text: String get Self.FItem.Value set begin Self.FItem.Value := value; Self.Invalidate(); end;
+    property Text: String get Self.FItem.Value set begin Self.FItem.Value := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Editable', 'pl': 'Edytowalny'],
       Description := #['default': 'en', 'en': 'Sets the editable setting.', 'pl': 'Ustawia opcję „Edytowalny”.'])
-    property Editable: Boolean get Self.FItem.Editable set Self.FItem.Editable := value;
+    property Editable: Boolean get Self.FItem.Editable set begin Self.FItem.Editable := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'],
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
-    property Enabled: Boolean get Self.FItem.Enabled set begin Self.FItem.Enabled := value; Self.Invalidate(); end;
+    property Enabled: Boolean get Self.FItem.Enabled set begin Self.FItem.Enabled := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
       Editor := 'color',
@@ -1100,14 +1217,14 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Tekst zastępczy'], Order := 80,
       Description := #['default': 'en', 'en': 'Shown while nothing is chosen.', 'pl': 'Pokazywany, gdy nic nie wybrano.'])
-    property Placeholder: String get Self.FPlaceholder set begin Self.FPlaceholder := value; Self.Invalidate(); end;
+    property Placeholder: String get Self.FPlaceholder set begin Self.FPlaceholder := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
       Editor := 'list', Options := 'default|light|dark',
       Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
     property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
-    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     public method Paint(ACanvas: Canvas);
       Self.FItem.SetTheme(Self.FTheme);
@@ -1121,9 +1238,11 @@ type of
           ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FFrameWidth, Self.FRounding);
       end;
       Self.FItem.SetBounds(-3, -3, W + 3, H + 3);
-      Self.FItem.Draw(ACanvas, Self.FHover, Self.FPressed, False);
-      if (Self.FItem.Value = '') and (Self.FPlaceholder <> '') then
-        ACanvas.DrawText(Self.FPlaceholder, 10, 0, W - 34, H, Self.FTheme.SecondaryText, 12, 'start', 'center');
+      // The field keeps one background, so an editable box does not shade under the pointer.
+      var Plain := not Self.FItem.Editable;
+      Self.FItem.Draw(ACanvas, Self.FHover and Plain, Self.FPressed and Plain, False);
+      if Plain and (Self.FItem.Value = '') and (Self.FPlaceholder <> '') then
+        ACanvas.DrawText(Self.FPlaceholder, 10, 0, W - 34, H, Self.FTheme.SecondaryText, UiTextSize, 'start', 'center');
       var Marker: LongInteger := Self.FMarkerColor;
       if Marker mod 256 > 0 then ACanvas.FillRect(1, 6, 3, H - 12, Self.FMarkerColor, 1.5);
       if Self.FUnderline then ACanvas.FillRect(2, H - 2, W - 4, 2, PickColor(Self.FUnderlineColor, Self.FTheme.Accent), 1);
@@ -1148,6 +1267,7 @@ type of
     public method Resize((Width, Height): Integer);
       Self.FWidth := Width;
       Self.FHeight := Height;
+      Self.SyncEditor();
     end;
 
     public method MouseMove((X, Y, Buttons): Integer);
@@ -1174,7 +1294,8 @@ type of
     end;
 
     public method Click((X, Y): Integer, ClickCount: Integer);
-      Self.FItem.ShowComboPopup(Self.Root, False, Self, 0, 0, Self.FWidth, Self.FHeight);
+      if Self.FItem.Editable and (X < Self.FWidth - 30) then Self.FEditor.Focus()
+      else Self.OpenList();
     end;
   end;
 
@@ -1231,7 +1352,7 @@ type of
       end);
       Self.FIndex := -1;
       Self.FHover := -1;
-      Self.FFont.Size := 13;
+      Self.FFont.Size := UiTextSize;
       Self.FHeaderHeight := 40;
       Self.FTabAlign := 'start';
       Self.FTabStyle := 'line';
@@ -1239,7 +1360,7 @@ type of
       Self.FTabPadding := 14;
       Self.FIndicatorSize := 3;
       Self.FIndicatorWidth := 18;
-      Self.FRounding := 5;
+      Self.FRounding := UiRounding;
       Self.FLineL.Duration := 260;
       Self.FLineR.Duration := 260;
       Self.FHoverT.Duration := 140;
@@ -1507,7 +1628,7 @@ type of
       Self.FBackground := $00000000;
       Self.FFont.Size := 11;
       Self.FFont.Weight := 600;
-      Self.FRounding := 6;
+      Self.FRounding := UiRounding;
       Self.FFrameWidth := 1;
       Self.FCaptionAlign := 'start';
       Self.FCaptionPosition := 'top';

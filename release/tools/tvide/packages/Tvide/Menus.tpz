@@ -301,7 +301,7 @@ function BuildTopMenus();
   AddTopMenu(T('tvide.group.edit', 'Edit'), EditMenu());
 
   var Views := CommandMenu(['palette', '-', 'back', 'forward', 'nextTab', 'previousTab', '-', 'dark', 'animations', 'hideOutput', 'structure', '-', 'minimap', 'renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages',
-    'inlayHints', 'usageLens', 'ligatures', '-']);
+    'inlayHints', 'usageLens', 'ligatures', 'folding', 'blockColors', '-']);
   AddZoom(Views);
   var Languages := RibbonPopupWindow();
   AddLanguage(Languages, 'auto', T('tvide.language.auto', 'Automatic'));

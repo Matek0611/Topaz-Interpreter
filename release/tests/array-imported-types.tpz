@@ -1,0 +1,20 @@
+{** An array literal of values whose component type the module does not import. Run with: topaz release/tests/array-imported-types.tpz *}
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.IO;
+use Core.OS;
+
+var Root := Core.IO.Join(Core.OS.TempDir(), 'topaz-array-imported-types-test');
+Core.IO.RemoveTree(Root);
+Core.IO.CreateDir(Core.IO.Join(Root, 'packages/Rep'));
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Rep/package.tpk'), "package Rep; version := '0.1.0'; compatibility >= '2026.1'; description := 'Rep'; contains := '.'; end.");
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Rep/Parts.tpz'), "module Parts; type of Piece = component public var Shown: Boolean; end; end;");
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Rep/Holder.tpz'), "module Holder; use Rep.Parts(Piece); var First := Piece(); var Second := Piece();");
+Core.IO.WriteText(Core.IO.Join(Root, 'use.tpz'),
+  "use Rep.Holder(First, Second); function Mark(); for var P in [First, Second] do P.Shown := True; end; Mark(); var All := [Second]; PrintLine('marked ', First.Shown and All[0].Shown);");
+
+var Ran := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Core.IO.Join(Root, 'packages'), Core.IO.Join(Root, 'use.tpz')], Root);
+AssertTrue(Find(Ran[1], 'marked true', 0) >= 0, 'An array of values of a type that is not imported can be built: ' + Ran[1]);
+
+Core.IO.RemoveTree(Root);
+PrintLine('array-imported-types: ok');

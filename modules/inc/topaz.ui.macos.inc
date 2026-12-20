@@ -1233,6 +1233,9 @@ begin
   Topmost := False;
   Focusable := True;
   PassivePopup := False;
+  Modal := False;
+  ModalStamp := 0;
+  ModalHeld := False;
   PassiveClickable := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
@@ -1521,6 +1524,8 @@ begin
 
   EnsureCocoaWindow(@Self);
   CocoaUpdatePopupCorners(@Self);
+  if not NSWindow(Base.Handle).isVisible then
+    TopazStampModal(@Self);
 
   NSWindow(Base.Handle).setIgnoresMouseEvents(PassivePopup and not PassiveClickable);
   if PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode and
@@ -1580,7 +1585,9 @@ begin
     AnchorWindow.addChildWindow_ordered(PopupWindow, NSWindowAbove);
   end;
   Parent := AAnchor^.Window;
-  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := True;
+  PTopazCocoaWindowMetadata(Base.Metadata)^.PopupMode := not Modal;
+  if not PopupWindow.isVisible then
+    TopazStampModal(@Self);
   Origin := AAnchor^.AbsoluteOrigin;
   Position := AnchorWindow.contentView.convertRect_toView(NSMakeRect(
     Origin.X + X, AnchorWindow.contentView.bounds.size.height - Origin.Y - Y, 0, 0), nil);
@@ -1925,6 +1932,16 @@ begin
     MainMenu.Rebuild;
 end;
 
+procedure TopazUIFontFamilies(ANames: TStrings);
+var
+  List: NSArray;
+  I: SizeInt;
+begin
+  List := NSFontManager.sharedFontManager.availableFontFamilies;
+  for I := 0 to SizeInt(List.count) - 1 do
+    ANames.Add(AnsiString(NSString(List.objectAtIndex(I)).UTF8String));
+end;
+
 procedure TTopazUIApplication.Init;
 begin
   if pthread_main_np = 0 then begin
@@ -1947,6 +1964,7 @@ begin
   FOriginalLanguageDefaults := NSUserDefaults.standardUserDefaults.
     volatileDomainForName(NSArgumentDomain).copy;
   MainMenu.Init(nil);
+  TopazSystemLogStart(False);
 
   Terminated := False;
 
@@ -1956,7 +1974,10 @@ begin
   NSApp.activateIgnoringOtherApps(True);
   NSApp.setMainMenu(CocoaMenuBar);
 
-  SetName('Topaz');
+  if TopazDefaultApplicationName <> '' then
+    SetName(TopazDefaultApplicationName)
+  else
+    SetName('Topaz');
   ApplyLanguage;
 
   PPI := Round(NSScreen.mainScreen.backingScaleFactor * 96);
@@ -2181,6 +2202,8 @@ begin
     True
   );
   Result := Assigned(event);
+  if GetCurrentThreadID = MainThreadID then
+    CheckSynchronize;
   app^.Animations.Update;
 end;
 
@@ -2262,19 +2285,55 @@ begin
   end;
 end;
 
+function CocoaModalOver(AApp: PTopazUIApplication; AWindow: PTopazUIWindow): PTopazUIWindow;
+var
+  I: SizeInt;
+  Candidate, Top: PTopazUIWindow;
+  Floating: Boolean;
+begin
+  Result := nil;
+  if not Assigned(AWindow) then
+    exit;
+  Top := nil;
+  for I := 0 to High(AApp^.Windows) do begin
+    Candidate := AApp^.Windows[I];
+    if not Assigned(Candidate) or not Candidate^.Modal or not Candidate^.Base.Initialized or
+      not NSWindow(Candidate^.Base.Handle).isVisible then
+      continue;
+    if not Assigned(Top) or (Candidate^.ModalStamp > Top^.ModalStamp) then
+      Top := Candidate;
+  end;
+  Floating := AWindow^.PassivePopup or (Assigned(AWindow^.Base.Metadata) and
+    PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.PopupMode);
+  if TopazModalBlocks(Top, AWindow, Floating) then
+    Result := Top;
+end;
+
 var
   CocoaSwallowedButtons: set of Byte = [];
 
 function CocoaSwallowClick(AApp: PTopazUIApplication; event: NSEvent): Boolean;
 var
-  Clicked: PTopazUIWindow;
+  Clicked, Blocking: PTopazUIWindow;
   Button: Byte;
 begin
   Result := False;
   if event = nil then
     exit;
   case event.type_ of
+    NSScrollWheel, NSKeyDown:
+      Result := (event.window <> nil) and Assigned(CocoaModalOver(AApp,
+        TTopazCocoaWindowHelper.GetTopazWindow(event.window)));
     NSLeftMouseDown, NSRightMouseDown, NSOtherMouseDown: begin
+      if event.window <> nil then begin
+        Blocking := CocoaModalOver(AApp,
+          TTopazCocoaWindowHelper.GetTopazWindow(event.window));
+        if Assigned(Blocking) then begin
+          NSWindow(Blocking^.Base.Handle).makeKeyAndOrderFront(nil);
+          Include(CocoaSwallowedButtons, Byte(event.buttonNumber));
+          exit(True);
+        end;
+      end;
       if Length(CocoaDeepestPopups(AApp)) = 0 then
         exit;
       Clicked := nil;

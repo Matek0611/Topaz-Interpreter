@@ -47,7 +47,7 @@ type of
       Self.FBold.Size := 13;
       Self.FBold.Weight := 600;
       Self.FTitle.Size := 28;
-      Self.FTitle.Weight := 700;
+      Self.FTitle.Weight := 200;
       Self.Actions := [];
       var Path := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), 'topaz.png');
       Self.FHasLogo := Core.IO.Exists(Path);

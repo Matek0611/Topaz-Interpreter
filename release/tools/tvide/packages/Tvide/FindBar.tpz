@@ -65,7 +65,7 @@ function JumpToLine();
   Editor.Root.Focus();
 end;
 
-function Relabel();
+function RelabelBar();
   if BarMode = 'goto' then Needle.Placeholder := T('tvide.find.line', 'Line number')
   else Needle.Placeholder := T('tvide.find.search', 'Find');
   Replacement.Placeholder := T('tvide.find.replacement', 'Replace with');
@@ -81,7 +81,7 @@ end;
 function OpenFind(AMode: String);
   if not Editing() then exit;
   BarMode := AMode;
-  Relabel();
+  RelabelBar();
   var Jumping := AMode = 'goto';
   Needle.Text := '';
   if not Jumping then begin

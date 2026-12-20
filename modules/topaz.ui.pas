@@ -487,6 +487,12 @@ type
     Active: Boolean;
     HasDirtyRect: Boolean;
     DirtyRect: TTopazUIRect;
+    SurfaceGiven, FrameGiven, RadiusGiven: Boolean;
+    GivenRadius: Double;
+    OwnFontName: UnicodeString;
+    OwnFontSize: Double;
+    OwnFontWeight: Word;
+    OwnFontItalic: Boolean;
     Path: array of TTopazUICanvasPathCommand;
     PathX, PathY: Double;
   public
@@ -737,6 +743,11 @@ type
     ColorScheme: ShortInt;
     Hovered, Pressed, Focused: Boolean;
     CustomPaint: Boolean;
+    OwnSurface, OwnFrame, OwnRadius: Boolean;
+    OwnFontName: UnicodeString;
+    OwnFontSize: Double;
+    OwnFontWeight: Word;
+    OwnFontItalic: Boolean;
     NativeBorder: Boolean;
     Text: TTopazUIElementTextBlock;
     Container: Boolean;
@@ -804,6 +815,7 @@ type
     FMaxContentWidth: Double;
     FLayoutValid, FLayoutAutoHeight: Boolean;
     FLayoutWidth, FLayoutHeight: Double;
+    FSizedWidth, FSizedHeight: Integer;
     FFactoryOwned: Boolean;
     FFactoryPrevious, FFactoryNext: PTopazUIElement;
   public
@@ -833,6 +845,7 @@ type
     procedure Invalidate;
     procedure InvalidatePaint;
     procedure InvalidateArea(AX, AY, AWidth, AHeight: Double);
+    function ApplyScroll: Boolean;
     procedure Focus;
 
     procedure Paint(var ACanvas: TTopazUIElementCanvas; const ADirty: TTopazUIRect);
@@ -1022,6 +1035,9 @@ type
     Resizeable: Boolean;
     Focusable: Boolean;
     PassivePopup: Boolean;
+    Modal: Boolean;
+    ModalStamp: QWord;
+    ModalHeld: Boolean;
     PassiveClickable: Boolean;
     Topmost: Boolean;
     Border: TTopazUIWindowBorder;
@@ -1445,8 +1461,12 @@ type
   function TopazUIEventName(AType: TTopazUIEventType): UnicodeString;
   function TopazUIEventTypeByName(const AName: UnicodeString; out AType: TTopazUIEventType): Boolean;
   function TopazApplication: PTopazUIApplication;
+  procedure TopazUIFontFamilies(ANames: TStrings);
+  procedure TopazStampModal(AWindow: PTopazUIWindow);
+  function TopazModalBlocks(ATop, AWindow: PTopazUIWindow; AFloating: Boolean): Boolean;
 
 var
+  TopazDefaultApplicationName: UnicodeString = '';
   TopazUIIdle: procedure = nil;
   procedure ResetTopazApplication;
 
@@ -1465,7 +1485,7 @@ implementation
 
 {$define IMPLEMENTATION_SECTION}
 
-uses Topaz.NativesAPI, fgl, Topaz.SourceUtils, Topaz.ErrorCodes{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
+uses Topaz.NativesAPI, fgl, Topaz.SystemLog, Topaz.SourceUtils, Topaz.ErrorCodes{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;
@@ -2854,6 +2874,35 @@ end;
 function IsTopazApplicationInitialized: Boolean;
 begin
   Result := Assigned(App);
+end;
+
+var
+  TopazModalCounter: QWord = 0;
+
+procedure TopazStampModal(AWindow: PTopazUIWindow);
+begin
+  if not AWindow^.Modal then
+    exit;
+  Inc(TopazModalCounter);
+  AWindow^.ModalStamp := TopazModalCounter;
+end;
+
+function TopazModalBlocks(ATop, AWindow: PTopazUIWindow; AFloating: Boolean): Boolean;
+var
+  Above: PTopazUIWindow;
+begin
+  Result := False;
+  if not Assigned(ATop) or not Assigned(AWindow) or (ATop = AWindow) then
+    exit;
+  if AFloating and not Assigned(AWindow^.Parent) then
+    exit;
+  Above := AWindow^.Parent;
+  while Assigned(Above) do begin
+    if Above = ATop then
+      exit;
+    Above := Above^.Parent;
+  end;
+  Result := True;
 end;
 
 function TopazApplication: PTopazUIApplication;

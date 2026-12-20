@@ -214,6 +214,7 @@ function RunProject(AProject: auto);
   var Folder: String := Fresh.Folder();
   if Fresh.Directory <> '' then Folder := Core.IO.Join(Folder, Fresh.Directory);
   var Options: array of String := [];
+  if Fresh.Kind = 'gui' then Options.Add('--app-name=' + Fresh.Name);
   if Fresh.Optimization <> '' then begin
     Options.Add('-O');
     Options.Add(Fresh.Optimization);
@@ -251,6 +252,7 @@ function DebugContext(AStepping: Boolean);
       if Fresh.Directory <> '' then StartIn := Core.IO.Join(StartIn, Fresh.Directory);
       LaunchFolder := StartIn;
       if Fresh.Optimization <> '' then LaunchOptions := ['-O', Fresh.Optimization];
+      if Fresh.Kind = 'gui' then LaunchOptions.Add('--app-name=' + Fresh.Name);
       LaunchArguments := SplitArguments(Fresh.Arguments);
     end;
   end;

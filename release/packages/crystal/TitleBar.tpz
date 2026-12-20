@@ -203,7 +203,7 @@ type of
     property ShowTitle: Boolean get Self.FShowTitle set begin Self.FShowTitle := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Filled', 'pl': 'Wypełniony'], Order := 3,
-      Description := #['default': 'en', 'en': 'Paints the bar; otherwise the window shows through.', 'pl': 'Maluje tło paska; w przeciwnym razie widać okno.'])
+      Description := #['default': 'en', 'en': 'Paints the bar. Otherwise the window shows through.', 'pl': 'Maluje tło paska. W przeciwnym razie widać okno.'])
     property Filled: Boolean get Self.FFilled set begin Self.FFilled := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'], Order := 4,

@@ -7,30 +7,59 @@ use Crystal.Views(DesignWindow, PropertyGrid);
 use Tvide.WindowFile(WindowText, LoadWindow, DefaultWindowLines);
 use Tvide.Util(SplitText, Unpack);
 use Tvide.Env(NL);
+use Tvide.Later(Later);
 
 const HISTORY_LIMIT := 100;
 
+// The window whose latest change is not in its history yet; at most one.
+var Waiting: array of auto := [];
+
+function IsWaiting(ADoc: auto): Boolean;
+  Result := False;
+  if Waiting.Size() > 0 then Result := Waiting[0] = ADoc;
+end;
+
 {** Starts the history of a window that was just opened or created. *}
 function StartHistory(ADoc: auto);
+  if IsWaiting(ADoc) then Waiting.Clear();
   ADoc.History := [WindowText(ADoc)];
   ADoc.HistoryAt := 0;
   ADoc.SavedDesign := ADoc.History[0];
 end;
 
 {** Adds the window as it is now, unless nothing in it changed. Redo steps are dropped. *}
-function RecordHistory(ADoc: auto);
+function TakeSnapshot(ADoc: auto);
   if not ADoc.IsWindow() or ADoc.Loading or (ADoc.History.Size() = 0) then exit;
   var Text := WindowText(ADoc);
   if Text = ADoc.History[ADoc.HistoryAt] then exit;
-  ADoc.DesignFresh := False;
   while ADoc.History.Size() > ADoc.HistoryAt + 1 do ADoc.History.Remove(ADoc.History.Size() - 1);
   ADoc.History.Add(Text);
   if ADoc.History.Size() > HISTORY_LIMIT then ADoc.History.Remove(0);
   ADoc.HistoryAt := ADoc.History.Size() - 1;
 end;
 
+function TakeWaiting();
+  if Waiting.Size() = 0 then exit;
+  var Doc := Waiting[0];
+  Waiting.Clear();
+  TakeSnapshot(Doc);
+end;
+
+// Writing the whole window out takes long enough to be felt when a control is dropped.
+var Snapshot := Later(600, ^function(); TakeWaiting(); end);
+
+{** Notes a change; the window is saved to the history shortly after the last of them. *}
+function RecordHistory(ADoc: auto);
+  if not ADoc.IsWindow() or ADoc.Loading then exit;
+  ADoc.DesignFresh := False;
+  if not IsWaiting(ADoc) then TakeWaiting();
+  Waiting.Clear();
+  Waiting.Add(ADoc);
+  Snapshot.Ask();
+end;
+
 function CanUndoDesign(ADoc: auto): Boolean;
-  Result := ADoc.HistoryAt > 0;
+  Result := (ADoc.HistoryAt > 0) or IsWaiting(ADoc);
 end;
 
 function CanRedoDesign(ADoc: auto): Boolean;
@@ -63,12 +92,14 @@ function Restore(ADoc: auto, AText: String);
 end;
 
 function UndoDesign(ADoc: auto);
+  TakeWaiting();
   if not CanUndoDesign(ADoc) then exit;
   ADoc.HistoryAt := ADoc.HistoryAt - 1;
   Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
 end;
 
 function RedoDesign(ADoc: auto);
+  TakeWaiting();
   if not CanRedoDesign(ADoc) then exit;
   ADoc.HistoryAt := ADoc.HistoryAt + 1;
   Restore(ADoc, ADoc.History[ADoc.HistoryAt]);

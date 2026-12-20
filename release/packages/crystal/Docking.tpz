@@ -3,7 +3,7 @@ module Docking;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Window, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Tween, Fade);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, PickColor, Signal, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Buttons(CrystalButton);
@@ -228,7 +228,7 @@ type of
         Self.Invalidate();
         Self.FOverlay.Invalidate();
       end);
-      Self.FFont.Size := 12;
+      Self.FFont.Size := UiTextSize;
       Self.FBold.Size := 12;
       Self.FBold.Weight := 600;
       Self.FItalic.Size := 12;

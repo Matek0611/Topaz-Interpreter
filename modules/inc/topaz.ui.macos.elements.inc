@@ -360,6 +360,10 @@ begin
   if (AFont.Name <> '') and not SameText(AFont.Name, 'default') then
     Result := NSFont.fontWithName_size(UnicodeStringToNSString(AFont.Name), Size);
 
+  if not Assigned(Result) and (AFont.Name <> '') and not SameText(AFont.Name, 'default') then
+    Result := NSFontManager.sharedFontManager.fontWithFamily_traits_weight_size(
+      UnicodeStringToNSString(AFont.Name), 0, 5, Size);
+
   if not Assigned(Result) then begin
     if AFont.Weight >= 600 then
       Result := NSFont.boldSystemFontOfSize(Size)
@@ -742,6 +746,62 @@ begin
   Result := Ceil(Letters - Line.size.height / 2);
 end;
 
+const
+  COCOA_TEXT_CACHE_LIMIT = 2000;
+  COCOA_TEXT_CACHE_LENGTH = 512;
+
+var
+  CocoaTextCache: NSMutableDictionary;
+
+function CocoaLaidOutText(AText: NSMutableAttributedString; const AOverflow: UnicodeString;
+  AWrap: TTopazUIElementTextWrap; AWidth, AHeight: Double; AShared: Boolean;
+  out AVisibleLength: SizeInt): NSTextStorage;
+var
+  Entry: NSArray;
+  Key: NSAttributedString;
+  Shape: NSString;
+  Trimmed: NSMutableAttributedString;
+  Layout: NSLayoutManager;
+  Container: NSTextContainer;
+begin
+  AShared := AShared and (AText.length <= COCOA_TEXT_CACHE_LENGTH);
+  if AShared then begin
+    if not Assigned(CocoaTextCache) then
+      CocoaTextCache := NSMutableDictionary.alloc.init;
+    Shape := UnicodeStringToNSString(UnicodeString(Format('%.3f:%.3f:%d:',
+      [AWidth, AHeight, Ord(AWrap)])) + AOverflow);
+    Entry := NSArray(CocoaTextCache.objectForKey(AText));
+    if Assigned(Entry) and NSString(Entry.objectAtIndex(1)).isEqualToString(Shape) then begin
+      AVisibleLength := NSNumber(Entry.objectAtIndex(2)).integerValue;
+      exit(NSTextStorage(Entry.objectAtIndex(0)));
+    end;
+  end;
+
+  Key := nil;
+  if AShared then
+    Key := NSAttributedString.alloc.initWithAttributedString(AText).autorelease;
+  Trimmed := CocoaTrimText(AText, AOverflow, AWrap, AWidth, AHeight, AVisibleLength);
+
+  if not AShared then begin
+    CocoaTextSystem(CocoaDrawStorage, CocoaDrawLayout, CocoaDrawContainer, AWidth);
+    CocoaDrawStorage.setAttributedString(Trimmed);
+    exit(CocoaDrawStorage);
+  end;
+
+  Result := nil;
+  Layout := nil;
+  Container := nil;
+  CocoaTextSystem(Result, Layout, Container, AWidth);
+  Layout.release;
+  Container.release;
+  Result.setAttributedString(Trimmed);
+  Result.autorelease;
+  if CocoaTextCache.count >= COCOA_TEXT_CACHE_LIMIT then
+    CocoaTextCache.removeAllObjects;
+  CocoaTextCache.setObject_forKey(NSArray.arrayWithObjects(Result, Shape,
+    NSNumber.numberWithInteger(AVisibleLength), nil), Key);
+end;
+
 procedure TTopazUIElementCanvas.DrawText(constref ABlock: TTopazUIElementTextBlock;
   const ARect: TTopazUIRect);
 var
@@ -771,22 +831,20 @@ begin
     exit;
 
   Text := CocoaAttributedText(ABlock, True);
-  Text := CocoaTrimText(Text, ABlock.Parts[BasePart].Overflow,
-    ABlock.Parts[BasePart].Wrap, ARect.Width, ARect.Height, VisibleLength);
+  Storage := CocoaLaidOutText(Text, ABlock.Parts[BasePart].Overflow,
+    ABlock.Parts[BasePart].Wrap, ARect.Width, ARect.Height,
+    Length(ABlock.Selection.Positions) = 0, VisibleLength);
+  Layout := NSLayoutManager(Storage.layoutManagers.objectAtIndex(0));
+  Container := NSTextContainer(Layout.textContainers.objectAtIndex(0));
   for I := 0 to High(ABlock.Selection.Positions) do
     with ABlock.Selection.Positions[I] do begin
       RangeEnd := Math.Min(&To, VisibleLength);
       if From >= RangeEnd then
         continue;
-      Text.addAttribute_value_range(NSForegroundColorAttributeName,
+      Storage.addAttribute_value_range(NSForegroundColorAttributeName,
         TopazToNSColor(ABlock.Selection.ForegroundColor), NSMakeRange(From, RangeEnd - From));
     end;
-
-  CocoaTextSystem(CocoaDrawStorage, CocoaDrawLayout, CocoaDrawContainer, ARect.Width);
-  Storage := CocoaDrawStorage;
-  Layout := CocoaDrawLayout;
-  Container := CocoaDrawContainer;
-  Storage.setAttributedString(Text);
+  Text := NSMutableAttributedString(Storage);
   begin
     Layout.ensureLayoutForTextContainer(Container);
     Box := Layout.usedRectForTextContainer(Container);
@@ -1015,6 +1073,9 @@ var
   Img: NSImage;
   Data: PTopazCocoaImage;
   Graphics, Previous: NSGraphicsContext;
+  Rep: NSImageRep;
+  Pixels: NSSize;
+  I: Integer;
 begin
   if LowerCase(ExtractFileExt(AFileName)) = '.svg' then
     exit(TopazUILoadSvg(AFileName));
@@ -1034,8 +1095,14 @@ begin
   try
     FillChar(Data^, SizeOf(Data^), 0);
     Data^.Image := Img;
-    Data^.Width := Img.size.width;
-    Data^.Height := Img.size.height;
+    Pixels := Img.size;
+    for I := 0 to Integer(Img.representations.count) - 1 do begin
+      Rep := NSImageRep(Img.representations.objectAtIndex(I));
+      if (Rep.pixelsWide > Pixels.width) and (Rep.pixelsHigh > 0) then
+        Pixels := NSMakeSize(Rep.pixelsWide, Rep.pixelsHigh);
+    end;
+    Data^.Width := Pixels.width;
+    Data^.Height := Pixels.height;
     Data^.Overlay := CocoaCreateImageCanvas(Data^.Width, Data^.Height);
     Graphics := NSGraphicsContext.graphicsContextWithGraphicsPort_flipped(Data^.Overlay, False);
     Previous := NSGraphicsContext.currentContext;
@@ -1216,9 +1283,14 @@ begin
   Overlay := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
   CGContextSaveGState(CGContextRef(Context));
   try
-    CGContextSetAlpha(CGContextRef(Context), AOpacity);
+    if AOpacity < 1 then begin
+      CGContextBeginTransparencyLayer(CGContextRef(Context), nil);
+      CGContextSetAlpha(CGContextRef(Context), Math.Max(0, AOpacity));
+    end;
     CGContextDrawImage(CGContextRef(Context),
       CGRectMake(ARect.Left, ARect.Top, ARect.Width, ARect.Height), Overlay);
+    if AOpacity < 1 then
+      CGContextEndTransparencyLayer(CGContextRef(Context));
   finally
     CGContextRestoreGState(CGContextRef(Context));
     CGImageRelease(Overlay);

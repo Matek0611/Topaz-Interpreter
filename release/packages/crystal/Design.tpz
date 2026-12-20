@@ -7,6 +7,12 @@ use Crystal.Attributes(Inspectable);
 use Crystal.Resources(LoadGraphicRef);
 use Crystal.Themes(ThemeWithColor);
 
+{** The metrics every Crystal control starts with. *}
+var UiTextSize := 13.0;
+var UiSmallTextSize := 12.0;
+var UiRounding := 6.0;
+var UiPanelRounding := 8.0;
+
 var ActionNameList: array of String := [];
 
 function SetActionNames(ANames: array of String);
@@ -15,6 +21,17 @@ end;
 
 function GetActionNames(): array of String;
   Result := ActionNameList;
+end;
+
+// The numeric weight of a named one, 0 for the control's own.
+function WeightValue(AName: String): Integer;
+  Result := 0;
+  if AName = 'thin' then Result := 200
+  else if AName = 'light' then Result := 300
+  else if AName = 'normal' then Result := 400
+  else if AName = 'medium' then Result := 500
+  else if AName = 'semibold' then Result := 600
+  else if AName = 'bold' then Result := 700;
 end;
 
 function HexDigitText(AValue: Integer): String;
@@ -534,6 +551,87 @@ type of
     property Summary: String get String(Self.Blur);
   end;
 
+  {** The font every text of a control is drawn with. *}
+  TypefaceSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 0, Editor := 'font')
+    property Name: String get String(Self.FHost.Root.Retrieve('ownfontname')) set Self.FHost.Root.Update(#['OwnFontName': value, 'FontFamily': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Size', 'pl': 'Rozmiar'], Order := 1)
+    property Size: Double get Double(Self.FHost.Root.Retrieve('ownfontsize')) set begin
+      Self.FHost.Root.Update(#['OwnFontSize': value]);
+      if value > 0 then Self.FHost.Root.Update(#['FontSize': value]);
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Weight', 'pl': 'Grubość'], Order := 2, Editor := 'list',
+      Options := 'default|thin|light|normal|medium|semibold|bold')
+    property Weight: String get Self.WeightName() set Self.FHost.Root.Update(#['OwnFontWeight': WeightValue(value)]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Italic', 'pl': 'Kursywa'], Order := 3)
+    property Italic: Boolean get Boolean(Self.FHost.Root.Retrieve('ownfontitalic')) set Self.FHost.Root.Update(#['OwnFontItalic': value]);
+
+    private method WeightName(): String;
+      var Value := Integer(Double(Self.FHost.Root.Retrieve('ownfontweight')));
+      Result := 'default';
+      for var Name in ['thin', 'light', 'normal', 'medium', 'semibold', 'bold'] do
+        if WeightValue(Name) = Value then Result := Name;
+    end;
+
+    property Summary: String get Self.Name;
+  end;
+
+  {** The scrollbar of a control whose content does not fit it. *}
+  ScrollbarSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Scroll content', 'pl': 'Przewijanie zawartości'], Order := 0)
+    property Scroll: Boolean get String(Self.FHost.Root.Retrieve('overflow')) = 'scroll' set begin
+      if value then Self.FHost.Root.Update(#['Overflow': 'scroll', 'Scrollbars': True])
+      else Self.FHost.Root.Update(#['Overflow': 'hidden']);
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 1)
+    property Visible: Boolean get Boolean(Self.FHost.Root.Retrieve('scrollbars')) set Self.FHost.Root.Update(#['Scrollbars': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Grubość'], Order := 2, Editor := 'list', Options := 'auto|thin|none|8|12|16')
+    property Width: String get String(Self.FHost.Root.Retrieve('scrollbarwidth')) set Self.FHost.Root.Update(#['ScrollbarWidth': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Thumb color', 'pl': 'Kolor suwaka'], Order := 3, Editor := 'color')
+    property ThumbColor: LongInteger get Self.Part(0) set Self.Paint(value, Self.TrackColor);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Track color', 'pl': 'Kolor toru'], Order := 4, Editor := 'color')
+    property TrackColor: LongInteger get Self.Part(1) set Self.Paint(Self.ThumbColor, value);
+
+    private method Part(AIndex: Integer): LongInteger;
+      Result := 0;
+      // The colours come back as 'auto' or as a thumb and track pair, which does not index as text.
+      try
+        Result := LongInteger(Self.FHost.Root.Retrieve('scrollbarcolor')[AIndex]);
+      except of ERuntimeException:
+        Result := 0;
+      end;
+    end;
+
+    private method Paint((AThumb, ATrack): LongInteger);
+      if (AThumb = 0) and (ATrack = 0) then Self.FHost.Root.Update(#['ScrollbarColor': 'auto'])
+      else begin
+        var Both: array of LongInteger := [AThumb, ATrack];
+        Self.FHost.Root.Update(#['ScrollbarColor': Both]);
+      end;
+    end;
+
+    property Summary: String get Self.Width;
+  end;
+
   {** Colours of one control that replace those of its theme. *}
   ThemeColors = component
     private var FHost: auto;
@@ -617,7 +715,7 @@ type of
     end;
 
     private method Change((AFrom, ATo): LongInteger, AAngle: Double);
-      Self.FHost.Root.Update(#['Gradient': String(AAngle) + ' ' + String(AFrom) + ' ' + String(ATo)]);
+      Self.FHost.Root.Update(#['Gradient': String(AAngle) + ' ' + String(AFrom) + ' ' + String(ATo), 'OwnSurface': True]);
     end;
 
     property Summary: String get String(Self.Angle);
@@ -665,10 +763,18 @@ type of
     @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Gradient', 'pl': 'Gradient'], Order := 47)
     property Gradient: GradientSettings get GradientSettings.New(Self);
 
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Scrollbar', 'pl': 'Pasek przewijania'], Order := 48,
+      Description := #['default': 'en', 'en': 'Visibility, thickness and colors of the scrollbar.', 'pl': 'Widoczność, grubość i kolory paska przewijania.'])
+    property Scrollbar: ScrollbarSettings get ScrollbarSettings.New(Self);
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 39,
+      Description := #['default': 'en', 'en': 'Family, size and style of all the text of the control. Empty or zero keeps its own.', 'pl': 'Krój, rozmiar i styl całego tekstu kontrolki. Puste lub zero zostawia własne.'])
+    property Typeface: TypefaceSettings get TypefaceSettings.New(Self);
+
     property CursorShape: CursorKind get CursorOf(String(Self.Root.Retrieve('cursor'))) set Self.Root.Update(#['Cursor': Lower(String(value))]);
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Action', 'pl': 'Akcja'], Order := 4, Editor := 'action',
-      Description := #['default': 'en', 'en': 'Action from the window action list that this control triggers; it also supplies enabled state.', 'pl': 'Akcja z listy akcji okna wywoływana przez kontrolkę; określa też jej stan dostępności.'])
+      Description := #['default': 'en', 'en': 'Action from the window action list that this control triggers. It also supplies enabled state.', 'pl': 'Akcja z listy akcji okna wywoływana przez kontrolkę. Określa też jej stan dostępności.'])
     property Action: String get Self.FActionName set Self.FActionName := value;
 
     property CursorImage: String get Self.FCursorFile set begin Self.FCursorFile := value; Self.ApplyCursor(); end;
@@ -699,7 +805,7 @@ type of
     property Margin: Double get Double(Self.Root.Retrieve('Margin')) set Self.Root.Update(#['Margin': value]);
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Kolejność warstw'], Order := 27,
-      Description := #['default': 'en', 'en': 'Stacking order; higher values are drawn on top.', 'pl': 'Kolejność warstw; wyższe wartości są rysowane na wierzchu.'])
+      Description := #['default': 'en', 'en': 'Stacking order. Higher values are drawn on top.', 'pl': 'Kolejność warstw. Wyższe wartości są rysowane na wierzchu.'])
     property ZIndex: Integer get Integer(Self.Root.Retrieve('ZIndex')) set Self.Root.Update(#['ZIndex': value]);
 
     property MinWidth: Double get Double(Self.Root.Retrieve('MinWidth')) set Self.Root.Update(#['MinWidth': value]);
@@ -732,19 +838,19 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 40,
       Description := #['default': 'en', 'en': 'Fill color behind the content.', 'pl': 'Kolor wypełnienia pod zawartością.'])
-    property Background: Color get Color(LongInteger(Self.Root.Retrieve('background'))) set Self.Root.Update(#['Background': value]);
+    property Background: Color get Color(LongInteger(Self.Root.Retrieve('background'))) set Self.Root.Update(#['Background': value, 'OwnSurface': True]);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border color', 'pl': 'Kolor obramowania'], Order := 41,
       Description := #['default': 'en', 'en': 'Color of the outline.', 'pl': 'Kolor obramowania.'])
-    property BorderColor: Color get Color(LongInteger(Self.Root.Retrieve('bordercolor'))) set Self.Root.Update(#['BorderColor': value]);
+    property BorderColor: Color get Color(LongInteger(Self.Root.Retrieve('bordercolor'))) set Self.Root.Update(#['BorderColor': value, 'OwnFrame': Double(Self.Root.Retrieve('borderwidth')) > 0]);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border width', 'pl': 'Grubość obramowania'], Order := 42,
       Description := #['default': 'en', 'en': 'Thickness of the outline in pixels.', 'pl': 'Grubość obramowania w pikselach.'])
-    property BorderWidth: Double get Double(Self.Root.Retrieve('borderwidth')) set Self.Root.Update(#['BorderWidth': value]);
+    property BorderWidth: Double get Double(Self.Root.Retrieve('borderwidth')) set Self.Root.Update(#['BorderWidth': value, 'OwnFrame': value > 0]);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie rogów'], Order := 43,
       Description := #['default': 'en', 'en': 'Radius of the rounded corners.', 'pl': 'Promień zaokrąglonych rogów.'])
-    property CornerRadius: Double get Double(Self.Root.Retrieve('radius')) set Self.Root.Update(#['Radius': value]);
+    property CornerRadius: Double get Double(Self.Root.Retrieve('radius')) set Self.Root.Update(#['Radius': value, 'OwnRadius': True]);
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Grow', 'pl': 'Rozciąganie'], Order := 50,
       Description := #['default': 'en', 'en': 'Share of the free room the control takes.', 'pl': 'Udział w wolnym miejscu, jaki zajmuje kontrolka.'])
@@ -772,7 +878,7 @@ type of
     use Root: auto;
 
     @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Colors', 'pl': 'Kolory'], Order := 41,
-      Description := #['default': 'en', 'en': 'Colors of this control that replace those of the theme; zero follows the theme.', 'pl': 'Kolory tej kontrolki zastępujące kolory motywu; zero oznacza kolor motywu.'])
+      Description := #['default': 'en', 'en': 'Colors of this control that replace those of the theme. Zero follows the theme.', 'pl': 'Kolory tej kontrolki zastępujące kolory motywu. Zero oznacza kolor motywu.'])
     property Colors: ThemeColors get ThemeColors.New(Self);
   end;
 

@@ -2499,6 +2499,8 @@ type
       AModuleID: UInt32 = 0): Boolean; override;
     function AddArrayType(AName: UnicodeString; ATypeID: UInt32;
       AModuleID: UInt32 = 0): Boolean; override;
+    function AddArrayTypeOf(AElement: TTopazXType; const AName: UnicodeString;
+      AModuleID: UInt32): Boolean;
     function RangeNameFree(const AName: UnicodeString; AModuleID: UInt32): Boolean;
     procedure RegisterRangeType(AType: TTopazXType; const AName: UnicodeString;
       AModuleID: UInt32);
@@ -9493,12 +9495,17 @@ procedure TTopazXTypeEvent.Invoke(AObject: TTopazXObject; AState: Pointer;
 var
   I, Wanted: SizeInt;
   Func: TTopazXFunctionOverload;
+  Funcs: array of TTopazXFunctionOverload;
 begin
   if not Assigned(AObject) or not Assigned(AObject.FData) then
     exit;
 
-  for I := 0 to TTopazXTypeEventList(AObject.FData).Count - 1 do begin
-    Func := TTopazXTypeEventList(AObject.FData)[I].Func;
+  SetLength(Funcs, TTopazXTypeEventList(AObject.FData).Count);
+  for I := 0 to High(Funcs) do
+    Funcs[I] := TTopazXTypeEventList(AObject.FData)[I].Func;
+
+  for I := High(Funcs) downto 0 do begin
+    Func := Funcs[I];
     Wanted := Length(Func.Prototype.Params.Properties);
     if (Wanted < Length(AArgs)) and (Func.Prototype.Flags * [fpfVariadic, fpfMappedArgs, fpfMethod] = []) then
       FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, Func, Copy(AArgs, 0, Wanted), False)
@@ -9598,9 +9605,49 @@ begin
   end;
 end;
 
-procedure TTopazXTypeEvent.Remove(AObject, AFuncs: TTopazXObject);
+function SameEventHandler(A, B: TTopazXFunctionOverload): Boolean;
 begin
+  Result := A = B;
+  if Result or (A.ClassType <> B.ClassType) then
+    exit;
+  if A is TTopazXFunctionDefaultOverload then
+    Result := (TTopazXFunctionDefaultOverload(A).RuntimeCode =
+      TTopazXFunctionDefaultOverload(B).RuntimeCode) and
+      (TTopazXFunctionDefaultOverload(A).ClosureFrame =
+      TTopazXFunctionDefaultOverload(B).ClosureFrame)
+  else if A is TTopazXFunctionInbuiltOverload then
+    Result := TTopazXFunctionInbuiltOverload(A).CodePtr =
+      TTopazXFunctionInbuiltOverload(B).CodePtr;
+end;
 
+procedure TTopazXTypeEvent.Remove(AObject, AFuncs: TTopazXObject);
+var
+  I: SizeInt;
+  List: TTopazXTypeEventList;
+
+  procedure RemoveLast(AFunc: TTopazXFunctionOverload);
+  var
+    J: SizeInt;
+  begin
+    for J := List.Count - 1 downto 0 do
+      if SameEventHandler(List[J].Func, AFunc) then begin
+        List.Remove(List[J], False);
+        exit;
+      end;
+  end;
+
+begin
+  if not Assigned(AObject.FData) or not Assigned(AFuncs.FData) then
+    exit;
+  List := TTopazXTypeEventList(AObject.FData);
+  case AFuncs.Typ.WithoutAlias.Kind of
+    okEvent:
+      for I := TTopazXTypeEventList(AFuncs.FData).Count - 1 downto 0 do
+        RemoveLast(TTopazXTypeEventList(AFuncs.FData)[I].Func);
+    okFunctionOverloads:
+      for I := 0 to TTopazXFunctionOverloads(AFuncs.FData).Count - 1 do
+        RemoveLast(TTopazXFunctionOverloads(AFuncs.FData)[I]);
+  end;
 end;
 
 function IsExternalCallbackFloat(ATyp: TTopazXType): Boolean;
@@ -14495,7 +14542,7 @@ begin
   Found := False;
   Frame := StartFrame;
   while Assigned(Frame) do begin
-    if (AID = TopazXHashSelf) and Frame.Chunk.Locals.Find(AID, Result) then begin
+    if ((AID = TopazXHashSelf) or Frame.IsMain) and Frame.Chunk.Locals.Find(AID, Result) then begin
       Found := True;
       Break;
     end;
@@ -14507,10 +14554,10 @@ begin
     if Frame.IsFunction and (Frame.ModuleID <> 0) and
        (Frame.ModuleID <> AState.CurrentModule) and
        Modules.FindOnly(Frame.ModuleID, DefinitionModule) then begin
-      Found := (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
-        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, Result)) or
-        DefinitionModule.MainFrame.Chunk.Locals.Find(AID, Result) or
-        DefinitionModule.Globals.FindOnly(AID, Result);
+      Found := DefinitionModule.MainFrame.Chunk.Locals.Find(AID, Result) or
+        DefinitionModule.Globals.FindOnly(AID, Result) or
+        (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
+        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, Result));
       if Found then Break;
     end;
     if Frame.IsFunction and not Frame.IsClosure then
@@ -14518,14 +14565,15 @@ begin
     Frame := Frame.Parent;
   end;
 
+  if not Found then
+    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(AID, Result) or
+      Modules[AState.CurrentModule].Globals.FindOnly(AID, Result);
+
   if not Found and Assigned(Modules[AState.CurrentModule].MainFrame.ImportedGlobals) then
     Found := Modules[AState.CurrentModule].MainFrame.ImportedGlobals.FindOnly(AID, Result);
 
   if not Found then
-    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(AID, Result);
-
-  if not Found then
-    Found := Modules[AState.CurrentModule].Globals.FindOnly(AID, Result) or
+    Found :=
       Modules[AState.CurrentModule].ImportedGlobals.FindOnly(AID, Result) or
       GlobalVarConst.FindOnly(AID, Result);
 
@@ -14610,6 +14658,10 @@ begin
   end;
 
   while Assigned(Frame) do begin
+    if Frame.IsMain and Modules[AState.CurrentModule].Types.FindOnly(AID, Result) then begin
+      Store;
+      exit;
+    end;
     if Assigned(Frame.ImportedTypes) and
        Frame.ImportedTypes.FindOnly(AID, Result) then begin
       Store;
@@ -14618,9 +14670,9 @@ begin
     if Frame.IsFunction and (Frame.ModuleID <> 0) and
        (Frame.ModuleID <> AState.CurrentModule) and
        Modules.FindOnly(Frame.ModuleID, DefinitionModule) and
-       ((Assigned(DefinitionModule.MainFrame.ImportedTypes) and
-         DefinitionModule.MainFrame.ImportedTypes.FindOnly(AID, Result)) or
-        DefinitionModule.Types.FindOnly(AID, Result)) then begin
+       (DefinitionModule.Types.FindOnly(AID, Result) or
+        (Assigned(DefinitionModule.MainFrame.ImportedTypes) and
+         DefinitionModule.MainFrame.ImportedTypes.FindOnly(AID, Result))) then begin
       Store;
       exit;
     end;
@@ -14629,13 +14681,13 @@ begin
     Frame := Frame.Parent;
   end;
 
-  if Assigned(Modules[AState.CurrentModule].MainFrame.ImportedTypes) and
-     Modules[AState.CurrentModule].MainFrame.ImportedTypes.FindOnly(AID, Result) then begin
+  if Modules[AState.CurrentModule].Types.FindOnly(AID, Result) then begin
     Store;
     exit;
   end;
 
-  if Modules[AState.CurrentModule].Types.FindOnly(AID, Result) then begin
+  if Assigned(Modules[AState.CurrentModule].MainFrame.ImportedTypes) and
+     Modules[AState.CurrentModule].MainFrame.ImportedTypes.FindOnly(AID, Result) then begin
     Store;
     exit;
   end;
@@ -15590,6 +15642,10 @@ begin
   Found := False;
   Frame := AState.ActiveStackFrame;
   while Assigned(Frame) do begin
+    if Frame.IsMain and Frame.Chunk.Locals.Find(AID, VarObj) then begin
+      Found := True;
+      Break;
+    end;
     if Assigned(Frame.ImportedGlobals) and
        Frame.ImportedGlobals.FindOnly(AID, VarObj) then begin
       Found := True;
@@ -15603,10 +15659,10 @@ begin
     if Frame.IsFunction and (Frame.ModuleID <> 0) and
        (Frame.ModuleID <> AState.CurrentModule) and
        Modules.FindOnly(Frame.ModuleID, DefinitionModule) then begin
-      Found := (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
-        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, VarObj)) or
-        DefinitionModule.MainFrame.Chunk.Locals.Find(AID, VarObj) or
-        DefinitionModule.Globals.FindOnly(AID, VarObj);
+      Found := DefinitionModule.MainFrame.Chunk.Locals.Find(AID, VarObj) or
+        DefinitionModule.Globals.FindOnly(AID, VarObj) or
+        (Assigned(DefinitionModule.MainFrame.ImportedGlobals) and
+        DefinitionModule.MainFrame.ImportedGlobals.FindOnly(AID, VarObj));
       if Found then Break;
     end;
     if Frame.IsFunction and not Frame.IsClosure then
@@ -15614,17 +15670,17 @@ begin
     Frame := Frame.Parent;
   end;
 
+  if not Found then
+    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(AID, VarObj) or
+      Modules[AState.CurrentModule].Globals.FindOnly(AID, VarObj);
+
   if not Found and
      Assigned(Modules[AState.CurrentModule].MainFrame.ImportedGlobals) then
     Found := Modules[AState.CurrentModule].MainFrame.ImportedGlobals.FindOnly(
       AID, VarObj);
 
   if not Found then
-    Found := Modules[AState.CurrentModule].MainFrame.Chunk.Locals.Find(
-      AID, VarObj);
-
-  if not Found then
-    Found := Modules[AState.CurrentModule].Globals.FindOnly(AID, VarObj) or
+    Found :=
       Modules[AState.CurrentModule].ImportedGlobals.FindOnly(AID, VarObj) or
       FGlobalVarConst.FindOnly(AID, VarObj);
 
@@ -17913,6 +17969,21 @@ begin
     BuiltinResult := True;
   end;
 
+  if not Assigned(ObjR) and (Op in [stkPlus, stkMinus]) and
+    Assigned(Obj1) and Assigned(Obj2) and
+    (Obj1.Typ.WithoutAlias.Kind = okEvent) and
+    (Obj2.Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then begin
+    ObjR := TTopazXObject.New(Obj1.Typ.VM, Obj1.Typ.WithoutAlias);
+    with TTopazXTypeEvent(Obj1.Typ.WithoutAlias) do begin
+      Add(ObjR, Obj1);
+      if Op = stkMinus then
+        Remove(ObjR, Obj2)
+      else if not Add(ObjR, Obj2) then
+        ObjR := nil;
+    end;
+    BuiltinResult := Assigned(ObjR);
+  end;
+
   if not Assigned(ObjR) then
     InternalRaiseTopazException(AState, recInvalidBinary, [Obj1.Typ.Name, TTopazSourceString(Op), Obj2.Typ.Name]);
 
@@ -18217,7 +18288,7 @@ begin
 
   Name := 'ARRAY(' + Typ.Name + ')';
   HName := Hash(Name);
-  AddArrayType(Name, Typ.NameHash, AState.CurrentModule);
+  AddArrayTypeOf(Typ, Name, AState.CurrentModule);
   Typ := InternalGetXType(AState, HName);
   Obj := TTopazXObject.New(Self, Typ);
   TTopazXTypeArray(Typ).SetObjectItems(Obj, Args);
@@ -20169,6 +20240,7 @@ end;
 procedure TTopazXVirtualMachine.PerformCALL(
   var AState: TTopazXVirtualMachineRunState);
 var
+  OwnModule: TTopazXModule;
   Args: TTopazXObjectArray = nil;
   FuncOvld: TTopazXFunctionOverload = nil;
   Obj: TTopazXObject = nil;
@@ -20249,8 +20321,15 @@ begin
       CacheHit := FFastCalls and
         (AState.Code[AState.Position].Instruction = viCall) and
         CallSiteLookup(Self, AState, Args, FuncOvld);
-      if not CacheHit then
-        TypPtr := GetType(AState.CurrentModule, AState.Code[AState.Position].Source.First);
+      if not CacheHit then begin
+        TypPtr := nil;
+        if AState.ActiveStackFrame.IsFunction and (AState.ActiveStackFrame.ModuleID <> 0) and
+           (AState.ActiveStackFrame.ModuleID <> AState.CurrentModule) and
+           Modules.FindOnly(AState.ActiveStackFrame.ModuleID, OwnModule) then
+          TypPtr := OwnModule.Types.Find(AState.Code[AState.Position].Source.First);
+        if not Assigned(TypPtr) then
+          TypPtr := GetType(AState.CurrentModule, AState.Code[AState.Position].Source.First);
+      end;
 
       {$ifdef TOPAZ_PROF}if CacheHit then Inc(PCH) else Inc(PCM);{$endif}
       if CacheHit then
@@ -22109,19 +22188,23 @@ end;
 function TTopazXVirtualMachine.AddArrayType(AName: UnicodeString;
   ATypeID: UInt32; AModuleID: UInt32): Boolean;
 var
+  Typ: TTopazXType;
+begin
+  Typ := TTopazXType(GetType(AModuleID, ATypeID));
+  Result := Assigned(Typ) and AddArrayTypeOf(Typ, AName, AModuleID);
+end;
+
+function TTopazXVirtualMachine.AddArrayTypeOf(AElement: TTopazXType;
+  const AName: UnicodeString; AModuleID: UInt32): Boolean;
+var
   TMod: TTopazXModule;
-  Typ, ResTyp: TTopazXType;
+  ResTyp: TTopazXType;
   TName: UnicodeString;
   HName: UInt32;
 begin
   Result := False;
-  Typ := TTopazXType(GetType(AModuleID, ATypeID));
-
-  if not Assigned(Typ) then
-    exit;
-
   if AName = '' then
-    TName := 'ARRAY(' + Typ.Name + ')'
+    TName := 'ARRAY(' + AElement.Name + ')'
   else
     TName := AName;
   HName := Hash(TName);
@@ -22129,7 +22212,7 @@ begin
   if HasType(AModuleID, HName) or HasGlobalType(HName) then
     exit;
 
-  ResTyp := TTopazXTypeArray.Create(Typ);
+  ResTyp := TTopazXTypeArray.Create(AElement);
   if AName <> '' then
     ResTyp.CustomName := AName;
   ResTyp.FVM := Self;

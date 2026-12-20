@@ -6,13 +6,12 @@ use Crystal.Views(ItemView);
 use Core.GUI(Window, Panel, Application as App);
 use Crystal.Ribbon(Ribbon);
 use Crystal.TitleBar(CrystalTitleBar);
-use Crystal.Boxes(CrystalLabel);
-use Crystal.Buttons(CrystalButton);
+use Crystal.Boxes(CrystalLabel, CrystalTextBox);
 use Crystal.Editor(CodeEditor);
 use Crystal.Terminal(CrystalTerminal);
 use Crystal.Views(PropertyGrid);
 use Crystal.Themes(SharedTheme, ApplyTheme);
-use Crystal.Editors(UseEditorHost);
+use Crystal.Status(CrystalStatusBar);
 use Tvide.Env(Accent);
 use Tvide.StartPage(StartPage);
 use Tvide.Prefs(Dark, Animations);
@@ -50,7 +49,8 @@ function Card(): Panel;
 end;
 
 function Show(APanel: auto, AVisible: Boolean);
-  if AVisible then APanel.Update(#['Display': 'flex']) else APanel.Update(#['Display': 'none']);
+  // Only the visibility: a new 'Display' would turn a scrolling control into a flex row that cannot scroll.
+  APanel.Update(#['Visible': AVisible]);
 end;
 
 var Body := Panel();
@@ -70,12 +70,12 @@ DocumentCard.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 0, 'FlexBasi
 
 // Where the find, replace and go-to-line bar appears, under the tabs.
 var FindHost := Panel();
-FindHost.Update(#['Width': '100%', 'Height': 34, 'FlexShrink': 0, 'Display': 'none', 'FlexDirection': 'row', 'Gap': 6]);
+FindHost.Update(#['Width': '100%', 'Height': 34, 'FlexShrink': 0, 'Display': 'flex', 'Visible': False, 'FlexDirection': 'row', 'Gap': 6]);
 
 var Welcome := StartPage();
 
 var Output := Card();
-Output.Update(#['Width': '100%', 'Height': 190, 'MinHeight': MinBottomHeight, 'FlexShrink': 1, 'Overflow': 'hidden', 'Display': 'none']);
+Output.Update(#['Width': '100%', 'Height': 190, 'MinHeight': MinBottomHeight, 'FlexShrink': 1, 'Overflow': 'hidden', 'Display': 'flex', 'Visible': False]);
 
 // The three views of the bottom panel. The buttons under the window open and collapse them.
 var BottomBar := PillSwitch();
@@ -105,7 +105,7 @@ for var View in BottomViews do Output.AddChild(View.Root);
 var ProjectsChanged: auto := ^function(); end;
 
 var Left := Card();
-Left.Update(#['Width': 260, 'MinHeight': 0, 'FlexShrink': 0, 'Display': 'none']);
+Left.Update(#['Width': 260, 'MinHeight': 0, 'FlexShrink': 0, 'Display': 'flex', 'Visible': False]);
 var ProjectHead := PanelHeader();
 var ProjectTree := ItemView.NewTree();
 ProjectTree.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
@@ -113,14 +113,19 @@ ProjectTree.RowHeight := 24;
 Left.AddChild(ProjectHead.Root);
 Left.AddChild(ProjectTree.Root);
 var StructureHead := PanelHeader();
+var StructureTools := PanelHeader();
+var StructureFind := CrystalTextBox();
+StructureFind.Root.Update(#['Width': '100%', 'Height': 28, 'FlexShrink': 0]);
 var StructureView := ItemView.NewTree();
 StructureView.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
 StructureView.RowHeight := 24;
 Left.AddChild(StructureHead.Root);
+Left.AddChild(StructureTools.Root);
+Left.AddChild(StructureFind.Root);
 Left.AddChild(StructureView.Root);
 var StructureBar := PillSwitch();
 StructureBar.AutoWidth := True;
-StructureBar.Top := 1;
+StructureBar.Top := 3;
 StructureBar.Root.Update(#['Width': 100, 'Height': 30]);
 // The view of the left panel: -1 closed, 0 project, 1 structure.
 var LeftView := -1;
@@ -132,102 +137,63 @@ var StructureDirtyAt := 0;
 var OnStructureShown: auto := nil;
 
 var Side := Card();
-Side.Update(#['Width': 312, 'MinHeight': 0, 'FlexShrink': 0, 'Display': 'none']);
+Side.Update(#['Width': 312, 'MinHeight': 0, 'FlexShrink': 0, 'Display': 'flex', 'Visible': False]);
 var Inspector := PropertyGrid();
 Inspector.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
 Inspector.Borderless := True;
 Inspector.Animated := Animations;
 Side.AddChild(Inspector.Root);
 
-// Editors of property values sit under the inspector; editors of whole structures take the place of the document.
-var NarrowDock := Panel();
-NarrowDock.Update(#['Display': 'none', 'Width': '100%', 'Height': 380, 'FlexShrink': 1, 'FlexDirection': 'column', 'Gap': 4]);
-Side.AddChild(NarrowDock);
-var WideDock := Card();
-WideDock.Update(#['Display': 'none', 'Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0, 'Overflow': 'hidden']);
-var DockHeads: array of auto := [];
-var DockTitles: array of auto := [];
-var DockPages: array of auto := [nil, nil];
-var DockUsed: array of Boolean := [False, False];
-
-function DockIndex(AWide: Boolean): Integer;
-  if AWide then Result := 1 else Result := 0;
-end;
-
-function CloseDock(AWide: Boolean);
-  var I := DockIndex(AWide);
-  if not DockUsed[I] then exit;
-  DockUsed[I] := False;
-  if AWide then begin
-    WideDock.RemoveChild(DockPages[I]);
-    Show(WideDock, False);
-    Show(DocumentCard, True);
-  end else begin
-    NarrowDock.RemoveChild(DockPages[I]);
-    Show(NarrowDock, False);
-  end;
-end;
-
-function CloseEditors();
-  CloseDock(False);
-  CloseDock(True);
-end;
-
-function OpenDock(ATitle: String, APage: auto, AWide: Boolean);
-  CloseDock(AWide);
-  var I := DockIndex(AWide);
-  DockTitles[I].Caption := ATitle;
-  DockPages[I] := APage;
-  DockUsed[I] := True;
-  APage.Update(#['Width': '100%', 'Height': 'auto', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
-  if AWide then begin
-    WideDock.AddChild(APage);
-    Show(DocumentCard, False);
-    Show(WideDock, True);
-  end else begin
-    NarrowDock.AddChild(APage);
-    Show(NarrowDock, True);
-  end;
-end;
-
-function DockHead(AHost: auto, AWide: Boolean);
-  var Row := Panel();
-  Row.Update(#['Width': '100%', 'Height': 30, 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'row', 'AlignItems': 'center', 'Gap': 8]);
-  var Title := CrystalLabel.New('');
-  Title.Bold := True;
-  Title.Root.Update(#['Height': 20, 'FlexGrow': 1, 'FlexShrink': 1]);
-  var Done := CrystalButton.New('×');
-  Done.Root.Update(#['Width': 30, 'Height': 26, 'FlexShrink': 0]);
-  Done.OnClick := ^function(); CloseDock(AWide); end;
-  Row.AddChild(Title.Root);
-  Row.AddChild(Done.Host);
-  AHost.AddChild(Row);
-  DockHeads.Add(Row);
-  DockTitles.Add(Title);
-end;
-
-DockHead(NarrowDock, False);
-DockHead(WideDock, True);
-UseEditorHost(^function((ATitle, APage, AWide): auto); OpenDock(ATitle, APage, AWide); end,
-  ^function((APage, AWide): auto);
-    if DockPages[DockIndex(AWide)] = APage then CloseDock(AWide);
-  end);
-
 var Status := CrystalLabel.New('');
+Status.FontSize := 12;
 // The status line and both rows of buttons share one centre line.
 Status.Root.Update(#['Height': 26, 'FlexGrow': 1, 'FlexShrink': 1]);
-BottomBar.Top := 1;
+BottomBar.Top := 3;
 BottomBar.AutoWidth := True;
 SideBar.AutoWidth := True;
-SideBar.Top := 1;
+SideBar.Top := 3;
 BottomBar.Root.Update(#['Width': 296, 'Height': 30]);
 SideBar.Root.Update(#['Width': 100, 'Height': 30]);
 var StatusRow := Panel();
 StatusRow.Update(#['Width': '100%', 'Height': 32, 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'row',
-  'Gap': 0]);
+  'AlignItems': 'center', 'Gap': 8]);
+// Caret position, language and zoom of the active document, on the right of the status line.
+var StatusInfo := CrystalStatusBar();
+StatusInfo.Clear();
+StatusInfo.ShowBorder := False;
+StatusInfo.ShowBackground := False;
+StatusInfo.Root.Update(#['Width': 460, 'Height': 26, 'FlexGrow': 0, 'FlexShrink': 0]);
+var CaretRule := StatusInfo.AddSeparator();
+CaretRule.Far := True;
+var CaretPart := StatusInfo.AddText('');
+CaretPart.Far := True;
+var LanguageRule := StatusInfo.AddSeparator();
+LanguageRule.Far := True;
+var LanguagePart := StatusInfo.AddText('');
+LanguagePart.Far := True;
+var ZoomRule := StatusInfo.AddSeparator();
+ZoomRule.Far := True;
+var ZoomSlider := StatusInfo.AddSlider(13, 8, 28);
+ZoomSlider.Far := True;
+ZoomSlider.Width := 160;
+var ZoomList := StatusInfo.AddDropDown('100%', '50%,75%,100%,125%,150%,175%,200%');
+ZoomList.Far := True;
+ZoomList.Width := 66;
+// Thin upright lines between the groups of the status line.
+function StatusDivider(): Panel;
+  Result := Panel();
+  Result.Update(#['Width': 1, 'Height': 16, 'FlexShrink': 0, 'Background': $80808055]);
+end;
+var StructureDivider := StatusDivider();
+var BottomDivider := StatusDivider();
+var SideDivider := StatusDivider();
 StatusRow.AddChild(StructureBar.Root);
+StatusRow.AddChild(StructureDivider);
 StatusRow.AddChild(BottomBar.Root);
+StatusRow.AddChild(BottomDivider);
 StatusRow.AddChild(Status.Root);
+StatusRow.AddChild(StatusInfo.Root);
+StatusRow.AddChild(SideDivider);
 StatusRow.AddChild(SideBar.Root);
 
 function Say(AText: String);
@@ -258,6 +224,7 @@ Show(LeftSplit.Root, False);
 Show(BottomSplit.Root, False);
 Show(SideSplit.Root, False);
 Show(SideBar.Root, False);
+Show(SideDivider, False);
 
 function SyncPanels();
   ProjectWanted := LeftView = 0;
@@ -267,6 +234,8 @@ function SyncPanels();
   Show(ProjectHead.Root, ProjectWanted);
   Show(ProjectTree.Root, ProjectWanted);
   Show(StructureHead.Root, StructureWanted);
+  Show(StructureTools.Root, StructureWanted);
+  Show(StructureFind.Root, StructureWanted);
   Show(StructureView.Root, StructureWanted);
   StructureBar.Chosen := LeftView;
   StructureBar.Invalidate();
@@ -275,6 +244,7 @@ function SyncPanels();
   Show(Side, SideAvailable and SideWanted);
   Show(SideSplit.Root, SideAvailable and SideWanted);
   Show(SideBar.Root, SideAvailable);
+  Show(SideDivider, SideAvailable);
   if not BottomOpen then BottomBar.Chosen := -1;
   SideBar.Chosen := -1;
   if SideWanted then SideBar.Chosen := 0;
@@ -383,7 +353,7 @@ function ApplyLook();
     Surface := $1E1F22F2;
     Border := $FFFFFF1C;
   end;
-  for var Card1 in [DocumentCard, WideDock, Output, Side, Left] do Card1.Update(#['Background': Surface, 'BorderColor': Border]);
+  for var Card1 in [DocumentCard, Output, Side, Left] do Card1.Update(#['Background': Surface, 'BorderColor': Border]);
   if Dark then ApplyTheme('dark', Accent) else ApplyTheme('light', Accent);
   R.Theme := SharedTheme();
   Bar.Theme := SharedTheme();
@@ -391,7 +361,7 @@ function ApplyLook();
   Welcome.Invalidate();
   // Surfaces that draw themselves keep their last picture until asked again.
   for var View in [StructureView, ProjectTree, MessageList, DebugView] do View.Invalidate();
-  for var Head in [PanelHead, StructureHead, ProjectHead] do Head.Invalidate();
+  for var Head in [PanelHead, StructureHead, StructureTools, ProjectHead] do Head.Invalidate();
   for var Pills in [BottomBar, SideBar, StructureBar, ModeBar] do Pills.Invalidate();
   Inspector.Invalidate();
   Console.Invalidate();
@@ -403,7 +373,6 @@ DocumentCard.AddChild(Tabs.Root);
 DocumentCard.AddChild(FindHost);
 DocumentCard.AddChild(Welcome.Root);
 DocumentCard.AddChild(ModeBar.Root);
-Center.AddChild(WideDock);
 Center.AddChild(DocumentCard);
 Center.AddChild(BottomSplit.Root);
 Center.AddChild(Output);

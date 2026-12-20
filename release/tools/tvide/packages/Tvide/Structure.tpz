@@ -1,47 +1,197 @@
 module Structure;
 
-{** The structure of the code of the visible document, as a tree on the left. *}
+{** The structure of the code of the visible document: a tree of its types, members and functions with
+    their signatures, which can be searched and sorted and follows the caret. *}
 
 use Core.GUI(Panel, Canvas, CustomControl);
 use Core.Language;
-use Core.Text(Length);
+use Core.Text(Length, Copy, Find, Trim, Lower);
 use Tvide.Prefs(T);
-use Tvide.Documents(HasDoc, Current, DesignActive);
-use Tvide.Layout(StructureHead, StructureView, StructureWanted, StructureDirty, StructureDirtyAt, OnStructureShown, Root);
+use Tvide.Documents(HasDoc, Current);
+use Tvide.Layout(StructureHead, StructureTools, StructureFind, StructureView, StructureWanted, StructureDirty, StructureDirtyAt, OnStructureShown, Root);
 use Tvide.Editing(ShowLine);
 use Tvide.Util(SplitText);
 
-var Shown: auto := nil;
-var ShownCount := -1;
+type of
+  Member = component
+    public var Name, Kind, Signature: String;
+    public var Line, Depth: Integer;
+    public var Hidden: Boolean;
+  end;
+end;
 
-function Refresh();
-  StructureHead.Glyph := 'structure';
-  StructureHead.Title := T('tvide.panel.structure', 'Structure');
-  StructureView.Clear();
-  var Count := 0;
-  if HasDoc() then begin
-    Shown := Current();
-    var Parent: auto := nil;
-    var HasParent := False;
-    for var Entry in Core.Language.Outline(Shown.Code.Text) do begin
-      var Parts := SplitText(Entry, '|');
-      if Parts.Size() < 4 then continue;
-      var Name := Parts[3];
-      var Node: auto := nil;
-      if (Parts[0] = '1') and HasParent then Node := StructureView.AddTo(Parent, Name)
-      else begin
-        Node := StructureView.Add(Name);
-        Parent := Node;
-        HasParent := True;
+var Shown: auto := nil;
+var Members: array of auto := [];
+var Nodes: array of auto := [];
+var Folded: array of String := [];
+var ByName := False;
+var WithFields := True;
+var WithPrivate := True;
+var CaretAt := -1;
+
+function IsField(AKind: String): Boolean;
+  Result := (AKind = 'var') or (AKind = 'field') or (AKind = 'const');
+end;
+
+{** Reads the declarations of the visible source again. *}
+function Collect();
+  Members := [];
+  if not HasDoc() then exit;
+  Shown := Current();
+  var Owner: auto := nil;
+  for var Entry in Core.Language.Members(Shown.Code.Text) do begin
+    var Parts := SplitText(Entry, '|');
+    if Parts.Size() < 5 then continue;
+    var Item := Member();
+    Item.Depth := Integer(Parts[0]);
+    Item.Line := Integer(Parts[1]);
+    Item.Kind := Parts[2];
+    Item.Name := Parts[3];
+    Item.Signature := Parts[4];
+    var Source := Lower(Trim(Shown.Code.GetLine(Item.Line)));
+    Item.Hidden := Copy(Source, 0, 7) = 'private';
+    Members.Add(Item);
+  end;
+end;
+
+function Detail(AItem: auto): String;
+  Result := '';
+  var At := Find(AItem.Signature, AItem.Name, 0);
+  if At < 0 then exit;
+  Result := Trim(Copy(AItem.Signature, At + Length(AItem.Name), Length(AItem.Signature)));
+  if Copy(Result, 0, 1) = '=' then Result := Trim(Copy(Result, 1, Length(Result)));
+end;
+
+function Dress(ANode: auto, AItem: auto);
+  ANode.Data := AItem.Line;
+  ANode.Detail := Detail(AItem);
+  ANode.Locked := AItem.Hidden;
+  var Kind := AItem.Kind;
+  if Kind = 'type' then begin
+    if Find(AItem.Signature, 'component', 0) >= 0 then begin ANode.Badge := 'C'; ANode.BadgeColor := $2F6FEBFF; end
+    else if Find(AItem.Signature, 'enum', 0) >= 0 then begin ANode.Badge := 'E'; ANode.BadgeColor := $0E9F9FFF; end
+    else begin ANode.Badge := 'T'; ANode.BadgeColor := $3B82C4FF; end;
+  end else if (Kind = 'method') or (Kind = 'constructor') or (Kind = 'destructor') then begin
+    ANode.Badge := 'm';
+    if Kind <> 'method' then ANode.Badge := 'c';
+    ANode.BadgeColor := $D9467AFF;
+  end else if Kind = 'property' then begin
+    ANode.Badge := 'p';
+    ANode.BadgeColor := $8B5CF6FF;
+  end else if (Kind = 'function') or (Kind = 'generator') then begin
+    ANode.Badge := 'f';
+    ANode.BadgeColor := $14996BFF;
+  end else if Kind = 'enummember' then begin
+    ANode.Badge := 'e';
+    ANode.BadgeColor := $0E9F9FFF;
+  end else begin
+    ANode.Badge := 'v';
+    if Kind = 'const' then ANode.Badge := 'k';
+    ANode.BadgeColor := $D98A0BFF;
+  end;
+end;
+
+function Sorted(AItems: array of auto): array of auto;
+  Result := [];
+  for var Item in AItems do begin
+    var At := Result.Size();
+    if ByName then
+      while (At > 0) and (Lower(Item.Name) < Lower(Result[At - 1].Name)) do At -= 1;
+    Result.Insert(At, Item);
+  end;
+end;
+
+function Matches(AItem: auto, AQuery: String): Boolean;
+  Result := (AQuery = '') or (Find(Lower(AItem.Name), AQuery, 0) >= 0);
+end;
+
+function IsFolded(AName: String): Boolean;
+  Result := False;
+  for var Name in Folded do
+    if Name = AName then Result := True;
+end;
+
+function RememberFolds();
+  for var Node in Nodes do
+    if Node.Children.Size() > 0 then begin
+      var At := Folded.Size() - 1;
+      while At >= 0 do begin
+        if Folded[At] = Node.Text then Folded.Remove(At);
+        At -= 1;
       end;
-      Node.Expanded := True;
-      Node.Data := Integer(Parts[1]);
-      Count += 1;
+      if not Node.Expanded then Folded.Add(Node.Text);
+    end;
+end;
+
+{** Selects the declaration the caret is in. *}
+function Follow();
+  if not HasDoc() or (Nodes.Size() = 0) then exit;
+  CaretAt := Current().Code.CaretLine;
+  var Best: auto := nil;
+  var Line := -1;
+  for var Node in Nodes do
+    if (Integer(Node.Data) <= CaretAt) and (Integer(Node.Data) > Line) then begin
+      Line := Integer(Node.Data);
+      Best := Node;
+    end;
+  if Line >= 0 then StructureView.Reveal(Best);
+end;
+
+{** Fills the tree from the declarations, as the search and the filters ask. *}
+function Fill();
+  RememberFolds();
+  StructureView.Clear();
+  Nodes := [];
+  var Query := Lower(Trim(StructureFind.Text));
+  var Outer: array of auto := [];
+  var Inner: array of auto := [];
+  var Owners: array of Integer := [];
+  for var Item in Members do begin
+    if (not WithPrivate) and Item.Hidden then continue;
+    if (not WithFields) and IsField(Item.Kind) then continue;
+    if Item.Depth = 0 then Outer.Add(Item)
+    else if Outer.Size() > 0 then begin
+      Inner.Add(Item);
+      Owners.Add(Outer[Outer.Size() - 1].Line);
     end;
   end;
-  StructureHead.Summary := '';
-  StructureHead.Invalidate();
+  for var Item in Sorted(Outer) do begin
+    var Kids: array of auto := [];
+    for var I := 0..Inner.Size() - 1 do
+      if (Owners[I] = Item.Line) and Matches(Inner[I], Query) then Kids.Add(Inner[I]);
+    if (Kids.Size() = 0) and not Matches(Item, Query) then continue;
+    var Node := StructureView.Add(Item.Name);
+    Dress(Node, Item);
+    Node.Expanded := (Query <> '') or not IsFolded(Item.Name);
+    Nodes.Add(Node);
+    for var Kid in Sorted(Kids) do begin
+      var Leaf := StructureView.AddTo(Node, Kid.Name);
+      Dress(Leaf, Kid);
+      Nodes.Add(Leaf);
+    end;
+  end;
+  StructureView.EmptyText := T('tvide.structure.empty', 'Nothing to show');
   StructureView.Invalidate();
+  CaretAt := -1;
+end;
+
+function Titles();
+  StructureHead.Glyph := 'structure';
+  StructureHead.Title := T('tvide.panel.structure', 'Structure');
+  StructureHead.Actions := ['#expand|' + T('tvide.panel.expandAll', 'Expand all'), '#collapse|' + T('tvide.panel.collapseAll', 'Collapse all')];
+  StructureHead.Invalidate();
+  StructureTools.Chips := ['#sort|' + T('tvide.structure.sort', 'A–Z'), '#fields|' + T('tvide.structure.fields', 'Fields'),
+    '#private|' + T('tvide.structure.private', 'Private')];
+  StructureTools.ChipInks := [$2F6FEBFF, $D98A0BFF, $8B5CF6FF];
+  StructureTools.ChipOn := [ByName, WithFields, WithPrivate];
+  StructureTools.Invalidate();
+  StructureFind.Placeholder := T('tvide.structure.search', 'Search');
+end;
+
+function Refresh();
+  Titles();
+  Collect();
+  Fill();
   StructureDirty := False;
 end;
 
@@ -49,6 +199,21 @@ StructureView.OnClick := ^function();
   var Sel := StructureView.Selected();
   if Sel.Size() = 0 then exit;
   ShowLine(Sel[0].Data);
+  CaretAt := Current().Code.CaretLine;
+end;
+StructureFind.OnChange := ^function(); Fill(); end;
+StructureFind.OnEscape := ^function(); StructureFind.Text := ''; Fill(); end;
+StructureTools.OnChip := ^function(AIndex: Integer);
+  if AIndex = 0 then ByName := not ByName
+  else if AIndex = 1 then WithFields := not WithFields
+  else WithPrivate := not WithPrivate;
+  Titles();
+  Fill();
+end;
+StructureHead.OnAction := ^function(AIndex: Integer);
+  for var Node in Nodes do
+    if Node.Children.Size() > 0 then Node.Expanded := AIndex = 0;
+  StructureView.Invalidate();
 end;
 
 type of
@@ -68,7 +233,9 @@ type of
       var Current1: auto := nil;
       if HasDoc() then Current1 := Current();
       if (Current1 <> Shown) or (StructureDirty and (Integer(System.Ticks()) - StructureDirtyAt > 600)) then Refresh();
-      Self.Root.RequestAnimationFrame();
+      if HasDoc() then
+        if Current().Code.CaretLine <> CaretAt then Follow();
+      Self.Root.RequestAnimationFrame(200);
     end;
   end;
 end;

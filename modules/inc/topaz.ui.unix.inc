@@ -915,6 +915,9 @@ begin
   Resizeable := True;
   Focusable := True;
   PassivePopup := False;
+  Modal := False;
+  ModalStamp := 0;
+  ModalHeld := False;
   PassiveClickable := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
@@ -1555,6 +1558,7 @@ begin
     GtkCaptureBackdrop(@Self);
   if Assigned(Parent) and Parent^.Base.Initialized then
     gtk_window_set_transient_for(Meta^.Window, PTopazGtkWindow(Parent^.Base.Metadata)^.Window);
+  gtk_window_set_modal(Meta^.Window, Ord(Modal));
   gtk_window_set_accept_focus(Meta^.Window, Ord(Focusable and not PassivePopup));
   LayoutElements;
   Slide := Meta^.Popup and (gtk_widget_get_visible(Meta^.Window) = 0) and
@@ -1823,6 +1827,23 @@ begin
   end;
 end;
 
+procedure TopazUIFontFamilies(ANames: TStrings);
+var
+  Families: PPointer;
+  Count, I: LongInt;
+begin
+  if not Assigned(pango_cairo_font_map_get_default) or not Assigned(pango_font_map_list_families) then
+    exit;
+  Families := nil;
+  Count := 0;
+  pango_font_map_list_families(pango_cairo_font_map_get_default(), Families, Count);
+  if Families = nil then
+    exit;
+  for I := 0 to Count - 1 do
+    ANames.Add(AnsiString(pango_font_family_get_name(Families[I])));
+  g_free(Families);
+end;
+
 procedure TTopazUIApplication.Init;
 begin
   InitializeGtkDisplay;
@@ -1836,6 +1857,7 @@ begin
   FIcon := '';
   FIconHandle := nil;
   FIconImage := nil;
+  TopazSystemLogStart(False);
   FTasks := nil;
   FNextTaskID := 0;
   FTranslations := nil;
@@ -1847,7 +1869,10 @@ begin
   Terminated := False;
   Running := False;
   PPI := 96;
-  SetName('Topaz');
+  if TopazDefaultApplicationName <> '' then
+    SetName(TopazDefaultApplicationName)
+  else
+    SetName('Topaz');
 end;
 
 procedure GtkCollectDead;

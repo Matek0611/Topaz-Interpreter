@@ -65,7 +65,7 @@ end;
 
 {** The editor features that can be switched from the View menu; all start on except ligatures. *}
 var EditorOptionIds: array of String := ['renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages', 'inlayHints',
-  'usageLens', 'ligatures'];
+  'usageLens', 'ligatures', 'folding', 'blockColors'];
 
 function EditorOption(AId: String): Boolean;
   Result := GetBool('editor.' + AId, AId <> 'ligatures');

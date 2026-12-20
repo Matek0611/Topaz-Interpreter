@@ -10,7 +10,7 @@ uses
 type
   ETopazStandalone = class(Exception);
 
-function TopazStandaloneUnpack(out AMainFile, APackagesDir, AOptimization: String): Boolean;
+function TopazStandaloneUnpack(out AMainFile, APackagesDir, AOptimization, AAppName: String): Boolean;
 function TopazStandaloneBuild(const AInput, AOutput, APackagesDir, AStub, ATarget: String): String;
 
 implementation
@@ -172,7 +172,7 @@ begin
 end;
 {$endif}
 
-function TopazStandaloneUnpack(out AMainFile, APackagesDir, AOptimization: String): Boolean;
+function TopazStandaloneUnpack(out AMainFile, APackagesDir, AOptimization, AAppName: String): Boolean;
 var
   Source: TFileStream;
   Payload: TMemoryStream;
@@ -184,6 +184,7 @@ begin
   AMainFile := '';
   APackagesDir := '';
   AOptimization := '';
+  AAppName := '';
   Payload := TMemoryStream.Create;
   try
     try
@@ -232,6 +233,7 @@ begin
     AMainFile := Folder + PathDelim + 'app' + PathDelim +
       StringReplace(Manifest.Values['main'], '/', PathDelim, [rfReplaceAll]);
     AOptimization := Manifest.Values['optimization'];
+    AAppName := Manifest.Values['name'];
   finally
     Manifest.Free;
   end;
@@ -435,7 +437,7 @@ begin
   Result := StringReplace(Copy(AFile, Length(ARoot) + 1, MaxInt), PathDelim, '/', [rfReplaceAll]);
 end;
 
-procedure PackProgram(const ARoot, AMain, AOptimization: String; AInclude, AExtraPackages: TStrings;
+procedure PackProgram(const ARoot, AMain, AOptimization, AAppName: String; AInclude, AExtraPackages: TStrings;
   const APackagesDir: String; APayload: TStream);
 var
   Zip: TZipper;
@@ -561,7 +563,7 @@ begin
     end;
 
     Manifest := TStringStream.Create('main=' + RelativeName(ARoot, AMain) + LineEnding +
-      'optimization=' + AOptimization + LineEnding);
+      'optimization=' + AOptimization + LineEnding + 'name=' + AAppName + LineEnding);
     Zip.Entries.AddFileEntry(Manifest, ManifestName);
     Zip.SaveToStream(APayload);
   finally
@@ -1047,7 +1049,7 @@ end;
 
 function TopazStandaloneBuild(const AInput, AOutput, APackagesDir, AStub, ATarget: String): String;
 var
-  Input, Root, Main, Name, Kind, Stub, Line, Value, Optimization, Target, Platform: String;
+  Input, Root, Main, Name, Kind, Stub, Line, Value, Optimization, Target, Platform, Display: String;
   Project, Include, Packages, Details: TStringList;
   Payload, Image: TMemoryStream;
   Windowed: Boolean;
@@ -1140,7 +1142,16 @@ begin
     if Details.Values['icon'] <> '' then
       Images := TopazLoadIcon(Details.Values['icon']);
 
-    PackProgram(Root, Main, Optimization, Include, Packages, APackagesDir, Payload);
+    Display := Name;
+    if SameText(Kind, 'gui') then begin
+      if (Target = 'macos') or ((Target = '') and (HostTarget = 'macos')) then
+        Display := Details.Values['mac-display-name']
+      else if (Target = 'windows') or ((Target = '') and (HostTarget = 'windows')) then
+        Display := Details.Values['win-product-name'];
+      if Display = '' then
+        Display := Name;
+    end;
+    PackProgram(Root, Main, Optimization, Display, Include, Packages, APackagesDir, Payload);
 
     WriteStub(Stub, Image);
     Platform := ImageTarget(Image);

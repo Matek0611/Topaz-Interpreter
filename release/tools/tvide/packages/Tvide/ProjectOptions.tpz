@@ -136,15 +136,15 @@ type of
     property Optimization: String get ValueOr(Self.FFile.Text, 'optimization', '1') set Self.FFile.Text := WithOption(Self.FFile.Text, 'optimization', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Extra files and folders', 'pl': 'Dodatkowe pliki i foldery'], Order := 204,
-      Description := #['default': 'en', 'en': 'Packed into the executable; separate with commas.', 'pl': 'Pakowane do programu; rozdziel przecinkami.'])
+      Description := #['default': 'en', 'en': 'Packed into the executable. Separate with commas.', 'pl': 'Pakowane do programu. Rozdziel przecinkami.'])
     property Includes: String get OptionValue(Self.FFile.Text, 'include') set Self.FFile.Text := WithOption(Self.FFile.Text, 'include', value, True);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Files copied next to the result', 'pl': 'Pliki kopiowane obok wyniku'], Order := 205,
-      Description := #['default': 'en', 'en': 'Files and folders copied beside the built program; separate with commas.', 'pl': 'Pliki i foldery kopiowane obok zbudowanego programu; rozdziel przecinkami.'])
+      Description := #['default': 'en', 'en': 'Files and folders copied beside the built program. Separate with commas.', 'pl': 'Pliki i foldery kopiowane obok zbudowanego programu. Rozdziel przecinkami.'])
     property Copies: String get OptionValue(Self.FFile.Text, 'copy') set Self.FFile.Text := WithOption(Self.FFile.Text, 'copy', value, True);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Extra packages', 'pl': 'Dodatkowe pakiety'], Order := 206,
-      Description := #['default': 'en', 'en': 'Packages loaded only at run time; separate with commas.', 'pl': 'Pakiety ładowane dopiero w czasie działania; rozdziel przecinkami.'])
+      Description := #['default': 'en', 'en': 'Packages loaded only at run time. Separate with commas.', 'pl': 'Pakiety ładowane dopiero w czasie działania. Rozdziel przecinkami.'])
     property Packages: String get OptionValue(Self.FFile.Text, 'package') set Self.FFile.Text := WithOption(Self.FFile.Text, 'package', value, True);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Command before build', 'pl': 'Polecenie przed budowaniem'], Order := 207,
@@ -152,7 +152,7 @@ type of
     property PreBuildCommand: String get OptionValue(Self.FFile.Text, 'prebuild-command') set Self.FFile.Text := WithOption(Self.FFile.Text, 'prebuild-command', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Command after build', 'pl': 'Polecenie po budowaniu'], Order := 208,
-      Description := #['default': 'en', 'en': 'Run after every build; {file} is the result.', 'pl': 'Uruchamiane po każdym budowaniu; {file} to wynik.'])
+      Description := #['default': 'en', 'en': 'Run after every build. {file} is the result.', 'pl': 'Uruchamiane po każdym budowaniu. {file} to wynik.'])
     property SignCommand: String get OptionValue(Self.FFile.Text, 'sign-command') set Self.FFile.Text := WithOption(Self.FFile.Text, 'sign-command', value, False);
   end;
 
@@ -168,7 +168,7 @@ type of
     property Arguments: String get OptionValue(Self.FFile.Text, 'arguments') set Self.FFile.Text := WithOption(Self.FFile.Text, 'arguments', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Working folder', 'pl': 'Folder roboczy'], Order := 302,
-      Description := #['default': 'en', 'en': 'Relative to the project; empty means the project folder.', 'pl': 'Względem projektu; puste oznacza folder projektu.'])
+      Description := #['default': 'en', 'en': 'Relative to the project. Empty means the project folder.', 'pl': 'Względem projektu. Puste oznacza folder projektu.'])
     property WorkingFolder: String get OptionValue(Self.FFile.Text, 'directory') set Self.FFile.Text := WithOption(Self.FFile.Text, 'directory', value, False);
   end;
 
@@ -216,7 +216,7 @@ type of
     property ProductName: String get ValueOr(Self.FFile.Text, 'win-product-name', OptionValue(Self.FFile.Text, 'name')) set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-product-name', Unless(value, OptionValue(Self.FFile.Text, 'name')), False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'File version', 'pl': 'Wersja pliku'], Order := 502,
-      Description := #['default': 'en', 'en': 'Four numbers; by default the version and the build number.', 'pl': 'Cztery liczby; domyślnie wersja i numer kompilacji.'])
+      Description := #['default': 'en', 'en': 'Four numbers. By default the version and the build number.', 'pl': 'Cztery liczby. Domyślnie wersja i numer kompilacji.'])
     property FileVersion: String get ValueOr(Self.FFile.Text, 'win-file-version', ValueOr(Self.FFile.Text, 'version', '1.0.0') + '.' + ValueOr(Self.FFile.Text, 'build-number', '1')) set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-file-version', Unless(value, ValueOr(Self.FFile.Text, 'version', '1.0.0') + '.' + ValueOr(Self.FFile.Text, 'build-number', '1')), False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Trademarks', 'pl': 'Znaki towarowe'], Order := 503,
@@ -318,7 +318,7 @@ type of
     property UrlScheme: String get OptionValue(Self.FFile.Text, 'mac-url-scheme') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-url-scheme', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Document extensions', 'pl': 'Rozszerzenia dokumentów'], Order := 902,
-      Description := #['default': 'en', 'en': 'Files the program opens; separate with commas.', 'pl': 'Pliki otwierane przez program; rozdziel przecinkami.'])
+      Description := #['default': 'en', 'en': 'Files the program opens. Separate with commas.', 'pl': 'Pliki otwierane przez program. Rozdziel przecinkami.'])
     property DocumentExtensions: String get OptionValue(Self.FFile.Text, 'mac-document-extensions') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-document-extensions', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Why the camera is used', 'pl': 'Do czego służy kamera'], Order := 903,
@@ -338,7 +338,7 @@ type of
     end;
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Signing identity', 'pl': 'Tożsamość podpisu'], Order := 1001,
-      Description := #['default': 'en', 'en': 'Signs the .app; empty signs it for local use only. Needs a Mac.', 'pl': 'Podpisuje .app; puste oznacza podpis lokalny. Wymaga Maca.'])
+      Description := #['default': 'en', 'en': 'Signs the .app. Empty signs it for local use only. Needs a Mac.', 'pl': 'Podpisuje .app. Puste oznacza podpis lokalny. Wymaga Maca.'])
     property Sign: String get OptionValue(Self.FFile.Text, 'sign') set Self.FFile.Text := WithOption(Self.FFile.Text, 'sign', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Hardened runtime', 'pl': 'Wzmocnione środowisko'], Order := 1002,

@@ -2,15 +2,17 @@ module Editing;
 
 {** What happens to documents: creating, opening, showing, saving, closing and event handlers. *}
 
-use Tvide.ProjectOptions(ProjectInfo, SetCategoryCaptions);
+use Tvide.ProjectSettings(ShowProjectSettings);
 use Crystal.Views(PropertyGrid);
 use Tvide.Documents(PackageDesign);
 use Tvide.PackageView(PackageEditor, PackageInfo);
 use Tvide.Icons(ComponentIcon);
+use Tvide.Later(Later);
 use Tvide.Links(LinkTarget);
 use Tvide.Kinds(KindName);
 use Core.GUI(Panel, Application as App);
 use Core.Text(Lower, Copy, Find, Length);
+use Crystal.Design(EventArgs);
 use Core.IO;
 use Core.Language;
 use Core.Dialogs;
@@ -18,13 +20,15 @@ use Crystal.Editor(CodeEditor);
 use Crystal.Views(WindowDesigner);
 use Tvide.Env(NL, WindowExt, OldWindowExt);
 use Tvide.Util(SplitText, EndsWithText);
-use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, RememberFile);
+use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, SaveEditorFontSize, RememberFile);
 use Tvide.Documents(Document, Docs, Active, NextUntitled, HasDoc, Current, DesignActive, FindOpen, ProgramPath, DesignName, ClosedPaths, RememberPlace);
 use Tvide.WindowFile(WindowText, LoadWindow, AddBinding, TargetName, PrettyEventName, IsWindowText);
 use Tvide.History(StartHistory, RecordHistory, UndoDesign, RedoDesign);
 use Tvide.CodeGen(SyncCode, WriteDesign, ModuleText);
 use Tvide.Widgets(TabSelected, TabCloseRequested, Waker);
-use Tvide.Layout(StructureDirty, StructureDirtyAt, Bar, W, ActionsChanged, ContextChanged, ShowArmed, DocumentCard, Welcome, Side, Inspector, Tabs, ModeBar, Show, Say, SetInspectorAvailable, CloseEditors);
+use Tvide.Layout(StructureDirty, StructureDirtyAt, Bar, W, ActionsChanged, ContextChanged, ShowArmed, DocumentCard, Welcome, Side, Inspector, Tabs, ModeBar, Show, Say, SetInspectorAvailable, ProjectsChanged,
+  StatusInfo, CaretPart, LanguagePart, ZoomSlider, ZoomList,
+  CaretRule, LanguageRule, ZoomRule);
 
 var Wake: auto := nil;
 var Waking := False;
@@ -68,6 +72,8 @@ function ApplyEditorOptions(AEditor: auto);
   AEditor.InlayHints := EditorOption('inlayHints');
   AEditor.UsageLens := EditorOption('usageLens');
   AEditor.Ligatures := EditorOption('ligatures');
+  AEditor.Folding := EditorOption('folding');
+  AEditor.BlockColors := EditorOption('blockColors');
   AEditor.FontSize := EditorFontSize();
 end;
 
@@ -107,7 +113,55 @@ function SayDocument();
     if Note = '' then Note := Current().Title();
   end;
   Say(Note);
+  RefreshStatus();
 end;
+
+{** Shows where the caret is, what the file holds and how large its text is. *}
+function RefreshStatus();
+  var Code := HasDoc() and not DesignActive();
+  for var Rule in [CaretRule, LanguageRule, ZoomRule] do Rule.Visible := Code;
+  CaretPart.Visible := Code;
+  LanguagePart.Visible := Code;
+  ZoomSlider.Visible := Code;
+  ZoomList.Visible := Code;
+  if Code then begin
+    var Shown := Current().Code;
+    CaretPart.Text := T('tvide.status.line', 'Ln') + ' ' + String(Shown.CaretLine + 1) + ', ' +
+      T('tvide.status.column', 'Col') + ' ' + String(Shown.CaretColumn + 1);
+    LanguagePart.Text := Shown.Language;
+    var Size := EditorFontSize();
+    ZoomSlider.Value := Size;
+    ZoomList.Text := String(Integer(Size * 100 / 13 + 0.5)) + '%';
+  end;
+  StatusInfo.Invalidate();
+end;
+
+{** Sets the size of the code text in every open document. *}
+function ZoomTo(ASize: Integer);
+  var Size := ASize;
+  if Size < 8 then Size := 8;
+  if Size > 28 then Size := 28;
+  SaveEditorFontSize(Size);
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+  RefreshStatus();
+end;
+
+ZoomSlider.OnClick := ^function(E: EventArgs);
+  ZoomTo(Integer(ZoomSlider.Value));
+end;
+
+ZoomList.OnClick := ^function(E: EventArgs);
+  var Percent := Integer(Copy(ZoomList.Text, 0, Length(ZoomList.Text) - 1));
+  ZoomTo(Integer(13 * Percent / 100 + 0.5));
+end;
+
+// Filling the inspector is the slowest part of a switch, so it follows the view onto the screen.
+var Aim := Later(30, ^function();
+  if not DesignActive() then exit;
+  if Current().Mode <> 'design' then exit;
+  var Selection := Current().Designer.Selection();
+  Inspector.SetTarget(Selection[0]);
+end);
 
 function ShowActive();
   var I := 0;
@@ -131,11 +185,6 @@ function ShowActive();
     if Current().Mode = 'code' then ModeBar.Chosen := 1;
   ModeBar.Invalidate();
   SetInspectorAvailable(DesignActive() or PackageDesign());
-  if HasDoc() then
-    if (Current().Kind = 'project') and (Current().Mode = 'design') then begin
-      Current().Info.Text := Current().Code.Text;
-      Current().Designer.SetTarget(Current().Info);
-    end;
   if PackageDesign() then begin
     var Doc := Current();
     var Editor := Doc.Designer;
@@ -147,9 +196,8 @@ function ShowActive();
   end;
   if DesignActive() then begin
     if Current().Mode = 'design' then begin
-      var Selection := Current().Designer.Selection();
-      Inspector.SetTarget(Selection[0]);
       Current().Designer.Refresh();
+      Aim.Ask();
     end;
   end;
   SayDocument();
@@ -160,7 +208,6 @@ end;
 
 function Activate(AIndex: Integer);
   if (AIndex <> Active) and (Active >= 0) then RememberPlace();
-  if AIndex <> Active then CloseEditors();
   Active := AIndex;
   ShowActive();
   ContextChanged();
@@ -170,7 +217,6 @@ function SetMode(AMode: String);
   if not HasDoc() then exit;
   var Doc := Current();
   if Doc.Kind = 'code' then exit;
-  CloseEditors();
   if (AMode = 'code') and Doc.IsWindow() then
     if not Doc.DesignFresh then Regenerate(Doc);
   Doc.Mode := AMode;
@@ -213,6 +259,9 @@ function NewEditor(ADoc: auto): auto;
   Editor.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
   ApplyEditorOptions(Editor);
   Editor.Borderless := True;
+  Editor.OnViewChanged := ^function(E: EventArgs);
+    if HasDoc() and (Current().Code = Editor) then RefreshStatus();
+  end;
   Editor.OnChange := ^function();
     StructureDirty := True;
     StructureDirtyAt := Integer(System.Ticks());
@@ -320,17 +369,22 @@ function EditHandler(ADoc: auto, ATarget: auto, AEvent: String);
     RecordHistory(ADoc);
     MarkModified(ADoc);
   end;
+  if GoToHandler(ADoc, Handler) then Say(PrettyEventName(AEvent) + ' → ' + Handler + '()');
+end;
+
+{** Shows the procedure AHandler in the code of the window, writing it first when it is new. *}
+function GoToHandler(ADoc: auto, AHandler: String): Boolean;
+  Result := False;
   if not Regenerate(ADoc) then exit;
-  var Head := 'function ' + Handler + '(';
   ADoc.Mode := 'code';
   Activate(Active);
-  var Line := LineOf(ADoc.Code.Text, Head);
+  var Line := LineOf(ADoc.Code.Text, 'function ' + AHandler + '(');
   if Line >= 0 then begin
     ADoc.Code.GotoLine(Line + 2);
     ADoc.Code.SetCaret(Line + 1, 2);
   end;
   ADoc.Code.Root.Focus();
-  Say(PrettyEventName(AEvent) + ' → ' + Handler + '()');
+  Result := True;
 end;
 
 {** Steps the active window back or forward through its history. *}
@@ -344,6 +398,11 @@ function StepDesign(ABack: Boolean);
   ActionsChanged();
   SayDocument();
 end;
+
+// Filling the inspector again waits until a row of changes is over.
+var Refill := Later(60, ^function();
+  if DesignActive() then Inspector.Reload();
+end);
 
 function NewWindowDocument(APath: String, AWindowText: String, ACode: String): auto;
   var Doc := Document();
@@ -369,6 +428,10 @@ function NewWindowDocument(APath: String, AWindowText: String, ACode: String): a
   Designer.OnHistory := ^function((ABack): auto);
     if Current() = Doc then StepDesign(ABack);
   end;
+  Designer.OnHandlerRequested := ^function();
+    var Name: String := Designer.RequestedHandler;
+    if GoToHandler(Doc, Name) then Say(Name + '()');
+  end;
   Designer.OnArmChanged := ^function();
     ShowArmed();
     if (Designer.Armed() = '') and DesignActive() and (Current() = Doc) then SayDocument();
@@ -379,7 +442,7 @@ function NewWindowDocument(APath: String, AWindowText: String, ACode: String): a
     MarkModified(Doc);
     ActionsChanged();
     if DesignActive() and (Current() = Doc) then begin
-      Inspector.Reload();
+      Refill.Ask();
       if Designer.Armed() = '' then SayDocument();
     end;
   end;
@@ -440,39 +503,21 @@ function NewPackageDocument(APath: String, AText: String): auto;
   Result := Doc;
 end;
 
-{** The options of a project; the text of its file is in the Code view. *}
+{** The settings of a project, in their window. A project file open in the editor is changed there too. *}
 function OpenProjectOptions(APath: String);
   var Known := FindOpen(APath);
-  if Known >= 0 then begin
-    Activate(Known);
-    exit;
-  end;
-  if not Core.IO.Exists(APath) then exit;
-  var Doc := Document();
-  Doc.Kind := 'project';
-  Doc.Mode := 'design';
-  Doc.Path := APath;
-  var Grid := PropertyGrid();
-  Grid.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
-  Grid.Borderless := True;
-  Grid.ShowEvents := False;
-  Grid.Language := App.Language;
-  SetCategoryCaptions(Grid);
-  var Info := ProjectInfo.New();
-  Grid.UseTypeCaptions(^function((ATarget): auto): String;
-    Result := T('tvide.group.project', 'Project');
+  var Text := '';
+  if Known >= 0 then Text := Docs[Known].Code.Text
+  else if Core.IO.Exists(APath) then Text := Core.IO.ReadText(APath)
+  else exit;
+  ShowProjectSettings(Text, Core.IO.DirName(APath), ^function((AText): auto);
+    var Open := FindOpen(APath);
+    if Open >= 0 then begin
+      Docs[Open].Code.Text := AText;
+      SaveDocument(Docs[Open], False);
+    end else if WriteFile(APath, AText) then Say(T('tvide.status.saved', 'Saved ') + APath);
+    ProjectsChanged();
   end);
-  Grid.OnPropertyChanged := ^function();
-    Doc.Code.Text := Info.Text;
-    MarkModified(Doc);
-  end;
-  Doc.Designer := Grid;
-  Doc.Info := Info;
-  Doc.Code := NewEditor(Doc);
-  AddDocument(Doc);
-  SetSource(Doc, APath, Core.IO.ReadText(APath));
-  RaiseModeBar();
-  Activate(Docs.Size() - 1);
 end;
 
 {** Opens a file in the plain editor, whatever its kind. *}
@@ -617,7 +662,6 @@ function ConfirmClosing(ADocs: array of auto): Boolean;
 end;
 
 function CloseDocument(AIndex: Integer);
-  CloseEditors();
   var Doc := Docs[AIndex];
   if not ConfirmDiscard(Doc) then exit;
   if Doc.Path <> '' then ClosedPaths.Add(Doc.Path);

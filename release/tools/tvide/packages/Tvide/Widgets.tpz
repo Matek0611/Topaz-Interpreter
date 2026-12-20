@@ -6,6 +6,7 @@ use Core.GUI(Panel, Canvas, CustomControl, Font);
 use Crystal.Themes(SharedTheme, Fade);
 use Crystal.Ribbon(RibbonChevronRight);
 use Tvide.Env(Accent);
+use Tvide.Glyphs(Glyphs);
 use Tvide.Documents(Docs, Active, HasDoc, Current);
 
 // Set by the owner of the widgets.
@@ -13,6 +14,18 @@ var TabSelected: auto := nil;
 var TabCloseRequested: auto := nil;
 var TabMenuRequested: auto := nil;
 
+
+function IconOf(AText: String): String;
+  Result := '';
+  if Core.Text.Copy(AText, 0, 1) <> '#' then exit;
+  Result := Core.Text.Copy(AText, 1, Core.Text.Find(AText, '|', 0) - 1);
+end;
+
+function LabelOf(AText: String): String;
+  Result := AText;
+  if Core.Text.Copy(AText, 0, 1) = '#' then
+    Result := Core.Text.Copy(AText, Core.Text.Find(AText, '|', 0) + 1, Core.Text.Length(AText));
+end;
 
 function DrawGlyph(ACanvas: Canvas, AName: String, (X, Y): Double, AInk: Color);
   var W := 1.2;
@@ -437,6 +450,7 @@ end;
 type of
   {** The strip above the bottom panel: its picture and title, filter chips with counts, and buttons. *}
   PanelHeader = component(CustomControl)
+    {** A chip or action written as "#icon|Label" is drawn with that icon. *}
     public var Root: Panel;
     public var Glyph, Title, Summary: String;
     public var Chips: array of String;
@@ -475,16 +489,26 @@ type of
       Self.FChipLefts := [];
       Self.FChipWidths := [];
       for var I := 0..Self.Chips.Size() - 1 do begin
-        var Size := ACanvas.MeasureTextSize(Self.Chips[I], Self.FFont)[0] + 26;
+        var Icon := IconOf(Self.Chips[I]);
+        var Label := LabelOf(Self.Chips[I]);
+        var Size := ACanvas.MeasureTextSize(Label, Self.FFont)[0] + 26;
+        if Icon <> '' then Size := Size + 6;
         var Ink := Self.ChipInks[I];
         if Self.ChipOn[I] then ACanvas.FillRect(Left, 4, Size, 20, Fade(Ink, 0.16), 10)
         else if I = Self.FHover then ACanvas.FillRect(Left, 4, Size, 20, Fade(Look.Text, 0.07), 10);
         var Shade := Ink;
         if not Self.ChipOn[I] then Shade := Fade(Look.SecondaryText, 0.7);
-        ACanvas.FillEllipse(Left + 8, 11, 6, 6, Shade);
+        var Start := Left + 20;
+        if Icon = '' then ACanvas.FillEllipse(Left + 8, 11, 6, 6, Shade)
+        else begin
+          var Faded := 1.0;
+          if not Self.ChipOn[I] then Faded := 0.4;
+          ACanvas.DrawImage(Glyphs.Item('ui-' + Icon), Left + 6, 6, 16, 16, Faded);
+          Start := Left + 26;
+        end;
         var Cap := Look.SecondaryText;
         if Self.ChipOn[I] then Cap := Look.Text;
-        ACanvas.DrawText(Self.Chips[I], Left + 20, 4, Size - 20, 20, Cap, 12, 'start', 'center', Self.FFont);
+        ACanvas.DrawText(Label, Start, 4, Size - (Start - Left), 20, Cap, 12, 'start', 'center', Self.FFont);
         Self.FChipLefts.Add(Left);
         Self.FChipWidths.Add(Size);
         Left += Size + 4;
@@ -496,15 +520,29 @@ type of
       var Right := Wide - 8;
       var K := Self.Actions.Size() - 1;
       while K >= 0 do begin
-        var Size := ACanvas.MeasureTextSize(Self.Actions[K], Self.FFont)[0] + 18;
+        var Icon := IconOf(Self.Actions[K]);
+        var Size := 24.0;
+        if Icon = '' then Size := ACanvas.MeasureTextSize(Self.Actions[K], Self.FFont)[0] + 18;
         Right -= Size;
-        if 100 + K = Self.FHover then ACanvas.FillRect(Right, 4, Size, 20, Fade(Look.Text, 0.09), 6);
-        ACanvas.DrawText(Self.Actions[K], Right, 4, Size, 20, Look.Text, 12, 'center', 'center', Self.FFont);
+        if 100 + K = Self.FHover then ACanvas.FillRect(Right, 3, Size, 22, Fade(Look.Text, 0.09), 6);
+        if Icon = '' then
+          ACanvas.DrawText(Self.Actions[K], Right, 4, Size, 20, Look.Text, 12, 'center', 'center', Self.FFont)
+        else
+          ACanvas.DrawImage(Glyphs.Item('ui-' + Icon), Right + 4, 6, 16, 16, 1);
         Self.FActionLefts.Insert(0, Right);
         Self.FActionWidths.Insert(0, Size);
         Right -= 4;
         K -= 1;
       end;
+      // An icon says what it does while the pointer rests on it.
+      var Over := Self.FHover - 100;
+      if (Over >= 0) and (Over < Self.Actions.Size()) then
+        if IconOf(Self.Actions[Over]) <> '' then begin
+          var Tip := LabelOf(Self.Actions[Over]);
+          var Room := ACanvas.MeasureTextSize(Tip, Self.FFont)[0] + 12;
+          ACanvas.FillRect(Right - Room, 4, Room, 20, Look.Surface or $000000FF, 6);
+          ACanvas.DrawText(Tip, Right - Room, 4, Room, 20, Look.SecondaryText, 12, 'center', 'center', Self.FFont);
+        end;
     end;
 
     private method Hit(AX: Integer): Integer;

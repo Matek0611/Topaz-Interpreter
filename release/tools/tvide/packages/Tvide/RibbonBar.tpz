@@ -9,9 +9,9 @@ use Tvide.QuickAccess(BuildQuickAccess);
 use Tvide.Prefs(T);
 use Tvide.Kinds(KindName, KindHint);
 use Tvide.ComponentLibrary(PackageKinds);
-use Tvide.Layout(R, Debugging, ShowArmed);
+use Tvide.Layout(R, Debugging, ShowArmed, ActionsChanged);
 use Tvide.Documents(DesignActive, Current);
-use Tvide.Commands(Bind, ClearBindings, RefreshActions, CommandById, Place);
+use Tvide.Commands(Bind, ClearBindings, CommandById, Place);
 
 function Decorate(AItem: RibbonItem, ADef: auto, ASize: Integer);
   Bind(AItem, ADef.Id);
@@ -234,7 +234,7 @@ end;
 {** Follows a change of context without building anything again. *}
 function UpdateContext();
   if Context() <> Shown then ApplyContext();
-  RefreshActions();
+  ActionsChanged();
   MarkArmed();
 end;
 

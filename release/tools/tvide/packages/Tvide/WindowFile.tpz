@@ -26,7 +26,7 @@ function PrettyEventName(AName: String): String;
   var Known: array of String := ['OnClick', 'OnDoubleClick', 'OnMouseDown', 'OnMouseUp', 'OnMouseEnter', 'OnMouseLeave',
     'OnKeyDown', 'OnKeyUp', 'OnFocus', 'OnBlur', 'OnContextMenu', 'OnWheel', 'OnDragStart', 'OnDragEnter', 'OnDragOver',
     'OnDragLeave', 'OnDrop', 'OnChange', 'OnCreate', 'OnShow', 'OnHide', 'OnClose', 'OnCloseQuery', 'OnResize', 'OnMove',
-    'OnActivate', 'OnDeactivate', 'OnMouseMove', 'OnChar', 'OnDragEnd', 'OnEnter', 'OnEscape', 'OnDpiChanged', 'OnSelectionChanged', 'OnPropertyChanged', 'OnEventActivated'];
+    'OnActivate', 'OnDeactivate', 'OnMouseMove', 'OnChar', 'OnDragEnd', 'OnEnter', 'OnEscape', 'OnDpiChanged', 'OnSelectionChanged', 'OnPropertyChanged', 'OnEventActivated', 'OnHandlerRequested'];
   Result := AName;
   for var Candidate in Known do
     if Lower(Candidate) = Lower(AName) then Result := Candidate;

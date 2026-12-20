@@ -1,0 +1,25 @@
+{** A module's own declarations win over the other names of a module it imports from. Run with: topaz release/tests/module-own-names.tpz *}
+use Core.Diagnostics(AssertTrue);
+use Core.Text(Find);
+use Core.IO;
+use Core.OS;
+
+var Root := Core.IO.Join(Core.OS.TempDir(), 'topaz-module-own-names-test');
+Core.IO.RemoveTree(Root);
+Core.IO.CreateDir(Core.IO.Join(Root, 'packages/Own'));
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Own/package.tpk'), "package Own; version := '0.1.0'; compatibility >= '2026.1'; description := 'Own'; contains := '.'; end.");
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Own/Other.tpz'),
+  "module Other; var Hook := 'theirs'; function Name(): String; Result := 'theirs'; end; type of Item = component public function Kind(): String; Result := 'theirs'; end; end; end; function Open(); end;");
+Core.IO.WriteText(Core.IO.Join(Root, 'packages/Own/Mine.tpz'),
+  "module Mine; use Own.Other(Open); var Hook := 'mine'; function Name(): String; Result := 'mine'; end; type of Item = component public function Kind(): String; Result := 'mine'; end; end; end; " +
+  "function Inside(): String; var Made := Item(); Result := Hook + ' ' + Name() + ' ' + Made.Kind(); end; var Outside := Hook + ' ' + Name() + ' ' + Item().Kind();");
+Core.IO.WriteText(Core.IO.Join(Root, 'use.tpz'),
+  "use Own.Mine(Inside, Outside); use Own.Other(Open); var Hook := 'program'; function Read(): String; Result := Hook; end; PrintLine('inside ', Inside()); PrintLine('outside ', Outside); PrintLine('here ', Hook, ' ', Read());");
+
+var Ran := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Core.IO.Join(Root, 'packages'), Core.IO.Join(Root, 'use.tpz')], Root);
+AssertTrue(Find(Ran[1], 'inside mine mine mine', 0) >= 0, 'A function of the module reads its own names: ' + Ran[1]);
+AssertTrue(Find(Ran[1], 'outside mine mine mine', 0) >= 0, 'The body of the module reads its own names: ' + Ran[1]);
+AssertTrue(Find(Ran[1], 'here program program', 0) >= 0, 'The program reads its own variable: ' + Ran[1]);
+
+Core.IO.RemoveTree(Root);
+PrintLine('module-own-names: ok');

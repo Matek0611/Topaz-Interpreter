@@ -64,6 +64,9 @@ const
   CAIRO_FORMAT_ARGB32 = 0;
 
 var
+  pango_cairo_font_map_get_default: function: Pointer; cdecl;
+  pango_font_map_list_families: procedure(fontmap: Pointer; out families: PPointer; out n_families: LongInt); cdecl;
+  pango_font_family_get_name: function(family: Pointer): PAnsiChar; cdecl;
   g_free: procedure(mem: Pointer); cdecl;
   g_object_ref: function(obj: Pointer): Pointer; cdecl;
   g_object_unref: procedure(obj: Pointer); cdecl;
@@ -149,6 +152,7 @@ var
   gtk_window_set_deletable: procedure(w: PGtkWidget; value: cint); cdecl;
   gtk_window_set_keep_above: procedure(w: PGtkWidget; value: cint); cdecl;
   gtk_window_set_transient_for: procedure(w, parent: PGtkWidget); cdecl;
+  gtk_window_set_modal: procedure(w: PGtkWidget; value: cint); cdecl;
   gtk_window_set_type_hint: procedure(w: PGtkWidget; hint: cint); cdecl;
   gtk_window_set_skip_taskbar_hint: procedure(w: PGtkWidget; value: cint); cdecl;
   gtk_window_set_accept_focus: procedure(w: PGtkWidget; value: cint); cdecl;

@@ -3,7 +3,7 @@ module Toolbars;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
-use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, EscapeField, FontSettings, PickColor, Signal);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, EscapeField, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu, RichHint);
 use Crystal.Resources(LoadGraphicRef, IsResourceRef);
@@ -135,7 +135,7 @@ type of
       Self.FLabels := 'right';
       Self.FBorder := True;
       Self.FIconSize := 18;
-      Self.FRounding := 4;
+      Self.FRounding := UiRounding;
       Self.FItemGap := 2;
       Self.FEdgePadding := 8;
       Self.FItemPadding := 10;
@@ -147,7 +147,7 @@ type of
       Self.FFocus := -1;
       Self.FTipIndex := -1;
       Self.FWidth := 480;
-      Self.FFont.Size := 12;
+      Self.FFont.Size := UiTextSize;
       Self.FBold.Size := 12;
       Self.FBold.Weight := 600;
       Self.Root.Update(#['Width': 480, 'Height': 48, 'FlexShrink': 0, 'CustomPaint': True, 'Focusable': True]);

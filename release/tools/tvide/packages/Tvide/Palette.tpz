@@ -95,6 +95,7 @@ type of
     private var FIndexed, FScanned: Boolean;
 
     private var FChipLefts, FChipWidths: array of Double;
+    private var FTyping: Boolean;
 
     constructor();
       Self.FFont.Size := 13;
@@ -319,6 +320,13 @@ type of
     public method MouseMove((X, Y, Buttons): Integer);
       Self.FMouseX := X;
       Self.FMouseY := Y;
+      var Typing := (Y >= PALETTE_TOP) and (Y < PALETTE_TOP + 38) and (X >= PALETTE_EDGE) and (X < PALETTE_EDGE + PALETTE_WIDTH);
+      if Typing <> Self.FTyping then begin
+        Self.FTyping := Typing;
+        var Shape := 'arrow';
+        if Typing then Shape := 'text';
+        Self.Root.Update(#['Cursor': Shape]);
+      end;
       var Index := Self.RowAt(X, Y);
       if (Index >= 0) and (Index <> Self.FSelected) then begin
         Self.FSelected := Index;
@@ -518,7 +526,7 @@ type of
     constructor();
       Self.FFont.Size := 12;
       Self.OnOpen := nil;
-      Self.Root.Update(#['Width': 360, 'Height': 26, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Root.Update(#['Width': 360, 'Height': 26, 'FlexShrink': 0, 'CustomPaint': True, 'Cursor': 'text']);
       Self.Initialize();
     end;
 

@@ -1,8 +1,7 @@
 module Editors;
 
-{** The editors the property grid opens for values that do not fit in one row.
-    Each applies its value on OK only; Cancel and Escape leave it as it was. A program that calls
-    UseEditorHost shows them inside its own window; otherwise each opens a window. *}
+{** The editors the property grid and the designer open. Each is a modal window; a value editor has a fixed
+    size and sits beside the property, and applies its value on OK only. *}
 
 use Core.GUI(Color, Window, Panel);
 use Core.Text(Upper, Copy, Find, FromCharCode);
@@ -16,56 +15,39 @@ function Phrase((ALanguage, AEnglish, APolish): String): String;
   if ALanguage = 'pl' then Result := APolish else Result := AEnglish;
 end;
 
-var HostOpen: auto := nil;
-var HostClose: auto := nil;
+var AnchorPanel: auto := nil;
+var AnchorTop: Double := 0;
+var AnchorWidth: Double := 0;
 
-{** AOpen(ATitle, APage, AWide) shows an editor page and AClose(APage, AWide) takes it away. *}
-function UseEditorHost(AOpen: auto, AClose: auto);
-  HostOpen := AOpen;
-  HostClose := AClose;
+{** Places the editors opened next beside APanel, at ATop from its upper edge. *}
+function AnchorEditors(APanel: auto, (ATop, AWidth): Double);
+  AnchorPanel := APanel;
+  AnchorTop := ATop;
+  AnchorWidth := AWidth;
 end;
 
-type of
-  EditorSurface = component
-    public var Title: String;
-    public var Color, Effects: auto;
-    private var FPage: auto;
-    private var FWide: Boolean;
-
-    constructor New(ATitle: String);
-      Self.Title := ATitle;
-    end;
-
-    public method Resize((AWidth, AHeight): Integer);
-      Self.FWide := AWidth > 700;
-    end;
-
-    public method Center();
-    end;
-
-    public method AddElement(APage: auto);
-      Self.FPage := APage;
-    end;
-
-    public method Show();
-      HostOpen(Self.Title, Self.FPage, Self.FWide);
-    end;
-
-    public method Hide();
-      HostClose(Self.FPage, Self.FWide);
-    end;
-  end;
+function Present(AWindow: auto, AWidth: Integer);
+  if AnchorPanel then
+    AWindow.ShowRelative(AnchorPanel, -AWidth - 8, AnchorTop, AnchorWidth + 8, AnchorTop)
+  else AWindow.Show();
 end;
 
+{** Shows the editor of a whole structure over the middle of APanel. *}
+function PresentOver(AWindow: auto, APanel: auto, AWidth: Integer);
+  var Left := (Double(APanel.Retrieve('width')) - AWidth) / 2;
+  AWindow.ShowRelative(APanel, Left, 24, Left, 24);
+end;
+
+{** A window modal to the one it is shown over; small value editors keep their size. *}
 function EditorWindow(ATitle: String, (AWidth, AHeight): Integer): auto;
-  if HostOpen then begin
-    var Surface := EditorSurface.New(ATitle);
-    Surface.Resize(AWidth, AHeight);
-    exit Surface;
-  end;
   var Win := Window();
   Win.Title := ATitle;
   Win.Resize(AWidth, AHeight);
+  Win.Modal := True;
+  if AWidth <= 700 then begin
+    Win.Resizeable := False;
+    Win.TitleBar := #['Buttons': 'x'];
+  end;
   Win.Center();
   Result := Win;
 end;
@@ -164,7 +146,7 @@ function OpenTextEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage:
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Field.Text); end));
   Win.AddElement(Page);
   Count();
-  Win.Show();
+  Present(Win, 560);
   Result := Win;
 end;
 
@@ -253,7 +235,7 @@ function OpenListEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage:
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(List.ItemsText); end));
   Win.AddElement(Page);
   Show();
-  Win.Show();
+  Present(Win, 520);
   Result := Win;
 end;
 
@@ -345,7 +327,7 @@ function OpenColorEditor(ATitle: String, AColor: Color, ATheme: RibbonTheme, ALa
   end));
   Win.AddElement(Page);
   Show(Start, False);
-  Win.Show();
+  Present(Win, 440);
   Result := Win;
 end;
 
@@ -426,7 +408,7 @@ function OpenShortcutEditor((ATitle, AText): String, ATheme: RibbonTheme, ALangu
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Composed()); end));
   Win.AddElement(Page);
   Show();
-  Win.Show();
+  Present(Win, 440);
   Result := Win;
 end;
 

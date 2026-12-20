@@ -1538,6 +1538,8 @@ type of
     public var HasPopup: Boolean;
     public var ShowDropDownArrow: Boolean;
     public var SplitDropDown, Editable: Boolean;
+    {** A combo box standing alone: its arrow dips like a menu button's, and its owner's field shows the value. *}
+    public var BounceArrow, HideValue: Boolean;
     public var MenuOnly: Boolean;
     public var PreferredWidth: Double;
     public var SeparatorBefore: Boolean;
@@ -1567,6 +1569,7 @@ type of
     public var GalleryTips: array of String;
     public var GalleryZoom: Boolean;
     public var GalleryTextSize: Double;
+    public var FieldTextSize: Double;
     public var GalleryCentered: Boolean;
     public var GalleryHideCaptions: Boolean;
     public var GalleryExpanded: Boolean;
@@ -1776,7 +1779,7 @@ type of
         exit;
       end;
       var Duration := 160.0;
-      if Self.FKind <> RIBBON_ITEM_COMBOBOX then Duration := 320.0;
+      if (Self.FKind <> RIBBON_ITEM_COMBOBOX) or Self.BounceArrow then Duration := 320.0;
       var Progress := (ANow - Self.FArrowStarted) / Duration;
       if Progress >= 1 then begin
         Self.FArrowProgress := Self.FArrowTarget;
@@ -1792,7 +1795,7 @@ type of
 
     public method SetArrowOpen((AOpen, AAnimate): Boolean, ANow: Integer);
       Self.AdvanceArrow(ANow, AAnimate);
-      if Self.FKind <> RIBBON_ITEM_COMBOBOX then begin
+      if (Self.FKind <> RIBBON_ITEM_COMBOBOX) or Self.BounceArrow then begin
         if AOpen and AAnimate and not Self.FArrowAnimating then begin
           Self.FArrowProgress := 0;
           Self.FArrowStart := 0;
@@ -2800,6 +2803,11 @@ type of
       ACanvas.DrawText(Text, X + 9, Y + 5, W - 18, H - 10, ATextColor, 11, 'start', 'center');
     end;
 
+    private method TextSizeOfField(): Double;
+      Result := 12;
+      if Self.FieldTextSize > 0 then Result := Self.FieldTextSize;
+    end;
+
     private method DrawDropDown(ACanvas: Canvas, (X, Y, W, H): Double,
       (AHover, APressed): Boolean, ATextColor: Color);
       if Self.IsFlatDropDown() and (W < 54) then begin
@@ -2849,7 +2857,7 @@ type of
           ACanvas.StrokeRect(X + 3.5, Y + 3.5, W - 7, H - 7, Self.FTheme.Border, 1, 4);
         end;
         ACanvas.DrawText(Self.FValue, X + 9, Y, W - 32, H,
-          ATextColor, 12, 'start', 'center');
+          ATextColor, Self.TextSizeOfField(), 'start', 'center');
         Self.DrawArrow(ACanvas, X + W - 14, Y + H / 2 - 2, Self.FTheme.SecondaryText);
         exit;
       end;
@@ -2861,8 +2869,9 @@ type of
       if Self.FEnabled and (AHover or APressed) then Border := Self.FTheme.SecondaryText;
       ACanvas.FillRect(X + 3, Y + 3, W - 6, H - 6, Fill, 4);
       ACanvas.StrokeRect(X + 3.5, Y + 3.5, W - 7, H - 7, Border, 1, 4);
-      ACanvas.DrawText(Self.FValue, X + 9, Y, W - 32, H,
-        ATextColor, 12, 'start', 'center');
+      if not Self.HideValue then
+        ACanvas.DrawText(Self.FValue, X + 9, Y, W - 32, H,
+          ATextColor, Self.TextSizeOfField(), 'start', 'center');
       Self.DrawArrow(ACanvas, X + W - 14, Y + H / 2 - 2, ATextColor);
     end;
 
@@ -3105,7 +3114,7 @@ type of
     private method DrawArrow(ACanvas: Canvas, (X, Y): Double, AColor: Color);
       var CenterY := Y + 1.5;
       var Direction := 1.0;
-      if Self.FKind = RIBBON_ITEM_COMBOBOX then
+      if (Self.FKind = RIBBON_ITEM_COMBOBOX) and not Self.BounceArrow then
         // Turns over while the list opens.
         Direction -= 2 * Self.FArrowProgress
       else

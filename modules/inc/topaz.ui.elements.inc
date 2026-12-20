@@ -1858,6 +1858,13 @@ begin
   Pressed := False;
   Focused := False;
   CustomPaint := False;
+  OwnSurface := False;
+  OwnFrame := False;
+  OwnRadius := False;
+  OwnFontName := '';
+  OwnFontSize := 0;
+  OwnFontWeight := 0;
+  OwnFontItalic := False;
   NativeBorder := True;
   Text.Init;
   Draggable := False;
@@ -2065,6 +2072,8 @@ begin
   FLayoutAutoHeight := False;
   FLayoutWidth := 0;
   FLayoutHeight := 0;
+  FSizedWidth := 0;
+  FSizedHeight := 0;
   Base.Reset;
   Name := '';
   Window := nil;
@@ -2942,7 +2951,7 @@ var
   AvailMain, AvailCross, MainGap, CrossGap: Double;
   I, J, LineStart, N: SizeInt;
   P: PTopazUIElement;
-  V, Sum, Free, TotalGrow, TotalScaled, Used, Off, GapExtra, LineCross, CrossCursor,
+  V, Sum, Free, TotalGrow, TotalScaled, Used, Off, GapExtra, LineCross, CrossCursor, CrossReach,
     MaxMain, Cursor, W, H, MC: Double;
   Count: SizeInt;
   HasSpec: Boolean;
@@ -3092,6 +3101,7 @@ var
         end;
 
         PosCross += CrossCursor;
+        CrossReach := Math.Max(CrossReach, PosCross + Cross + MarginCross);
         PosMain := Cursor;
         Cursor += OuterMain(Items[J]) + MainGap + GapExtra;
 
@@ -3191,6 +3201,7 @@ begin
   SetLength(Items, N);
 
   CrossCursor := 0;
+  CrossReach := 0;
   MaxMain := 0;
   LineStart := 0;
   Sum := 0;
@@ -3213,6 +3224,7 @@ begin
 
     FinishLine(LineStart, High(Items));
     CrossCursor -= CrossGap;
+    CrossCursor := Math.Max(CrossCursor, CrossReach);
   end else
     CrossCursor := 0;
 
@@ -3486,6 +3498,24 @@ begin
   {$else}
   SyncNativeTree(AElement);
   AElement^.Invalidate;
+  {$endif}
+end;
+
+function TTopazUIElement.ApplyScroll: Boolean;
+begin
+  Result := Assigned(Window) and (Window^.Base.Handle <> 0) and
+    (Window^.ElementUpdateDepth = 0) and FLayoutValid;
+  if not Result then
+    exit;
+  with Properties do begin
+    ScrollX := Math.Max(0, Math.Min(ScrollX, ContentWidth - FLayoutWidth));
+    ScrollY := Math.Max(0, Math.Min(ScrollY, ContentHeight - Base.Box.Height));
+  end;
+  {$ifdef Windows}
+  Win32QueueScroll(Window, @Self);
+  {$else}
+  SyncNativeTree(@Self);
+  Invalidate;
   {$endif}
 end;
 
@@ -4169,6 +4199,15 @@ begin
   Canvas.HasDirtyRect := True;
   Canvas.DirtyRect := ADirty;
 
+  if Properties.CustomPaint and Base.Handlers.Has('resized') and
+    ((FSizedWidth <> Round(Base.Box.Width)) or (FSizedHeight <> Round(Base.Box.Height))) then begin
+    FSizedWidth := Round(Base.Box.Width);
+    FSizedHeight := Round(Base.Box.Height);
+    Ev := TTopazUIEvent.Create(uieResized, @Self);
+    Ev.Dimensions := Point(FSizedWidth, FSizedHeight);
+    Base.Handlers.Fire('resized', @Ev);
+  end;
+
   Canvas.Save;
 
   if Properties.Style.Opacity < 1 then
@@ -4187,13 +4226,27 @@ begin
   if Under then
     PaintDefault(@Self, Canvas);
 
+  Canvas.SurfaceGiven := Under and Properties.OwnSurface;
+  Canvas.FrameGiven := Under and Properties.OwnFrame;
+  Canvas.RadiusGiven := Under and Properties.OwnRadius;
+  Canvas.GivenRadius := Properties.Style.Shape.Radius;
+
+  Canvas.OwnFontName := Properties.OwnFontName;
+  Canvas.OwnFontSize := Properties.OwnFontSize;
+  Canvas.OwnFontWeight := Properties.OwnFontWeight;
+  Canvas.OwnFontItalic := Properties.OwnFontItalic;
+
   Handled := not PaintSelf;
   if PaintSelf and Base.Handlers.Has('paint') then begin
     Ev := TTopazUIEvent.Create(uiePaint, @Self);
     Ev.DirtyRect := ADirty;
     Canvas.Save;
     try
-      Canvas.ClipRect(TTopazUIRect.Bounds(0, 0, Base.Box.Width, Base.Box.Height));
+      if Canvas.RadiusGiven then
+        Canvas.ClipRoundRect(TTopazUIRect.Bounds(0, 0, Base.Box.Width, Base.Box.Height),
+          Canvas.GivenRadius)
+      else
+        Canvas.ClipRect(TTopazUIRect.Bounds(0, 0, Base.Box.Width, Base.Box.Height));
       Handled := Base.Handlers.Fire('paint', @Ev);
     finally
       Canvas.Restore;

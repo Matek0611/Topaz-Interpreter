@@ -154,6 +154,10 @@ type
 
 function TopazObjectToJSON(AObject: TTopazXObject; ADepth: SizeInt = 0): TJSONData; forward;
 
+var
+  TopazSystemLogger: TTopazXObject = nil;
+  TopazSystemLoggerVM: TTopazVirtualMachineBase = nil;
+
 {$ifdef Windows}
 function BCryptGenRandom(AAlgorithm: Pointer; ABuffer: PByte; ACount: LongWord;
   AFlags: LongWord): LongInt; stdcall; external 'bcrypt.dll' name 'BCryptGenRandom';
@@ -459,13 +463,20 @@ function TopazLogRecordText(AMilliseconds: Int64; const ALevel, AMessage: Unicod
   const AFields: TTopazLogFields; const ARedactedKeys: TTopazLogStrings;
   AExtraFields: TTopazXObject): UnicodeString;
 var
+  Stamp: TDateTime;
+  Level: UnicodeString;
   I, J: SizeInt;
   Map: TTopazXTypeMapData;
   Value: TTopazXObject;
   Key: UnicodeString;
   HasOverride: Boolean;
 begin
-  Result := IntToStr(AMilliseconds) + ' ' + ALevel + ' ' + AMessage;
+  Stamp := UnixToDateTime(AMilliseconds div 1000, False);
+  Level := TopazUpperCase(ALevel);
+  while Length(Level) < 5 do
+    Level := Level + ' ';
+  Result := UnicodeString(FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Stamp) +
+    '.' + Format('%.3d', [AMilliseconds mod 1000])) + ' ' + Level + ' ' + AMessage;
   for I := 0 to High(AFields) do begin
     if TopazIsRedacted(AFields[I].Key, ARedactedKeys) then
       continue;
@@ -899,6 +910,41 @@ begin
   Result := True;
 end;
 
+procedure SystemMessageToTopaz(const ALevel, AMessage: UnicodeString);
+var
+  Arguments: TTopazXObjectArray;
+  Message: UnicodeString;
+  Prefix: UnicodeString;
+begin
+  Message := AMessage;
+  for Prefix in ['Warning: ', 'Error: ', 'error: '] do
+    if Copy(Message, 1, Length(Prefix)) = Prefix then
+      Delete(Message, 1, Length(Prefix));
+  Message := '[system] ' + Message;
+  if Assigned(TopazSystemLogger) then begin
+    Arguments := nil;
+    SetLength(Arguments, 1);
+    Arguments[0] := TopazSystemLogger;
+    LoggerWrite(TopazSystemLoggerVM, Arguments, ALevel, Message, nil);
+  end else
+    TopazSystemLogRaw(TopazLogRecordText(TopazClockMilliseconds(nil),
+      TopazLogLevelName(TopazLogLevel(ALevel)), Message, nil, nil, nil));
+end;
+
+function LoggerCaptureSystemMessages(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Root: TTopazXObject;
+begin
+  Root := TTopazXVirtualMachine(AVM).Modules[Hash('CORE.LOGGING')].ModuleObject;
+  Root.AddChild(AArguments[0]);
+  TopazSystemLogger := AArguments[0];
+  TopazSystemLoggerVM := AVM;
+  TopazSystemLogSink := @SystemMessageToTopaz;
+  TopazSystemLogStart(True);
+  Result := True;
+end;
+
 function LogSinkNew(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -1208,6 +1254,7 @@ begin
   NativeMethod(Self, 'InfoFields', @LoggerInfoFields, nil,
     ['Message', 'Fields'], [StringType, AutoType]);
   NativeMethod(Self, 'Redact', @LoggerRedact, nil, ['Key'], [StringType]);
+  NativeMethod(Self, 'CaptureSystemMessages', @LoggerCaptureSystemMessages, nil, [], []);
 end;
 
 procedure TTopazXTypeLogger.InitializeObject(AObject: TTopazXObject);
@@ -1218,6 +1265,10 @@ end;
 
 procedure TTopazXTypeLogger.FinalizeObject(AObject: TTopazXObject);
 begin
+  if AObject = TopazSystemLogger then begin
+    TopazSystemLogger := nil;
+    TopazSystemLoggerVM := nil;
+  end;
   AObject.TypData.Free;
   AObject.TypData := nil;
   inherited FinalizeObject(AObject);
@@ -1367,6 +1418,7 @@ begin
   Typ.Setup;
   VM.Modules[Hash('CORE.RANDOM')].AddType(Typ);
 
+  TopazSystemLogSink := @SystemMessageToTopaz;
   Typ := TTopazXTypeLogger.Create(VM);
   Typ.Setup;
   VM.Modules[Hash('CORE.LOGGING')].AddType(Typ);

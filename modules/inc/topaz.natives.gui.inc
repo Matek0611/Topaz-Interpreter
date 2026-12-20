@@ -164,6 +164,40 @@ begin
   Result := True;
 end;
 
+function GUIAPP_FontFamilies(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Found, Names: TStringList;
+  Data: TTopazXTypeArrayData;
+  I: SizeInt;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Found := TStringList.Create;
+  Names := TStringList.Create;
+  try
+    TopazUIFontFamilies(Found);
+    Names.Sorted := True;
+    Names.Duplicates := dupIgnore;
+    for I := 0 to Found.Count - 1 do
+      if (Found[I] <> '') and (Found[I][1] <> '.') then
+        Names.Add(Found[I]);
+    AResult := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))));
+    VM.GC.AddRoot(AResult);
+    try
+      Data := TTopazXTypeArrayData(AResult.TypData);
+      for I := 0 to Names.Count - 1 do
+        Data.Add(NewText(VM, UTF8Decode(Names[I])));
+    finally
+      VM.GC.RemoveRoot(AResult);
+    end;
+  finally
+    Found.Free;
+    Names.Free;
+  end;
+  Result := True;
+end;
+
 function GUIAPP_Translate(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -257,6 +291,8 @@ begin
   NativeMethod(Self, 'SETTRANSLATIONS', @GUIAPP_SetTranslations, nil,
     ['LANGUAGE', 'TRANSLATIONS'],
     [FVM.BasicTypeByKind(okUnicodeString), TTopazXType(FVM.GetGlobalType(TopazGUIHashPropertyMap))]);
+  NativeMethod(Self, 'FONTFAMILIES', @GUIAPP_FontFamilies,
+    TTopazXType(FVM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), [], []);
   NativeMethod(Self, 'TRANSLATE', @GUIAPP_Translate, FVM.BasicTypeByKind(okUnicodeString),
     ['KEY', 'DEFAULT'],
     [FVM.BasicTypeByKind(okUnicodeString), FVM.BasicTypeByKind(okUnicodeString)], 1);
@@ -2470,6 +2506,26 @@ begin
   Result := TTopazUIRect.Bounds(AD(AArgs, 1), AD(AArgs, 2), AD(AArgs, 3), AD(AArgs, 4));
 end;
 
+function CvCovers(ACv: PGUICanvas; const ARect: TTopazUIRect): Boolean; inline;
+begin
+  Result := (ARect.Left <= 1.5) and (ARect.Top <= 1.5) and
+    (ARect.Right >= ACv^.Width - 1.5) and (ARect.Bottom >= ACv^.Height - 1.5);
+end;
+
+procedure ApplyOwnFont(ACv: PGUICanvas; var AFont: TTopazUIElementFont);
+begin
+  if not Assigned(ACv) then
+    exit;
+  if ACv^.OwnFontName <> '' then
+    AFont.Name := ACv^.OwnFontName;
+  if ACv^.OwnFontSize > 0 then
+    AFont.Size := ACv^.OwnFontSize;
+  if ACv^.OwnFontWeight > 0 then
+    AFont.Weight := ACv^.OwnFontWeight;
+  if ACv^.OwnFontItalic then
+    AFont.Style := fsItalic;
+end;
+
 function CvWidth(const AArgs: TTopazXObjectArray; AIndex: SizeInt): Double; inline;
 begin
   Result := AD(AArgs, AIndex);
@@ -2567,26 +2623,44 @@ function Canvas_FillRect(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
 var
   Cv: PGUICanvas;
   Brush: TTopazUIElementShapeBrush;
+  Radius: Double;
 begin
   Result := True;
   if not CvOf(AArguments, Cv) then
     exit;
   Brush.SetSolid(AC(AArguments, 5));
-  if AD(AArguments, 6) > 0 then
-    Cv^.FillRoundRect(CvRect(AArguments), AD(AArguments, 6), Brush)
+  Radius := AD(AArguments, 6);
+  if (Cv^.SurfaceGiven or Cv^.RadiusGiven) and CvCovers(Cv, CvRect(AArguments)) then begin
+    if Cv^.SurfaceGiven and ((LongWord(AC(AArguments, 5)) and $FF) = $FF) then begin
+      Cv^.SurfaceGiven := False;
+      exit;
+    end;
+    if Cv^.RadiusGiven then
+      Radius := Cv^.GivenRadius;
+  end;
+  if Radius > 0 then
+    Cv^.FillRoundRect(CvRect(AArguments), Radius, Brush)
   else
     Cv^.FillRect(CvRect(AArguments), Brush);
 end;
 
 function Canvas_StrokeRect(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
-var Cv: PGUICanvas;
+var
+  Cv: PGUICanvas;
+  Radius: Double;
 begin
   Result := True;
   if not CvOf(AArguments, Cv) then
     exit;
-  if AD(AArguments, 7) > 0 then
-    Cv^.StrokeRoundRect(CvRect(AArguments), AD(AArguments, 7), AC(AArguments, 5), CvWidth(AArguments, 6))
+  Radius := AD(AArguments, 7);
+  if (Cv^.FrameGiven or Cv^.RadiusGiven) and CvCovers(Cv, CvRect(AArguments)) then begin
+    if Cv^.FrameGiven then
+      exit;
+    Radius := Cv^.GivenRadius;
+  end;
+  if Radius > 0 then
+    Cv^.StrokeRoundRect(CvRect(AArguments), Radius, AC(AArguments, 5), CvWidth(AArguments, 6))
   else
     Cv^.StrokeRect(CvRect(AArguments), AC(AArguments, 5), CvWidth(AArguments, 6));
 end;
@@ -2601,6 +2675,10 @@ begin
   if not CvOf(AArguments, Cv) then
     exit;
   Brush.SetLinear(AD(AArguments, 5), AC(AArguments, 6), AC(AArguments, 7));
+  if Cv^.SurfaceGiven and CvCovers(Cv, CvRect(AArguments)) then begin
+    Cv^.SurfaceGiven := False;
+    exit;
+  end;
   if AD(AArguments, 8) > 0 then
     Cv^.FillRoundRect(CvRect(AArguments), AD(AArguments, 8), Brush)
   else
@@ -2798,6 +2876,7 @@ begin
   Txt.Font := GUIFontData(AArguments[10]).Font;
   if AD(AArguments, 7) > 0 then
     Txt.Font.Size := AD(AArguments, 7);
+  ApplyOwnFont(Cv, Txt.Font);
   if (Pos(#10, Txt.Content) = 0) and (Pos(#13, Txt.Content) = 0) then begin
     if Txt.Font.Size > 0 then
       FontSize := Txt.Font.Size
@@ -2950,11 +3029,13 @@ var
   Items: TTopazXObjectArray;
   ArrayType: TTopazXType;
 begin
-  CvOf(AArguments, Cv);
+  if not CvOf(AArguments, Cv) then
+    Cv := nil;
   Block.Init;
   Text.Init;
   Text.Content := UnicodeString(AArguments[1].Data);
   Text.Font := GUIFontData(AArguments[2]).Font;
+  ApplyOwnFont(Cv, Text.Font);
   if IsNan(AD(AArguments, 3)) or IsInfinite(AD(AArguments, 3)) or
     (AD(AArguments, 3) < 0) then
     raise EArgumentOutOfRangeException.Create(
@@ -3524,6 +3605,8 @@ begin
       CanvasParseDecoration(VM, Decoration, Text^);
   end;
   CanvasParseSelection(VM, AArguments[6], Block);
+  for I := 0 to High(Block.Parts) do
+    ApplyOwnFont(Cv, Block.Parts[I].Font);
   Cv^.DrawText(Block, TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3),
     AD(AArguments, 4), AD(AArguments, 5)));
   Result := True;
@@ -4086,7 +4169,7 @@ var
   Ls: TTopazUILengths;
   Part: TTopazUIBoxPart;
   Words: TTopazUIStringWords;
-  HasTextColor, HasFontSize, NeedUpdate, NeedLayout: Boolean;
+  HasTextColor, HasFontSize, NeedUpdate, NeedLayout, NeedScroll: Boolean;
   TextColor: TTopazUIColor;
   FontSize: Double;
   NewImage: Pointer;
@@ -4112,6 +4195,7 @@ begin
   HasFontSize := False;
   NeedUpdate := False;
   NeedLayout := False;
+  NeedScroll := False;
 
   for I := Low(AMap.Entries) to High(AMap.Entries) do begin
     if not Assigned(AMap.Entries[I].Key) or not Assigned(AMap.Entries[I].Value) then
@@ -4119,7 +4203,9 @@ begin
 
     Obj := AMap.Entries[I].Value;
     Key := StringReplace(TopazLowerCase(UnicodeString(AMap.Entries[I].Key.Data)), '-', '', [rfReplaceAll]);
-    if not ElPaintOnlyKey(Key) then
+    if (Key = 'scrollx') or (Key = 'scrolly') then
+      NeedScroll := True
+    else if not ElPaintOnlyKey(Key) then
       NeedLayout := True;
 
     with AEl^.Properties.Style do
@@ -4138,6 +4224,34 @@ begin
           AEl^.Properties.Focusable := B;
         'custompaint': if ObjBool(AVM, Obj, B) then
           AEl^.Properties.CustomPaint := B;
+        'ownsurface': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.OwnSurface := B;
+          NeedUpdate := True;
+        end;
+        'ownframe': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.OwnFrame := B;
+          NeedUpdate := True;
+        end;
+        'ownfontname': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.OwnFontName := S;
+          NeedUpdate := True;
+        end;
+        'ownfontsize': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) and (D >= 0) then begin
+          AEl^.Properties.OwnFontSize := D;
+          NeedUpdate := True;
+        end;
+        'ownfontweight': if ObjDbl(AVM, Obj, D) and not IsNan(D) and (D >= 0) and (D <= 1000) then begin
+          AEl^.Properties.OwnFontWeight := Round(D);
+          NeedUpdate := True;
+        end;
+        'ownfontitalic': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.OwnFontItalic := B;
+          NeedUpdate := True;
+        end;
+        'ownradius': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.OwnRadius := B;
+          NeedUpdate := True;
+        end;
         'draggable': if ObjBool(AVM, Obj, B) then
           AEl^.Properties.Draggable := B;
         'hittransparent': if ObjBool(AVM, Obj, B) then
@@ -4830,6 +4944,12 @@ begin
   if (AEl^.Properties.Control = ckSwitch) and AEl^.Properties.Options.Active then
     TopazUIForceDrawn(AEl);
 
+  if NeedScroll and not NeedLayout then begin
+    if AEl^.ApplyScroll then
+      exit;
+    NeedLayout := True;
+  end;
+
   if NeedLayout then
     ElWindowLayout(AEl);
   AEl^.Invalidate;
@@ -5201,6 +5321,14 @@ begin
         AResult := TTopazXObject(AVM.CreateObjectBoolean(Focusable));
       'custompaint':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(CustomPaint));
+      'ownfontname':
+        AResult := NewText(AVM, OwnFontName);
+      'ownfontsize':
+        AResult := TTopazXObject(NewDouble(AVM, OwnFontSize));
+      'ownfontweight':
+        AResult := TTopazXObject(NewDouble(AVM, OwnFontWeight));
+      'ownfontitalic':
+        AResult := TTopazXObject(AVM.CreateObjectBoolean(OwnFontItalic));
       'checked':
         AResult := TTopazXObject(AVM.CreateObjectBoolean(Checked));
       'multiline':
@@ -8656,6 +8784,21 @@ begin
   end;
 end;
 
+function GUIWindow_GetModal(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(PTopazUIWindow(
+    PTopazXObject(AArguments[0].Data)[0].Data)^.Modal));
+end;
+
+function GUIWindow_SetModal(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Modal := Boolean(AArguments[1].Data^);
+end;
+
 function GUIWindow_GetTouchMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -9207,6 +9350,28 @@ begin
       ),
       TTopazXFunctionInbuiltOverload.Create(
         'SETRESIZEABLE', @GUIWindow_SetResizeable,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'MODAL', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETMODAL', @GUIWindow_GetModal,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okBoolean)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETMODAL', @GUIWindow_SetModal,
         TTopazFunctionPrototype.Create(
           [fpfMethod, fpfPublic, fpfInbuilt],
           nil, 'VALUE',

@@ -1,0 +1,136 @@
+module Splash;
+
+{** A startup screen in the manner of WinUI 3 applications: the window opens at once with the icon of the
+    application in its middle, the program prepares itself behind it, and the screen then fades away.
+
+      var Splash := SplashScreen();
+      Splash.Icon := 'logo.png';
+      Splash.Show(MainWindow, RootPanel, ^function(); LoadEverything(); end);
+      App.Run();
+
+    Show takes the place of MainWindow.Show. With Enabled set to False it only shows the window and runs
+    the loading, so a program can offer the screen as an option. *}
+
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel);
+use Core.Text(Copy, Upper);
+use Crystal.Themes(SharedTheme);
+use Crystal.Resources(LoadGraphicRef);
+
+type of
+  SplashScreen = component(CustomControl)
+    public var Root: Panel;
+    public var OnFinished: auto;
+    private var FEnabled, FDone: Boolean;
+    private var FIcon, FTitle: String;
+    private var FIconSize, FMinimumTime, FFadeTime, FFrames, FShownAt, FFadeAt: Integer;
+    private var FBackground: LongInteger;
+    private var FGraphic, FWindow, FContent, FLoad: auto;
+    private var FHasGraphic: Boolean;
+
+    constructor();
+      Self.FEnabled := True;
+      Self.FIconSize := 96;
+      Self.FMinimumTime := 700;
+      Self.FFadeTime := 250;
+      Self.FFadeAt := 0;
+      Self.FGraphic := nil;
+      Self.FHasGraphic := False;
+      Self.Root.Update(#['Position': 'absolute', 'Left': 0, 'Top': 0, 'Width': '100%', 'Height': '100%', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    property Enabled: Boolean get Self.FEnabled set Self.FEnabled := value;
+    {** An image file, or a resource as res:Name. Without one, the first letter of Title is drawn. *}
+    property Icon: String get Self.FIcon set begin Self.FIcon := value; Self.LoadIcon(); end;
+    property Title: String get Self.FTitle set Self.FTitle := value;
+    property IconSize: Integer get Self.FIconSize set Self.FIconSize := value;
+    {** How long the screen stays at least, in milliseconds. *}
+    property MinimumTime: Integer get Self.FMinimumTime set Self.FMinimumTime := value;
+    property FadeTime: Integer get Self.FFadeTime set Self.FFadeTime := value;
+    {** Zero follows the theme. *}
+    property Background: LongInteger get Self.FBackground set Self.FBackground := value;
+
+    private method LoadIcon();
+      Self.FHasGraphic := False;
+      if Self.FIcon = '' then exit;
+      try
+        Self.FGraphic := LoadGraphicRef(Self.FIcon);
+        Self.FHasGraphic := True;
+      except of ERuntimeException:
+        Self.FHasGraphic := False;
+      end;
+    end;
+
+    {** Shows AWindow behind the startup screen. ALoad, which may be nil, runs once the screen is visible;
+        AContent, the panel that holds the window's controls, stays hidden until it is ready. *}
+    public method Show(AWindow: auto, AContent: auto, ALoad: auto);
+      Self.FWindow := AWindow;
+      Self.FContent := AContent;
+      Self.FLoad := ALoad;
+      Self.FFrames := 0;
+      Self.FDone := False;
+      if not Self.FEnabled then begin
+        AWindow.Show();
+        if ALoad then ALoad();
+        if Self.OnFinished then Self.OnFinished();
+        exit;
+      end;
+      AContent.Update(#['Opacity': 0]);
+      AWindow.AddElement(Self.Root);
+      AWindow.Show();
+      Self.FShownAt := Integer(System.Ticks());
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := Double(Self.Root.Retrieve('width'));
+      var H := Double(Self.Root.Retrieve('height'));
+      var Look := SharedTheme();
+      var Fill: Color := Look.Surface;
+      Fill := Fill or $000000FF;
+      if Self.FBackground <> 0 then Fill := Self.FBackground;
+      ACanvas.FillRect(0, 0, W, H, Fill, 0);
+      var Side := Self.FIconSize;
+      var X := (W - Side) / 2;
+      var Y := (H - Side) / 2;
+      if Self.FHasGraphic then
+        ACanvas.DrawImage(Self.FGraphic, X, Y, Side, Side, 1)
+      else begin
+        ACanvas.FillRect(X, Y, Side, Side, Look.Accent, Side / 5);
+        ACanvas.DrawText(Upper(Copy(Self.FTitle, 0, 1)), X, Y, Side, Side, $FFFFFFFF, Side / 2, 'center', 'center');
+      end;
+    end;
+
+    public method AnimationFrame();
+      if Self.FDone then exit;
+      Self.FFrames += 1;
+      // The first frames only put the screen on display; loading would otherwise delay it.
+      if Self.FFrames = 3 then
+        if Self.FLoad then Self.FLoad();
+      if Self.FFrames > 3 then begin
+        var Now := Integer(System.Ticks());
+        if (Self.FFadeAt = 0) and (Now - Self.FShownAt >= Self.FMinimumTime) then begin
+          Self.FFadeAt := Now;
+          Self.FContent.Update(#['Opacity': 1]);
+        end;
+        if Self.FFadeAt <> 0 then begin
+          var Passed := 1.0;
+          if Self.FFadeTime > 0 then Passed := (Now - Self.FFadeAt) / Self.FFadeTime;
+          if Passed >= 1 then begin
+            Self.Finish();
+            exit;
+          end;
+          Self.Root.Update(#['Opacity': 1 - Passed]);
+        end;
+      end;
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    private method Finish();
+      Self.FDone := True;
+      Self.Root.Update(#['Display': 'none']);
+      Self.FWindow.RemoveElement(Self.Root);
+      if Self.OnFinished then Self.OnFinished();
+    end;
+  end;
+end;

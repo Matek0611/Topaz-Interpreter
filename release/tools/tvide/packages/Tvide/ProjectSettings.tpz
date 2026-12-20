@@ -1,0 +1,312 @@
+module ProjectSettings;
+
+{** The settings of a project, in a modal window in the manner of an IDE: the sections on the left, the
+    options of the chosen one on the right. Nothing is written until OK or Apply. *}
+
+use Core.GUI(Panel, Application as App);
+use Core.Reflection(GetPropertyValue, SetPropertyValue);
+use Core.Text(Copy, Find, Length, Lower, Trim, Upper);
+use Crystal.Attributes(InspectProperties);
+use Crystal.Boxes(CrystalLabel, CrystalTextBox, CrystalComboBox);
+use Crystal.Buttons(CrystalCheckBox);
+use Crystal.Editors(EditorWindow, PresentOver, EditorPage, EditorRow, EditorButton);
+use Crystal.Themes(SharedTheme);
+use Crystal.Views(ItemView);
+use Tvide.Prefs(T);
+use Tvide.Util(ReplaceText);
+use Tvide.ProjectOptions(ProjectInfo);
+use Tvide.Layout(Root);
+
+type of
+  Section = component
+    public var Group, Name: String;
+    public var Options: auto;
+  end;
+end;
+
+function NewSection((AGroup, AName): String, AOptions: auto): Section;
+  Result := Section();
+  Result.Group := AGroup;
+  Result.Name := AName;
+  Result.Options := AOptions;
+end;
+
+function SectionsOf(AInfo: auto): array of auto;
+  var All := T('tvide.group.allSystems', 'All systems');
+  Result := [];
+  Result.Add(NewSection(All, T('tvide.settings.general', 'General'), AInfo.SharedGeneral));
+  Result.Add(NewSection(All, T('tvide.settings.build', 'Build'), AInfo.SharedBuild));
+  Result.Add(NewSection(All, T('tvide.settings.run', 'Run'), AInfo.SharedRun));
+  Result.Add(NewSection(All, T('tvide.settings.application', 'Application'), AInfo.SharedApplication));
+  Result.Add(NewSection('Windows', T('tvide.settings.version', 'Version information'), AInfo.WindowsVersionInformation));
+  Result.Add(NewSection('Windows', T('tvide.settings.program', 'Program'), AInfo.WindowsProgram));
+  Result.Add(NewSection('Windows', T('tvide.settings.signing', 'Signing'), AInfo.WindowsSigning));
+  Result.Add(NewSection('macOS', T('tvide.settings.bundle', 'Application bundle'), AInfo.MacApplicationBundle));
+  Result.Add(NewSection('macOS', T('tvide.settings.integration', 'System integration'), AInfo.MacSystemIntegration));
+  Result.Add(NewSection('macOS', T('tvide.settings.signing', 'Signing'), AInfo.MacSigning));
+  Result.Add(NewSection('Linux', T('tvide.settings.menu', 'Application menu'), AInfo.LinuxApplicationMenu));
+  Result.Add(NewSection('Linux', T('tvide.settings.behaviour', 'Behaviour'), AInfo.LinuxBehaviour));
+end;
+
+{** Whether the section, or one of its options, is named by AQuery. *}
+function Matches(ASection: auto, AQuery: String): Boolean;
+  if AQuery = '' then exit True;
+  if Find(Lower(ASection.Group + ' ' + ASection.Name), AQuery, 0) >= 0 then exit True;
+  for var Option in InspectProperties(ASection.Options, App.Language) do
+    if Find(Lower(Option.Caption), AQuery, 0) >= 0 then exit True;
+  Result := False;
+end;
+
+function Said((AEnglish, APolish): String): String;
+  Result := AEnglish;
+  if Lower(Copy(App.Language, 0, 2)) = 'pl' then Result := APolish;
+end;
+
+{** What a list shows for a value kept in the project file. *}
+function ChoiceText(AValue: String): String;
+  if AValue = 'console' then exit Said('Console program', 'Program konsolowy');
+  if AValue = 'gui' then exit Said('Windowed program', 'Program okienkowy');
+  if AValue = 'package' then exit Said('Package', 'Pakiet');
+  if AValue = 'current' then exit Said('This system', 'Bieżący system');
+  if AValue = 'windows' then exit 'Windows';
+  if AValue = 'linux' then exit 'Linux';
+  if AValue = 'macos' then exit 'macOS';
+  if AValue = 'asInvoker' then exit Said('As the user', 'Jak użytkownik');
+  if AValue = 'highestAvailable' then exit Said('Highest available', 'Najwyższe dostępne');
+  if AValue = 'requireAdministrator' then exit Said('Administrator', 'Administrator');
+  if AValue = 'permonitor' then exit Said('Per monitor', 'Dla każdego monitora');
+  if AValue = 'system' then exit Said('System', 'Systemowa');
+  if AValue = 'off' then exit Said('Off', 'Wyłączona');
+  Result := AValue;
+end;
+
+function IsFileOption(AName: String): Boolean;
+  var Name := Upper(AName);
+  Result := (Name = 'ICON') or (Name = 'MAINFILE') or (Name = 'ENTITLEMENTS');
+end;
+
+{** A path inside the project's folder is kept relative to it. *}
+function InFolder((APath, AFolder): String): String;
+  Result := APath;
+  if AFolder = '' then exit;
+  var Full := ReplaceText(APath, Core.Text.FromCharCode(92), '/');
+  var Root := ReplaceText(AFolder, Core.Text.FromCharCode(92), '/') + '/';
+  if Find(Full, Root, 0) = 0 then Result := Copy(Full, Length(Root), Length(Full));
+end;
+
+{** One option with the control that edits it. The result reads the value back from the project. *}
+function AddOption(AForm: auto, AOptions: auto, AProp: auto, AFolder: String, AWindow: auto): auto;
+  var Look := SharedTheme();
+  var Name: String := AProp.Name;
+  var Block := Panel();
+  Block.Update(#['Width': '100%', 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'column', 'Gap': 2]);
+  var Row := EditorRow(32);
+  var Title := CrystalLabel.New('');
+  Title.Theme := Look;
+  Title.Root.Update(#['Width': 210, 'Height': 20, 'FlexShrink': 0]);
+  Row.AddChild(Title.Root);
+  var Loading := False;
+  var Read: auto := nil;
+  if Upper(AProp.TypeName) = 'BOOLEAN' then begin
+    var Check := CrystalCheckBox.New(AProp.Caption);
+    Check.Theme := Look;
+    Check.Root.Update(#['Width': 0, 'Height': 28, 'FlexGrow': 1, 'FlexShrink': 1, 'MinWidth': 0]);
+    Check.OnChange := ^function();
+      if not Loading then SetPropertyValue(AOptions, Name, Check.Checked);
+    end;
+    Row.AddChild(Check.Root);
+    Read := ^function();
+      Loading := True;
+      Check.Checked := Boolean(GetPropertyValue(AOptions, Name));
+      Loading := False;
+    end;
+  end else begin
+    Title.Caption := AProp.Caption;
+    if AProp.Options.Size() > 0 then begin
+      var Values: array of String := [];
+      var Texts: array of String := [];
+      for var Value in AProp.Options do begin
+        Values.Add(Value);
+        Texts.Add(ChoiceText(Value));
+      end;
+      var Combo := CrystalComboBox();
+      Combo.Theme := Look;
+      Combo.Items := Texts;
+      Combo.Root.Update(#['Width': 260, 'Height': 30, 'FlexShrink': 1, 'MinWidth': 0]);
+      Combo.OnChange := ^function();
+        if Loading then exit;
+        var Index := Combo.SelectedIndex;
+        if (Index >= 0) and (Index < Values.Size()) then SetPropertyValue(AOptions, Name, Values[Index]);
+      end;
+      Row.AddChild(Combo.Root);
+      Read := ^function();
+        Loading := True;
+        var Current := String(GetPropertyValue(AOptions, Name));
+        for var I := 0..Values.Size() - 1 do
+          if Values[I] = Current then Combo.SelectedIndex := I;
+        Loading := False;
+      end;
+    end else begin
+      var Box := CrystalTextBox();
+      Box.Theme := Look;
+      Box.Root.Update(#['Width': 0, 'Height': 30, 'FlexGrow': 1, 'FlexShrink': 1, 'MinWidth': 0]);
+      Box.OnChange := ^function();
+        if not Loading then SetPropertyValue(AOptions, Name, Box.Text);
+      end;
+      Row.AddChild(Box.Root);
+      if IsFileOption(Name) then begin
+        var Browse := EditorButton('…', Look, ^function();
+          var Picked := Core.Dialogs.OpenFile(#['Owner': AWindow, 'Title': AProp.Caption]);
+          if Picked['Accepted'] then begin
+            var Chosen := InFolder(String(Picked['Path']), AFolder);
+            Box.Text := Chosen;
+            SetPropertyValue(AOptions, Name, Chosen);
+          end;
+        end);
+        Browse.Root.Update(#['Width': 36, 'FlexShrink': 0]);
+        Row.AddChild(Browse.Root);
+      end;
+      Read := ^function();
+        Loading := True;
+        Box.Text := String(GetPropertyValue(AOptions, Name));
+        Loading := False;
+      end;
+    end;
+  end;
+  Block.AddChild(Row);
+  if AProp.Description <> '' then begin
+    var Note := EditorRow(18);
+    var Indent := Panel();
+    Indent.Update(#['Width': 210, 'Height': 1, 'FlexShrink': 0]);
+    Note.AddChild(Indent);
+    var Hint := CrystalLabel.New(AProp.Description);
+    Hint.Theme := Look;
+    Hint.TextColor := Look.SecondaryText;
+    Hint.Root.Update(#['Width': 0, 'Height': 18, 'FlexGrow': 1, 'FlexShrink': 1, 'MinWidth': 0]);
+    Note.AddChild(Hint.Root);
+    Block.AddChild(Note);
+  end;
+  AForm.AddChild(Block);
+  Result := Read;
+end;
+
+{** Shows the settings in AText of the project in AFolder. AApply is called with the new text on OK and on Apply. *}
+function ShowProjectSettings((AText, AFolder): String, AApply: auto): auto;
+  var Info := ProjectInfo.New();
+  Info.Text := AText;
+  var Sections := SectionsOf(Info);
+  var Look := SharedTheme();
+
+  var Win := EditorWindow(T('tvide.settings.title', 'Project settings') + ' — ' + Info.Name, 920, 640);
+  var Page := EditorPage(Look);
+
+  var Body := Panel();
+  Body.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0, 'Display': 'flex',
+    'FlexDirection': 'row', 'Gap': 12]);
+  var Side := Panel();
+  Side.Update(#['Width': 230, 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'column', 'Gap': 6]);
+  var Search := CrystalTextBox();
+  Search.Root.Update(#['Width': '100%', 'Height': 30, 'FlexShrink': 0]);
+  Search.Placeholder := T('tvide.structure.search', 'Search');
+  var Tree := ItemView.NewTree();
+  Tree.RowHeight := 26;
+  Tree.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
+  Side.AddChild(Search.Root);
+  Side.AddChild(Tree.Root);
+
+  var Content := Panel();
+  Content.Update(#['FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinWidth': 0, 'Display': 'flex', 'FlexDirection': 'column', 'Gap': 8]);
+  var Crumb := CrystalLabel.New('');
+  Crumb.Bold := True;
+  Crumb.Root.Update(#['Width': '100%', 'Height': 22, 'FlexShrink': 0]);
+  Content.AddChild(Crumb.Root);
+  Body.AddChild(Side);
+  Body.AddChild(Content);
+  Page.AddChild(Body);
+
+  var Shown := 0;
+  var Forms: array of auto := [];
+  var Readers: array of auto := [];
+  var Built: array of Boolean := [];
+  for var I := 0..Sections.Size() - 1 do begin
+    Forms.Add(nil);
+    Readers.Add(nil);
+    Built.Add(False);
+  end;
+  var Choose := ^function(AIndex: Integer);
+    if Built[Shown] then Forms[Shown].Update(#['Display': 'none']);
+    Shown := AIndex;
+    var Chosen := Sections[AIndex];
+    Crumb.Caption := Chosen.Group + '  ›  ' + Chosen.Name;
+    if not Built[AIndex] then begin
+      Built[AIndex] := True;
+      var Form := Panel();
+      Form.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0, 'Display': 'flex',
+        'FlexDirection': 'column', 'Gap': 10, 'Overflow': 'scroll', 'Padding': 4]);
+      var Own: array of auto := [];
+      for var Prop in InspectProperties(Chosen.Options, App.Language) do
+        Own.Add(AddOption(Form, Chosen.Options, Prop, AFolder, Win));
+      Forms[AIndex] := Form;
+      Readers[AIndex] := Own;
+      Content.AddChild(Form);
+    end;
+    Forms[AIndex].Update(#['Display': 'flex']);
+    for var Reader in Readers[AIndex] do Reader();
+  end;
+  var Fill := ^function();
+    var Query := Lower(Trim(Search.Text));
+    Tree.Clear();
+    var Group := '';
+    var Node: auto := nil;
+    var Current1: auto := nil;
+    for var I := 0..Sections.Size() - 1 do begin
+      var Item := Sections[I];
+      if not Matches(Item, Query) then continue;
+      if Item.Group <> Group then begin
+        Group := Item.Group;
+        Node := Tree.Add(Group);
+        Node.Expanded := True;
+        Node.Data := I;
+        Node.Badge := 'folder';
+        Node.BadgeColor := $8A94A6FF;
+      end;
+      var Leaf := Tree.AddTo(Node, Item.Name);
+      Leaf.Data := I;
+      if I = Shown then Current1 := Leaf;
+    end;
+    if Current1 then Tree.Reveal(Current1);
+    Tree.Invalidate();
+  end;
+  Tree.OnSelect := ^function();
+    var Sel := Tree.Selected();
+    if Sel.Size() > 0 then Choose(Integer(Sel[0].Data));
+  end;
+  Search.OnChange := ^function(); Fill(); end;
+
+  var Footer := EditorRow(36);
+  var Space := Panel();
+  Space.Update(#['FlexGrow': 1, 'Height': 1]);
+  Footer.AddChild(Space);
+  var Ok := EditorButton('OK', Look, ^function();
+    AApply(Info.Text);
+    Win.Hide();
+  end);
+  Ok.Kind := 'accent';
+  var Cancel := EditorButton(T('tvide.settings.cancel', 'Cancel'), Look, ^function(); Win.Hide(); end);
+  var Apply := EditorButton(T('tvide.settings.apply', 'Apply'), Look, ^function(); AApply(Info.Text); end);
+  Footer.AddChild(Ok.Root);
+  Footer.AddChild(Cancel.Root);
+  Footer.AddChild(Apply.Root);
+  Page.AddChild(Footer);
+
+  var Ground: LongInteger := Look.Surface;
+  var Fillcolor: Color := Look.Surface;
+  Win.Color := Fillcolor or $000000FF;
+  Win.Effects := #['dark': (Integer(Ground shr 24) and 255) < 128];
+  Win.AddElement(Page);
+  Fill();
+  Choose(0);
+  Fill();
+  PresentOver(Win, Root, 920);
+  Result := Win;
+end;

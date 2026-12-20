@@ -39,7 +39,7 @@ msgstr ""
 msgid "tvide.status.ready"
 msgstr ""
 
-#. Installed components could not be loaded; running without them.
+#. Installed components could not be loaded. Running without them.
 msgid "tvide.status.buildFailed"
 msgstr ""
 
@@ -79,7 +79,7 @@ msgstr ""
 msgid "tvide.status.noComponents"
 msgstr ""
 
-#. The package was not installed; see the output.
+#. The package was not installed. See the output.
 msgid "tvide.status.packageFailed"
 msgstr ""
 
@@ -1049,4 +1049,85 @@ msgid "tvide.start.newProject"
 msgstr ""
 
 msgid "tvide.start.openProject"
+msgstr ""
+
+msgid "tvide.structure.sort"
+msgstr ""
+
+msgid "tvide.structure.fields"
+msgstr ""
+
+msgid "tvide.structure.private"
+msgstr ""
+
+msgid "tvide.structure.search"
+msgstr ""
+
+msgid "tvide.structure.empty"
+msgstr ""
+
+msgid "tvide.settings.title"
+msgstr ""
+
+msgid "tvide.settings.general"
+msgstr ""
+
+msgid "tvide.settings.build"
+msgstr ""
+
+msgid "tvide.settings.run"
+msgstr ""
+
+msgid "tvide.settings.application"
+msgstr ""
+
+msgid "tvide.settings.version"
+msgstr ""
+
+msgid "tvide.settings.program"
+msgstr ""
+
+msgid "tvide.settings.signing"
+msgstr ""
+
+msgid "tvide.settings.bundle"
+msgstr ""
+
+msgid "tvide.settings.integration"
+msgstr ""
+
+msgid "tvide.settings.menu"
+msgstr ""
+
+msgid "tvide.settings.behaviour"
+msgstr ""
+
+msgid "tvide.settings.cancel"
+msgstr ""
+
+msgid "tvide.settings.apply"
+msgstr ""
+
+msgid "tvide.group.allSystems"
+msgstr ""
+
+msgid "tvide.panel.locate"
+msgstr ""
+
+msgid "tvide.panel.expandAll"
+msgstr ""
+
+msgid "tvide.panel.collapseAll"
+msgstr ""
+
+msgid "tvide.status.line"
+msgstr ""
+
+msgid "tvide.status.column"
+msgstr ""
+
+msgid "tvide.cmd.folding"
+msgstr ""
+
+msgid "tvide.cmd.blockColors"
 msgstr ""

@@ -99,6 +99,8 @@ var
   SlaveName: String;
   Name: PAnsiChar;
   I, Slave, Pid: LongInt;
+  Ready: TFilDes;
+  Signal: Byte;
 begin
   Result := False;
   AMaster := -1;
@@ -137,6 +139,14 @@ begin
     EnvPointers[I] := PAnsiChar(Env[I]);
   EnvPointers[Length(Env)] := nil;
 
+  // The child closes this pipe once it holds the terminal; until then macOS refuses to resize it.
+  if FpPipe(Ready) <> 0 then begin
+    FpClose(AMaster);
+    AMaster := -1;
+    SysFail('Cannot set up a pseudo-terminal.');
+    exit;
+  end;
+
   Pid := FpFork;
   if Pid = 0 then begin
     FpSetSid;
@@ -155,6 +165,11 @@ begin
     FpExecve(PAnsiChar(Args[0]), @ArgPointers[0], @EnvPointers[0]);
     FpExit(127);
   end;
+
+  FpClose(Ready[1]);
+  if Pid > 0 then
+    while (FpRead(Ready[0], Signal, 1) < 0) and (FpGetErrNo = ESysEINTR) do;
+  FpClose(Ready[0]);
 
   if Pid < 0 then begin
     FpClose(AMaster);

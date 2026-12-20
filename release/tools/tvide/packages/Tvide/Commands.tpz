@@ -4,12 +4,13 @@ module Commands;
 
 use Tvide.Util(Present);
 use Core.Dialogs;
-use Tvide.Prefs(T, FlipDark, FlipMinimap, FlipAnimations, Animations, SaveLanguageChoice, Minimap, EditorOptionIds, EditorOption, FlipEditorOption,
+use Tvide.Prefs(T, Dark, FlipDark, FlipMinimap, FlipAnimations, Animations, SaveLanguageChoice, Minimap, EditorOptionIds, EditorOption, FlipEditorOption,
   EditorFontSize, SaveEditorFontSize);
 use Tvide.Documents(Docs, HasDoc, Current, DesignActive, Active, RememberPlace);
 use Tvide.ComponentLibrary(Install, Uninstall);
+use Tvide.Later(Later);
 use Tvide.Layout(ToggleStructure, W, R, CloseBottom, Show, Say, ShowOutput, ActionsChanged, Inspector);
-use Tvide.Editing(NewFile, NewWindow, OpenPath, SaveDocument, ConfirmDiscard, CloseDocument, SetMode, EditHandler,
+use Tvide.Editing(ZoomTo, NewFile, NewWindow, OpenPath, SaveDocument, ConfirmDiscard, CloseDocument, SetMode, EditHandler,
   ApplyEditorOptions, SetRunRequested, StepDesign);
 use Tvide.History(CanUndoDesign, CanRedoDesign);
 use Tvide.Workbench(CloseOthers, CloseAll, CanReopen, ReopenClosed, StepTab, CopyPath, RevealFile, ReloadFromDisk,
@@ -203,24 +204,15 @@ end;
 function ToggleEditorOption(AId: String);
   FlipEditorOption(AId);
   for var Doc in Docs do ApplyEditorOptions(Doc.Code);
-  Relabel();
-end;
-
-function OptionAction(AId: String): auto;
-  Result := ^function();
-    ToggleEditorOption(AId);
-  end;
 end;
 
 function ToggleMinimap();
   FlipMinimap();
   for var Doc in Docs do ApplyEditorOptions(Doc.Code);
-  Relabel();
 end;
 
 function SetZoom(ASize: Integer);
-  SaveEditorFontSize(ASize);
-  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+  ZoomTo(ASize);
 end;
 
 function InsertSnippet(ASnippet: String);
@@ -229,9 +221,8 @@ function InsertSnippet(ASnippet: String);
 end;
 
 function Zoom(ADelta: Integer);
-  if ADelta = 0 then SaveEditorFontSize(13)
-  else SaveEditorFontSize(EditorFontSize() + ADelta);
-  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+  if ADelta = 0 then ZoomTo(13)
+  else ZoomTo(EditorFontSize() + ADelta);
 end;
 
 // ---------------------------------------------------------------------------
@@ -257,7 +248,7 @@ function InstallPackage(AManifest: String);
   else if Outcome.Status = 'noComponents' then Say(T('tvide.status.noComponents', 'The package has no designable components.'))
   else if Outcome.Status = 'failed' then begin
     ShowOutput(Outcome.Output);
-    Say(T('tvide.status.packageFailed', 'The package was not installed; see the output.'));
+    Say(T('tvide.status.packageFailed', 'The package was not installed. See the output.'));
   end else begin
     Relabel();
     Say(T('tvide.status.installed', 'Installed package: ') + Outcome.Name);
@@ -394,22 +385,47 @@ type of
   Binding = component
     public var Item: auto;
     public var Id: String;
+    public var Slot: Integer;
   end;
 end;
 
 var Bindings: array of auto := [];
+// The same command sits on the ribbon, the quick access toolbar and in menus: each gets one slot,
+// so it is asked about once.
+var BoundIds: array of String := [];
 
 function ClearBindings();
   Bindings := [];
+  BoundIds := [];
 end;
 
 function Bind(AItem: auto, AId: String);
   var Link := Binding();
   Link.Item := AItem;
   Link.Id := AId;
+  var I := 0;
+  while I < BoundIds.Size() do begin
+    if BoundIds[I] = AId then break;
+    I += 1;
+  end;
+  if I = BoundIds.Size() then BoundIds.Add(AId);
+  Link.Slot := I;
   AItem.Enabled := CanRun(AId);
   Bindings.Add(Link);
 end;
+
+{** Menus are built once, so their ticks are set again after every switch. *}
+function RefreshChecks();
+  for var Link in Bindings do begin
+    var Id := Link.Id;
+    if Id = 'dark' then Link.Item.Checked := Dark;
+    if Id = 'minimap' then Link.Item.Checked := Minimap;
+    if Id = 'animations' then Link.Item.Checked := Animations;
+    for var Option in EditorOptionIds do
+      if Id = Option then Link.Item.Checked := EditorOption(Option);
+  end;
+end;
+
 
 function RefreshActions();
   if DesignActive() <> ShownDesign then begin
@@ -417,8 +433,10 @@ function RefreshActions();
     if ViewKindChanged then ViewKindChanged();
   end;
   var Changed := False;
+  var Answers: array of Boolean := [];
+  for var Id in BoundIds do Answers.Add(CanRun(Id));
   for var Link in Bindings do begin
-    var Possible := CanRun(Link.Id);
+    var Possible := Answers[Link.Slot];
     if Link.Item.Enabled <> Possible then begin
       Link.Item.Enabled := Possible;
       Changed := True;
@@ -426,6 +444,11 @@ function RefreshActions();
   end;
   if Changed then R.Invalidate();
 end;
+
+// Testing every command takes longer than typing a letter, so changes that come in a row share one test.
+var Recheck := Later(300, ^function(); RefreshActions(); end);
+// After switching views the test waits for the new view to be on screen.
+var Soon := Later(40, ^function(); RefreshActions(); end);
 
 {** Shortcuts and the native menu go through the same test as the buttons. *}
 function Guarded(AId: String, AAction: auto): auto;
@@ -546,16 +569,18 @@ function DefineCommands();
   AddCommand('bringToFront', 'tvide.cmd.bringToFront', 'Bring to front', '', '', ArrangeAction('bringToFront'));
   AddCommand('sendToBack', 'tvide.cmd.sendToBack', 'Send to back', '', '', ArrangeAction('sendToBack'));
 
-  AddCommand('dark', 'tvide.cmd.dark', 'Dark theme', 'dark', '', ^function(); ToggleDark(); end);
-  AddCommand('animations', 'tvide.cmd.animations', 'Animations', '', '', ^function(); ToggleAnimations(); end);
-  AddCommand('minimap', 'tvide.cmd.minimap', 'Minimap', 'minimap', '', ^function(); ToggleMinimap(); end);
-  AddCommand('renderDocs', 'tvide.cmd.renderDocs', 'Rendered docs', '', '', OptionAction('renderDocs'));
-  AddCommand('stickyScroll', 'tvide.cmd.stickyScroll', 'Sticky scroll', '', '', OptionAction('stickyScroll'));
-  AddCommand('breadcrumbs', 'tvide.cmd.breadcrumbs', 'Breadcrumbs', '', '', OptionAction('breadcrumbs'));
-  AddCommand('inlayMessages', 'tvide.cmd.inlayMessages', 'Inline errors', '', '', OptionAction('inlayMessages'));
-  AddCommand('inlayHints', 'tvide.cmd.inlayHints', 'Parameter hints', '', '', OptionAction('inlayHints'));
-  AddCommand('usageLens', 'tvide.cmd.usageLens', 'Usage lens', '', '', OptionAction('usageLens'));
-  AddCommand('ligatures', 'tvide.cmd.ligatures', 'Ligatures', '', '', OptionAction('ligatures'));
+  AddCommand('dark', 'tvide.cmd.dark', 'Dark theme', 'dark', '', ^function(); ToggleDark(); RefreshChecks(); end);
+  AddCommand('animations', 'tvide.cmd.animations', 'Animations', '', '', ^function(); ToggleAnimations(); RefreshChecks(); end);
+  AddCommand('minimap', 'tvide.cmd.minimap', 'Minimap', 'minimap', '', ^function(); ToggleMinimap(); RefreshChecks(); end);
+  AddCommand('renderDocs', 'tvide.cmd.renderDocs', 'Rendered docs', '', '', ^function(); ToggleEditorOption('renderDocs'); RefreshChecks(); end);
+  AddCommand('stickyScroll', 'tvide.cmd.stickyScroll', 'Sticky scroll', '', '', ^function(); ToggleEditorOption('stickyScroll'); RefreshChecks(); end);
+  AddCommand('breadcrumbs', 'tvide.cmd.breadcrumbs', 'Breadcrumbs', '', '', ^function(); ToggleEditorOption('breadcrumbs'); RefreshChecks(); end);
+  AddCommand('inlayMessages', 'tvide.cmd.inlayMessages', 'Inline errors', '', '', ^function(); ToggleEditorOption('inlayMessages'); RefreshChecks(); end);
+  AddCommand('inlayHints', 'tvide.cmd.inlayHints', 'Parameter hints', '', '', ^function(); ToggleEditorOption('inlayHints'); RefreshChecks(); end);
+  AddCommand('usageLens', 'tvide.cmd.usageLens', 'Usage lens', '', '', ^function(); ToggleEditorOption('usageLens'); RefreshChecks(); end);
+  AddCommand('ligatures', 'tvide.cmd.ligatures', 'Ligatures', '', '', ^function(); ToggleEditorOption('ligatures'); RefreshChecks(); end);
+  AddCommand('folding', 'tvide.cmd.folding', 'Code folding', '', '', ^function(); ToggleEditorOption('folding'); RefreshChecks(); end);
+  AddCommand('blockColors', 'tvide.cmd.blockColors', 'Block colors', '', '', ^function(); ToggleEditorOption('blockColors'); RefreshChecks(); end);
   AddCommand('palette', 'tvide.cmd.palette', 'Command palette', '', 'Ctrl+Shift+P', ^function(); OpenPalette(); end);
   AddCommand('install', 'tvide.cmd.install', 'Install package', 'install', '', ^function(); PickPackage(); end);
 end;
@@ -569,4 +594,6 @@ SetRunRequested(^function();
   Start();
 end);
 
-ActionsChanged := ^function(); RefreshActions(); end;
+ActionsChanged := ^function();
+  if DesignActive() <> ShownDesign then Soon.Ask() else Recheck.Ask();
+end;
