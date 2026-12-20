@@ -256,7 +256,7 @@ var
 begin
   Json := TopazObjectToJSON(AObject);
   try
-    Result := UTF8Decode(Json.AsJSON);
+    Result := TopazUTF8Decode(Json.AsJSON);
   finally
     Json.Free;
   end;
@@ -449,7 +449,7 @@ begin
     finally
       FieldObj.Free;
     end;
-    Result := UTF8Decode(Obj.AsJSON);
+    Result := TopazUTF8Decode(Obj.AsJSON);
   finally
     Obj.Free;
   end;

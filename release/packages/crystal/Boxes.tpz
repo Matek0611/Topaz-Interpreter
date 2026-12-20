@@ -2,15 +2,16 @@ module Boxes;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, TextBox as NativeTextBox, Font);
 use Core.Text(*);
-use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.Ribbon(RibbonItem);
 
 type of
 
-  CrystalLabel = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalLabel = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -25,6 +26,8 @@ type of
     private var FTheme: RibbonTheme;
     private var FFont: Font;
     private var FSwap: Tween;
+    private var FPainted: Boolean;
+    private var FInk: LongInteger;
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
       Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
@@ -42,9 +45,14 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FVerticalAlign, FPrefix, FSuffix: String;
+    private var FTextPadding, FFrameWidth, FRounding: Double;
+    private var FUppercase, FUnderline, FStrikethrough, FEllipsis, FNoAnimation: Boolean;
+    private var FFillColor, FFrameColor, FTextShadow: Color;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -53,6 +61,7 @@ type of
       end);
       Self.Setup('Label');
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -65,6 +74,7 @@ type of
       Self.FAlign := 'start';
       Self.FTone := 'normal';
       Self.FSize := 13;
+      Self.FVerticalAlign := 'center';
       Self.FFont.Size := 13;
       Self.FSwap.Jump(1);
       Self.FSwap.Duration := 220;
@@ -80,7 +90,9 @@ type of
       Self.FCaption := value;
       Self.FSwap.Jump(0);
       Self.FSwap.Go(1);
-      Self.Root.RequestAnimationFrame();
+      if Self.FNoAnimation then Self.FSwap.Jump(1);
+      // A label that was never drawn has no frames coming, so it takes the text at once.
+      if Self.FPainted then Self.Root.RequestAnimationFrame() else Self.FSwap.Jump(1);
       Self.Invalidate();
     end;
 
@@ -106,11 +118,113 @@ type of
       Description := #['default': 'en', 'en': 'Sets the tone setting.', 'pl': 'Ustawia opcję „Odcień”.'])
     property Tone: String get Self.FTone set begin Self.FTone := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Vertical alignment', 'pl': 'Wyrównanie pionowe'], Order := 70,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Where the text stands between top and bottom.', 'pl': 'Położenie tekstu między górą a dołem.'])
+    property VerticalAlign: String get Self.FVerticalAlign set begin Self.FVerticalAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text padding', 'pl': 'Margines tekstu'], Order := 71,
+      Description := #['default': 'en', 'en': 'Space between the edge and the text.', 'pl': 'Odstęp tekstu od krawędzi.'])
+    property TextPadding: Double get Self.FTextPadding set begin Self.FTextPadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Prefix', 'pl': 'Przedrostek'], Order := 72,
+      Description := #['default': 'en', 'en': 'Written before the caption.', 'pl': 'Tekst przed napisem.'])
+    property Prefix: String get Self.FPrefix set begin Self.FPrefix := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Suffix', 'pl': 'Przyrostek'], Order := 73,
+      Description := #['default': 'en', 'en': 'Written after the caption.', 'pl': 'Tekst po napisie.'])
+    property Suffix: String get Self.FSuffix set begin Self.FSuffix := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase', 'pl': 'Wielkie litery'], Order := 74,
+      Description := #['default': 'en', 'en': 'Shows the text in capital letters.', 'pl': 'Pokazuje tekst wielkimi literami.'])
+    property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Underline', 'pl': 'Podkreślenie'], Order := 75,
+      Description := #['default': 'en', 'en': 'Underlines the text.', 'pl': 'Podkreśla tekst.'])
+    property Underline: Boolean get Self.FUnderline set begin Self.FUnderline := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Strikethrough', 'pl': 'Przekreślenie'], Order := 76,
+      Description := #['default': 'en', 'en': 'Strikes the text through.', 'pl': 'Przekreśla tekst.'])
+    property Strikethrough: Boolean get Self.FStrikethrough set begin Self.FStrikethrough := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Ellipsis', 'pl': 'Wielokropek'], Order := 77,
+      Description := #['default': 'en', 'en': 'Shortens text that does not fit.', 'pl': 'Skraca tekst, który się nie mieści.'])
+    property Ellipsis: Boolean get Self.FEllipsis set begin Self.FEllipsis := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color behind the text.', 'pl': 'Kolor tła pod tekstem.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki etykiety'], Order := 79,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the frame.', 'pl': 'Kolor ramki.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki etykiety'], Order := 80,
+      Description := #['default': 'en', 'en': 'Zero means no frame.', 'pl': 'Zero oznacza brak ramki.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie tła'], Order := 81,
+      Description := #['default': 'en', 'en': 'Radius of the fill and frame corners.', 'pl': 'Promień rogów tła i ramki.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text shadow', 'pl': 'Cień tekstu'], Order := 82,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no shadow.', 'pl': 'Przezroczysty oznacza brak cienia.'])
+    property TextShadow: Color get Self.FTextShadow set begin Self.FTextShadow := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'No animation', 'pl': 'Bez animacji'], Order := 83,
+      Description := #['default': 'en', 'en': 'Changes of the caption do not slide.', 'pl': 'Zmiany napisu nie są animowane.'])
+    property NoAnimation: Boolean get Self.FNoAnimation set begin Self.FNoAnimation := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 30,
+      Description := #['default': 'en', 'en': 'Color of the text; zero follows the theme.', 'pl': 'Kolor tekstu; zero oznacza kolor motywu.'])
+    property TextColor: Color get Color(Self.FInk) set begin Self.FInk := LongInteger(value); Self.Invalidate(); end;
 
     public method AnimationFrame();
       if Self.FSwap.Step() then Self.Root.RequestAnimationFrame();
       Self.Invalidate();
+    end;
+
+    private method DrawCaption(ACanvas: Canvas, AText: String, AShift: Double, AInk: Color);
+      var Text := Self.FPrefix + AText + Self.FSuffix;
+      if Self.FUppercase then Text := Upper(Text);
+      var Room := ACanvas.Width - Self.FTextPadding * 2;
+      var Wide := ACanvas.MeasureTextSize(Text, Self.FFont)[0];
+      if Self.FEllipsis and (Wide > Room) then begin
+        while (Text <> '') and (ACanvas.MeasureTextSize(Text + '…', Self.FFont)[0] > Room) do Text := Copy(Text, 0, Length(Text) - 1);
+        Text := Text + '…';
+        Wide := ACanvas.MeasureTextSize(Text, Self.FFont)[0];
+      end;
+      var Shade: LongInteger := Self.FTextShadow;
+      if Shade mod 256 > 0 then
+        ACanvas.DrawText(Text, Self.FTextPadding + 1, AShift + 1, Room, ACanvas.Height, Self.FTextShadow, Self.FSize,
+          Self.FAlign, Self.FVerticalAlign, Self.FFont);
+      ACanvas.DrawText(Text, Self.FTextPadding, AShift, Room, ACanvas.Height, AInk, Self.FSize, Self.FAlign, Self.FVerticalAlign, Self.FFont);
+      if not Self.FUnderline and not Self.FStrikethrough then exit;
+      var X := Self.FTextPadding;
+      if Self.FAlign = 'center' then X := Self.FTextPadding + (Room - Wide) / 2;
+      if Self.FAlign = 'end' then X := Self.FTextPadding + Room - Wide;
+      var Middle := ACanvas.Height / 2;
+      if Self.FVerticalAlign = 'start' then Middle := Self.FSize * 0.7;
+      if Self.FVerticalAlign = 'end' then Middle := ACanvas.Height - Self.FSize * 0.7;
+      if Self.FUnderline then ACanvas.FillRect(X, Middle + Self.FSize * 0.6 + AShift, Wide, 1, AInk);
+      if Self.FStrikethrough then ACanvas.FillRect(X, Middle + AShift, Wide, 1, AInk);
     end;
 
     public method Paint(ACanvas: Canvas);
@@ -118,17 +232,26 @@ type of
       if Self.FTone = 'secondary' then Ink := Self.FTheme.SecondaryText
       else if Self.FTone = 'accent' then Ink := Self.FTheme.Accent
       else if Self.FTone = 'disabled' then Ink := Self.FTheme.DisabledText;
+      if Self.FInk <> 0 then Ink := Color(Self.FInk);
+      Self.FPainted := True;
+      // A dropped frame must not leave the previous text on screen, so painting drives the swap too.
+      if Self.FSwap.Running and Self.FSwap.Step() then Self.Root.RequestAnimationFrame();
       var T := Self.FSwap.Value;
-      if T < 1 then
-        ACanvas.DrawText(Self.FOldCaption, 0, -6 * T, ACanvas.Width, ACanvas.Height, Fade(Ink, 1 - T), Self.FSize,
-          Self.FAlign, 'center', Self.FFont);
-      ACanvas.DrawText(Self.FCaption, 0, 6 * (1 - T), ACanvas.Width, ACanvas.Height, Fade(Ink, T), Self.FSize,
-        Self.FAlign, 'center', Self.FFont);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Fill: LongInteger := Self.FFillColor;
+      if Fill mod 256 > 0 then ACanvas.FillRect(0, 0, W, H, Self.FFillColor, Self.FRounding);
+      if Self.FFrameWidth > 0 then
+        ACanvas.StrokeRect(Self.FFrameWidth / 2, Self.FFrameWidth / 2, W - Self.FFrameWidth, H - Self.FFrameWidth,
+          PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FFrameWidth, Self.FRounding);
+      if T < 1 then Self.DrawCaption(ACanvas, Self.FOldCaption, -6 * T, Fade(Ink, 1 - T));
+      Self.DrawCaption(ACanvas, Self.FCaption, 6 * (1 - T), Fade(Ink, T));
     end;
   end;
 
-  CrystalTextBox = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -138,6 +261,10 @@ type of
     private var FRuleDock: String;
     private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     public var OnChange: ControlEvent;
+    public var OnEnter: ControlEvent;
+    public var OnEscape: ControlEvent;
+    private var FReadOnly: Boolean;
+    private var FMaxLength: Integer;
     private var FEditor: NativeTextBox;
     private var FText, FPlaceholder: String;
     private var FHover, FUpdating, FPassword, FMultiline: Boolean;
@@ -160,9 +287,14 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FFillColor, FTextColor, FFrameColor, FFocusColor, FErrorColor: Color;
+    private var FRounding, FFrameWidth, FTextSize: Double;
+    private var FHideUnderline, FShowCounter, FClearButton, FDigitsOnly: Boolean;
+    private var FPrefix, FSuffix, FErrorText, FCharacterCase: String;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -171,6 +303,10 @@ type of
         Self.Invalidate();
       end);
       Self.FFocusT.Duration := 220;
+      Self.FRounding := 5;
+      Self.FFrameWidth := 1;
+      Self.FTextSize := 11;
+      Self.FCharacterCase := 'normal';
       Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
       Self.FEditor.Update(#['Position': 'absolute', 'Left': 9, 'Top': 7, 'Width': 182, 'Height': 18,
@@ -178,10 +314,35 @@ type of
       Self.Root.AddChild(Self.FEditor);
       Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
         if not Self.FUpdating then begin
-          Self.FText := Self.FEditor.Text;
-          if Self.OnChange then Self.OnChange();
+          var Typed: String := Self.FEditor.Text;
+          var Fixed := Self.Filtered(Typed);
+          if Fixed <> Typed then begin
+            Self.Text := Fixed;
+            Typed := Fixed;
+          end;
+          if Self.FReadOnly then begin
+            Self.Text := Self.FText;
+            exit False;
+          end;
+          if (Self.FMaxLength > 0) and (Length(Typed) > Self.FMaxLength) then begin
+            Self.Text := Copy(Typed, 0, Self.FMaxLength);
+            Typed := Self.FText;
+          end;
+          Self.FText := Typed;
+          if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
         end;
         Result := False;
+      end;
+      Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
+        Result := False;
+        if (Integer(VarArgs[1]['Key']) = 13) and not Self.FMultiline then begin
+          if Self.OnEnter then Self.OnEnter(Signal(Self, 'enter'));
+          Result := True;
+        end else if Integer(VarArgs[1]['Key']) = 27 then
+          if Self.OnEscape then begin
+            Self.OnEscape(Signal(Self, 'escape'));
+            Result := True;
+          end;
       end;
       Self.FEditor.Events['focus'] := ^@VarArgs function(): Boolean;
         Self.Animate(Self.FFocusT, 1);
@@ -192,6 +353,7 @@ type of
         Result := False;
       end;
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -214,19 +376,94 @@ type of
       Self.FEditor.Update(#['Password': value]);
     end;
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Multiline', 'pl': 'Wiele wierszy'],
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Multiline', 'pl': 'Wielowierszowy'],
       Description := #['default': 'en', 'en': 'Allows several lines of text.', 'pl': 'Pozwala na wiele wierszy tekstu.'])
     property Multiline: Boolean get Self.FMultiline set begin
       Self.FMultiline := value;
       Self.FEditor.Update(#['Multiline': value]);
     end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Podpowiedź'],
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Tekst zastępczy'],
       Description := #['default': 'en', 'en': 'Hint shown while the text box is empty.', 'pl': 'Podpowiedź widoczna, gdy pole tekstowe jest puste.'])
     property Placeholder: String get Self.FPlaceholder set begin
       Self.FPlaceholder := value;
       Self.FEditor.Update(#['Placeholder': value]);
     end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki pola'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Focus color', 'pl': 'Kolor fokusu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the line under a focused field.', 'pl': 'Kolor linii pod polem z fokusem.'])
+    property FocusColor: Color get Self.FFocusColor set begin Self.FFocusColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie pola'], Order := 74,
+      Description := #['default': 'en', 'en': 'Radius of the field corners.', 'pl': 'Promień rogów pola.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki pola'], Order := 75,
+      Description := #['default': 'en', 'en': 'Zero means no frame.', 'pl': 'Zero oznacza brak ramki.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide underline', 'pl': 'Ukryj linię'], Order := 76,
+      Description := #['default': 'en', 'en': 'No line under the field.', 'pl': 'Bez linii pod polem.'])
+    property HideUnderline: Boolean get Self.FHideUnderline set begin Self.FHideUnderline := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text size', 'pl': 'Rozmiar tekstu'], Order := 77,
+      Description := #['default': 'en', 'en': 'Size of the typed text.', 'pl': 'Rozmiar wpisywanego tekstu.'])
+    property TextSize: Double get Self.FTextSize set begin Self.FTextSize := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Prefix', 'pl': 'Przedrostek'], Order := 78,
+      Description := #['default': 'en', 'en': 'Fixed text before the field.', 'pl': 'Stały tekst przed polem.'])
+    property Prefix: String get Self.FPrefix set begin Self.FPrefix := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Suffix', 'pl': 'Przyrostek'], Order := 79,
+      Description := #['default': 'en', 'en': 'Fixed text after the field.', 'pl': 'Stały tekst za polem.'])
+    property Suffix: String get Self.FSuffix set begin Self.FSuffix := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show counter', 'pl': 'Pokaż licznik'], Order := 80,
+      Description := #['default': 'en', 'en': 'Writes how many characters were typed.', 'pl': 'Pokazuje liczbę wpisanych znaków.'])
+    property ShowCounter: Boolean get Self.FShowCounter set begin Self.FShowCounter := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Error text', 'pl': 'Komunikat błędu'], Order := 81,
+      Description := #['default': 'en', 'en': 'Marks the field as wrong and says why.', 'pl': 'Oznacza pole jako błędne i podaje powód.'])
+    property ErrorText: String get Self.FErrorText set begin Self.FErrorText := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Error color', 'pl': 'Kolor błędu'], Order := 82,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of a wrong field.', 'pl': 'Kolor błędnego pola.'])
+    property ErrorColor: Color get Self.FErrorColor set begin Self.FErrorColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Clear button', 'pl': 'Przycisk czyszczenia'], Order := 83,
+      Description := #['default': 'en', 'en': 'Shows a cross that empties the field.', 'pl': 'Pokazuje krzyżyk czyszczący pole.'])
+    property ClearButton: Boolean get Self.FClearButton set begin Self.FClearButton := value; Self.Arrange(Self.Width, Self.Height); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Character case', 'pl': 'Wielkość liter'], Order := 84,
+      Editor := 'list', Options := 'normal|upper|lower',
+      Description := #['default': 'en', 'en': 'Changes typed letters.', 'pl': 'Zamienia wpisywane litery.'])
+    property CharacterCase: String get Self.FCharacterCase set begin Self.FCharacterCase := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Digits only', 'pl': 'Tylko cyfry'], Order := 85,
+      Description := #['default': 'en', 'en': 'Accepts digits only.', 'pl': 'Przyjmuje tylko cyfry.'])
+    property DigitsOnly: Boolean get Self.FDigitsOnly set begin Self.FDigitsOnly := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin
       Self.FTheme := value;
@@ -239,6 +476,19 @@ type of
       Self.Invalidate();
     end;
 
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'], Order := 30,
+      Description := #['default': 'en', 'en': 'The text can be selected but not changed.', 'pl': 'Tekst można zaznaczyć, ale nie zmienić.'])
+    property ReadOnly: Boolean get Self.FReadOnly set Self.FReadOnly := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Maximum length', 'pl': 'Maksymalna długość'], Order := 31,
+      Description := #['default': 'en', 'en': 'Most characters that can be typed; zero means no limit.', 'pl': 'Najwięcej znaków, jakie można wpisać; zero to brak limitu.'])
+    property MaxLength: Integer get Self.FMaxLength set Self.FMaxLength := value;
+
+    {** Moves the keyboard focus into the text field. *}
+    public method Focus();
+      Self.FEditor.Focus();
+    end;
+
     public method AnimationFrame();
       var Active := Self.FFocusT.Step();
       if Self.FHoverT.Step() then Active := True;
@@ -246,22 +496,83 @@ type of
       if Active then Self.Root.RequestAnimationFrame();
     end;
 
+    private method Filtered(AText: String): String;
+      Result := AText;
+      if Self.FDigitsOnly then begin
+        Result := '';
+        for var I := 0..Length(AText) - 1 do begin
+          var Ch := Copy(AText, I, 1);
+          if (Ch >= '0') and (Ch <= '9') then Result := Result + Ch;
+        end;
+      end;
+      if Self.FCharacterCase = 'upper' then Result := Upper(Result);
+      if Self.FCharacterCase = 'lower' then Result := Lower(Result);
+    end;
+
+    private method LeftRoom(): Double;
+      Result := 0;
+      if Self.FPrefix <> '' then Result := Length(Self.FPrefix) * 7.0 + 6;
+    end;
+
+    private method RightRoom(): Double;
+      Result := 0;
+      if Self.FSuffix <> '' then Result := Length(Self.FSuffix) * 7.0 + 6;
+      if Self.FClearButton then Result := Result + 20;
+      if Self.FShowCounter then Result := Result + 44;
+    end;
+
+    // The native field sits between whatever the box draws itself on either side.
+    private method Arrange((AWidth, AHeight): Double);
+      var Room := AWidth - 18 - Self.LeftRoom() - Self.RightRoom();
+      if Room < 20 then Room := 20.0;
+      var Tall := Self.FTextSize + 7;
+      Self.FEditor.Update(#['Left': 9 + Self.LeftRoom(), 'Width': Room, 'Height': Tall, 'Top': (AHeight - Tall) / 2 + 1,
+        'FontSize': Self.FTextSize, 'Background': PickColor(Self.FFillColor, Self.FTheme.Surface),
+        'Color': PickColor(Self.FTextColor, Self.FTheme.Text)]);
+    end;
+
     public method Resize((Width, Height): Integer);
-      Self.FEditor.Update(#['Width': Width - 18, 'Top': (Height - 18) / 2 + 1]);
+      Self.Arrange(Width, Height);
     end;
 
     public method Paint(ACanvas: Canvas);
       var W := ACanvas.Width;
       var H := ACanvas.Height;
       var Focus := Self.FFocusT.Value;
-      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.Surface, 5);
-      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
-        MixColor(Self.FTheme.SurfaceBorder, Self.FTheme.SecondaryText, Self.FHoverT.Value * (1 - Focus)), 1, 5);
-      ACanvas.DrawLine(4, H - 0.5, W - 4, H - 0.5, Fade(Self.FTheme.SecondaryText, 1 - Focus), 1);
-      if Focus > 0 then begin
-        var Half := (W - 2) / 2 * Focus;
-        ACanvas.FillRect(W / 2 - Half, H - 2, Half * 2, 2, Self.FTheme.Accent, 1);
+      var Accent := PickColor(Self.FFocusColor, Self.FTheme.Accent);
+      var Frame := MixColor(PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FTheme.SecondaryText,
+        Self.FHoverT.Value * (1 - Focus));
+      var Wrong := PickColor(Self.FErrorColor, $D13438FF);
+      if Self.FErrorText <> '' then begin
+        Frame := Wrong;
+        Accent := Wrong;
       end;
+      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFillColor, Self.FTheme.Surface), Self.FRounding);
+      if Self.FFrameWidth > 0 then ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Frame, Self.FFrameWidth, Self.FRounding);
+      if not Self.FHideUnderline then begin
+        ACanvas.DrawLine(4, H - 0.5, W - 4, H - 0.5, Fade(Self.FTheme.SecondaryText, 1 - Focus), 1);
+        if Focus > 0 then begin
+          var Half := (W - 2) / 2 * Focus;
+          ACanvas.FillRect(W / 2 - Half, H - 2, Half * 2, 2, Accent, 1);
+        end;
+      end;
+      var Ink := Self.FTheme.SecondaryText;
+      if Self.FPrefix <> '' then ACanvas.DrawText(Self.FPrefix, 9, 0, Self.LeftRoom() + 8, H, Ink, Self.FTextSize, 'start', 'center');
+      var Right := W - 9 - Self.RightRoom();
+      if Self.FSuffix <> '' then ACanvas.DrawText(Self.FSuffix, Right + 4, 0, Length(Self.FSuffix) * 7.0 + 12, H, Ink, Self.FTextSize, 'start', 'center');
+      if Self.FShowCounter then begin
+        var Count := String(Length(Self.FText));
+        if Self.FMaxLength > 0 then Count := Count + '/' + String(Self.FMaxLength);
+        var At := W - 50;
+        if Self.FClearButton then At := W - 70;
+        ACanvas.DrawText(Count, At, 0, 42, H, Ink, 10, 'end', 'center');
+      end;
+      if Self.FClearButton and (Self.FText <> '') then begin
+        ACanvas.DrawLine(W - 19, H / 2 - 4, W - 11, H / 2 + 4, Ink, 1.2);
+        ACanvas.DrawLine(W - 11, H / 2 - 4, W - 19, H / 2 + 4, Ink, 1.2);
+      end;
+      if Self.FErrorText <> '' then
+        ACanvas.DrawText(Self.FErrorText, 0, H - 13, W - 6, 12, Wrong, 9, 'end', 'center');
     end;
 
     public method MouseMove((X, Y, Buttons): Integer);
@@ -277,12 +588,18 @@ type of
     end;
 
     public method Click((X, Y): Integer, ClickCount: Integer);
+      if Self.FClearButton and not Self.FReadOnly and (X >= Self.Width - 24) then begin
+        Self.Text := '';
+        Self.Invalidate();
+        if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
+      end;
       Self.FEditor.Focus();
     end;
   end;
 
-  CrystalListBox = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalListBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -295,6 +612,7 @@ type of
     private var FItems: array of String;
     private var FSelected, FHover: Integer;
     private var FItemHeight, FWidth, FHeight: Double;
+    private var FFont: Font;
     private var FTheme: RibbonTheme;
     private var FSpacer: Panel;
     private var FSpacerW: Double;
@@ -317,18 +635,27 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
 
+    private var FFillColor, FItemColor, FSelectionColor, FSelectionTextColor, FHoverColor, FFrameColor, FStripeColor: Color;
+    private var FRounding, FItemIndent: Double;
+    private var FHideFrame, FHideMarker, FRowLines, FNumbered: Boolean;
+    private var FItemAlign, FEmptyText: String;
+
     constructor();
       Self.FTheme := SharedTheme();
+      Self.FFont.Size := 13;
       RegisterThemed(^function();
         Self.Invalidate();
       end);
       Self.FSelected := -1;
       Self.FHover := -1;
       Self.FItemHeight := 30;
+      Self.FRounding := 6;
+      Self.FItemAlign := 'start';
+      Self.FItemIndent := 14;
       Self.FHScroll := True;
       Self.FWidth := 200;
       Self.FHeight := 160;
@@ -344,6 +671,7 @@ type of
         Result := False;
       end;
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -356,13 +684,93 @@ type of
       Self.Changed();
     end;
 
-    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Selected index', 'pl': 'Zaznaczony indeks'],
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Selected index', 'pl': 'Indeks zaznaczenia'],
       Description := #['default': 'en', 'en': 'Zero-based index of the selected item.', 'pl': 'Indeks zaznaczonego elementu liczony od zera.'])
     property SelectedIndex: Integer get Self.FSelected set Self.Select(value);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item height', 'pl': 'Wysokość elementu'],
       Description := #['default': 'en', 'en': 'Sets the item height setting.', 'pl': 'Ustawia opcję „Wysokość elementu”.'])
     property ItemHeight: Double get Self.FItemHeight set begin Self.FItemHeight := value; Self.Changed(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item text color', 'pl': 'Kolor elementów'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property ItemColor: Color get Self.FItemColor set begin Self.FItemColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Selection color', 'pl': 'Kolor zaznaczenia'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property SelectionColor: Color get Self.FSelectionColor set begin Self.FSelectionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Selected text color', 'pl': 'Kolor zaznaczonego tekstu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Text of the selected item.', 'pl': 'Tekst zaznaczonego elementu.'])
+    property SelectionTextColor: Color get Self.FSelectionTextColor set begin Self.FSelectionTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hover color', 'pl': 'Kolor po najechaniu'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property HoverColor: Color get Self.FHoverColor set begin Self.FHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki listy'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Alternate row color', 'pl': 'Kolor co drugiego wiersza'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no stripes.', 'pl': 'Przezroczysty oznacza brak pasów.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie listy'], Order := 77,
+      Description := #['default': 'en', 'en': 'Radius of the list corners.', 'pl': 'Promień rogów listy.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide frame', 'pl': 'Ukryj ramkę'], Order := 78,
+      Description := #['default': 'en', 'en': 'Draws no frame around the list.', 'pl': 'Nie rysuje ramki wokół listy.'])
+    property HideFrame: Boolean get Self.FHideFrame set begin Self.FHideFrame := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide selection marker', 'pl': 'Ukryj znacznik zaznaczenia'], Order := 79,
+      Description := #['default': 'en', 'en': 'No accent bar by the selected item.', 'pl': 'Bez paska akcentu przy zaznaczonym.'])
+    property HideMarker: Boolean get Self.FHideMarker set begin Self.FHideMarker := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Row lines', 'pl': 'Linie wierszy'], Order := 80,
+      Description := #['default': 'en', 'en': 'Draws a line under every item.', 'pl': 'Rysuje linię pod każdym elementem.'])
+    property RowLines: Boolean get Self.FRowLines set begin Self.FRowLines := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Numbered', 'pl': 'Numerowanie'], Order := 81,
+      Description := #['default': 'en', 'en': 'Writes the position before every item.', 'pl': 'Wypisuje numer przed każdym elementem.'])
+    property Numbered: Boolean get Self.FNumbered set begin Self.FNumbered := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item alignment', 'pl': 'Wyrównanie elementów'], Order := 82,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Alignment of the item text.', 'pl': 'Wyrównanie tekstu elementów.'])
+    property ItemAlign: String get Self.FItemAlign set begin Self.FItemAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item indent', 'pl': 'Wcięcie elementów'], Order := 83,
+      Description := #['default': 'en', 'en': 'Space before the item text.', 'pl': 'Odstęp przed tekstem elementu.'])
+    property ItemIndent: Double get Self.FItemIndent set begin Self.FItemIndent := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Empty text', 'pl': 'Tekst pustej listy'], Order := 84,
+      Description := #['default': 'en', 'en': 'Shown when there are no items.', 'pl': 'Pokazywany, gdy lista jest pusta.'])
+    property EmptyText: String get Self.FEmptyText set begin Self.FEmptyText := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
@@ -426,7 +834,7 @@ type of
           Self.Root.Update(#['ScrollY': Top + Self.FItemHeight - Self.FHeight + 8]);
       end;
       Self.Invalidate();
-      if Self.OnChange then Self.OnChange();
+      if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
     end;
 
     private method IndexAt(Y: Integer): Integer;
@@ -460,25 +868,43 @@ type of
       end;
       var Scroll := Self.ScrollY();
       var ScrollLeft := Self.ScrollX();
-      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.Surface, 6);
+      ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFillColor, Self.FTheme.Surface), Self.FRounding);
       ACanvas.Save();
       ACanvas.ClipRect(1, 1, W - 2, H - 2);
+      var Stripe: LongInteger := Self.FStripeColor;
+      if Stripe mod 256 > 0 then begin
+        var R := Integer(Scroll / Self.FItemHeight);
+        while (R < Self.FItems.Size()) and (4 + R * Self.FItemHeight - Scroll < H) do begin
+          if R mod 2 = 1 then ACanvas.FillRect(2, 4 + R * Self.FItemHeight - Scroll, W - 4, Self.FItemHeight - 2, Self.FStripeColor);
+          R += 1;
+        end;
+      end;
       if Self.FSelected >= 0 then begin
         var SelY := 4 + Self.FSelectT.Value - Scroll;
-        ACanvas.FillRect(4, SelY, W - 8, Self.FItemHeight - 2, Self.FTheme.Selected, 4);
-        ACanvas.FillRect(5, SelY + 7, 3, Self.FItemHeight - 16, Self.FTheme.Accent, 1.5);
+        ACanvas.FillRect(4, SelY, W - 8, Self.FItemHeight - 2, PickColor(Self.FSelectionColor, Self.FTheme.Selected), 4);
+        if not Self.FHideMarker then ACanvas.FillRect(5, SelY + 7, 3, Self.FItemHeight - 16, Self.FTheme.Accent, 1.5);
       end;
       var I := Integer(Scroll / Self.FItemHeight);
       while (I < Self.FItems.Size()) and (4 + I * Self.FItemHeight - Scroll < H) do begin
         var Y := 4 + I * Self.FItemHeight - Scroll;
         if (I = Self.FHover) and (I <> Self.FSelected) then
-          ACanvas.FillRect(4, Y, W - 8, Self.FItemHeight - 2, Fade(Self.FTheme.Hover, Self.FHoverT.Value), 4);
-        ACanvas.DrawText(Self.FItems[I], 14 - ScrollLeft, Y, Needed + 40, Self.FItemHeight - 2, Self.FTheme.Text, 13, 'start', 'center');
+          ACanvas.FillRect(4, Y, W - 8, Self.FItemHeight - 2, Fade(PickColor(Self.FHoverColor, Self.FTheme.Hover), Self.FHoverT.Value), 4);
+        var Ink := PickColor(Self.FItemColor, Self.FTheme.Text);
+        if I = Self.FSelected then Ink := PickColor(Self.FSelectionTextColor, Ink);
+        var Text := Self.FItems[I];
+        if Self.FNumbered then Text := String(I + 1) + '. ' + Text;
+        var Span := Needed + 40;
+        if Self.FItemAlign <> 'start' then Span := W - Self.FItemIndent * 2;
+        ACanvas.DrawText(Text, Self.FItemIndent - ScrollLeft, Y, Span, Self.FItemHeight - 2, Ink, Self.FFont.Size, Self.FItemAlign, 'center', Self.FFont);
+        if Self.FRowLines then ACanvas.FillRect(8, Y + Self.FItemHeight - 1.5, W - 16, 1, Fade(Self.FTheme.Text, 0.08));
         I += 1;
       end;
+      if (Self.FItems.Size() = 0) and (Self.FEmptyText <> '') then
+        ACanvas.DrawText(Self.FEmptyText, 0, 0, W, H, Self.FTheme.SecondaryText, Self.FFont.Size, 'center', 'center', Self.FFont);
       ACanvas.Restore();
-      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
-        MixColor(Self.FTheme.SurfaceBorder, Self.FTheme.Accent, Self.FFocusT.Value), 1, 6);
+      if not Self.FHideFrame then
+        ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
+          MixColor(PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FTheme.Accent, Self.FFocusT.Value), 1, Self.FRounding);
     end;
 
     public method MouseMove((X, Y, Buttons): Integer);
@@ -518,8 +944,9 @@ type of
     end;
   end;
 
-  CrystalComboBox = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalComboBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -547,9 +974,14 @@ type of
       Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
     property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FFillColor, FFrameColor, FUnderlineColor, FMarkerColor, FFlashColor: Color;
+    private var FFrameWidth, FRounding: Double;
+    private var FHideFrame, FUnderline, FHideFlash: Boolean;
+    private var FPlaceholder: String;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -562,14 +994,17 @@ type of
         Self.FFlash.Go(0);
         Self.Root.RequestAnimationFrame();
         Self.Invalidate();
-        if Self.OnChange then Self.OnChange();
+        if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
       end;
       Self.FFlash.Duration := 400;
       Self.FWidth := 200;
+      Self.FFrameWidth := 1;
+      Self.FRounding := 4;
       Self.FHeight := 32;
       Self.Root.Update(#['Width': 200, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -592,6 +1027,20 @@ type of
       if Self.FItem.Editable then Result := 'dropdown';
     end;
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Selected index', 'pl': 'Indeks zaznaczenia'], Order := 6,
+      Description := #['default': 'en', 'en': 'Position of the chosen item, -1 when none.', 'pl': 'Pozycja wybranego elementu, -1 gdy brak.'])
+    property SelectedIndex: Integer get Self.IndexOfText() set begin
+      if (value >= 0) and (value < Self.FItem.Options.Size()) then Self.FItem.Value := Self.FItem.Options[value]
+      else Self.FItem.Value := '';
+      Self.Invalidate();
+    end;
+
+    private method IndexOfText(): Integer;
+      Result := -1;
+      for var I := 0..Self.FItem.Options.Size() - 1 do
+        if Self.FItem.Options[I] = Self.FItem.Value then exit I;
+    end;
+
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'],
       Description := #['default': 'en', 'en': 'Text displayed or edited by the control.', 'pl': 'Tekst wyświetlany lub edytowany przez kontrolkę.'])
     property Text: String get Self.FItem.Value set begin Self.FItem.Value := value; Self.Invalidate(); end;
@@ -604,14 +1053,83 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Self.FItem.Enabled set begin Self.FItem.Enabled := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki pola'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki pola'], Order := 72,
+      Description := #['default': 'en', 'en': 'Thickness of the frame.', 'pl': 'Grubość ramki.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie pola'], Order := 73,
+      Description := #['default': 'en', 'en': 'Radius of the box corners.', 'pl': 'Promień rogów pola.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide frame', 'pl': 'Ukryj ramkę'], Order := 74,
+      Description := #['default': 'en', 'en': 'Draws no frame.', 'pl': 'Nie rysuje ramki.'])
+    property HideFrame: Boolean get Self.FHideFrame set begin Self.FHideFrame := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Underline', 'pl': 'Linia pod polem'], Order := 75,
+      Description := #['default': 'en', 'en': 'A line in the accent color under the box.', 'pl': 'Linia w kolorze akcentu pod polem.'])
+    property Underline: Boolean get Self.FUnderline set begin Self.FUnderline := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Underline color', 'pl': 'Kolor linii'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the accent color.', 'pl': 'Przezroczysty oznacza kolor akcentu.'])
+    property UnderlineColor: Color get Self.FUnderlineColor set begin Self.FUnderlineColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Side marker color', 'pl': 'Kolor znacznika bocznego'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no marker.', 'pl': 'Przezroczysty oznacza brak znacznika.'])
+    property MarkerColor: Color get Self.FMarkerColor set begin Self.FMarkerColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Flash color', 'pl': 'Kolor błysku'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Outline shown after a change.', 'pl': 'Obrys pokazywany po zmianie.'])
+    property FlashColor: Color get Self.FFlashColor set begin Self.FFlashColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide flash', 'pl': 'Bez błysku po zmianie'], Order := 79,
+      Description := #['default': 'en', 'en': 'A change is not outlined.', 'pl': 'Zmiana nie jest obrysowywana.'])
+    property HideFlash: Boolean get Self.FHideFlash set begin Self.FHideFlash := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Tekst zastępczy'], Order := 80,
+      Description := #['default': 'en', 'en': 'Shown while nothing is chosen.', 'pl': 'Pokazywany, gdy nic nie wybrano.'])
+    property Placeholder: String get Self.FPlaceholder set begin Self.FPlaceholder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     public method Paint(ACanvas: Canvas);
       Self.FItem.SetTheme(Self.FTheme);
-      Self.FItem.SetBounds(-3, -3, ACanvas.Width + 3, ACanvas.Height + 3);
+      // A read-only list is flat inside a ribbon; standing alone it needs its box to be seen.
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Filled: LongInteger := Self.FFillColor;
+      if not Self.FItem.Editable or (Filled mod 256 > 0) then begin
+        ACanvas.FillRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFillColor, Self.FTheme.Surface), Self.FRounding);
+        if not Self.FHideFrame and (Self.FFrameWidth > 0) then
+          ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FFrameWidth, Self.FRounding);
+      end;
+      Self.FItem.SetBounds(-3, -3, W + 3, H + 3);
       Self.FItem.Draw(ACanvas, Self.FHover, Self.FPressed, False);
-      if Self.FFlash.Value > 0 then
-        ACanvas.StrokeRect(0.5, 0.5, ACanvas.Width - 1, ACanvas.Height - 1, Fade(Self.FTheme.Accent, Self.FFlash.Value), 1.5, 4);
+      if (Self.FItem.Value = '') and (Self.FPlaceholder <> '') then
+        ACanvas.DrawText(Self.FPlaceholder, 10, 0, W - 34, H, Self.FTheme.SecondaryText, 12, 'start', 'center');
+      var Marker: LongInteger := Self.FMarkerColor;
+      if Marker mod 256 > 0 then ACanvas.FillRect(1, 6, 3, H - 12, Self.FMarkerColor, 1.5);
+      if Self.FUnderline then ACanvas.FillRect(2, H - 2, W - 4, 2, PickColor(Self.FUnderlineColor, Self.FTheme.Accent), 1);
+      if not Self.FHideFlash and (Self.FFlash.Value > 0) then
+        ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1,
+          Fade(PickColor(Self.FFlashColor, Self.FTheme.Accent), Self.FFlash.Value), 1.5, Self.FRounding);
     end;
 
     public method AnimationFrame();
@@ -660,8 +1178,9 @@ type of
     end;
   end;
 
-  Pages = component(CustomControl, Designable, ElementProps, EventSource)
+  Pages = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -696,9 +1215,14 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FHeaderHeight, FTabSpacing, FTabPadding, FIndicatorSize, FIndicatorWidth, FRounding: Double;
+    private var FTabAlign, FTabStyle: String;
+    private var FHeaderColor, FBodyColor, FActiveColor, FInactiveColor, FIndicatorColor: Color;
+    private var FHideSeparator, FUppercase: Boolean;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -708,6 +1232,14 @@ type of
       Self.FIndex := -1;
       Self.FHover := -1;
       Self.FFont.Size := 13;
+      Self.FHeaderHeight := 40;
+      Self.FTabAlign := 'start';
+      Self.FTabStyle := 'line';
+      Self.FTabSpacing := 2;
+      Self.FTabPadding := 14;
+      Self.FIndicatorSize := 3;
+      Self.FIndicatorWidth := 18;
+      Self.FRounding := 5;
       Self.FLineL.Duration := 260;
       Self.FLineR.Duration := 260;
       Self.FHoverT.Duration := 140;
@@ -717,12 +1249,92 @@ type of
       Self.Root.AddChild(Self.FHeader);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
-    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Active page', 'pl': 'Aktywna strona'],
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Active page', 'pl': 'Aktywna karta'],
       Description := #['default': 'en', 'en': 'Sets the active page setting.', 'pl': 'Ustawia opcję „Aktywna strona”.'])
     property PageIndex: Integer get Self.FIndex set Self.SetPageIndex(value);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Header height', 'pl': 'Wysokość nagłówka'], Order := 70,
+      Description := #['default': 'en', 'en': 'Height of the strip with the tabs.', 'pl': 'Wysokość paska z kartami.'])
+    property HeaderHeight: Double get Self.FHeaderHeight set begin Self.FHeaderHeight := value; Self.FHeader.Update(#['Height': value]); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab alignment', 'pl': 'Wyrównanie kart'], Order := 71,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Where the tabs stand in the header.', 'pl': 'Położenie kart w nagłówku.'])
+    property TabAlign: String get Self.FTabAlign set begin Self.FTabAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab style', 'pl': 'Styl kart'], Order := 72,
+      Editor := 'list', Options := 'line|pill',
+      Description := #['default': 'en', 'en': 'Underlined or filled tabs.', 'pl': 'Karty podkreślone albo wypełnione.'])
+    property TabStyle: String get Self.FTabStyle set begin Self.FTabStyle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab spacing', 'pl': 'Odstęp kart'], Order := 73,
+      Description := #['default': 'en', 'en': 'Space between tabs.', 'pl': 'Odstęp między kartami.'])
+    property TabSpacing: Double get Self.FTabSpacing set begin Self.FTabSpacing := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab padding', 'pl': 'Margines karty'], Order := 74,
+      Description := #['default': 'en', 'en': 'Space on both sides of a title.', 'pl': 'Odstęp po obu stronach tytułu.'])
+    property TabPadding: Double get Self.FTabPadding set begin Self.FTabPadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Header color', 'pl': 'Kolor nagłówka'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property HeaderColor: Color get Self.FHeaderColor set begin Self.FHeaderColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Body color', 'pl': 'Kolor treści'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property BodyColor: Color get Self.FBodyColor set begin Self.FBodyColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Active tab text', 'pl': 'Kolor aktywnej karty'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property ActiveColor: Color get Self.FActiveColor set begin Self.FActiveColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Inactive tab text', 'pl': 'Kolor pozostałych kart'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property InactiveColor: Color get Self.FInactiveColor set begin Self.FInactiveColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indicator color', 'pl': 'Kolor wskaźnika'], Order := 79,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Line or pill of the active tab.', 'pl': 'Linia albo tło aktywnej karty.'])
+    property IndicatorColor: Color get Self.FIndicatorColor set begin Self.FIndicatorColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indicator thickness', 'pl': 'Grubość wskaźnika'], Order := 80,
+      Description := #['default': 'en', 'en': 'Thickness of the line.', 'pl': 'Grubość linii.'])
+    property IndicatorSize: Double get Self.FIndicatorSize set begin Self.FIndicatorSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Indicator width', 'pl': 'Szerokość wskaźnika'], Order := 81,
+      Description := #['default': 'en', 'en': 'Zero means as wide as the tab.', 'pl': 'Zero oznacza szerokość karty.'])
+    property IndicatorWidth: Double get Self.FIndicatorWidth set begin Self.FIndicatorWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie kart'], Order := 82,
+      Description := #['default': 'en', 'en': 'Radius of hover and pill corners.', 'pl': 'Promień rogów podświetlenia i tła.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide separator', 'pl': 'Ukryj linię nagłówka'], Order := 83,
+      Description := #['default': 'en', 'en': 'No line under the header.', 'pl': 'Bez linii pod nagłówkiem.'])
+    property HideSeparator: Boolean get Self.FHideSeparator set begin Self.FHideSeparator := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase', 'pl': 'Wielkie litery'], Order := 84,
+      Description := #['default': 'en', 'en': 'Titles in capital letters.', 'pl': 'Tytuły wielkimi literami.'])
+    property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
@@ -744,14 +1356,15 @@ type of
       Self.FPanels[AIndex].Update(#['Display': 'flex']);
       Self.MoveLine();
       Self.Invalidate();
-      if Self.OnChange then Self.OnChange();
+      if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
     end;
 
     private method MoveLine();
       if (Self.FIndex < 0) or (Self.FIndex >= Self.FTabLefts.Size()) then exit;
       var Center := (Self.FTabLefts[Self.FIndex] + Self.FTabRights[Self.FIndex]) / 2;
-      var Going := Self.FLineL.Go(Center - 9);
-      if Self.FLineR.Go(Center + 9) then Going := True;
+      var Half := Self.LineHalf(Self.FIndex);
+      var Going := Self.FLineL.Go(Center - Half);
+      if Self.FLineR.Go(Center + Half) then Going := True;
       if Going then Self.Root.RequestAnimationFrame();
     end;
 
@@ -763,40 +1376,67 @@ type of
       if Active then Self.Root.RequestAnimationFrame();
     end;
 
+    private method LineHalf(AIndex: Integer): Double;
+      Result := Self.FIndicatorWidth / 2;
+      if (Self.FIndicatorWidth <= 0) or (Self.FTabStyle = 'pill') then
+        Result := (Self.FTabRights[AIndex] - Self.FTabLefts[AIndex]) / 2;
+    end;
+
     public method Paint(ACanvas: Canvas);
       var W := ACanvas.Width;
-      ACanvas.FillRect(0, 0, W, ACanvas.Height, Self.FTheme.Background);
-      ACanvas.DrawLine(0, 39.5, W, 39.5, Self.FTheme.Separator, 1);
+      var Head := Self.FHeaderHeight;
+      ACanvas.FillRect(0, 0, W, ACanvas.Height, PickColor(Self.FBodyColor, Self.FTheme.Background));
+      var Band: LongInteger := Self.FHeaderColor;
+      if Band mod 256 > 0 then ACanvas.FillRect(0, 0, W, Head, Self.FHeaderColor);
+      if not Self.FHideSeparator then ACanvas.DrawLine(0, Head - 0.5, W, Head - 0.5, Self.FTheme.Separator, 1);
       var First := Self.FTabLefts.Size() = 0;
       Self.FTabLefts.Clear();
       Self.FTabRights.Clear();
+      var Titles: array of String := [];
+      var Widths: array of Double := [];
+      var Total := 0.0;
+      for var Title in Self.FTitles do begin
+        var Text := Title;
+        if Self.FUppercase then Text := Upper(Text);
+        var TabW := ACanvas.MeasureTextSize(Text, Self.FFont)[0] + Self.FTabPadding * 2;
+        Titles.Add(Text);
+        Widths.Add(TabW);
+        Total := Total + TabW + Self.FTabSpacing;
+      end;
       var X := 8.0;
-      var I := 0;
-      while I < Self.FTitles.Size() do begin
-        var Size := ACanvas.MeasureTextSize(Self.FTitles[I], Self.FFont);
-        var TabW := Size[0] + 28;
+      if Self.FTabAlign = 'center' then X := (W - Total) / 2;
+      if Self.FTabAlign = 'end' then X := W - Total - 8;
+      for var I := 0..Titles.Size() - 1 do begin
+        var TabW := Widths[I];
         Self.FTabLefts.Add(X);
         Self.FTabRights.Add(X + TabW);
-        if I = Self.FHover then
-          ACanvas.FillRect(X, 5, TabW, 30, Fade(Self.FTheme.Hover, Self.FHoverT.Value), 5);
-        var Ink := Self.FTheme.SecondaryText;
-        if I = Self.FIndex then Ink := Self.FTheme.Text;
-        ACanvas.DrawText(Self.FTitles[I], X, 5, TabW, 28, Ink, 13, 'center', 'center', Self.FFont);
-        X += TabW + 2;
-        I += 1;
+        X := X + TabW + Self.FTabSpacing;
       end;
-      if First and (Self.FIndex >= 0) then begin
+      if (First or (Self.FIndex >= 0) and not Self.FLineL.Running) and (Self.FIndex >= 0) then begin
         var Center := (Self.FTabLefts[Self.FIndex] + Self.FTabRights[Self.FIndex]) / 2;
-        Self.FLineL.Jump(Center - 9);
-        Self.FLineR.Jump(Center + 9);
+        Self.FLineL.Jump(Center - Self.LineHalf(Self.FIndex));
+        Self.FLineR.Jump(Center + Self.LineHalf(Self.FIndex));
       end;
-      if Self.FIndex >= 0 then
-        ACanvas.FillRect(Self.FLineL.Value, 33, Self.FLineR.Value - Self.FLineL.Value, 3, Self.FTheme.Accent, 1.5);
+      var Mark := PickColor(Self.FIndicatorColor, Self.FTheme.Accent);
+      if (Self.FIndex >= 0) and (Self.FTabStyle = 'pill') then
+        ACanvas.FillRect(Self.FLineL.Value, 5, Self.FLineR.Value - Self.FLineL.Value, Head - 10, Fade(Mark, 0.18), Self.FRounding);
+      for var I := 0..Titles.Size() - 1 do begin
+        var Left := Self.FTabLefts[I];
+        var TabW := Widths[I];
+        if (I = Self.FHover) and (I <> Self.FIndex) then
+          ACanvas.FillRect(Left, 5, TabW, Head - 10, Fade(Self.FTheme.Hover, Self.FHoverT.Value), Self.FRounding);
+        var Ink := PickColor(Self.FInactiveColor, Self.FTheme.SecondaryText);
+        if I = Self.FIndex then Ink := PickColor(Self.FActiveColor, Self.FTheme.Text);
+        ACanvas.DrawText(Titles[I], Left, 5, TabW, Head - 12, Ink, Self.FFont.Size, 'center', 'center', Self.FFont);
+      end;
+      if (Self.FIndex >= 0) and (Self.FTabStyle <> 'pill') then
+        ACanvas.FillRect(Self.FLineL.Value, Head - 4 - Self.FIndicatorSize, Self.FLineR.Value - Self.FLineL.Value,
+          Self.FIndicatorSize, Mark, Self.FIndicatorSize / 2);
     end;
 
     private method TabAt((X, Y): Integer): Integer;
       Result := -1;
-      if (Y < 0) or (Y >= 40) then exit;
+      if (Y < 0) or (Y >= Self.FHeaderHeight) then exit;
       var I := 0;
       while I < Self.FTabLefts.Size() do begin
         if (X >= Self.FTabLefts[I]) and (X < Self.FTabRights[I]) then exit I;
@@ -826,8 +1466,9 @@ type of
   end;
 
 
-  Container = component(CustomControl, Designable, ElementProps, EventSource, LayoutHost)
+  Container = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -848,6 +1489,11 @@ type of
     private var FTheme: RibbonTheme;
     private var FFont: Font;
 
+    private var FRounding, FFrameWidth, FCaptionHeight, FStripeSize: Double;
+    private var FFrameColor, FCaptionColor, FCaptionBand, FStripeColor: Color;
+    private var FCaptionAlign, FCaptionPosition, FStripe, FWatermark: String;
+    private var FCaptionLine, FElevated: Boolean;
+
     constructor();
       Self.FTheme := SharedTheme();
       RegisterThemed(^function();
@@ -859,11 +1505,19 @@ type of
       Self.FColumns := 2;
       Self.FBorder := True;
       Self.FBackground := $00000000;
-      Self.FFont.Size := 12;
+      Self.FFont.Size := 11;
       Self.FFont.Weight := 600;
+      Self.FRounding := 6;
+      Self.FFrameWidth := 1;
+      Self.FCaptionAlign := 'start';
+      Self.FCaptionPosition := 'top';
+      Self.FCaptionHeight := 20;
+      Self.FStripe := 'none';
+      Self.FStripeSize := 3;
       Self.Root.Update(#['Width': 220, 'Height': 140, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -887,7 +1541,7 @@ type of
       Description := #['default': 'en', 'en': 'Caption displayed by the control.', 'pl': 'Napis wyświetlany przez kontrolkę.'])
     property Caption: String get Self.FCaption set begin Self.FCaption := value; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Child layout', 'pl': 'Układ dzieci'], Editor := 'list',
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Child layout', 'pl': 'Układ elementów podrzędnych'], Editor := 'list',
       Options := 'absolute|column|row|grid|wrap|center', Order := 30,
       Description := #['default': 'en', 'en': 'How child controls are arranged inside this control.', 'pl': 'Sposób rozmieszczenia kontrolek wewnątrz tej kontrolki.'])
     property Layout: String get Self.FLayout set begin Self.FLayout := value; Self.ApplyLayout(); end;
@@ -907,13 +1561,88 @@ type of
       Self.ApplyLayout();
     end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż ramkę'],
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'],
       Description := #['default': 'en', 'en': 'Draws a border around the control.', 'pl': 'Rysuje obramowanie wokół kontrolki.'])
     property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Editor := 'color',
       Description := #['default': 'en', 'en': 'Fill color behind the content.', 'pl': 'Kolor wypełnienia pod zawartością.'])
     property Background: Color get Self.FBackground set begin Self.FBackground := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rounding', 'pl': 'Zaokrąglenie kontenera'], Order := 70,
+      Description := #['default': 'en', 'en': 'Radius of the corners.', 'pl': 'Promień rogów.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki kontenera'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki kontenera'], Order := 72,
+      Description := #['default': 'en', 'en': 'Thickness of the frame.', 'pl': 'Grubość ramki.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption color', 'pl': 'Kolor tytułu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaptionColor: Color get Self.FCaptionColor set begin Self.FCaptionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption alignment', 'pl': 'Wyrównanie tytułu'], Order := 74,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Alignment of the caption.', 'pl': 'Wyrównanie tytułu.'])
+    property CaptionAlign: String get Self.FCaptionAlign set begin Self.FCaptionAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption position', 'pl': 'Położenie tytułu'], Order := 75,
+      Editor := 'list', Options := 'top|bottom',
+      Description := #['default': 'en', 'en': 'At the top or the bottom.', 'pl': 'U góry albo na dole.'])
+    property CaptionPosition: String get Self.FCaptionPosition set begin Self.FCaptionPosition := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption height', 'pl': 'Wysokość tytułu'], Order := 76,
+      Description := #['default': 'en', 'en': 'Height of the caption strip.', 'pl': 'Wysokość paska tytułu.'])
+    property CaptionHeight: Double get Self.FCaptionHeight set begin Self.FCaptionHeight := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption background', 'pl': 'Tło tytułu'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means none.', 'pl': 'Przezroczysty oznacza brak.'])
+    property CaptionBand: Color get Self.FCaptionBand set begin Self.FCaptionBand := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption line', 'pl': 'Linia pod tytułem'], Order := 78,
+      Description := #['default': 'en', 'en': 'Separates the caption from the content.', 'pl': 'Oddziela tytuł od zawartości.'])
+    property CaptionLine: Boolean get Self.FCaptionLine set begin Self.FCaptionLine := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Accent stripe', 'pl': 'Pasek akcentu'], Order := 79,
+      Editor := 'list', Options := 'none|left|top|right|bottom',
+      Description := #['default': 'en', 'en': 'Side that carries a colored stripe.', 'pl': 'Krawędź z kolorowym paskiem.'])
+    property Stripe: String get Self.FStripe set begin Self.FStripe := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Stripe color', 'pl': 'Kolor paska'], Order := 80,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the accent color.', 'pl': 'Przezroczysty oznacza kolor akcentu.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Stripe thickness', 'pl': 'Grubość paska'], Order := 81,
+      Description := #['default': 'en', 'en': 'Thickness of the stripe.', 'pl': 'Grubość paska.'])
+    property StripeSize: Double get Self.FStripeSize set begin Self.FStripeSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Elevated', 'pl': 'Uniesiony'], Order := 82,
+      Description := #['default': 'en', 'en': 'Casts a soft shadow inside its bounds.', 'pl': 'Rzuca delikatny cień w swoich granicach.'])
+    property Elevated: Boolean get Self.FElevated set begin Self.FElevated := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Watermark', 'pl': 'Znak wodny'], Order := 83,
+      Description := #['default': 'en', 'en': 'Faint text in the middle.', 'pl': 'Blady tekst na środku.'])
+    property Watermark: String get Self.FWatermark set begin Self.FWatermark := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
     property Controls: array of auto get Self.FKids;
@@ -922,10 +1651,36 @@ type of
       var W := ACanvas.Width;
       var H := ACanvas.Height;
       var Back: LongInteger := Self.FBackground;
-      if Back mod 256 > 0 then ACanvas.FillRect(0, 0, W, H, Self.FBackground, 6);
-      if Self.FBorder then ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.SurfaceBorder, 1, 6);
+      var Edge := 0.0;
+      if Self.FElevated then begin
+        Edge := 4.0;
+        ACanvas.SetShadow($00000035, 8, 0, 2);
+        ACanvas.FillRect(Edge, Edge, W - Edge * 2, H - Edge * 2, PickColor(Self.FBackground, Self.FTheme.Surface), Self.FRounding);
+        ACanvas.ClearShadow();
+      end else if Back mod 256 > 0 then ACanvas.FillRect(0, 0, W, H, Self.FBackground, Self.FRounding);
+      var Top := Edge + 2;
+      if Self.FCaptionPosition = 'bottom' then Top := H - Edge - Self.FCaptionHeight - 2;
+      var Band: LongInteger := Self.FCaptionBand;
+      if Band mod 256 > 0 then ACanvas.FillRect(Edge + 1, Top - 1, W - Edge * 2 - 2, Self.FCaptionHeight + 2, Self.FCaptionBand, Self.FRounding);
+      if Self.FCaptionLine then begin
+        var LineY := Top + Self.FCaptionHeight + 1.5;
+        if Self.FCaptionPosition = 'bottom' then LineY := Top - 1.5;
+        ACanvas.FillRect(Edge + 1, LineY, W - Edge * 2 - 2, 1, Self.FTheme.SurfaceBorder);
+      end;
+      if Self.FBorder and (Self.FFrameWidth > 0) then
+        ACanvas.StrokeRect(Edge + 0.5, Edge + 0.5, W - Edge * 2 - 1, H - Edge * 2 - 1,
+          PickColor(Self.FFrameColor, Self.FTheme.SurfaceBorder), Self.FFrameWidth, Self.FRounding);
+      var Mark := PickColor(Self.FStripeColor, Self.FTheme.Accent);
+      var Thick := Self.FStripeSize;
+      if Self.FStripe = 'left' then ACanvas.FillRect(Edge, Edge + 4, Thick, H - Edge * 2 - 8, Mark, Thick / 2)
+      else if Self.FStripe = 'right' then ACanvas.FillRect(W - Edge - Thick, Edge + 4, Thick, H - Edge * 2 - 8, Mark, Thick / 2)
+      else if Self.FStripe = 'top' then ACanvas.FillRect(Edge + 4, Edge, W - Edge * 2 - 8, Thick, Mark, Thick / 2)
+      else if Self.FStripe = 'bottom' then ACanvas.FillRect(Edge + 4, H - Edge - Thick, W - Edge * 2 - 8, Thick, Mark, Thick / 2);
+      if Self.FWatermark <> '' then
+        ACanvas.DrawText(Self.FWatermark, 0, 0, W, H, Fade(Self.FTheme.SecondaryText, 0.5), 16, 'center', 'center', Self.FFont);
       if Self.FCaption <> '' then
-        ACanvas.DrawText(Self.FCaption, 10, 2, W - 20, 20, Self.FTheme.SecondaryText, 11, 'start', 'center', Self.FFont);
+        ACanvas.DrawText(Self.FCaption, Edge + 10, Top, W - Edge * 2 - 20, Self.FCaptionHeight,
+          PickColor(Self.FCaptionColor, Self.FTheme.SecondaryText), Self.FFont.Size, Self.FCaptionAlign, 'center', Self.FFont);
     end;
   end;
 

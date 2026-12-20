@@ -579,7 +579,8 @@ type
     FRoot: TTopazXHostCallback;
     FOnExecute, FOnUpdate: TTopazXHostCallback;
     FOnExecuteObject, FOnUpdateObject: TTopazXObject;
-    FBusy: Boolean;
+    FBusy, FNotifying: Boolean;
+    FObservers: array of TTopazXHostCallback;
   public
     Text, Shortcut: UnicodeString;
     Enabled, Visible, Checked: Boolean;
@@ -591,6 +592,8 @@ type
 
     procedure EnsureRooted;
     procedure SetHandler(AUpdate: Boolean; AFunction: TTopazXObject);
+    procedure Observe(AFunction: TTopazXObject);
+    procedure Notify;
     procedure Apply;
     procedure Bind(AElement: PTopazUIElement);
     procedure Unbind(AElement: PTopazUIElement);
@@ -1975,8 +1978,12 @@ begin
 
     TTopazXTypeMap(Details.Typ).SetObjectItems(Details, Items);
 
-    if Cb.Call([Cb.Sender, Details], Handled) then
+    if Cb.Call([Cb.Sender, Details], Handled) then begin
       Result := Handled;
+      if (AEvent^.&Type = uieCloseQuery) and Cb.HasReturnBoolean and
+        Assigned(AEvent^.Result) then
+        PBoolean(AEvent^.Result)^ := Handled;
+    end;
 
     if (AEvent^.&Type = uieNativeMessage) and (Details.TypData is TTopazXTypeMapData) then begin
       Map := TTopazXTypeMapData(Details.TypData);
@@ -3534,9 +3541,26 @@ begin
   if Image = nil then
     raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
-  Canvas^.DrawImage(Image.Handle,
+  Image.DrawOn(Canvas,
     TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)),
     AD(AArguments, 6));
+end;
+
+function Canvas_DrawGrayImage(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Canvas: PGUICanvas;
+  Image: TTopazUIGraphic;
+begin
+  Result := CvOf(AArguments, Canvas);
+  Image := GUIImageOf(AArguments[1]);
+
+  if Image = nil then
+    raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
+
+  Image.DrawOn(Canvas,
+    TTopazUIRect.Bounds(AD(AArguments, 2), AD(AArguments, 3), AD(AArguments, 4), AD(AArguments, 5)),
+    AD(AArguments, 6), True);
 end;
 
 function Canvas_GetWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -3606,6 +3630,10 @@ begin
   NativeMethod(Self, 'INTERSECTSDIRTY', @Canvas_IntersectsDirty,
     VM.BasicTypeByKind(okBoolean), ['X', 'Y', 'W', 'H'], [D, D, D, D]);
   NativeMethod(Self, 'DRAWIMAGE', @Canvas_DrawImage, nil,
+    ['IMAGE', 'X', 'Y', 'WIDTH', 'HEIGHT', 'OPACITY'],
+    [TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]), D, D, D, D, D]);
+
+  NativeMethod(Self, 'DRAWGRAYIMAGE', @Canvas_DrawGrayImage, nil,
     ['IMAGE', 'X', 'Y', 'WIDTH', 'HEIGHT', 'OPACITY'],
     [TTopazXType(VM.Modules[TopazGUIHashModule].Types[Hash('GRAPHIC')]), D, D, D, D, D]);
 
@@ -3750,7 +3778,9 @@ begin
     'name', 'enabled', 'focusable', 'custompaint', 'checked', 'password',
     'value', 'min', 'max', 'step', 'placeholder', 'group', 'scrollbarcolor',
     'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color',
-    'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata', 'hittransparent':
+    'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata', 'hittransparent',
+    'hint', 'textalign', 'charcase', 'imageposition', 'readonly', 'digitsonly', 'icononly', 'indeterminate', 'vertical', 'inverted', 'snaptoticks', 'textonleft', 'showgrid', 'hideheader', 'wrapvalue', 'maxlength', 'tickcount', 'rowheight', 'decimals',
+    'linestyle', 'imagefit', 'ontext', 'offtext', 'roundedends', 'squareshape', 'edgetop', 'edgeright', 'edgebottom', 'edgeleft', 'innerframewidth', 'innerframeinset', 'dashlength', 'gaplength', 'insetstart', 'insetend', 'trackwidth', 'trackheight', 'edgecolor', 'innerframecolor', 'oncolor', 'offcolor', 'thumbcolor', 'offthumbcolor', 'trackframecolor', 'verticalalign', 'ellipsis', 'outlinecolor', 'outlinesize', 'underline', 'strikethrough', 'horizontalalign':
       Result := True;
   else
     Result := False;
@@ -4112,6 +4142,381 @@ begin
           AEl^.Properties.Draggable := B;
         'hittransparent': if ObjBool(AVM, Obj, B) then
           AEl^.Properties.HitTransparent := B;
+        'colorscheme': if ObjStr(AVM, Obj, S) then begin
+          case S of
+            'light': AEl^.Properties.ColorScheme := 1;
+            'dark': AEl^.Properties.ColorScheme := 2;
+          else
+            AEl^.Properties.ColorScheme := 0;
+          end;
+          NeedUpdate := True;
+        end;
+        'hint': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.Hint := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'textalign': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.TextAlign := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'charcase': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.CharCase := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'imageposition': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.ImagePosition := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'readonly': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.ReadOnly := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'digitsonly': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.DigitsOnly := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'icononly': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.IconOnly := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'indeterminate': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.Indeterminate := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'vertical': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.Vertical := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'inverted': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.Inverted := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'snaptoticks': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.SnapToTicks := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'textonleft': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.TextOnLeft := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'showgrid': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.ShowGrid := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'hideheader': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.HideHeader := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'wrapvalue': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.WrapValue := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'maxlength': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.MaxLength := Round(Math.Max(-1, Math.Min(100000, D)));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'tickcount': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.TickCount := Round(Math.Max(-1, Math.Min(100000, D)));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'rowheight': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.RowHeight := Round(Math.Max(-1, Math.Min(100000, D)));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'decimals': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.Decimals := Round(Math.Max(-1, Math.Min(100000, D)));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'fontfamily': if ObjStr(AVM, Obj, S) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            AEl^.Properties.Text.Parts[J].Font.Name := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+          NeedLayout := True;
+        end;
+        'bold': if ObjBool(AVM, Obj, B) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            if B then
+              AEl^.Properties.Text.Parts[J].Font.Weight := 700
+            else
+              AEl^.Properties.Text.Parts[J].Font.Weight := 400;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+          NeedLayout := True;
+        end;
+        'italic': if ObjBool(AVM, Obj, B) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            if B then
+              AEl^.Properties.Text.Parts[J].Font.Style := fsItalic
+            else
+              AEl^.Properties.Text.Parts[J].Font.Style := fsNormal;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+          NeedLayout := True;
+        end;
+        'linestyle': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.LineStyle := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'imagefit': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.ImageFit := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'ontext': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.OnText := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'offtext': if ObjStr(AVM, Obj, S) then begin
+          AEl^.Properties.Options.OffText := S;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'roundedends': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.RoundedEnds := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'squareshape': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.SquareShape := B;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'edgetop': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.EdgeTop := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'edgeright': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.EdgeRight := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'edgebottom': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.EdgeBottom := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'edgeleft': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.EdgeLeft := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'innerframewidth': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.InnerFrameWidth := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'innerframeinset': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.InnerFrameInset := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'dashlength': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.DashLength := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'gaplength': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.GapLength := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'insetstart': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.InsetStart := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'insetend': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.InsetEnd := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'trackwidth': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.TrackWidth := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'trackheight': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          AEl^.Properties.Options.TrackHeight := Math.Max(0, Math.Min(10000, D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'edgecolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.EdgeColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'innerframecolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.InnerFrameColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'oncolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.OnColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'offcolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.OffColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'thumbcolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.ThumbColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'offthumbcolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.OffThumbColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'trackframecolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          AEl^.Properties.Options.TrackFrameColor := TTopazUIColor(Round(D));
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'verticalalign': if ObjStr(AVM, Obj, S) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              if S = 'center' then
+                VerticalPosition := tpCenter
+              else if S = 'bottom' then
+                VerticalPosition := tpEnd
+              else
+                VerticalPosition := tpStart;
+            end;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'wordwrap': if ObjBool(AVM, Obj, B) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              if B then
+                Wrap := twStable
+              else
+                Wrap := twNone;
+            end;
+          NeedLayout := True;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'ellipsis': if ObjBool(AVM, Obj, B) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              if B then
+                Overflow := #$2026
+              else
+                Overflow := '';
+            end;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'letterspacing': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              LetterSpacing := Math.Max(-20, Math.Min(100, D));
+            end;
+          NeedLayout := True;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'lineheight': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              LineHeight := Math.Max(0, Math.Min(1000, D));
+            end;
+          NeedLayout := True;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'outlinecolor': if ObjDbl(AVM, Obj, D) and (D >= 0) and (D <= High(LongWord)) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              Outline.Color := TTopazUIColor(Round(D));
+            end;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'outlinesize': if ObjDbl(AVM, Obj, D) and not IsNan(D) and not IsInfinite(D) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              Outline.Size := Math.Max(0, Math.Min(20, D));
+            end;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'underline': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.Underline := B;
+          TopazUIApplyDecorations(AEl);
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'strikethrough': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.Options.Strikethrough := B;
+          TopazUIApplyDecorations(AEl);
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
+        'horizontalalign': if ObjStr(AVM, Obj, S) then begin
+          if Length(AEl^.Properties.Text.Parts) = 0 then
+            AEl^.SetText('');
+          for J := 0 to High(AEl^.Properties.Text.Parts) do
+            with AEl^.Properties.Text.Parts[J] do begin
+              if S = 'center' then
+                HorizontalPosition := tpCenter
+              else if S = 'right' then
+                HorizontalPosition := tpEnd
+              else if S = 'justify' then
+                HorizontalPosition := tpJustify
+              else
+                HorizontalPosition := tpStart;
+            end;
+          AEl^.Properties.Options.Active := True;
+          NeedUpdate := True;
+        end;
         'dragdata': if ObjStr(AVM, Obj, S) then
           AEl^.Properties.DragData := S;
         'cursor':
@@ -4203,8 +4608,10 @@ begin
           SetScrollbarColors(AVM, Scrollbar, Obj);
           NeedUpdate := True;
         end;
-        'nativeborder': if ObjBool(AVM, Obj, B) then
+        'nativeborder': if ObjBool(AVM, Obj, B) then begin
           AEl^.Properties.NativeBorder := B;
+          NeedUpdate := True;
+        end;
         'image': if ObjStr(AVM, Obj, S) then begin
           NewImage := nil;
           if S <> '' then
@@ -4345,6 +4752,14 @@ begin
           Shape.BorderWidth := D;
         'radius': if ObjDbl(AVM, Obj, D) then
           Shape.Radius := D;
+        'shadowcolor': if ObjDbl(AVM, Obj, D) then
+          ShadowColor := TTopazUIColor(Round(D));
+        'shadowblur': if ObjDbl(AVM, Obj, D) then
+          ShadowBlur := D;
+        'shadowx': if ObjDbl(AVM, Obj, D) then
+          ShadowX := D;
+        'shadowy': if ObjDbl(AVM, Obj, D) then
+          ShadowY := D;
         'gradient':
           if ObjStr(AVM, Obj, S) then begin
             SplitWords(S, Words);
@@ -4364,6 +4779,30 @@ begin
             AEl^.Base.Box.Margins := Part
           else if ObjDbl(AVM, Obj, D) then
             AEl^.Base.Box.Margins := TTopazUIBoxPart.Create(Round(D));
+        'paddingleft':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Padding.Left := Round(D);
+        'marginleft':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Margins.Left := Round(D);
+        'paddingtop':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Padding.Top := Round(D);
+        'margintop':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Margins.Top := Round(D);
+        'paddingright':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Padding.Right := Round(D);
+        'marginright':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Margins.Right := Round(D);
+        'paddingbottom':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Padding.Bottom := Round(D);
+        'marginbottom':
+          if ObjDbl(AVM, Obj, D) then
+            AEl^.Base.Box.Margins.Bottom := Round(D);
         'color':
           if ObjDbl(AVM, Obj, D) then begin
             HasTextColor := True;
@@ -4387,6 +4826,9 @@ begin
     if HasFontSize then
       AEl^.Properties.Text.Parts[J].Font.Size := FontSize;
   end;
+
+  if (AEl^.Properties.Control = ckSwitch) and AEl^.Properties.Options.Active then
+    TopazUIForceDrawn(AEl);
 
   if NeedLayout then
     ElWindowLayout(AEl);
@@ -4794,12 +5236,77 @@ begin
         AResult := TTopazXObject(NewDouble(AVM, Style.Shape.BorderWidth));
       'radius':
         AResult := TTopazXObject(NewDouble(AVM, Style.Shape.Radius));
+      'shadowcolor':
+        AResult := TTopazXObject(NewInteger(AVM, Int64(Style.ShadowColor)));
+      'shadowblur':
+        AResult := TTopazXObject(NewDouble(AVM, Style.ShadowBlur));
+      'shadowx':
+        AResult := TTopazXObject(NewDouble(AVM, Style.ShadowX));
+      'shadowy':
+        AResult := TTopazXObject(NewDouble(AVM, Style.ShadowY));
+      'gradient':
+        if (Style.Shape.Fill.Kind = bkGradient) and (Style.Shape.Fill.StopCount >= 2) then
+          AResult := NewText(AVM, UnicodeString(FloatToStr(Style.Shape.Fill.Angle, DefaultFormatSettings)) + ' ' +
+            UnicodeString(IntToStr(Int64(Style.Shape.Fill.Gradient[0].Color))) + ' ' +
+            UnicodeString(IntToStr(Int64(Style.Shape.Fill.Gradient[Style.Shape.Fill.StopCount - 1].Color))))
+        else
+          AResult := NewText(AVM, '');
       'flexgrow':
         AResult := TTopazXObject(NewDouble(AVM, Style.FlexGrow));
       'flexshrink':
         AResult := TTopazXObject(NewDouble(AVM, Style.FlexShrink));
       'flexbasis':
         AResult := TTopazXObject(NewDouble(AVM, Style.FlexBasis.Value));
+      'paddingleft':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Left));
+      'marginleft':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Margins.Left));
+      'paddingtop':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Top));
+      'margintop':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Margins.Top));
+      'paddingright':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Right));
+      'marginright':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Margins.Right));
+      'paddingbottom':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Bottom));
+      'marginbottom':
+        AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Margins.Bottom));
+      'gap':
+        AResult := TTopazXObject(NewDouble(AVM, Style.RowGap));
+      'flexdirection':
+        case Style.FlexDirection of
+          fdRowReverse: AResult := NewText(AVM, 'row-reverse');
+          fdColumn: AResult := NewText(AVM, 'column');
+          fdColumnReverse: AResult := NewText(AVM, 'column-reverse');
+        else
+          AResult := NewText(AVM, 'row');
+        end;
+      'flexwrap':
+        if Style.FlexWrap = fwWrap then
+          AResult := NewText(AVM, 'wrap')
+        else
+          AResult := NewText(AVM, 'nowrap');
+      'justifycontent':
+        case Style.JustifyContent of
+          jcEnd: AResult := NewText(AVM, 'end');
+          jcCenter: AResult := NewText(AVM, 'center');
+          jcSpaceBetween: AResult := NewText(AVM, 'space-between');
+          jcSpaceAround: AResult := NewText(AVM, 'space-around');
+          jcSpaceEvenly: AResult := NewText(AVM, 'space-evenly');
+        else
+          AResult := NewText(AVM, 'start');
+        end;
+      'alignitems':
+        case Style.AlignItems of
+          alStart: AResult := NewText(AVM, 'start');
+          alEnd: AResult := NewText(AVM, 'end');
+          alCenter: AResult := NewText(AVM, 'center');
+          alStretch: AResult := NewText(AVM, 'stretch');
+        else
+          AResult := NewText(AVM, 'auto');
+        end;
       'padding':
         AResult := TTopazXObject(NewDouble(AVM, El^.Base.Box.Padding.Left));
       'overflow':
@@ -6801,6 +7308,8 @@ begin
 
   FOnExecute.Free;
   FOnUpdate.Free;
+  for I := 0 to High(FObservers) do
+    FObservers[I].Free;
   FRoot.Free;
 
   inherited Destroy;
@@ -6829,6 +7338,29 @@ begin
   end;
 end;
 
+procedure TTopazGUIAction.Observe(AFunction: TTopazXObject);
+begin
+  Insert(TTopazXHostCallback.Create(FVM, AFunction, Host), FObservers, Length(FObservers));
+  EnsureRooted;
+end;
+
+procedure TTopazGUIAction.Notify;
+var
+  I: SizeInt;
+  Handled: Boolean;
+begin
+  if FNotifying then
+    exit;
+
+  FNotifying := True;
+  try
+    for I := 0 to High(FObservers) do
+      FObservers[I].Call([Host], Handled);
+  finally
+    FNotifying := False;
+  end;
+end;
+
 procedure TTopazGUIAction.Apply;
 var
   I: SizeInt;
@@ -6850,6 +7382,8 @@ begin
 
     ElRefresh(El);
   end;
+
+  Notify;
 end;
 
 procedure TTopazGUIAction.Bind(AElement: PTopazUIElement);
@@ -6993,6 +7527,14 @@ begin
   ActionOf(AArguments[0]).Unbind(ElOf(AArguments[1]));
 end;
 
+function GUIAction_Observe(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  if Assigned(AArguments[1]) and (AArguments[1].Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then
+    ActionOf(AArguments[0]).Observe(AArguments[1]);
+end;
+
 function GUIAction_GetText(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -7133,6 +7675,7 @@ begin
     ['TEXT', 'EXECUTE', 'SHORTCUT'], [StrType, AutoType, StrType], 1, True);
   NativeMethod(Self, 'EXECUTE', @GUIAction_Execute, nil, [], []);
   NativeMethod(Self, 'UPDATE', @GUIAction_Update, nil, [], []);
+  NativeMethod(Self, 'OBSERVE', @GUIAction_Observe, nil, ['HANDLER'], [AutoType]);
   NativeMethod(Self, 'DETACH', @GUIAction_Detach, nil, ['ELEMENT'], [AutoType]);
 end;
 
@@ -7800,6 +8343,66 @@ function GUIWindow_Hide(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObject
 begin
   Result := True;
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Hide;
+end;
+
+function GUIWindow_BeginMove(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.BeginMove;
+end;
+
+function GUIWindow_Minimize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Minimize;
+end;
+
+function GUIWindow_ToggleZoom(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.ToggleZoom;
+end;
+
+function GUIWindow_SetTitlebarHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetTitlebarHeight(PInt64(AArguments[1].Data)^);
+end;
+
+function GUIWindow_SetTitlebarCaption(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetTitlebarCaption(
+    PBoolean(AArguments[1].Data)^, PInt64(AArguments[2].Data)^);
+end;
+
+function GUIWindow_TitlebarMetrics(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := NewText(AVM, PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.TitlebarMetrics(
+    PBoolean(AArguments[1].Data)^));
+end;
+
+function GUIWindow_IsZoomed(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(
+    PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.IsZoomed));
+end;
+
+function GUIWindow_IsActive(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(TTopazXVirtualMachine(AVM).CreateObjectBoolean(
+    PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.IsActive));
 end;
 
 function GUIWindow_ShowRelative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -8786,6 +9389,16 @@ begin
   Methods.AddMethod(Func);
 
   NativeMethod(Self, 'HIDE', @GUIWindow_Hide, nil, [], []);
+  NativeMethod(Self, 'BEGINMOVE', @GUIWindow_BeginMove, nil, [], []);
+  NativeMethod(Self, 'MINIMIZE', @GUIWindow_Minimize, nil, [], []);
+  NativeMethod(Self, 'TOGGLEZOOM', @GUIWindow_ToggleZoom, nil, [], []);
+  NativeMethod(Self, 'SETTITLEBARHEIGHT', @GUIWindow_SetTitlebarHeight, nil, ['HEIGHT'], [VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'SETTITLEBARCAPTION', @GUIWindow_SetTitlebarCaption, nil, ['SHOW', 'RIGHT'],
+    [VM.BasicTypeByKind(okBoolean), VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'TITLEBARMETRICS', @GUIWindow_TitlebarMetrics, VM.BasicTypeByKind(okUnicodeString),
+    ['COMPACT'], [VM.BasicTypeByKind(okBoolean)]);
+  NativeMethod(Self, 'ISZOOMED', @GUIWindow_IsZoomed, VM.BasicTypeByKind(okBoolean), [], []);
+  NativeMethod(Self, 'ISACTIVE', @GUIWindow_IsActive, VM.BasicTypeByKind(okBoolean), [], []);
   NativeMethod(Self, 'FADEIN', @GUIWindow_FadeIn, nil, ['DURATION'], [VM.BasicTypeByKind(okInt64)]);
   NativeMethod(Self, 'SETANIMATIONOPACITY', @GUIWindow_SetAnimationOpacity, nil,
     ['OPACITY'], [VM.BasicTypeByKind(okInt64)]);

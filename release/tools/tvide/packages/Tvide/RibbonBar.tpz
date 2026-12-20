@@ -1,0 +1,241 @@
+module RibbonBar;
+
+{** The ribbon: its Home and Design pages with the component palette. *}
+
+use Crystal.Ribbon(RibbonItem);
+use Tvide.Icons(HasCommandIcon, CommandIcon, ComponentIcon);
+use Tvide.Menus(BuildTopMenus, RetireMenus);
+use Tvide.QuickAccess(BuildQuickAccess);
+use Tvide.Prefs(T);
+use Tvide.Kinds(KindName, KindHint);
+use Tvide.ComponentLibrary(PackageKinds);
+use Tvide.Layout(R, Debugging, ShowArmed);
+use Tvide.Documents(DesignActive, Current);
+use Tvide.Commands(Bind, ClearBindings, RefreshActions, CommandById, Place);
+
+function Decorate(AItem: RibbonItem, ADef: auto, ASize: Integer);
+  Bind(AItem, ADef.Id);
+  AItem.OnClick := ADef.Action;
+  AItem.HintText := ADef.Caption();
+  if HasCommandIcon(ADef.Icon) then AItem.SetGraphic(CommandIcon(ADef.Icon, ASize));
+end;
+
+function Large(AGroup: auto, AIds: array of String);
+  for var Id in AIds do begin
+    var Def := CommandById(Id);
+    Decorate(AGroup.AddLargeButton(Def.Caption()), Def, 24);
+  end;
+end;
+
+function Small(AGroup: auto, AIds: array of String);
+  for var Id in AIds do begin
+    var Def := CommandById(Id);
+    Decorate(AGroup.AddButton(Def.Caption()), Def, 16);
+  end;
+end;
+
+{** Small buttons with their names beside the pictures, for pages with room for them. *}
+function Named(AGroup: auto, AIds: array of String);
+  for var Id in AIds do begin
+    var Def := CommandById(Id);
+    var Item := AGroup.AddButton(Def.Caption());
+    Decorate(Item, Def, 16);
+    Item.ShowCaption := True;
+  end;
+end;
+
+// How a palette gallery shows its components.
+const PALETTE_TILES := 0;    // large pictures with their names under them, like the styles of a word processor
+const PALETTE_LIST := 1;     // small pictures beside their names
+const PALETTE_ICONS := 2;    // small pictures only; the name shows on hover
+
+var PaletteGalleries: array of auto := [];
+var PaletteKinds: array of auto := [];
+var PointerButton: array of auto := [];
+
+{** Shows on the ribbon what a click on the window will do: select, or place a component. *}
+function MarkArmed();
+  var Armed := '';
+  if DesignActive() then Armed := Current().Designer.Armed();
+  for var Button in PointerButton do Button.Checked := DesignActive() and (Armed = '');
+  var I := 0;
+  while I < PaletteGalleries.Size() do begin
+    var Chosen := -1;
+    var K := 0;
+    for var Kind in PaletteKinds[I] do begin
+      if Kind = Armed then Chosen := K;
+      K += 1;
+    end;
+    PaletteGalleries[I].SelectedIndex := Chosen;
+    PaletteGalleries[I].GallerySelectable := True;
+    I += 1;
+  end;
+  R.Invalidate();
+end;
+
+{** A palette gallery: AKinds are placed, ACaptions name them. *}
+function Palette(APage: auto, ATitle: String, AKinds: array of String, (AStyle, AColumns): Integer);
+  var Group := APage.AddGroup(ATitle);
+  var Gallery := Group.Add(RibbonItem.NewGallery(ATitle));
+  var ACaptions: array of String := [];
+  for var Kind in AKinds do ACaptions.Add(KindName(Kind));
+  Gallery.Options := ACaptions;
+  // Every choice has a hint: pictures have no text of their own and long names get cut.
+  var Tips: array of String := [];
+  for var Kind in AKinds do Tips.Add(KindHint(Kind));
+  Gallery.GalleryTips := Tips;
+  var CellWidth := 58;
+  var CellHeight := 60;
+  var Rows := 1;
+  if AStyle = PALETTE_LIST then begin
+    CellWidth := 104;
+    CellHeight := 22;
+    Rows := 3;
+  end else if AStyle = PALETTE_ICONS then begin
+    CellWidth := 28;
+    CellHeight := 22;
+    Rows := 3;
+  end;
+  Gallery.GalleryCellWidth := CellWidth;
+  Gallery.GalleryCellHeight := CellHeight;
+  Gallery.GalleryRows := Rows;
+  Gallery.GalleryWidth := AColumns * CellWidth + 30;
+  Gallery.GalleryFlat := True;
+  // A tile draws its name under the picture itself; a list row draws it beside the picture.
+  Gallery.GalleryHideCaptions := AStyle <> PALETTE_TILES;
+  if AStyle = PALETTE_LIST then begin
+    Gallery.GallerySamples := ACaptions;
+    var Sizes: array of Double := [];
+    for var Caption in ACaptions do Sizes.Add(10.0);
+    Gallery.GallerySampleSizes := Sizes;
+  end;
+  var Size := 16;
+  if AStyle = PALETTE_TILES then Size := 32;
+  for var Kind in AKinds do Gallery.GalleryGraphics.Add(ComponentIcon(Kind, Size));
+  PaletteGalleries.Add(Gallery);
+  PaletteKinds.Add(AKinds);
+  Gallery.OnChange := ^function();
+    var Chosen := Gallery.SelectedIndex;
+    Gallery.SelectedIndex := -1;
+    if (Chosen >= 0) and (Chosen < AKinds.Size()) then Place(AKinds[Chosen]);
+  end;
+end;
+
+// The groups of the Home page that only work on code.
+var CodeGroups: array of auto := [];
+
+{** The page that is always there: what works on code, and running it. *}
+function BuildHomePage();
+  var Home := R.AddPage(T('tvide.page.home', 'Home'));
+  var Edit := Home.AddGroup(T('tvide.group.edit', 'Edit'));
+  Edit.RowsPerColumn := 3;
+  Large(Edit, ['format']);
+  Named(Edit, ['undo', 'redo', 'comment']);
+  var Code := Home.AddGroup(T('tvide.group.code', 'Code'));
+  Code.RowsPerColumn := 3;
+  Large(Code, ['actions']);
+  Named(Code, ['declaration', 'usages', 'rename']);
+  CodeGroups := [Edit, Code];
+  var Projects := Home.AddGroup(T('tvide.group.project', 'Project'));
+  Projects.RowsPerColumn := 3;
+  Large(Projects, ['newGui', 'openProject']);
+  Named(Projects, ['newConsole', 'newUnit', 'projectOptions']);
+  var Running := Home.AddGroup(T('tvide.group.run', 'Run'));
+  Running.RowsPerColumn := 3;
+  Large(Running, ['run', 'debug', 'stop', 'build']);
+  Named(Running, ['breakpoint', 'check']);
+end;
+
+function BuildPalettes(APage: auto);
+  Palette(APage, T('tvide.group.controls', 'Controls'),
+    ['CrystalButton', 'CrystalLabel', 'CrystalTextBox', 'CrystalCheckBox', 'CrystalComboBox', 'CrystalListBox', 'CrystalSlider'],
+    PALETTE_TILES, 3);
+  Palette(APage, T('tvide.group.containers', 'Containers'),
+    ['Container', 'Pages', 'Ribbon', 'CrystalToolBar', 'CrystalStatusBar', 'CrystalTitleBar'], PALETTE_TILES, 3);
+  Palette(APage, T('tvide.group.data', 'Data'),
+    ['ItemView', 'GridView', 'PropertyGrid', 'RichTextBox', 'CodeEditor'], PALETTE_LIST, 1);
+  Palette(APage, T('tvide.group.nonVisual', 'Non-visual'),
+    ['MainMenu', 'ContextMenu', 'ActionList', 'ResourceList', 'ThemeManager'], PALETTE_LIST, 1);
+
+  var NativeKinds: array of String := [];
+  for var Name in ['Button', 'Label', 'TextBox', 'CheckBox', 'RadioButton', 'ComboBox', 'ListBox', 'Slider',
+    'ProgressBar', 'ToggleSwitch', 'Image', 'Panel', 'GroupBox', 'ScrollView', 'TabControl', 'Separator', 'ListView',
+    'TreeView', 'ToolBar', 'SpinEdit', 'StatusBar'] do NativeKinds.Add('Native' + Name);
+  Palette(APage, T('tvide.group.native', 'Native'), NativeKinds, PALETTE_ICONS, 7);
+
+  if PackageKinds.Size() > 0 then
+    Palette(APage, T('tvide.group.installed', 'Installed'), PackageKinds, PALETTE_LIST, 1);
+end;
+
+{** Shown only while a window is being designed. *}
+function BuildDesignPage();
+  var Design := R.AddPage(T('tvide.page.design', 'Window design'));
+  Design.Accent := $E8A33DFF;
+  var Tools := Design.AddGroup(T('tvide.group.tools', 'Pointer'));
+  var Def := CommandById('cursor');
+  PointerButton := [Tools.AddLargeButton(Def.Caption())];
+  Decorate(PointerButton[0], Def, 24);
+  BuildPalettes(Design);
+  // Small buttons only, so that the group stays open beside a gallery of installed components.
+  var Actions := Design.AddGroup(T('tvide.group.window', 'Window'));
+  Actions.RowsPerColumn := 3;
+  Small(Actions, ['addHandler', 'preview', 'duplicate', 'copy', 'paste', 'delete']);
+end;
+
+{** Shown only during a debug session. *}
+function BuildDebugPage();
+  var Debug := R.AddPage(T('tvide.page.debug', 'Debugging'));
+  Debug.Accent := $D9534FFF;
+  var Session := Debug.AddGroup(T('tvide.group.session', 'Session'));
+  Large(Session, ['continue', 'step', 'stop']);
+  Named(Session, ['breakpoint']);
+end;
+
+// The context the ribbon shows.
+var Shown := '';
+
+function Context(): String;
+  Result := 'code';
+  if DesignActive() then Result := 'design';
+  if Debugging then Result := Result + '+debug';
+end;
+
+{** Shows the pages and groups that fit what is being done, and turns to the contextual one. *}
+function ApplyContext();
+  var Design := DesignActive();
+  Shown := Context();
+  for var Group in CodeGroups do Group.Visible := not Design;
+  R.ShowPage(1, Design);
+  R.ShowPage(2, Debugging);
+  var Page := 0;
+  if Design then Page := 1;
+  if Debugging then Page := 2;
+  R.PageIndex := Page;
+  R.UpdateLayout();
+  R.Invalidate();
+end;
+
+{** Builds the whole ribbon: menus, quick access toolbar and pages, from left to right. *}
+function BuildRibbon();
+  RetireMenus();
+  ClearBindings();
+  PaletteGalleries := [];
+  PaletteKinds := [];
+  R.ClearTopItems();
+  BuildTopMenus();
+  BuildQuickAccess();
+  BuildHomePage();
+  BuildDesignPage();
+  BuildDebugPage();
+  ApplyContext();
+  MarkArmed();
+end;
+
+{** Follows a change of context without building anything again. *}
+function UpdateContext();
+  if Context() <> Shown then ApplyContext();
+  RefreshActions();
+  MarkArmed();
+end;
+
+ShowArmed := ^function(); MarkArmed(); end;

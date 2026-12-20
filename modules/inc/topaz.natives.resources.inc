@@ -148,7 +148,7 @@ var
   Root: TJSONData;
 begin
   try
-    Root := GetJSON(String(SysUtf8(AArguments, 1)));
+    Root := TopazGetJSON(String(SysUtf8(AArguments, 1)));
   except
     on E: Exception do begin
       RaiseAssertionFailure(AVM, 
@@ -183,7 +183,7 @@ begin
   Data := TResourceJsonDocumentData(AArguments[0].TypData);
   if Data.Root = nil then
     RaiseAssertionFailure(AVM, TopazMessage(tmJsonDocumentToJsonDocumentIsUninitialized));
-  AResult := SysStr(AVM, UTF8Decode(Data.Root.AsJSON));
+  AResult := SysStr(AVM, TopazUTF8Decode(Data.Root.AsJSON));
   Result := True;
 end;
 
@@ -280,7 +280,7 @@ begin
     RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeKeysExpectedAnObject));
   SetLength(Items, Node.Count);
   for I := 0 to Node.Count - 1 do
-    Items[I] := UTF8Decode(TJSONObject(Node).Names[I]);
+    Items[I] := TopazUTF8Decode(TJSONObject(Node).Names[I]);
   AResult := SysStringArray(AVM, Items);
   Result := True;
 end;
@@ -309,7 +309,7 @@ begin
   Node := ResourceJsonResolve(AVM, Data, Length(Data.Path));
   if Node.JSONType <> jtString then
     RaiseAssertionFailure(AVM, TopazMessage(tmJsonNodeAsStringExpectedAString));
-  AResult := SysStr(AVM, UTF8Decode(Node.AsString));
+  AResult := SysStr(AVM, TopazUTF8Decode(Node.AsString));
   Result := True;
 end;
 

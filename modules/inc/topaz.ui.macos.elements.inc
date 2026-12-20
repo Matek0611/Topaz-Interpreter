@@ -15,7 +15,7 @@ var
 function CocoaStr(AString: NSString): UnicodeString;
 begin
   if Assigned(AString) then
-    Result := UTF8Decode(AString.UTF8String)
+    Result := TopazUTF8Decode(AString.UTF8String)
   else
     Result := '';
 end;
@@ -593,6 +593,11 @@ begin
   begin
     if Fits(AText) then
       exit;
+    if (Layout.numberOfGlyphs > 0) then
+      AHeight := Math.Max(AHeight,
+        Layout.lineFragmentRectForGlyphAtIndex_effectiveRange(0, nil).size.height);
+    if Fits(AText) then
+      exit;
 
     Attributes := NSMutableDictionary.dictionaryWithDictionary(
       AText.attributesAtIndex_effectiveRange(0, nil));
@@ -719,6 +724,24 @@ begin
   end;
 end;
 
+function CocoaOpticalShift(AText: NSMutableAttributedString; ALayout: NSLayoutManager): Double;
+var
+  Font: NSFont;
+  Line: NSRect;
+  Baseline, Letters: Double;
+begin
+  Result := 0;
+  if AText.length = 0 then
+    exit;
+  Font := NSFont(AText.attribute_atIndex_effectiveRange(NSFontAttributeName, 0, nil));
+  if not Assigned(Font) then
+    exit;
+  Line := ALayout.lineFragmentRectForGlyphAtIndex_effectiveRange(0, nil);
+  Baseline := ALayout.locationForGlyphAtIndex(0).y;
+  Letters := Baseline - (Font.xHeight + Font.capHeight) / 4;
+  Result := Ceil(Letters - Line.size.height / 2);
+end;
+
 procedure TTopazUIElementCanvas.DrawText(constref ABlock: TTopazUIElementTextBlock;
   const ARect: TTopazUIRect);
 var
@@ -730,7 +753,7 @@ var
   ClipBounds: CGRect;
   GlyphRange, LineRange, Slice: NSRange;
   Location, GlyphLocation: NSPoint;
-  Y, Free, X1, X2, Baseline, WaveX, WaveStep, WaveY: Double;
+  Y, Free, X1, X2, Baseline, WaveX, WaveStep, WaveY, DeviceScale: Double;
   Offs: TPointF;
   BasePart, I, J, Start, Last, Glyph, LineEnd, G, VisibleLength, RangeEnd: SizeInt;
   Decoration: TTopazUIElementTextDecoration;
@@ -771,11 +794,16 @@ begin
     Offs := ABlock.Parts[BasePart].Offset;
 
     case ABlock.Parts[BasePart].VerticalPosition of
-      tpCenter: Y := ARect.Top + Free / 2;
+      tpCenter: Y := ARect.Top + Free / 2 - CocoaOpticalShift(Text, Layout);
       tpEnd: Y := ARect.Top + Free;
     else
       Y := ARect.Top;
     end;
+    if (ABlock.Parts[BasePart].VerticalPosition = tpStart) and (ABlock.Parts[BasePart].LineHeight > 0) then
+      Y := Y - 1;
+    DeviceScale := Abs(CGContextGetCTM(CGContextRef(Context)).d);
+    if DeviceScale > 0 then
+      Y := Floor(Y * DeviceScale + 0.5) / DeviceScale;
 
     CGContextSaveGState(CGContextRef(Context));
     Previous := NSGraphicsContext.currentContext;
@@ -961,6 +989,27 @@ begin
   end;
 end;
 
+function CocoaUprightImage(ABuffer: CGContextRef): CGImageRef;
+var
+  Source: CGImageRef;
+  Target: CGContextRef;
+  W, H: Integer;
+begin
+  Source := CGBitmapContextCreateImage(ABuffer);
+  W := CGBitmapContextGetWidth(ABuffer);
+  H := CGBitmapContextGetHeight(ABuffer);
+  Target := CocoaCreateImageCanvas(W, H);
+  try
+    CGContextTranslateCTM(Target, 0, H);
+    CGContextScaleCTM(Target, 1, -1);
+    CGContextDrawImage(Target, CGRectMake(0, 0, W, H), Source);
+    Result := CGBitmapContextCreateImage(Target);
+  finally
+    CGContextRelease(Target);
+    CGImageRelease(Source);
+  end;
+end;
+
 function TopazUILoadImage(const AFileName: UnicodeString): Pointer;
 var
   Img: NSImage;
@@ -994,8 +1043,12 @@ begin
       Previous.saveGraphicsState;
     try
       NSGraphicsContext.setCurrentContext(Graphics);
+      CGContextSaveGState(Data^.Overlay);
+      CGContextTranslateCTM(Data^.Overlay, 0, CGBitmapContextGetHeight(Data^.Overlay));
+      CGContextScaleCTM(Data^.Overlay, 1, -1);
       Img.drawInRect_fromRect_operation_fraction_respectFlipped_hints(
         NSMakeRect(0, 0, Data^.Width, Data^.Height), NSZeroRect, 2, 1, False, nil);
+      CGContextRestoreGState(Data^.Overlay);
     finally
       if Assigned(Previous) then begin
         NSGraphicsContext.setCurrentContext(Previous);
@@ -1081,7 +1134,7 @@ begin
   Result := nil;
   if not Assigned(AImage) then
     exit;
-  Overlay := CGBitmapContextCreateImage(PTopazCocoaImage(AImage)^.Overlay);
+  Overlay := CocoaUprightImage(PTopazCocoaImage(AImage)^.Overlay);
   try
     Result := NSImage.alloc.initWithCGImage_size(Overlay,
       NSMakeSize(PTopazCocoaImage(AImage)^.Width,
@@ -1115,7 +1168,7 @@ begin
   else
     FileType := NSBitmapImageFileType(0);
   end;
-  Image := CGBitmapContextCreateImage(Data^.Overlay);
+  Image := CocoaUprightImage(Data^.Overlay);
   try
     Bitmap := NSBitmapImageRep.alloc.initWithCGImage(Image);
     try
@@ -1537,6 +1590,8 @@ type
     procedure controlTextDidBeginEditing(obj: NSNotification); override;
     procedure controlTextDidChange(obj: NSNotification); override;
     procedure controlTextDidEndEditing(obj: NSNotification); override;
+    function control_textView_doCommandBySelector(control: NSControl; textView: NSTextView;
+      commandSelector: SEL): ObjCBOOL; message 'control:textView:doCommandBySelector:';
     procedure textDidBeginEditing(obj: NSNotification); message 'textDidBeginEditing:';
     procedure textDidChange(obj: NSNotification); message 'textDidChange:';
     procedure textDidEndEditing(obj: NSNotification); message 'textDidEndEditing:';
@@ -1702,10 +1757,20 @@ var
   P: NSPoint;
   I: NSInteger;
   View: NSView;
+  Current: PTopazUIElement;
 begin
   Result := nil;
   if isHidden then
     exit;
+
+  Current := ElementPtr;
+  while Assigned(Current) do begin
+    if Current^.Properties.HitTransparent then
+      exit;
+    if Current^.ParentType <> eptElement then
+      break;
+    Current := Current^.ParentElement;
+  end;
 
   P := convertPoint_fromView(aPoint, superview);
   if not NSPointInRect(P, bounds) then
@@ -2027,8 +2092,14 @@ begin
 
   with E^.Properties do
     case Control of
-      ckCheckbox:
+      ckCheckbox: begin
+        if Options.Indeterminate then begin
+          Options.Indeterminate := False;
+          NSButton(View).setAllowsMixedState(False);
+          NSButton(View).setState(NSOnState);
+        end;
         Checked := NSButton(View).state = NSOnState;
+      end;
       ckRadio: begin
         Checked := True;
         CocoaUncheckGroup(E^.Window, E);
@@ -2039,7 +2110,7 @@ begin
           E^.SetText(Items[SelectedIndex]);
       end;
       ckSlider:
-        Value := NSSlider(View).doubleValue;
+        Value := TopazUISliderFlip(E, NSSlider(View).doubleValue, Options.Active and Options.Inverted);
       ckSpinEdit: begin
         Value := Stepper.doubleValue;
         SpinField.setDoubleValue(Value);
@@ -2145,13 +2216,40 @@ begin
   if Length(E^.Properties.Text.Parts) = 0 then
     E^.SetText('');
 
-  E^.Properties.Text.Parts[0].Content := CocoaStr(NSControl(obj.object_).stringValue);
+  E^.Properties.Text.Parts[0].Content := TopazUIFilterText(E, CocoaStr(NSControl(obj.object_).stringValue));
+  if E^.Properties.Text.Parts[0].Content <> CocoaStr(NSControl(obj.object_).stringValue) then
+    NSControl(obj.object_).setStringValue(UnicodeStringToNSString(E^.Properties.Text.Parts[0].Content));
   Ev := TTopazUIEvent.Create(uieInput, E);
   Ev.Text := E^.GetText;
   E^.Dispatch(@Ev);
   Ev := TTopazUIEvent.Create(uieChange, E);
   Ev.Text := E^.GetText;
   E^.Dispatch(@Ev);
+end;
+
+function TTopazCocoaActionTarget.control_textView_doCommandBySelector(control: NSControl;
+  textView: NSTextView; commandSelector: SEL): ObjCBOOL;
+var
+  E: PTopazUIElement;
+  Ev: TTopazUIEvent;
+  Code: Integer;
+begin
+  Result := False;
+  E := ElementPtr;
+
+  if not Assigned(E) or (E^.Properties.Control <> ckTextbox) then
+    exit;
+  if commandSelector = objcselector('insertNewline:') then
+    Code := 13
+  else if commandSelector = objcselector('cancelOperation:') then
+    Code := 27
+  else
+    exit;
+
+  Ev := TTopazUIEvent.Create(uieKeyDown, E);
+  Ev.KeyCode := Code;
+  Ev.Text := UnicodeChar(Code);
+  Result := E^.Dispatch(@Ev);
 end;
 
 procedure TTopazCocoaActionTarget.controlTextDidEndEditing(obj: NSNotification);
@@ -2191,7 +2289,9 @@ begin
     E^.Properties.Text.AddText(Part);
   end;
 
-  E^.Properties.Text.Parts[0].Content := CocoaStr(NSTextView(obj.object_).string_);
+  E^.Properties.Text.Parts[0].Content := TopazUIFilterText(E, CocoaStr(NSTextView(obj.object_).string_));
+  if E^.Properties.Text.Parts[0].Content <> CocoaStr(NSTextView(obj.object_).string_) then
+    NSTextView(obj.object_).setString(UnicodeStringToNSString(E^.Properties.Text.Parts[0].Content));
   Ev := TTopazUIEvent.Create(uieInput, E);
   Ev.Text := E^.GetText;
   E^.Dispatch(@Ev);
@@ -2827,6 +2927,176 @@ begin
   end;
 end;
 
+procedure CocoaApplyColorScheme(AElement: PTopazUIElement; AView: NSView);
+var
+  Current: PTopazUIElement;
+  Scheme: ShortInt;
+begin
+  Current := AElement;
+  Scheme := 0;
+  while Assigned(Current) do begin
+    Scheme := Current^.Properties.ColorScheme;
+    if (Scheme <> 0) or (Current^.ParentType <> eptElement) then
+      break;
+    Current := Current^.ParentElement;
+  end;
+
+  case Scheme of
+    1: AView.setAppearance(NSAppearance.appearanceNamed(NSSTR('NSAppearanceNameAqua')));
+    2: AView.setAppearance(NSAppearance.appearanceNamed(NSSTR('NSAppearanceNameDarkAqua')));
+  else
+    AView.setAppearance(nil);
+  end;
+end;
+
+function CocoaTextAlignment(const AValue: UnicodeString; ADefault: Integer): Integer;
+begin
+  Result := ADefault;
+  if AValue = 'left' then
+    Result := 0
+  else if AValue = 'center' then
+    Result := {$ifdef CPUAARCH64}1{$else}2{$endif}
+  else if AValue = 'right' then
+    Result := {$ifdef CPUAARCH64}2{$else}1{$endif};
+end;
+
+procedure CocoaApplyOptions(AElement: PTopazUIElement; ATarget: TTopazCocoaActionTarget;
+  AView: NSView);
+var
+  Font: NSFont;
+  Table: NSTableView;
+  I: SizeInt;
+  Format: TFormatSettings;
+begin
+  with AElement^.Properties do begin
+    if not Options.Active then
+      exit;
+    if Options.Hint = '' then
+      AView.setToolTip(nil)
+    else
+      AView.setToolTip(UnicodeStringToNSString(Options.Hint));
+    Font := nil;
+    if Length(Text.Parts) > 0 then
+      Font := CocoaFont(Text.Parts[0].Font);
+    case Control of
+      ckButton, ckCheckbox, ckRadio: begin
+        if Assigned(Font) then
+          NSControl(AView).setFont(Font);
+        NSControl(AView).setAlignment(CocoaTextAlignment(Options.TextAlign,
+          {$ifdef CPUAARCH64}IfThen(Control = ckButton, 1, 0){$else}IfThen(Control = ckButton, 2, 0){$endif}));
+        if Control = ckButton then begin
+          if Image <> nil then begin
+            if Options.ImagePosition = 'right' then
+              NSButton(AView).setImagePosition(NSImageRight)
+            else if Options.ImagePosition = 'top' then
+              NSButton(AView).setImagePosition(NSImageAbove)
+            else if Options.ImagePosition = 'bottom' then
+              NSButton(AView).setImagePosition(NSImageBelow)
+            else
+              NSButton(AView).setImagePosition(NSImageLeft);
+            if Options.IconOnly then
+              NSButton(AView).setImagePosition(NSImageOnly);
+          end;
+        end else begin
+          if Options.TextOnLeft then
+            NSButton(AView).setImagePosition(NSImageRight)
+          else
+            NSButton(AView).setImagePosition(NSImageLeft);
+          if Control = ckCheckbox then begin
+            NSButton(AView).setAllowsMixedState(Options.Indeterminate);
+            if Options.Indeterminate then
+              NSButton(AView).setState(NSMixedState)
+            else if Checked then
+              NSButton(AView).setState(NSOnState)
+            else
+              NSButton(AView).setState(NSOffState);
+          end;
+        end;
+      end;
+      ckTextbox:
+        if Multiline then begin
+          NSTextView(NSScrollView(AView).documentView).setEditable(Enabled and not Options.ReadOnly);
+          NSTextView(NSScrollView(AView).documentView).setAlignment(
+            CocoaTextAlignment(Options.TextAlign, 0));
+        end else begin
+          if Assigned(Font) then
+            NSTextField(AView).setFont(Font);
+          NSTextField(AView).setEditable(not Options.ReadOnly);
+          NSTextField(AView).setSelectable(Enabled);
+          NSTextField(AView).setAlignment(CocoaTextAlignment(Options.TextAlign, 0));
+        end;
+      ckCombobox:
+        if Assigned(Font) then
+          NSControl(AView).setFont(Font);
+      ckSpinEdit: begin
+        if Assigned(Font) then
+          ATarget.SpinField.setFont(Font);
+        ATarget.SpinField.setEditable(not Options.ReadOnly);
+        ATarget.SpinField.setAlignment(CocoaTextAlignment(Options.TextAlign, 0));
+        ATarget.Stepper.setEnabled(Enabled and not Options.ReadOnly);
+        ATarget.Stepper.setValueWraps(Options.WrapValue);
+        if Options.Decimals >= 0 then begin
+          Format := DefaultFormatSettings;
+          Format.DecimalSeparator := '.';
+          ATarget.SpinField.setStringValue(UnicodeStringToNSString(
+            UnicodeString(FloatToStrF(Value, ffFixed, 15, Math.Min(10, Options.Decimals), Format))));
+        end;
+      end;
+      ckSlider: begin
+        NSSlider(AView).setValue_forKey(NSNumber.numberWithBool(Options.Vertical), NSSTR('vertical'));
+        if Options.TickCount >= 2 then begin
+          NSSlider(AView).setNumberOfTickMarks(Options.TickCount);
+          NSSlider(AView).setAllowsTickMarkValuesOnly(Options.SnapToTicks);
+        end else begin
+          NSSlider(AView).setNumberOfTickMarks(0);
+          NSSlider(AView).setAllowsTickMarkValuesOnly(False);
+        end;
+        NSSlider(AView).setDoubleValue(TopazUISliderFlip(AElement, Value, Options.Inverted));
+      end;
+      ckProgress: begin
+        NSProgressIndicator(AView).setIndeterminate(Options.Indeterminate);
+        if Options.Indeterminate then
+          NSProgressIndicator(AView).startAnimation(nil)
+        else
+          NSProgressIndicator(AView).stopAnimation(nil);
+      end;
+      ckTabView:
+        if Assigned(Font) then
+          NSTabView(AView).setFont(Font);
+      ckStatusBar:
+        for I := 0 to SizeInt(AView.subviews.count) - 1 do begin
+          if Assigned(Font) then
+            NSTextField(AView.subviews.objectAtIndex(I)).setFont(Font);
+          NSTextField(AView.subviews.objectAtIndex(I)).setAlignment(
+            CocoaTextAlignment(Options.TextAlign, 0));
+          if Options.Hint = '' then
+            NSView(AView.subviews.objectAtIndex(I)).setToolTip(nil)
+          else
+            NSView(AView.subviews.objectAtIndex(I)).setToolTip(UnicodeStringToNSString(Options.Hint));
+        end;
+      ckListBox, ckListView, ckTreeView: begin
+        Table := NSTableView(NSScrollView(AView).documentView);
+        if Options.ShowGrid and (Control = ckListView) then
+          Table.setGridStyleMask(NSTableViewSolidVerticalGridLineMask or
+            NSTableViewSolidHorizontalGridLineMask)
+        else
+          Table.setGridStyleMask(NSTableViewGridNone);
+        if (Control <> ckListView) and (Options.RowHeight > 0) then
+          Table.setRowHeight(Options.RowHeight);
+        if Control = ckListView then
+          if Options.HideHeader then
+            Table.setHeaderView(nil)
+          else if Table.headerView = nil then
+            Table.setHeaderView(NSTableHeaderView.alloc.init.autorelease);
+        if Assigned(Font) then
+          for I := 0 to SizeInt(Table.tableColumns.count) - 1 do
+            NSCell(NSTableColumn(Table.tableColumns.objectAtIndex(I)).dataCell).setFont(Font);
+        Table.setNeedsDisplay_(True);
+      end;
+    end;
+  end;
+end;
+
 procedure NativeUpdate(AElement: PTopazUIElement);
 var
   View: NSView;
@@ -2852,6 +3122,7 @@ begin
 
   View := NSView(AElement^.Base.Handle);
   Target := TTopazCocoaActionTarget(AElement^.Base.Metadata);
+  CocoaApplyColorScheme(AElement, Target.ClipView);
   if (AElement^.Properties.Control = ckTextbox) and
     ((Target.Multiline <> AElement^.Properties.Multiline) or
      (Target.Password <> AElement^.Properties.Password)) then begin
@@ -3135,6 +3406,7 @@ begin
         NSProgressIndicator(View).setDoubleValue(Value);
       end;
     end;
+  CocoaApplyOptions(AElement, Target, View);
   finally
     Target.Updating := False;
   end;

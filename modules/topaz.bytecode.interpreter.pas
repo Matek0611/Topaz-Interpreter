@@ -2242,6 +2242,7 @@ type
   public
     ReturnNumber: Double;
     HasReturnNumber: Boolean;
+    HasReturnBoolean: Boolean;
 
     procedure DetachVM;
     constructor Create(AVM: TTopazXVirtualMachine; AFunction, ASender: TTopazXObject);
@@ -9395,6 +9396,22 @@ begin
   FPrototype := APrototype;
 end;
 
+function HandlerFitsEvent(const AEvent, AHandler: TTopazFunctionPrototype): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := AEvent.Equals(AHandler);
+  if Result or (Length(AHandler.Params.Properties) >= Length(AEvent.Params.Properties)) then
+    exit;
+  if (AHandler.Flags <> AEvent.Flags) or (AHandler.ReturnXType <> AEvent.ReturnXType) then
+    exit;
+  for I := 0 to High(AHandler.Params.Properties) do
+    if (AHandler.Params.Properties[I].XType <> AEvent.Params.Properties[I].XType) or
+      (AHandler.Params.Properties[I].RefType <> AEvent.Params.Properties[I].RefType) then
+      exit;
+  Result := True;
+end;
+
 function XEventPlusEvent(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -9430,6 +9447,9 @@ function TTopazXTypeEvent.CompatibileWith(const AType: TTopazXType
 begin
   if (AType.CurrentKind = okEvent) and TTopazXTypeEvent(AType.WithoutAlias).Prototype.Equals(FPrototype) then
     Result := tclExact
+  else if (AType.CurrentKind = okEvent) and
+    HandlerFitsEvent(TTopazXTypeEvent(AType.WithoutAlias).Prototype, FPrototype) then
+    Result := tclSimilar
   else
     Result := tclDifferent;
 end;
@@ -9471,13 +9491,20 @@ end;
 procedure TTopazXTypeEvent.Invoke(AObject: TTopazXObject; AState: Pointer;
   AArgs: TTopazXObjectArray);
 var
-  I: SizeInt;
+  I, Wanted: SizeInt;
+  Func: TTopazXFunctionOverload;
 begin
   if not Assigned(AObject) or not Assigned(AObject.FData) then
     exit;
 
-  for I := 0 to TTopazXTypeEventList(AObject.FData).Count - 1 do
-    FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, TTopazXTypeEventList(AObject.FData)[I].Func, AArgs, False);
+  for I := 0 to TTopazXTypeEventList(AObject.FData).Count - 1 do begin
+    Func := TTopazXTypeEventList(AObject.FData)[I].Func;
+    Wanted := Length(Func.Prototype.Params.Properties);
+    if (Wanted < Length(AArgs)) and (Func.Prototype.Flags * [fpfVariadic, fpfMappedArgs, fpfMethod] = []) then
+      FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, Func, Copy(AArgs, 0, Wanted), False)
+    else
+      FVM.InternalCallOverload(PTopazXVirtualMachineRunState(AState)^, Func, AArgs, False);
+  end;
 end;
 
 function TTopazXTypeEvent.IsCompatibile(AArgs: TTopazXObjectArray): Boolean;
@@ -9524,7 +9551,7 @@ begin
 
   case FTyp.Kind of
     okEvent: begin
-      Result := ETyp.Prototype.Equals(TTopazXTypeEvent(FTyp).Prototype);
+      Result := HandlerFitsEvent(ETyp.Prototype, TTopazXTypeEvent(FTyp).Prototype);
       if not Result then
         exit;
 
@@ -9550,7 +9577,7 @@ begin
       Result := True;
 
       for I := 0 to TTopazXFunctionOverloads(AFuncs.FData).Count - 1 do
-        if ETyp.Prototype.Equals(TTopazXFunctionOverloads(AFuncs.FData)[I].Prototype) then begin
+        if HandlerFitsEvent(ETyp.Prototype, TTopazXFunctionOverloads(AFuncs.FData)[I].Prototype) then begin
           if AFuncs.IsCollectionEnabled then begin
             Func := TTopazXFunctionOverloads(AFuncs.FData)[I].Clone;
             if Func is TTopazXFunctionDefaultOverload then
@@ -10384,6 +10411,7 @@ begin
   Result := False;
   AHandled := False;
   HasReturnNumber := False;
+  HasReturnBoolean := False;
   ReturnNumber := 0;
   StateInitialized := False;
   ArgumentRoots := nil;
@@ -10462,7 +10490,7 @@ begin
         FVM.FLastError.Kind := ETopazRuntimeError;
       end else if Assigned(ReturnObject) and Assigned(ReturnObject.FData) then begin
         case ReturnObject.Typ.WithoutAlias.Kind of
-          okBoolean: AHandled := Boolean(ReturnObject.FData^);
+          okBoolean: begin AHandled := Boolean(ReturnObject.FData^); HasReturnBoolean := True; end;
           okDouble: begin ReturnNumber := PDouble(ReturnObject.FData)^; HasReturnNumber := True; end;
           okSingle: begin ReturnNumber := PSingle(ReturnObject.FData)^; HasReturnNumber := True; end;
           okInt64: begin ReturnNumber := PInt64(ReturnObject.FData)^; HasReturnNumber := True; end;
@@ -10481,7 +10509,7 @@ begin
           FVM.FLastError.Message := TopazMessage(tmUIHandlerFailed, [E.Message]);
 
         ErrorMessage := FVM.FLastError.Message;
-        ErrorClass := UTF8Decode(E.ClassName);
+        ErrorClass := TopazUTF8Decode(E.ClassName);
         FVM.FLastError.Code := Ord(recFunctionCall);
         FVM.FLastError.Kind := ETopazRuntimeError;
       end;
@@ -12381,6 +12409,15 @@ begin
     (FTyp.CompatibileWith(AType) = tclExact) then begin
     AResult := Self;
     Result := True;
+  end else if (FTyp.WithoutAlias.Kind = okEvent) and
+    (AType.WithoutAlias.Kind = okEvent) and
+    (FTyp.CompatibileWith(AType) = tclSimilar) then begin
+    AResult := TTopazXObject.New(AType.VM, AType);
+    Result := TTopazXTypeEvent(DestType).Add(AResult, Self);
+  end else if (FTyp.WithoutAlias.Kind = okFunctionOverloads) and (AType.WithoutAlias.Kind = okEvent) then begin
+    AResult := TTopazXObject.New(AType.VM, AType);
+    TTopazXTypeEvent(DestType).Add(AResult, Self);
+    Result := TTopazXTypeEventList(AResult.FData).Count > 0;
   end else if AType.IsAuto and (FTyp.WithoutAlias.Kind in [okInstance, okEvent, okFunctionOverloads, okTask, okMap, okArray]) then begin
     AResult := Self;
     Result := True;

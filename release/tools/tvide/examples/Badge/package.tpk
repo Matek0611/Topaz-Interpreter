@@ -1,0 +1,9 @@
+package Badge;
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  description := 'Sample component package for tvide';
+  category := 'GUI';
+
+  contains := '.';
+end.

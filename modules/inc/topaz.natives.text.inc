@@ -13,8 +13,8 @@ begin
   case AArgs[AIndex].TargetType.CurrentKind of
     okChar: Result := UnicodeString(PChar(AArgs[AIndex].Data)^);
     okWideChar: Result := UnicodeString(PWideChar(AArgs[AIndex].Data)^);
-    okAnsiString: Result := UTF8Decode(AnsiString(AArgs[AIndex].Data));
-    okRawByteString: Result := UTF8Decode(RawByteString(AArgs[AIndex].Data));
+    okAnsiString: Result := TopazUTF8Decode(AnsiString(AArgs[AIndex].Data));
+    okRawByteString: Result := TopazUTF8Decode(RawByteString(AArgs[AIndex].Data));
     okWideString: Result := WideString(AArgs[AIndex].Data);
   else
     Result := UnicodeString(AArgs[AIndex].Data);

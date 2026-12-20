@@ -1,0 +1,616 @@
+module TitleBar;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Font);
+use Core.OS;
+use Core.Text(Find, Length, Copy, Upper);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal);
+use Crystal.Attributes(Inspectable);
+
+type of
+
+  {** A title bar drawn by the window itself, which can hold controls. Set Window to use it in place of
+      the system one. It takes the sizes and colours of the system's own title bar; on macOS the system
+      close, minimize and zoom buttons stay. *}
+  CrystalTitleBar = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+    public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FWindow: auto;
+    private var FKids: array of auto;
+    private var FTitle, FAlign, FCaption: String;
+    private var FShowTitle, FFilled, FBorder, FMac, FWin, FBound, FPreview, FAutoHeight: Boolean;
+    private var FHoverButton, FPressX, FApplied: Integer;
+    private var FButtons: String;
+    private var FCanResize: Boolean;
+    private var FPlain, FCompact: array of Integer;
+    private var FWidth: Double;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set begin
+      // A height of one's own replaces the system's; the window buttons need some room.
+      var Wanted := value;
+      if Wanted < 22 then Wanted := 22;
+      if Integer(Wanted) <> Integer(Double(Self.Root.Retrieve('height'))) then Self.FAutoHeight := False;
+      Self.Root.Update(#['Height': Wanted]);
+      if not Self.FAutoHeight then Self.ApplyHeight();
+    end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FTitleColor, FLineColor, FStripeColor, FButtonColor, FButtonHoverColor, FCloseHoverColor: Color;
+    private var FTitleSize, FStripeSize, FButtonSize, FControlGap: Double;
+    private var FTitleWeight: Integer;
+    private var FSubtitle: String;
+    private var FUppercaseTitle, FHideIcon, FImmovable, FNoDoubleClickZoom: Boolean;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FMac := Core.OS.OsName() = 'macos';
+      Self.FWin := Core.OS.OsName() = 'windows';
+      Self.FAutoHeight := True;
+      Self.FButtons := '-+x';
+      Self.FCanResize := True;
+      // Height, first button, button spacing, caption start and caption size of the macOS title bar;
+      // the measured values of this system replace them once a window is set.
+      Self.FPlain := [32, 9, 23, 82, 13];
+      Self.FCompact := [40, 12, 23, 91, 15];
+      Self.FShowTitle := True;
+      Self.FStripeSize := 3;
+      Self.FControlGap := 8;
+      Self.FFilled := True;
+      Self.FBorder := True;
+      Self.FAlign := 'center';
+      Self.FHoverButton := -1;
+      Self.FFont.Size := 13;
+      Self.FFont.Weight := 700;
+      if Self.FWin then begin
+        Self.FFont.Size := 12;
+        Self.FFont.Weight := 400;
+      end else if not Self.FMac then Self.FFont.Size := 15;
+      Self.FTitleSize := Self.FFont.Size;
+      Self.FTitleWeight := Self.FFont.Weight;
+      Self.Root.Update(#['Width': '100%', 'Height': 28, 'FlexShrink': 0, 'CustomPaint': True, 'ZIndex': 100]);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireMoreEvents();
+      Self.WireClick();
+      Self.SetDesignRules('top', True, False, True);
+      Self.ApplyHeight();
+      Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
+        if Self.Live() and not Self.FNoDoubleClickZoom and Self.IsFree(Self.FPressX) then Self.FWindow.ToggleZoom();
+        if Self.OnDoubleClick then Self.OnDoubleClick(Signal(Self, 'doubleclick'));
+        Result := False;
+      end;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title color', 'pl': 'Kolor tytułu'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Not used by the macOS system caption.', 'pl': 'Nie dotyczy systemowego tytułu macOS.'])
+    property TitleColor: Color get Self.FTitleColor set begin Self.FTitleColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title size', 'pl': 'Rozmiar tytułu'], Order := 71,
+      Description := #['default': 'en', 'en': 'Not used by the macOS system caption.', 'pl': 'Nie dotyczy systemowego tytułu macOS.'])
+    property TitleSize: Double get Self.FTitleSize set begin Self.FTitleSize := value; Self.FFont.Size := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title weight', 'pl': 'Grubość pisma tytułu'], Order := 72,
+      Description := #['default': 'en', 'en': 'From 100 (thin) to 900 (black). Not used by the macOS system caption.', 'pl': 'Od 100 (cienkie) do 900 (najgrubsze). Nie dotyczy systemowego tytułu macOS.'])
+    property TitleWeight: Integer get Self.FTitleWeight set begin Self.FTitleWeight := value; Self.FFont.Weight := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Subtitle', 'pl': 'Podtytuł'], Order := 73,
+      Description := #['default': 'en', 'en': 'Written after the title. Not used by the macOS system caption.', 'pl': 'Dopisywany po tytule. Nie dotyczy systemowego tytułu macOS.'])
+    property Subtitle: String get Self.FSubtitle set begin Self.FSubtitle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase title', 'pl': 'Tytuł wielkimi literami'], Order := 74,
+      Description := #['default': 'en', 'en': 'Not used by the macOS system caption.', 'pl': 'Nie dotyczy systemowego tytułu macOS.'])
+    property UppercaseTitle: Boolean get Self.FUppercaseTitle set begin Self.FUppercaseTitle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line color', 'pl': 'Kolor linii'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the bottom line.', 'pl': 'Kolor dolnej linii.'])
+    property LineColor: Color get Self.FLineColor set begin Self.FLineColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Top stripe color', 'pl': 'Kolor paska górnego'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no stripe.', 'pl': 'Przezroczysty oznacza brak paska.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Stripe thickness', 'pl': 'Grubość paska'], Order := 77,
+      Description := #['default': 'en', 'en': 'Height of the top stripe.', 'pl': 'Wysokość paska górnego.'])
+    property StripeSize: Double get Self.FStripeSize set begin Self.FStripeSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Button glyph color', 'pl': 'Kolor symboli przycisków'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the window button symbols.', 'pl': 'Kolor symboli przycisków okna.'])
+    property ButtonColor: Color get Self.FButtonColor set begin Self.FButtonColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Button hover color', 'pl': 'Kolor przycisku po najechaniu'], Order := 79,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property ButtonHoverColor: Color get Self.FButtonHoverColor set begin Self.FButtonHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Close hover color', 'pl': 'Kolor zamykania po najechaniu'], Order := 80,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CloseHoverColor: Color get Self.FCloseHoverColor set begin Self.FCloseHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Window button width', 'pl': 'Szerokość przycisków okna'], Order := 81,
+      Description := #['default': 'en', 'en': 'Zero means the system width. Windows and Linux.', 'pl': 'Zero oznacza szerokość systemową. Windows i Linux.'])
+    property ButtonSize: Double get Self.FButtonSize set begin Self.FButtonSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide icon', 'pl': 'Ukryj ikonę'], Order := 82,
+      Description := #['default': 'en', 'en': 'Draws no window icon. Not used by the macOS system caption.', 'pl': 'Nie rysuje ikony okna. Nie dotyczy systemowego tytułu macOS.'])
+    property HideIcon: Boolean get Self.FHideIcon set begin Self.FHideIcon := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Control gap', 'pl': 'Odstęp kontrolek'], Order := 83,
+      Description := #['default': 'en', 'en': 'Space between controls on the bar.', 'pl': 'Odstęp między kontrolkami na pasku.'])
+    property ControlGap: Double get Self.FControlGap set begin Self.FControlGap := value; Self.Arrange(); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Do not move window', 'pl': 'Nie przesuwaj okna'], Order := 84,
+      Description := #['default': 'en', 'en': 'Dragging the bar does not move the window.', 'pl': 'Przeciąganie paska nie przesuwa okna.'])
+    property Immovable: Boolean get Self.FImmovable set begin Self.FImmovable := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'No double-click zoom', 'pl': 'Bez powiększania dwuklikiem'], Order := 85,
+      Description := #['default': 'en', 'en': 'A double click does not maximize the window.', 'pl': 'Dwuklik nie maksymalizuje okna.'])
+    property NoDoubleClickZoom: Boolean get Self.FNoDoubleClickZoom set begin Self.FNoDoubleClickZoom := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title', 'pl': 'Tytuł'], Order := 1,
+      Description := #['default': 'en', 'en': 'Text shown in the bar when it has room.', 'pl': 'Tekst widoczny na pasku, gdy jest na niego miejsce.'])
+    property Title: String get Self.FTitle set begin Self.FTitle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show title', 'pl': 'Pokaż tytuł'], Order := 2,
+      Description := #['default': 'en', 'en': 'Draws the title at the start of the bar.', 'pl': 'Rysuje tytuł na początku paska.'])
+    property ShowTitle: Boolean get Self.FShowTitle set begin Self.FShowTitle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Filled', 'pl': 'Wypełniony'], Order := 3,
+      Description := #['default': 'en', 'en': 'Paints the bar; otherwise the window shows through.', 'pl': 'Maluje tło paska; w przeciwnym razie widać okno.'])
+    property Filled: Boolean get Self.FFilled set begin Self.FFilled := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'], Order := 4,
+      Description := #['default': 'en', 'en': 'Draws a thin line along the bottom edge.', 'pl': 'Rysuje cienką linię wzdłuż dolnej krawędzi.'])
+    property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Native height', 'pl': 'Wysokość systemowa'], Order := 4,
+      Description := #['default': 'en', 'en': 'Keeps the height of the system title bar.', 'pl': 'Zachowuje wysokość systemowego paska tytułu.'])
+    property AutoHeight: Boolean get Self.FAutoHeight set begin Self.FAutoHeight := value; Self.ApplyHeight(); end;
+
+    private method Live(): Boolean;
+      Result := Self.FBound and not Self.FPreview;
+    end;
+
+    private method NativeHeight(): Integer;
+      if Self.FWin then exit 32;
+      if not Self.FMac then exit 46;
+      Result := Self.Native()[0];
+    end;
+
+    private method Native(): array of Integer;
+      Result := Self.FPlain;
+      if Self.FKids.Size() > 0 then Result := Self.FCompact;
+    end;
+
+    private method Measured(ACompact: Boolean, AFallback: array of Integer): array of Integer;
+      var Rest: String := Self.FWindow.TitlebarMetrics(ACompact);
+      var Found: array of Integer := [];
+      while Rest <> '' do begin
+        var Cut := Find(Rest, ',', 0);
+        if Cut < 0 then begin
+          Found.Add(Integer(Rest));
+          Rest := '';
+        end else begin
+          Found.Add(Integer(Copy(Rest, 0, Cut)));
+          Rest := Copy(Rest, Cut + 1, Length(Rest));
+        end;
+      end;
+      Result := AFallback;
+      if Found.Size() = 5 then Result := Found;
+    end;
+
+    private method ApplyHeight();
+      if Self.FAutoHeight then begin
+        Self.Root.Update(#['Height': Self.NativeHeight()]);
+        if Self.FMac then begin
+          Self.FFont.Size := Self.FPlain[4];
+          Self.FFont.Weight := 600;
+        end;
+      end;
+      if Self.FMac and Self.Live() then
+        Self.FWindow.SetTitlebarHeight(Integer(Double(Self.Root.Retrieve('height'))));
+    end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Controls alignment', 'pl': 'Wyrównanie kontrolek'], Order := 5,
+      Editor := 'list', Options := 'left|center|right',
+      Description := #['default': 'en', 'en': 'Where the controls placed on the bar stand.', 'pl': 'Gdzie stoją kontrolki umieszczone na pasku.'])
+    property ContentAlign: String get Self.FAlign set begin Self.FAlign := value; Self.Arrange(); Self.Invalidate(); end;
+
+    {** The window that this bar is the title bar of. *}
+    property Window: auto get Self.FWindow set Self.Bind(value);
+
+    private method Bind(AWindow: auto);
+      Self.FWindow := AWindow;
+      AWindow.Titlebar := #['Visible': False];
+      Self.FBound := True;
+      Self.FPreview := False;
+      if Self.FMac then begin
+        Self.FPlain := Self.Measured(False, Self.FPlain);
+        Self.FCompact := Self.Measured(True, Self.FCompact);
+      end;
+      Self.ApplyHeight();
+      Self.Arrange();
+      Self.Invalidate();
+    end;
+
+    property Controls: array of auto get Self.FKids;
+    property Layout: String get 'row';
+    property Padding: Double get 4;
+    property Gap: Double get 8;
+
+    {** Puts a system control, such as a Button or a TextBox, on the bar. *}
+    public method AddView(AView: auto);
+      Self.AddControl(BarView.New(AView));
+    end;
+
+    public method AddControl(AControl: auto);
+      AControl.Anchored := False;
+      AControl.Host.Update(#['Position': 'absolute', 'FlexGrow': 0]);
+      Self.Root.AddChild(AControl.Host);
+      Self.FKids.Add(AControl);
+      Self.ApplyHeight();
+      Self.Arrange();
+      Self.Invalidate();
+    end;
+
+    public method RemoveControl(AControl: auto);
+      var I := 0;
+      while I < Self.FKids.Size() do begin
+        if Self.FKids[I] = AControl then begin
+          Self.Root.RemoveChild(AControl.Host);
+          AControl.Host.Update(#['Position': 'relative', 'Left': 0, 'Top': 0]);
+          Self.FKids.Remove(I);
+          break;
+        end;
+        I += 1;
+      end;
+      Self.ApplyHeight();
+      Self.Arrange();
+      Self.Invalidate();
+    end;
+
+    {** Draws the window buttons as they will look, for a window designer. *}
+    public method ShowPreview();
+      Self.FPreview := True;
+      Self.FBound := True;
+      Self.Invalidate();
+    end;
+
+    {** The window buttons to draw, as the codes "-" (minimize), "+" (maximize) and "x" (close). *}
+    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Window buttons', 'pl': 'Przyciski okna'],
+      Description := #['default': 'en', 'en': 'Codes of the buttons: - minimize, + maximize, x close.', 'pl': 'Kody przycisków: - minimalizuj, + maksymalizuj, x zamknij.'])
+    property Buttons: String get Self.FButtons set begin
+      Self.FButtons := value;
+      Self.Invalidate();
+    end;
+
+    {** Whether the window can be resized; when it cannot, the maximize button is dimmed. *}
+    @Inspectable(Category := 'Window', DisplayName := #['default': 'en', 'en': 'Can resize', 'pl': 'Zmiana rozmiaru'],
+      Description := #['default': 'en', 'en': 'Whether the maximize button is available.', 'pl': 'Czy przycisk maksymalizacji jest dostępny.'])
+    property CanResize: Boolean get Self.FCanResize set begin
+      Self.FCanResize := value;
+      Self.Invalidate();
+    end;
+
+    private method ButtonCount(): Integer;
+      Result := 0;
+      if Self.FBound and not Self.FMac then Result := Length(Self.FButtons);
+    end;
+
+    private method KindOf(ASlot: Integer): Integer;
+      Result := 2;
+      var Slot := 0;
+      for var Code in ['-', '+', 'x'] do
+        if Find(Self.FButtons, Code, 0) >= 0 then begin
+          if Slot = ASlot then Result := Find('-+x', Code, 0);
+          Slot += 1;
+        end;
+    end;
+
+    private method LeftInset(): Double;
+      var Icon := 0;
+      if Self.HasIcon() then Icon := 18;
+      if Self.FWin then exit 16 + Icon;
+      Result := 12;
+      if Self.FMac and Self.FBound then Result := Self.FPlain[3] + Icon;
+    end;
+
+    private method HasIcon(): Boolean;
+      if Self.FHideIcon then exit False;
+      Result := False;
+      if Self.Live() then Result := Self.FWindow.Icon <> '';
+    end;
+
+    private method ButtonWidth(): Double;
+      Result := 37;
+      if Self.FWin then Result := 46;
+      if Self.FButtonSize > 0 then Result := Self.FButtonSize;
+    end;
+
+    private method ButtonLeft(AIndex: Integer): Double;
+      Result := Self.FWidth - (Self.ButtonCount() - AIndex) * Self.ButtonWidth();
+      if not Self.FWin then Result := Result - 4;
+    end;
+
+    private method ButtonsStart(): Double;
+      Result := Self.FWidth;
+      if Self.ButtonCount() > 0 then Result := Self.ButtonLeft(0);
+    end;
+
+    private method RightInset(): Double;
+      Result := Self.FWidth - Self.ButtonsStart() + 8;
+    end;
+
+    private method ContentWidth(): Double;
+      Result := 0;
+      for var Kid in Self.FKids do begin
+        if Result > 0 then Result := Result + Self.FControlGap;
+        Result := Result + Double(Kid.Host.Retrieve('width'));
+      end;
+    end;
+
+    private method ContentStart(): Double;
+      var Wide := Self.ContentWidth();
+      Result := Self.LeftInset();
+      if Self.FAlign = 'center' then Result := (Self.FWidth - Wide) / 2
+      else if Self.FAlign = 'right' then Result := Self.FWidth - Self.RightInset() - Wide;
+      if Result > Self.FWidth - Self.RightInset() - Wide then Result := Self.FWidth - Self.RightInset() - Wide;
+      if Result < Self.LeftInset() then Result := Self.LeftInset();
+    end;
+
+    public method Arrange();
+      if Self.FWidth <= 0 then Self.FWidth := Double(Self.Root.Retrieve('width'));
+      var X := Self.ContentStart();
+      var High := Double(Self.Root.Retrieve('height'));
+      for var Kid in Self.FKids do begin
+        var Top := (High - Double(Kid.Host.Retrieve('height'))) / 2;
+        Kid.Host.Update(#['Left': X, 'Top': Top]);
+        X := X + Double(Kid.Host.Retrieve('width')) + Self.FControlGap;
+      end;
+    end;
+
+    private method IsFree(X: Integer): Boolean;
+      var Start := Self.ContentStart();
+      Result := (X < Self.ButtonsStart()) and
+        ((Self.FKids.Size() = 0) or (X < Start) or (X > Start + Self.ContentWidth()));
+    end;
+
+    private method ButtonAt(X: Integer): Integer;
+      Result := -1;
+      for var I := 0..Self.ButtonCount() - 1 do
+        if (X >= Self.ButtonLeft(I)) and (X < Self.ButtonLeft(I) + Self.ButtonWidth()) then Result := I;
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FPressX := X;
+      if not Self.Live() or (Buttons <> 1) then exit;
+      var Hit := Self.ButtonAt(X);
+      if Hit >= 0 then Hit := Self.KindOf(Hit);
+      if Hit = 0 then Self.FWindow.Minimize()
+      else if Hit = 1 then begin
+        if Self.FCanResize then Self.FWindow.ToggleZoom();
+      end else if Hit = 2 then Self.FWindow.Close()
+      else if not Self.FImmovable and Self.IsFree(X) then Self.FWindow.BeginMove();
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Hit := Self.ButtonAt(X);
+      if Hit <> Self.FHoverButton then begin
+        Self.FHoverButton := Hit;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHoverButton := -1;
+      Self.Invalidate();
+    end;
+
+    private method IsDarkLook(): Boolean;
+      var C: LongInteger := Self.FTheme.Surface;
+      var Red := Integer(C shr 24) and 255;
+      var Green := Integer(C shr 16) and 255;
+      var Blue := Integer(C shr 8) and 255;
+      Result := Red * 3 + Green * 6 + Blue < 1280;
+    end;
+
+    private method DrawButton(ACanvas: Canvas, ASlot: Integer, AInk: Color, ADark: Boolean);
+      var H: Double := ACanvas.Height;
+      var AIndex := Self.KindOf(ASlot);
+      var X := Self.ButtonLeft(ASlot);
+      var Wide := Self.ButtonWidth();
+      var CX := X + Wide / 2;
+      var CY := H / 2;
+      var Ink := PickColor(Self.FButtonColor, AInk);
+      var Off := (AIndex = 1) and not Self.FCanResize;
+      var Hot := (ASlot = Self.FHoverButton) and not Off;
+      if Off then Ink := Fade(Ink, 0.4);
+      var Half := 5.0;
+      if Self.FWin then begin
+        if Hot then begin
+          var Wash := $0000000F;
+          if ADark then Wash := $FFFFFF0F;
+          if AIndex = 2 then begin
+            Wash := $C42B1CFF;
+            Ink := $FFFFFFFF;
+          end;
+          if AIndex = 2 then Wash := PickColor(Self.FCloseHoverColor, Wash)
+          else Wash := PickColor(Self.FButtonHoverColor, Wash);
+          ACanvas.FillRect(X, 0, Wide, H, Wash, 0);
+        end;
+      end else begin
+        var Disc := $00000014;
+        if ADark then Disc := $FFFFFF1A;
+        if Hot then begin
+          Disc := $00000029;
+          if ADark then Disc := $FFFFFF2E;
+        end;
+        if Hot and (AIndex = 2) then Disc := PickColor(Self.FCloseHoverColor, Disc)
+        else if Hot then Disc := PickColor(Self.FButtonHoverColor, Disc);
+        ACanvas.FillEllipse(CX - 12, CY - 12, 24, 24, Disc);
+        Half := 4.0;
+      end;
+      var Zoomed := False;
+      if Self.Live() then Zoomed := Self.FWindow.IsZoomed();
+      if AIndex = 0 then ACanvas.DrawLine(CX - Half, CY + 0.5, CX + Half, CY + 0.5, Ink, 1)
+      else if (AIndex = 1) and Zoomed then begin
+        ACanvas.StrokeRect(CX - Half + 0.5, CY - Half + 2.5, 2 * Half - 3, 2 * Half - 3, Ink, 1, 1);
+        ACanvas.DrawLine(CX - Half + 2.5, CY - Half + 0.5, CX + Half - 0.5, CY - Half + 0.5, Ink, 1);
+        ACanvas.DrawLine(CX + Half - 0.5, CY - Half + 0.5, CX + Half - 0.5, CY + Half - 2.5, Ink, 1);
+      end else if AIndex = 1 then ACanvas.StrokeRect(CX - Half + 0.5, CY - Half + 0.5, 2 * Half - 1, 2 * Half - 1, Ink, 1, 1)
+      else begin
+        ACanvas.DrawLine(CX - Half, CY - Half, CX + Half, CY + Half, Ink, 1);
+        ACanvas.DrawLine(CX - Half, CY + Half, CX + Half, CY - Half, Ink, 1);
+      end;
+    end;
+
+    {** On macOS the system draws the caption, and the window's icon beside it, over the bar. *}
+    private method ShowSystemCaption(AWidth: Double);
+      var Upto := 0;
+      if (Self.FKids.Size() > 0) and (Self.FAlign <> 'left') then Upto := Integer(Self.ContentStart() - 8);
+      var State := String(Self.FShowTitle) + '|' + String(Upto) + '|' + String(Integer(AWidth)) + '|' + Self.FTitle;
+      if State = Self.FCaption then exit;
+      Self.FCaption := State;
+      if Self.FTitle <> '' then Self.FWindow.Title := Self.FTitle;
+      Self.FWindow.SetTitlebarCaption(Self.FShowTitle, Upto);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W: Double := ACanvas.Width;
+      var H: Double := ACanvas.Height;
+      if W <> Self.FWidth then begin
+        Self.FWidth := W;
+        Self.Arrange();
+      end;
+      if Self.FMac and Self.Live() and (Self.FApplied <> Integer(H)) then begin
+        Self.FApplied := Integer(H);
+        Self.FWindow.SetTitlebarHeight(Self.FApplied);
+      end;
+      var Dark := Self.IsDarkLook();
+      // A background of its own takes the place of the standard one, and the caption stays readable on it.
+      var Back: LongInteger := LongInteger(Self.Root.Retrieve('background'));
+      var Own := (Integer(Back) and 255) <> 0;
+      if Own then
+        Dark := (Integer(Back shr 24) and 255) * 3 + (Integer(Back shr 16) and 255) * 6 + (Integer(Back shr 8) and 255) < 1400;
+      if Self.FFilled and not Own then begin
+        var Ground := $F6F6F6FF;
+        if Self.FWin then Ground := $F3F3F3FF
+        else if not Self.FMac then Ground := $EBEBEBFF;
+        if Dark then begin
+          Ground := $323232FF;
+          if Self.FWin then Ground := $202020FF
+          else if not Self.FMac then Ground := $303030FF;
+        end;
+        ACanvas.FillRect(0, 0, W, H, Ground, 0);
+      end;
+      if Self.FBorder and not Self.FWin then begin
+        var Line := $0000001F;
+        if Dark then Line := $00000080;
+        ACanvas.DrawLine(0, H - 0.5, W, H - 0.5, PickColor(Self.FLineColor, Line), 1);
+      end;
+      var Band: LongInteger := Self.FStripeColor;
+      if Band mod 256 > 0 then ACanvas.FillRect(0, 0, W, Self.FStripeSize, Self.FStripeColor);
+      var Ink: Color := $000000D9;
+      if Dark then Ink := $FFFFFFE6;
+      if Self.Live() then
+        if not Self.FWindow.IsActive() then Ink := Fade(Ink, 0.45);
+      var System := Self.FMac and Self.Live();
+      if System then Self.ShowSystemCaption(W);
+      if not System and Self.HasIcon() then
+        ACanvas.DrawImage(Self.FWindow.IconImage, 12, (H - 16) / 2, 16, 16, 1.0);
+      if not System and Self.FShowTitle and (Self.FTitle <> '') then begin
+        var Full := Self.FTitle;
+        if Self.FSubtitle <> '' then Full := Full + ' — ' + Self.FSubtitle;
+        if Self.FUppercaseTitle then Full := Upper(Full);
+        var From := Self.LeftInset();
+        var Upto := W - Self.RightInset();
+        if (Self.FKids.Size() > 0) and (Self.FAlign <> 'left') then Upto := Self.ContentStart() - 8;
+        var Room := Upto - From;
+        var Wide := ACanvas.MeasureTextSize(Full, Self.FFont)[0];
+        var Centred := not Self.FWin and (Self.FKids.Size() = 0);
+        // Recent macOS versions start the caption after the buttons; older ones centre it.
+        if Self.FMac and (Self.Native()[3] < 200) then Centred := False;
+        if Centred and ((W - Wide) / 2 >= From) and ((W + Wide) / 2 <= Upto) then begin
+          From := (W - Wide) / 2 - 2;
+          Room := Wide + 4;
+        end;
+        var Shown := Full;
+        if Wide > Room then begin
+          var Count := Length(Full);
+          while (Count > 1) and (ACanvas.MeasureTextSize(Shown + '…', Self.FFont)[0] > Room - 4) do begin
+            Count -= 1;
+            Shown := Copy(Full, 0, Count);
+          end;
+          Shown := Shown + '…';
+        end;
+        if Room > 40 then ACanvas.DrawText(Shown, From, 0, Room, H, PickColor(Self.FTitleColor, Ink), Self.FFont.Size, 'start', 'center', Self.FFont);
+      end;
+      if Self.FPreview and Self.FMac then begin
+        var Edge := Self.Native()[1];
+        var Step := Self.Native()[2];
+        var Slot := 0;
+        var Greys := Fade($808080FF, 0.4);
+        if Find(Self.FButtons, 'x', 0) >= 0 then begin
+          ACanvas.FillEllipse(Edge + Slot * Step, H / 2 - 7, 14, 14, $FF5F57FF);
+          Slot += 1;
+        end;
+        if Find(Self.FButtons, '-', 0) >= 0 then begin
+          ACanvas.FillEllipse(Edge + Slot * Step, H / 2 - 7, 14, 14, $FEBC2EFF);
+          Slot += 1;
+        end;
+        if Find(Self.FButtons, '+', 0) >= 0 then begin
+          if Self.FCanResize then ACanvas.FillEllipse(Edge + Slot * Step, H / 2 - 7, 14, 14, $28C840FF)
+          else ACanvas.FillEllipse(Edge + Slot * Step, H / 2 - 7, 14, 14, Greys);
+        end;
+      end;
+      for var I := 0..Self.ButtonCount() - 1 do Self.DrawButton(ACanvas, I, Ink, Dark);
+    end;
+  end;
+end;

@@ -1,0 +1,75 @@
+module History;
+
+{** Undo and redo of the window designer: the saved text of the window after every change. *}
+
+use Core.Text(Copy, Length);
+use Crystal.Views(DesignWindow, PropertyGrid);
+use Tvide.WindowFile(WindowText, LoadWindow, DefaultWindowLines);
+use Tvide.Util(SplitText, Unpack);
+use Tvide.Env(NL);
+
+const HISTORY_LIMIT := 100;
+
+{** Starts the history of a window that was just opened or created. *}
+function StartHistory(ADoc: auto);
+  ADoc.History := [WindowText(ADoc)];
+  ADoc.HistoryAt := 0;
+  ADoc.SavedDesign := ADoc.History[0];
+end;
+
+{** Adds the window as it is now, unless nothing in it changed. Redo steps are dropped. *}
+function RecordHistory(ADoc: auto);
+  if not ADoc.IsWindow() or ADoc.Loading or (ADoc.History.Size() = 0) then exit;
+  var Text := WindowText(ADoc);
+  if Text = ADoc.History[ADoc.HistoryAt] then exit;
+  ADoc.DesignFresh := False;
+  while ADoc.History.Size() > ADoc.HistoryAt + 1 do ADoc.History.Remove(ADoc.History.Size() - 1);
+  ADoc.History.Add(Text);
+  if ADoc.History.Size() > HISTORY_LIMIT then ADoc.History.Remove(0);
+  ADoc.HistoryAt := ADoc.History.Size() - 1;
+end;
+
+function CanUndoDesign(ADoc: auto): Boolean;
+  Result := ADoc.HistoryAt > 0;
+end;
+
+function CanRedoDesign(ADoc: auto): Boolean;
+  Result := ADoc.HistoryAt < ADoc.History.Size() - 1;
+end;
+
+// Rebuilds the designer from one snapshot and selects the same controls again.
+function Restore(ADoc: auto, AText: String);
+  var Designer := ADoc.Designer;
+  var Selected: array of String := [];
+  for var Control in Designer.SelectedControls() do Selected.Add(Control.Name);
+  var WasLoading := ADoc.Loading;
+  ADoc.Loading := True;
+  try
+    var Setter := PropertyGrid();
+    Designer.ClearAll();
+    Setter.SetTarget(Designer.DesignedWindow);
+    for var Line in SplitText(DefaultWindowLines(ADoc), NL) do begin
+      var Parts := SplitText(Line, '|');
+      if Parts.Size() >= 3 then Setter.ApplyText(Parts[1], Unpack(Parts[2]));
+    end;
+    ADoc.Bindings := [];
+    ADoc.DesignFresh := False;
+    LoadWindow(ADoc, AText);
+    Designer.SelectNamed(Selected);
+  finally
+    ADoc.Loading := WasLoading;
+  end;
+  ADoc.Modified := AText <> ADoc.SavedDesign;
+end;
+
+function UndoDesign(ADoc: auto);
+  if not CanUndoDesign(ADoc) then exit;
+  ADoc.HistoryAt := ADoc.HistoryAt - 1;
+  Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
+end;
+
+function RedoDesign(ADoc: auto);
+  if not CanRedoDesign(ADoc) then exit;
+  ADoc.HistoryAt := ADoc.HistoryAt + 1;
+  Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
+end;

@@ -217,8 +217,16 @@ begin
   if Key = '' then
     exit(NSStr(''));
 
-  if Length(Key) = 1 then
+  if Length(Key) = 1 then begin
+    if AMask and NSShiftKeyMask <> 0 then begin
+      N := Pos(Key, UnicodeString('`1234567890-=[]\;'',./'));
+      if N > 0 then
+        Key := Copy(UnicodeString('~!@#$%^&*()_+{}|:"<>?'), N, 1)
+      else
+        Key := UnicodeUpperCase(Key);
+    end;
     exit(UnicodeStringToNSString(Key));
+  end;
 
   if (Key = 'enter') or (Key = 'return') then
     exit(UnicodeStringToNSString(#13));

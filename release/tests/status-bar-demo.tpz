@@ -1,0 +1,57 @@
+use Core.GUI(Window, Panel, Application as App);
+use Crystal.Buttons(CrystalButton);
+use Crystal.Status(CrystalStatusBar);
+
+var W := Window();
+W.Title := 'Crystal status bar';
+W.Resize(1100, 320);
+W.Center();
+
+var Root := Panel();
+Root.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex', 'FlexDirection': 'column', 'JustifyContent': 'flex-end']);
+
+var Status := CrystalStatusBar();
+Status.Clear();
+
+function Report();
+  var Part := Status.LastPart;
+  PrintLine('Part ', Part.Kind, ' text=', Part.Text, ' value=', Part.Value, ' checked=', Part.Checked);
+end;
+
+Status.OnPartClick := ^function(); Report(); end;
+
+Status.AddButton('Page 1 of 1');
+Status.AddButton('Words: 0');
+Status.AddDropDown('English', 'English,Polski,Deutsch');
+Status.AddToggle('Record').Icon := '●';
+Status.AddSeparator();
+Status.AddPart('control', '');
+
+var Focus := Status.AddButton('Focus');
+Focus.Icon := '⤢';
+Focus.Far := True;
+for var Name in ['Print', 'Web', 'Outline'] do begin
+  var View := Status.AddToggle(Name);
+  View.Group := 'view';
+  View.Far := True;
+  View.Checked := Name = 'Print';
+end;
+var Zoom := Status.AddSlider(100, 10, 500);
+Zoom.Far := True;
+var Percent := Status.AddText('100%');
+Percent.Far := True;
+
+Zoom.OnClick := ^function();
+  Percent.Text := String(Integer(Zoom.Value)) + '%';
+end;
+
+var Check := CrystalButton.New('Check');
+Check.Root.Update(#['Width': 70]);
+Check.OnClick := ^function(); PrintLine('Embedded button clicked'); end;
+Status.AddControl(Check);
+
+Status.Root.Update(#['Width': '100%']);
+Root.AddChild(Status.Root);
+W.AddElement(Root);
+W.Show();
+App.Run();

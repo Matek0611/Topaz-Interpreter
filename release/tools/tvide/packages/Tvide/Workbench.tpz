@@ -1,0 +1,130 @@
+module Workbench;
+
+{** Actions on tabs and their files, and going back and forth between places in the code. *}
+
+use Core.GUI(SetClipboardText);
+use Core.OS;
+use Core.IO;
+use Core.Dialogs;
+use Tvide.Prefs(T);
+use Tvide.Documents(Docs, Active, HasDoc, Current, ClosedPaths, BackPlaces, ForwardPlaces, Navigating, Place);
+use Tvide.Editing(OpenPath, CloseDocument, ConfirmClosing, Activate, SetMode);
+use Tvide.Layout(W, Say);
+
+function CloseOthers();
+  if not HasDoc() then exit;
+  var Kept := Current();
+  var Closing: array of auto := [];
+  for var Doc in Docs do
+    if Doc <> Kept then Closing.Add(Doc);
+  if not ConfirmClosing(Closing) then exit;
+  var I := Docs.Size() - 1;
+  while I >= 0 do begin
+    if Docs[I] <> Kept then CloseDocument(I);
+    I -= 1;
+  end;
+end;
+
+function CloseAll();
+  var Closing: array of auto := [];
+  for var Doc in Docs do Closing.Add(Doc);
+  if not ConfirmClosing(Closing) then exit;
+  var I := Docs.Size() - 1;
+  while I >= 0 do begin
+    CloseDocument(I);
+    I -= 1;
+  end;
+end;
+
+function CanReopen(): Boolean;
+  Result := ClosedPaths.Size() > 0;
+end;
+
+function ReopenClosed();
+  while ClosedPaths.Size() > 0 do begin
+    var Path := ClosedPaths[ClosedPaths.Size() - 1];
+    ClosedPaths.Remove(ClosedPaths.Size() - 1);
+    if Core.IO.Exists(Path) then begin
+      OpenPath(Path);
+      exit;
+    end;
+  end;
+end;
+
+{** Moves ADirection tabs to the right, wrapping at the ends. *}
+function StepTab(ADirection: Integer);
+  if Docs.Size() < 2 then exit;
+  Activate((Active + ADirection + Docs.Size()) mod Docs.Size());
+end;
+
+function CopyPath();
+  if not HasDoc() or (Current().Path = '') then exit;
+  SetClipboardText(Current().Path);
+  Say(T('tvide.status.copied', 'Copied: ') + Current().Path);
+end;
+
+function RevealFile();
+  if HasDoc() and (Current().Path <> '') then Core.OS.Reveal(Current().Path);
+end;
+
+{** Reads the file again, dropping unsaved changes once the user agrees. *}
+function ReloadFromDisk();
+  if not HasDoc() then exit;
+  var Doc := Current();
+  var Path: String := Doc.Path;
+  if (Path = '') or not Core.IO.Exists(Path) then exit;
+  if Doc.Modified then begin
+    var Answer := Core.Dialogs.&Task(#['Owner': W, 'Title': 'Topaz Visual IDE',
+      'Text': T('tvide.dialog.reload', 'Discard the changes and read the file again: ') + Doc.Title() + '?',
+      'Buttons': [T('tvide.button.discard', "Don't save"), T('tvide.button.cancel', 'Cancel')],
+      'DefaultButton': 1, 'CancelButton': 1]);
+    if Answer['Button'] <> 0 then exit;
+    Doc.Modified := False;
+  end;
+  CloseDocument(Active);
+  OpenPath(Path);
+end;
+
+function CanGoBack(): Boolean;
+  Result := BackPlaces.Size() > 0;
+end;
+
+function CanGoForward(): Boolean;
+  Result := ForwardPlaces.Size() > 0;
+end;
+
+// Takes the latest place of AFrom that is still open, leaving where we were on ATo.
+function Travel(AFrom: array of auto, ATo: array of auto);
+  while AFrom.Size() > 0 do begin
+    var Target := AFrom[AFrom.Size() - 1];
+    AFrom.Remove(AFrom.Size() - 1);
+    var Index := -1;
+    for var I := 0..Docs.Size() - 1 do
+      if Docs[I] = Target.Doc then Index := I;
+    if Index < 0 then continue;
+    if HasDoc() then begin
+      var Here := Place();
+      Here.Doc := Current();
+      Here.Line := Current().Code.CaretLine;
+      ATo.Add(Here);
+    end;
+    Navigating := True;
+    try
+      Activate(Index);
+      if Current().Mode <> 'code' then SetMode('code');
+      Current().Code.GotoLine(Target.Line);
+      Current().Code.Root.Focus();
+    finally
+      Navigating := False;
+    end;
+    exit;
+  end;
+end;
+
+function GoBack();
+  Travel(BackPlaces, ForwardPlaces);
+end;
+
+function GoForward();
+  Travel(ForwardPlaces, BackPlaces);
+end;

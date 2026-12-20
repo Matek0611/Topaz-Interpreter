@@ -384,7 +384,7 @@ function AddIconDropDown(AGroup: auto, AHint: String, AShape: String): RibbonIte
 end;
 
 var ReviewPage := R.AddPage('Układ');
-//ReviewPage.Accent := $2F80D1FF;
+ReviewPage.Accent := $D9730DFF;
 
 var ClipboardGroup := ReviewPage.AddGroup('Schowek');
 var PasteItem := ClipboardGroup.AddLargeButton('');

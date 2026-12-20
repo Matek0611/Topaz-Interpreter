@@ -1,6 +1,9 @@
 module Toasts;
 
+use Crystal.Themes(PopupOutline);
 use Core.IO;
+use Crystal.Attributes(Inspectable);
+use Crystal.Design(PickColor);
 use Core.OS(TempDir);
 use Core.Reflection(TypeName);
 use Core.Text(Length, Copy, Find, FromCharCode);
@@ -69,6 +72,12 @@ type of
     private var FInKinds: array of Integer;
     private var FInCtl: array of auto;
 
+    private var FCardWidth, FCardRadius: Double;
+    private var FBackColor, FTitleColor, FTextColor, FAccentColor, FEdgeColor, FStripeColor: Color;
+    private var FScreenCorner: String;
+    private var FScreenMargin, FMaxLines: Integer;
+    private var FHideCloseButton, FIgnoreClick, FExpireOnHover: Boolean;
+
     constructor();
       Self.Window.Focusable := False;
       Self.Window.Resizeable := False;
@@ -98,6 +107,11 @@ type of
       Self.FHeroH := 0.0;
       Self.FInlineH := 0.0;
       Self.FDark := True;
+      Self.FCardWidth := TOAST_WIDTH;
+      Self.FCardRadius := 8;
+      Self.FScreenCorner := 'bottom-right';
+      Self.FScreenMargin := TOAST_MARGIN;
+      Self.FMaxLines := 4;
       Self.FTimeout := 5000;
       Self.FSource := 'Topaz';
       Self.FKind := ToastKind.Plain;
@@ -107,11 +121,21 @@ type of
       Self.FReason := '';
     end;
 
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Title', 'pl': 'Tytuł'],
+      Description := #['default': 'en', 'en': 'First line of the notification.', 'pl': 'Pierwszy wiersz powiadomienia.'])
     property Title: String get Self.FTitle set begin Self.FTitle := value; Self.Invalidate(); end;
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Treść'],
+      Description := #['default': 'en', 'en': 'Body of the notification.', 'pl': 'Treść powiadomienia.'])
     property Text: String get Self.FText set begin Self.FText := value; Self.Invalidate(); end;
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Application name', 'pl': 'Nazwa aplikacji'],
+      Description := #['default': 'en', 'en': 'Written at the top.', 'pl': 'Wypisywana u góry.'])
     property Source: String get Self.FSource set Self.FSource := value;
     property Kind: ToastKind get Self.FKind set Self.FKind := value;
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Dark look', 'pl': 'Ciemny wygląd'],
+      Description := #['default': 'en', 'en': 'Dark card instead of a light one.', 'pl': 'Ciemna karta zamiast jasnej.'])
     property Dark: Boolean get Self.FDark set Self.FDark := value;
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Time on screen (ms)', 'pl': 'Czas wyświetlania (ms)'],
+      Description := #['default': 'en', 'en': 'Zero keeps it until dismissed.', 'pl': 'Zero zostawia do zamknięcia.'])
     property Timeout: Integer get Self.FTimeout set Self.FTimeout := value;
     property Shown: Boolean get Self.FShown;
     property Progress: Double get Self.FProgress;
@@ -240,11 +264,11 @@ type of
     private method Lines(): Integer;
       Result := 0;
       if Self.FText = '' then exit;
-      var Available := TOAST_WIDTH - 16.0 - Self.ContentX();
+      var Available := Self.FCardWidth - 16.0 - Self.ContentX();
       var BodyWidth := Self.Window.MeasureTextWidth(Self.FText, 12) + 4;
       Result := Integer(BodyWidth / Available + 0.999);
       if Result < 1 then Result := 1;
-      if Result > 4 then Result := 4;
+      if Result > Self.FMaxLines then Result := Self.FMaxLines;
     end;
 
     private method ButtonRowY(AHeight: Double): Double;
@@ -262,7 +286,7 @@ type of
       Height += Self.FHeroH + Self.FInlineH + Self.FInIds.Size() * 36;
       if Self.FBtnId.Size() > 0 then Height += 44 else Height += 8;
       if (Self.FLogo.Size() > 0) and (Height < 92) then Height := 92;
-      Result := [TOAST_WIDTH, Height];
+      Result := [Self.FCardWidth, Height];
     end;
 
     private method Scale(): Double;
@@ -274,19 +298,23 @@ type of
       var Size := Self.Measure();
       var Area := GetWorkArea();
       var S := Self.Scale();
-      var Left := Integer(Area['Right']) - Integer((TOAST_WIDTH + TOAST_MARGIN) * S);
-      var Top := Integer(Area['Bottom']) - Integer((Size[1] + TOAST_MARGIN) * S) - Self.FSlot;
+      var Left := Integer(Area['Right']) - Integer((Self.FCardWidth + Self.FScreenMargin) * S);
+      var Top := Integer(Area['Bottom']) - Integer((Size[1] + Self.FScreenMargin) * S) - Self.FSlot;
+      if (Self.FScreenCorner = 'bottom-left') or (Self.FScreenCorner = 'top-left') then
+        Left := Integer(Area['Left']) + Integer(Self.FScreenMargin * S);
+      if (Self.FScreenCorner = 'top-right') or (Self.FScreenCorner = 'top-left') then
+        Top := Integer(Area['Top']) + Integer(Self.FScreenMargin * S) + Self.FSlot;
       Self.Window.ShowAtScreen(Left, Top, False);
     end;
 
     public method Show();
       var Size := Self.Measure();
-      Self.Window.Resize(TOAST_WIDTH, Integer(Size[1]));
+      Self.Window.Resize(Integer(Self.FCardWidth), Integer(Size[1]));
       var Bottom := Size[1] - 8.0;
       if Self.FBtnId.Size() > 0 then Bottom := Size[1] - 44.0;
       var N := 0;
       while N < Self.FInIds.Size() do begin
-        Self.FInCtl[N].Update(#['Position': 'absolute', 'Left': 16, 'Top': Bottom - (Self.FInIds.Size() - N) * 36 + 4, 'Width': TOAST_WIDTH - 32, 'Height': 28]);
+        Self.FInCtl[N].Update(#['Position': 'absolute', 'Left': 16, 'Top': Bottom - (Self.FInIds.Size() - N) * 36 + 4, 'Width': Self.FCardWidth - 32, 'Height': 28]);
         N += 1;
       end;
       Self.FShown := True;
@@ -314,7 +342,7 @@ type of
 
     public method AnimationFrame();
       if (not Self.FShown) or (Self.FTimeout <= 0) then exit;
-      if Self.FHover then begin
+      if Self.FHover and not Self.FExpireOnHover then begin
         Self.FShownAt := Integer(System.Ticks());
         Self.Root.RequestAnimationFrame();
         exit;
@@ -339,10 +367,10 @@ type of
 
     private method HitTest((X, Y): Integer): Integer;
       Result := -1;
-      var W := TOAST_WIDTH * 1.0;
+      var W := Self.FCardWidth;
       var H := Self.Measure()[1] - Self.FHeroH;
       var Yy := Y - Self.FHeroH;
-      if (X >= W - 38) and (X < W - 6) and (Yy >= 4) and (Yy < 34) then exit TOAST_CLOSE;
+      if not Self.FHideCloseButton and (X >= W - 38) and (X < W - 6) and (Yy >= 4) and (Yy < 34) then exit TOAST_CLOSE;
       var Count := Self.FBtnId.Size();
       if Count = 0 then exit;
       var Top := Self.ButtonRowY(H);
@@ -396,7 +424,7 @@ type of
         exit;
       end;
       Self.RaiseClick();
-      Self.Finish('click');
+      if not Self.FIgnoreClick then Self.Finish('click');
     end;
 
     private method KindColor(): LongInteger;
@@ -405,6 +433,69 @@ type of
       if Self.FKind = ToastKind.Error then Result := $FF99A4FF;
       if Self.FKind = ToastKind.Plain then Result := $60CDFFFF;
     end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Card width', 'pl': 'Szerokość karty'], Order := 70,
+      Description := #['default': 'en', 'en': 'Width of the notification.', 'pl': 'Szerokość powiadomienia.'])
+    property CardWidth: Double get Self.FCardWidth set begin Self.FCardWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie karty'], Order := 71,
+      Description := #['default': 'en', 'en': 'Radius of the card corners.', 'pl': 'Promień rogów karty.'])
+    property CardRadius: Double get Self.FCardRadius set begin Self.FCardRadius := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background color', 'pl': 'Kolor tła karty'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property BackColor: Color get Self.FBackColor set begin Self.FBackColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title color', 'pl': 'Kolor tytułu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TitleColor: Color get Self.FTitleColor set begin Self.FTitleColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor treści'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Accent color', 'pl': 'Kolor akcentu karty'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Primary buttons and progress.', 'pl': 'Przyciski główne i postęp.'])
+    property AccentColor: Color get Self.FAccentColor set begin Self.FAccentColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border color', 'pl': 'Kolor obrysu karty'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property EdgeColor: Color get Self.FEdgeColor set begin Self.FEdgeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Side stripe color', 'pl': 'Kolor paska bocznego'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no stripe.', 'pl': 'Przezroczysty oznacza brak paska.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Screen corner', 'pl': 'Narożnik ekranu'], Order := 78,
+      Editor := 'list', Options := 'bottom-right|bottom-left|top-right|top-left',
+      Description := #['default': 'en', 'en': 'Where the notification appears.', 'pl': 'Gdzie pojawia się powiadomienie.'])
+    property ScreenCorner: String get Self.FScreenCorner set begin Self.FScreenCorner := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Screen margin', 'pl': 'Margines od ekranu'], Order := 79,
+      Description := #['default': 'en', 'en': 'Distance from the screen edges.', 'pl': 'Odległość od krawędzi ekranu.'])
+    property ScreenMargin: Integer get Self.FScreenMargin set begin Self.FScreenMargin := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Maximum text lines', 'pl': 'Maksimum wierszy tekstu'], Order := 80,
+      Description := #['default': 'en', 'en': 'Longer text is cut off.', 'pl': 'Dłuższy tekst jest obcinany.'])
+    property MaxLines: Integer get Self.FMaxLines set begin Self.FMaxLines := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Hide close button', 'pl': 'Ukryj przycisk zamknięcia'], Order := 81,
+      Description := #['default': 'en', 'en': 'No cross on the card.', 'pl': 'Bez krzyżyka na karcie.'])
+    property HideCloseButton: Boolean get Self.FHideCloseButton set begin Self.FHideCloseButton := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Stay after a click', 'pl': 'Nie zamykaj po kliknięciu'], Order := 82,
+      Description := #['default': 'en', 'en': 'A click on the card does not close it.', 'pl': 'Kliknięcie karty jej nie zamyka.'])
+    property IgnoreClick: Boolean get Self.FIgnoreClick set begin Self.FIgnoreClick := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Expire under pointer', 'pl': 'Wygasaj pod wskaźnikiem'], Order := 83,
+      Description := #['default': 'en', 'en': 'The time keeps running while pointed at.', 'pl': 'Czas biegnie także pod wskaźnikiem myszy.'])
+    property ExpireOnHover: Boolean get Self.FExpireOnHover set begin Self.FExpireOnHover := value; Self.Invalidate(); end;
 
     public method Paint(ACanvas: Canvas);
       var W := ACanvas.Width;
@@ -434,12 +525,19 @@ type of
       if Self.FHover then begin
         if Self.FDark then Back := $323232FF else Back := $F6F6F6FF;
       end;
-      ACanvas.FillRect(0, 0, W, H, Back, 8);
-      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Edge, 1, 8);
+      Back := PickColor(Self.FBackColor, Back);
+      Ink := PickColor(Self.FTitleColor, Ink);
+      Accent := PickColor(Self.FAccentColor, Accent);
+      Edge := PickColor(Self.FEdgeColor, Edge);
+      var Body := PickColor(Self.FTextColor, Dim);
+      ACanvas.FillRect(0, 0, W, H, Back, Self.FCardRadius);
+      PopupOutline(ACanvas, 0.5, 0.5, W - 1, H - 1, Edge, Self.FCardRadius);
+      var Band: LongInteger := Self.FStripeColor;
+      if Band mod 256 > 0 then ACanvas.FillRect(1, 8, 4, H - 16, Self.FStripeColor, 2);
 
       if Self.FHero.Size() > 0 then begin
         ACanvas.Save();
-        ACanvas.ClipRect(0, 0, W, Self.FHeroH, 8);
+        ACanvas.ClipRect(0, 0, W, Self.FHeroH, Self.FCardRadius);
         ACanvas.DrawImage(Self.FHero[0], 0, 0, W, Self.FHeroH, 1);
         ACanvas.Restore();
         ACanvas.Translate(0, Self.FHeroH);
@@ -454,7 +552,7 @@ type of
       var Y := 56.0;
       var Count := Self.Lines();
       if Count > 0 then begin
-        ACanvas.DrawText(Self.FText, X, Y, W - X - 16, Count * 17, Dim, 12, 'start', 'top', Self.FTextFont);
+        ACanvas.DrawText(Self.FText, X, Y, W - X - 16, Count * 17, Body, 12, 'start', 'top', Self.FTextFont);
         Y += Count * 17 + 4;
       end;
       if Self.FInline.Size() > 0 then begin
@@ -470,7 +568,7 @@ type of
           ACanvas.DrawText(Self.FProgressLabel, X, Y + 12, W - X - 16, 16, Dim, 11, 'start', 'center', Self.FSourceFont);
       end;
 
-      if Self.FHover then begin
+      if Self.FHover and not Self.FHideCloseButton then begin
         if Self.FHot = TOAST_CLOSE then ACanvas.FillRect(W - 38, 4, 32, 30, Fill, 4);
         ACanvas.DrawLine(W - 28, 14, W - 16, 26, Dim, 1);
         ACanvas.DrawLine(W - 16, 14, W - 28, 26, Dim, 1);

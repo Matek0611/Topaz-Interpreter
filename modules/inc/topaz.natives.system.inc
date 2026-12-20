@@ -147,7 +147,7 @@ begin
   if SysReadFile(SysPath(AArguments, 0), Raw) then begin
     if (Length(Raw) >= 3) and (Raw[1] = #$EF) and (Raw[2] = #$BB) and (Raw[3] = #$BF) then
       Delete(Raw, 1, 3);
-    AResult := SysStr(AVM, UTF8Decode(Raw));
+    AResult := SysStr(AVM, TopazUTF8Decode(Raw));
   end else
     AResult := SysStr(AVM, '');
 end;
@@ -220,7 +220,7 @@ begin
     List.Sort;
     SetLength(Items, List.Count);
     for I := 0 to List.Count - 1 do
-      Items[I] := UTF8Decode(List[I]);
+      Items[I] := TopazUTF8Decode(List[I]);
     Result := SysStringArray(AVM, Items);
   finally
     List.Free;
@@ -409,32 +409,32 @@ begin
   Left := SysPath(AArguments, 0);
   Right := SysPath(AArguments, 1);
   if Left = '' then
-    AResult := SysStr(AVM, UTF8Decode(Right))
+    AResult := SysStr(AVM, TopazUTF8Decode(Right))
   else if (Right <> '') and (Right[1] in ['/', '\']) then
-    AResult := SysStr(AVM, UTF8Decode(Right))
+    AResult := SysStr(AVM, TopazUTF8Decode(Right))
   else
-    AResult := SysStr(AVM, UTF8Decode(IncludeTrailingPathDelimiter(Left) + Right));
+    AResult := SysStr(AVM, TopazUTF8Decode(IncludeTrailingPathDelimiter(Left) + Right));
 end;
 
 function IODirName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExcludeTrailingPathDelimiter(ExtractFilePath(SysPath(AArguments, 0)))));
+  AResult := SysStr(AVM, TopazUTF8Decode(ExcludeTrailingPathDelimiter(ExtractFilePath(SysPath(AArguments, 0)))));
 end;
 
 function IOFileName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExtractFileName(SysPath(AArguments, 0))));
+  AResult := SysStr(AVM, TopazUTF8Decode(ExtractFileName(SysPath(AArguments, 0))));
 end;
 
 function IOExtension(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExtractFileExt(SysPath(AArguments, 0))));
+  AResult := SysStr(AVM, TopazUTF8Decode(ExtractFileExt(SysPath(AArguments, 0))));
 end;
 
 function IOChangeExt(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -446,21 +446,21 @@ begin
   Ext := SysPath(AArguments, 1);
   if (Ext <> '') and (Ext[1] <> '.') then
     Ext := '.' + Ext;
-  AResult := SysStr(AVM, UTF8Decode(ChangeFileExt(SysPath(AArguments, 0), Ext)));
+  AResult := SysStr(AVM, TopazUTF8Decode(ChangeFileExt(SysPath(AArguments, 0), Ext)));
 end;
 
 function IOAbsolute(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExpandFileName(SysPath(AArguments, 0))));
+  AResult := SysStr(AVM, TopazUTF8Decode(ExpandFileName(SysPath(AArguments, 0))));
 end;
 
 function IORelative(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExtractRelativePath(
+  AResult := SysStr(AVM, TopazUTF8Decode(ExtractRelativePath(
     IncludeTrailingPathDelimiter(SysPath(AArguments, 1)), SysPath(AArguments, 0))));
 end;
 
@@ -503,7 +503,7 @@ function OSEnv(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(SysUtils.GetEnvironmentVariable(SysPath(AArguments, 0))));
+  AResult := SysStr(AVM, TopazUTF8Decode(SysUtils.GetEnvironmentVariable(SysPath(AArguments, 0))));
 end;
 
 function OSSetEnv(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -522,7 +522,7 @@ function OSCwd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(GetCurrentDir));
+  AResult := SysStr(AVM, TopazUTF8Decode(GetCurrentDir));
 end;
 
 function OSSetCwd(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -543,21 +543,21 @@ begin
   {$else}
   Path := SysUtils.GetEnvironmentVariable('HOME');
   {$endif}
-  AResult := SysStr(AVM, UTF8Decode(Path));
+  AResult := SysStr(AVM, TopazUTF8Decode(Path));
 end;
 
 function OSTempDir(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ExcludeTrailingPathDelimiter(GetTempDir(False))));
+  AResult := SysStr(AVM, TopazUTF8Decode(ExcludeTrailingPathDelimiter(GetTempDir(False))));
 end;
 
 function OSExePath(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(ParamStr(0)));
+  AResult := SysStr(AVM, TopazUTF8Decode(ParamStr(0)));
 end;
 
 function OSConfigDir(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -567,7 +567,7 @@ var
 begin
   Result := True;
   Path := ExcludeTrailingPathDelimiter(GetAppConfigDir(False));
-  AResult := SysStr(AVM, UTF8Decode(Path));
+  AResult := SysStr(AVM, TopazUTF8Decode(Path));
 end;
 
 function OSLocale(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -592,7 +592,7 @@ begin
   {$endif}
   if Name = '' then
     Name := 'en-US';
-  AResult := SysStr(AVM, UTF8Decode(Name));
+  AResult := SysStr(AVM, TopazUTF8Decode(Name));
 end;
 
 function OSIsDarkMode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -631,7 +631,7 @@ begin
   if (Found = '') and (ExtractFileExt(SysPath(AArguments, 0)) = '') then
     Found := ExeSearch(SysPath(AArguments, 0) + '.exe', SysUtils.GetEnvironmentVariable('PATH'));
   {$endif}
-  AResult := SysStr(AVM, UTF8Decode(Found));
+  AResult := SysStr(AVM, TopazUTF8Decode(Found));
 end;
 
 procedure SysConfigure(AProc: TProcess; const AExe: String; const AArgs: TStringArray; const ACwd: String);
@@ -659,7 +659,7 @@ begin
     if Count <= 0 then
       break;
     SetString(Chunk, PChar(@Buffer[0]), Count);
-    AOutput := AOutput + UTF8Decode(Chunk);
+    AOutput := AOutput + TopazUTF8Decode(Chunk);
     Result := True;
   end;
 end;
@@ -686,7 +686,7 @@ begin
     except
       on E: Exception do begin
         SysFail(E.Message);
-        AResult := SysStringArray(AVM, ['-1', UTF8Decode(E.Message)]);
+        AResult := SysStringArray(AVM, ['-1', TopazUTF8Decode(E.Message)]);
       end;
     end;
   finally
@@ -729,6 +729,8 @@ begin
   AResult := SysInt(AVM, Slot);
 end;
 
+{$i topaz.natives.terminal.inc}
+
 function SysProcessAt(AArguments: TTopazXObjectArray): TProcess;
 var
   Handle: Int64;
@@ -748,6 +750,10 @@ var
   Text: UnicodeString;
 begin
   Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    AResult := SysStr(AVM, SysTerminalRead(SysTerminalIndex(AArguments)));
+    exit;
+  end;
   Proc := SysProcessAt(AArguments);
   Text := '';
   if Assigned(Proc) then begin
@@ -765,6 +771,11 @@ var
   Proc: TProcess;
 begin
   Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    SysTerminalPoll(SysTerminalIndex(AArguments));
+    AResult := SysBool(AVM, SysTerminals[SysTerminalIndex(AArguments)].Running);
+    exit;
+  end;
   Proc := SysProcessAt(AArguments);
   AResult := SysBool(AVM, Assigned(Proc) and Proc.Running);
 end;
@@ -775,11 +786,37 @@ var
   Proc: TProcess;
 begin
   Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    SysTerminalPoll(SysTerminalIndex(AArguments));
+    AResult := SysInt(AVM, SysTerminals[SysTerminalIndex(AArguments)].ExitStatus);
+    exit;
+  end;
   Proc := SysProcessAt(AArguments);
   if Assigned(Proc) and not Proc.Running then
     AResult := SysInt(AVM, Proc.ExitStatus)
   else
     AResult := SysInt(AVM, -1);
+end;
+
+function OSWriteInput(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Proc: TProcess;
+  Data: String;
+begin
+  Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    AResult := SysBool(AVM, SysTerminalWrite(SysTerminalIndex(AArguments), UTF8Encode(UnicodeString(SysPath(AArguments, 1)))));
+    exit;
+  end;
+  Proc := SysProcessAt(AArguments);
+  if Assigned(Proc) and Proc.Running and (Proc.Input <> nil) then begin
+    Data := SysPath(AArguments, 1);
+    if Data <> '' then
+      Proc.Input.Write(Data[1], Length(Data));
+    AResult := SysBool(AVM, True);
+  end else
+    AResult := SysBool(AVM, False);
 end;
 
 function OSKill(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -788,6 +825,11 @@ var
   Proc: TProcess;
 begin
   Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    SysTerminalStop(SysTerminalIndex(AArguments));
+    AResult := SysBool(AVM, True);
+    exit;
+  end;
   Proc := SysProcessAt(AArguments);
   if Assigned(Proc) and Proc.Running then
     Proc.Terminate(1);
@@ -801,6 +843,11 @@ var
   Handle: Int64;
 begin
   Result := True;
+  if SysTerminalIndex(AArguments) >= 0 then begin
+    SysTerminalFree(SysTerminalIndex(AArguments));
+    AResult := SysBool(AVM, True);
+    exit;
+  end;
   Proc := SysProcessAt(AArguments);
   if Assigned(Proc) then begin
     Handle := SysIntArg(AArguments, 0);
@@ -846,7 +893,7 @@ begin
   Path := SysPath(AArguments, 0);
   Pkg := nil;
   try
-    if not (SysReadFile(Path, Raw) and TTopazPackage.Load(UnicodeString(Path), UTF8Decode(Raw), Pkg)) then begin
+    if not (SysReadFile(Path, Raw) and TTopazPackage.Load(UnicodeString(Path), TopazUTF8Decode(Raw), Pkg)) then begin
       SysFail(TopazMessage(tmInvalidPackageManifest, [Path]));
       AResult := SysStringArray(AVM, []);
       exit;
@@ -883,7 +930,7 @@ begin
   Result := True;
   Path := '';
   if (Length(TopazArguments) > 0) and (TopazArguments[0] <> '') then
-    Path := UTF8Decode(ExpandFileName(UTF8Encode(TopazArguments[0])));
+    Path := TopazUTF8Decode(ExpandFileName(UTF8Encode(TopazArguments[0])));
   AResult := SysStr(AVM, Path);
 end;
 
@@ -1017,7 +1064,11 @@ begin
     Add('FIND', @OSFind, ['NAME'], [S], S);
     Add('EXECUTE', @OSExecute, ['EXE', 'ARGS', 'CWD'], [S, SA, S], SA);
     Add('START', @OSStart, ['EXE', 'ARGS', 'CWD'], [S, SA, S], I);
+    Add('STARTTERMINAL', @OSStartTerminal, ['EXE', 'ARGS', 'CWD', 'COLS', 'ROWS'], [S, SA, S, I, I], I);
+    Add('RESIZETERMINAL', @OSResizeTerminal, ['HANDLE', 'COLS', 'ROWS'], [I, I, I], B);
+    Add('HASTERMINAL', @OSHasTerminal, [], [], B);
     Add('READOUTPUT', @OSReadOutput, ['HANDLE'], [I], S);
+    Add('WRITEINPUT', @OSWriteInput, ['HANDLE', 'TEXT'], [I, S], B);
     Add('ISRUNNING', @OSIsRunning, ['HANDLE'], [I], B);
     Add('EXITCODE', @OSExitCode, ['HANDLE'], [I], I);
     Add('KILL', @OSKill, ['HANDLE'], [I], B);

@@ -3,7 +3,7 @@ module Docking;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Window, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Tween, Fade);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Buttons(CrystalButton);
@@ -159,8 +159,9 @@ type of
     end;
   end;
 
-  DockManager = component(CustomControl, Designable, ElementProps, EventSource)
+  DockManager = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     {** Raised when the active panel changes, a panel is closed or the arrangement changes. Read LastPanel for the subject. *}
     public var OnActivePanelChanged, OnPanelClosed, OnLayoutChanged, OnIdle: ControlEvent;
@@ -217,6 +218,10 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
+    private var FCaptionSize, FDocumentTabSize, FToolTabSize, FSashThickness, FTextSize: Double;
+    private var FEmptyText: String;
+    private var FCaptionColor, FCaptionTextColor, FTabStripColor, FActiveTabColor, FTabInkColor, FSplitterColor: Color;
+
     constructor();
       Self.FTheme := SharedTheme();
       RegisterThemed(^function();
@@ -241,6 +246,12 @@ type of
       Self.FW := 800;
       Self.FH := 600;
       Self.FNextId := 1;
+      Self.FCaptionSize := 24;
+      Self.FDocumentTabSize := 28;
+      Self.FToolTabSize := 24;
+      Self.FSashThickness := 5;
+      Self.FTextSize := 12;
+      Self.FEmptyText := 'Drop a document here';
       Self.FMenu := CrystalContextMenu();
       Self.Root.Update(#['Width': '100%', 'Height': '100%', 'CustomPaint': True, 'Overflow': 'hidden', 'FlexShrink': 1, 'FlexGrow': 1]);
       Self.FMain := DockNode.New(False);
@@ -252,8 +263,63 @@ type of
       Self.Root.AddChild(Self.FOverlay.Root);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption height', 'pl': 'Wysokość nagłówka panelu'], Order := 70,
+      Description := #['default': 'en', 'en': 'Height of a tool panel caption.', 'pl': 'Wysokość nagłówka panelu narzędzi.'])
+    property CaptionSize: Double get Self.FCaptionSize set begin Self.FCaptionSize := value; Self.FLayoutDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Document tab height', 'pl': 'Wysokość kart dokumentów'], Order := 71,
+      Description := #['default': 'en', 'en': 'Height of the document tabs.', 'pl': 'Wysokość kart dokumentów.'])
+    property DocumentTabSize: Double get Self.FDocumentTabSize set begin Self.FDocumentTabSize := value; Self.FLayoutDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tool tab height', 'pl': 'Wysokość kart paneli'], Order := 72,
+      Description := #['default': 'en', 'en': 'Height of the tabs under tool panels.', 'pl': 'Wysokość kart pod panelami narzędzi.'])
+    property ToolTabSize: Double get Self.FToolTabSize set begin Self.FToolTabSize := value; Self.FLayoutDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Splitter thickness', 'pl': 'Grubość rozdzielacza'], Order := 73,
+      Description := #['default': 'en', 'en': 'Width of the draggable splitters.', 'pl': 'Szerokość przeciąganych rozdzielaczy.'])
+    property SashThickness: Double get Self.FSashThickness set begin Self.FSashThickness := value; Self.FLayoutDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text size', 'pl': 'Rozmiar tekstu'], Order := 74,
+      Description := #['default': 'en', 'en': 'Size of captions and tabs.', 'pl': 'Rozmiar napisów na nagłówkach i kartach.'])
+    property TextSize: Double get Self.FTextSize set begin Self.FTextSize := value; Self.FLayoutDirty := True; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Empty area text', 'pl': 'Tekst pustego obszaru'], Order := 75,
+      Description := #['default': 'en', 'en': 'Shown where no document is open.', 'pl': 'Pokazywany, gdy nie ma otwartego dokumentu.'])
+    property EmptyText: String get Self.FEmptyText set begin Self.FEmptyText := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Active caption color', 'pl': 'Kolor aktywnego nagłówka'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaptionColor: Color get Self.FCaptionColor set begin Self.FCaptionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Active caption text', 'pl': 'Tekst aktywnego nagłówka'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaptionTextColor: Color get Self.FCaptionTextColor set begin Self.FCaptionTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab strip color', 'pl': 'Kolor paska kart'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TabStripColor: Color get Self.FTabStripColor set begin Self.FTabStripColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Active tab color', 'pl': 'Kolor aktywnej karty'], Order := 79,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property ActiveTabColor: Color get Self.FActiveTabColor set begin Self.FActiveTabColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tab text color', 'pl': 'Kolor tekstu kart'], Order := 80,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TabInkColor: Color get Self.FTabInkColor set begin Self.FTabInkColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Splitter color', 'pl': 'Kolor rozdzielacza'], Order := 81,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property SplitterColor: Color get Self.FSplitterColor set begin Self.FSplitterColor := value; Self.Invalidate(); end;
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
     property Panels: array of DockPanel get Self.FPanels;
@@ -277,7 +343,7 @@ type of
     private method Changed();
       Self.FLayoutDirty := True;
       Self.Invalidate();
-      if Self.OnLayoutChanged then Self.OnLayoutChanged();
+      if Self.OnLayoutChanged then Self.OnLayoutChanged(Signal(Self, 'layoutchanged'));
     end;
 
     {** True when APanel is a panel registered with this manager (not the "no panel" placeholder). *}
@@ -463,17 +529,17 @@ type of
       Self.Invalidate();
       if (Old <> APanel) then begin
         Self.FLast := APanel;
-        if APanel.OnActivate then APanel.OnActivate();
-        if Self.OnActivePanelChanged then Self.OnActivePanelChanged();
+        if APanel.OnActivate then APanel.OnActivate(Signal(APanel, 'activate'));
+        if Self.OnActivePanelChanged then Self.OnActivePanelChanged(Signal(Self, 'activepanelchanged'));
       end;
     end;
 
     {** Closes a panel; it can be shown again with ShowPanel. *}
     public method ClosePanel(APanel: auto);
       APanel.CloseBlocked := False;
-      if APanel.CloseGuard then APanel.CloseGuard();
+      if APanel.CloseGuard then APanel.CloseGuard(Signal(APanel, 'closeguard'));
       if APanel.CloseBlocked then exit;
-      if APanel.OnClose then APanel.OnClose();
+      if APanel.OnClose then APanel.OnClose(Signal(APanel, 'close'));
       Self.DetachPanel(APanel);
       Self.RemoveFloat(APanel);
       Self.RemoveRail(APanel);
@@ -481,7 +547,7 @@ type of
       APanel.Content.Update(#['Visible': False]);
       if Self.FActive = APanel then Self.FActive := NoRef();
       Self.FLast := APanel;
-      if Self.OnPanelClosed then Self.OnPanelClosed();
+      if Self.OnPanelClosed then Self.OnPanelClosed(Signal(Self, 'panelclosed'));
       if (APanel.Kind = 'document') then begin
         if Self.FMain.Panels.Size() > 0 then Self.Activate(Self.FMain.ActivePanel());
       end;
@@ -701,7 +767,7 @@ type of
         var Count := ANode.Children.Size();
         var Avail := AW;
         if not ANode.Horizontal then Avail := AH;
-        Avail -= SASH_SIZE * (Count - 1);
+        Avail -= Self.FSashThickness * (Count - 1);
         var Sum := 0.0;
         var I := 0;
         while I < Count do begin
@@ -732,8 +798,8 @@ type of
         while I < Count do begin
           var Size := Sizes[I];
           if Size < 1 then Size := 1;
-          if ANode.Horizontal then Self.LayoutNode(ANode.Children[I], AX + Pos + I * SASH_SIZE, AY, Size, AH)
-          else Self.LayoutNode(ANode.Children[I], AX, AY + Pos + I * SASH_SIZE, AW, Size);
+          if ANode.Horizontal then Self.LayoutNode(ANode.Children[I], AX + Pos + I * Self.FSashThickness, AY, Size, AH)
+          else Self.LayoutNode(ANode.Children[I], AX, AY + Pos + I * Self.FSashThickness, AW, Size);
           Pos += Size;
           I += 1;
         end;
@@ -744,10 +810,10 @@ type of
     private method GroupContentRect(ANode: auto): auto;
       var Top := 0.0;
       var Bottom := 0.0;
-      if ANode.IsDocument then Top := DOC_TAB_HEIGHT
+      if ANode.IsDocument then Top := Self.FDocumentTabSize
       else begin
-        Top := CAPTION_HEIGHT;
-        if ANode.Panels.Size() > 1 then Bottom := TOOL_TAB_HEIGHT;
+        Top := Self.FCaptionSize;
+        if ANode.Panels.Size() > 1 then Bottom := Self.FToolTabSize;
       end;
       Result := [ANode.X, ANode.Y + Top, ANode.W, ANode.H - Top - Bottom];
     end;
@@ -828,32 +894,32 @@ type of
       var Cap := T.CaptionInactive;
       var Ink := T.CaptionInactiveText;
       if IsActive then begin
-        Cap := T.CaptionActive;
-        Ink := T.CaptionActiveText;
+        Cap := PickColor(Self.FCaptionColor, T.CaptionActive);
+        Ink := PickColor(Self.FCaptionTextColor, T.CaptionActiveText);
       end;
       ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, ANode.H, T.Surface);
-      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, CAPTION_HEIGHT, Cap);
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, Self.FCaptionSize, Cap);
       if Active <> NoRef() then begin
-        ACanvas.DrawText(Active.Title, ANode.X + 8, ANode.Y, ANode.W - 90, CAPTION_HEIGHT, Ink, 12, 'start', 'center', Self.FBold);
+        ACanvas.DrawText(Active.Title, ANode.X + 8, ANode.Y, ANode.W - 90, Self.FCaptionSize, Ink, Self.FTextSize, 'start', 'center', Self.FBold);
         var BX := ANode.X + ANode.W - 14;
         if Active.Closable then begin
-          var Hit := Self.AddHit('close', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+          var Hit := Self.AddHit('close', BX - 10, ANode.Y, 20, Self.FCaptionSize, ANode, Active, 0);
           if Self.HoverIs(Hit) then ACanvas.FillRect(Hit.X, Hit.Y + 2, Hit.W, Hit.H - 4, Fade(Ink, 0.25), 3);
-          Self.DrawGlyph(ACanvas, 'close', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
+          Self.DrawGlyph(ACanvas, 'close', BX, ANode.Y + Self.FCaptionSize / 2, Ink);
           BX -= 22;
         end;
-        var PinHit := Self.AddHit('pin', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+        var PinHit := Self.AddHit('pin', BX - 10, ANode.Y, 20, Self.FCaptionSize, ANode, Active, 0);
         if Self.HoverIs(PinHit) then ACanvas.FillRect(PinHit.X, PinHit.Y + 2, PinHit.W, PinHit.H - 4, Fade(Ink, 0.25), 3);
-        Self.DrawGlyph(ACanvas, 'pin', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
+        Self.DrawGlyph(ACanvas, 'pin', BX, ANode.Y + Self.FCaptionSize / 2, Ink);
         BX -= 22;
-        var MenuHit := Self.AddHit('menu', BX - 10, ANode.Y, 20, CAPTION_HEIGHT, ANode, Active, 0);
+        var MenuHit := Self.AddHit('menu', BX - 10, ANode.Y, 20, Self.FCaptionSize, ANode, Active, 0);
         if Self.HoverIs(MenuHit) then ACanvas.FillRect(MenuHit.X, MenuHit.Y + 2, MenuHit.W, MenuHit.H - 4, Fade(Ink, 0.25), 3);
-        Self.DrawGlyph(ACanvas, 'menu', BX, ANode.Y + CAPTION_HEIGHT / 2, Ink);
-        Self.AddHit('caption', ANode.X, ANode.Y, ANode.W - 70, CAPTION_HEIGHT, ANode, Active, 0);
+        Self.DrawGlyph(ACanvas, 'menu', BX, ANode.Y + Self.FCaptionSize / 2, Ink);
+        Self.AddHit('caption', ANode.X, ANode.Y, ANode.W - 70, Self.FCaptionSize, ANode, Active, 0);
       end;
       if ANode.Panels.Size() > 1 then begin
-        var TY := ANode.Y + ANode.H - TOOL_TAB_HEIGHT;
-        ACanvas.FillRect(ANode.X, TY, ANode.W, TOOL_TAB_HEIGHT, T.TabInactive);
+        var TY := ANode.Y + ANode.H - Self.FToolTabSize;
+        ACanvas.FillRect(ANode.X, TY, ANode.W, Self.FToolTabSize, PickColor(Self.FTabStripColor, T.TabInactive));
         var X := ANode.X;
         var I := 0;
         while I < ANode.Panels.Size() do begin
@@ -862,14 +928,14 @@ type of
           var W := Size[0] + 22;
           var Selected := P = Active;
           if Selected then begin
-            ACanvas.FillRect(X, TY, W, TOOL_TAB_HEIGHT, T.TabActive);
-            ACanvas.FillRect(X, TY, W, 2, T.CaptionActive);
+            ACanvas.FillRect(X, TY, W, Self.FToolTabSize, PickColor(Self.FActiveTabColor, T.TabActive));
+            ACanvas.FillRect(X, TY, W, 2, PickColor(Self.FCaptionColor, T.CaptionActive));
           end;
-          var Hit := Self.AddHit('tab', X, TY, W, TOOL_TAB_HEIGHT, ANode, P, I);
-          if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, TY, W, TOOL_TAB_HEIGHT, T.TabHover);
-          var TabInk := T.TabText;
+          var Hit := Self.AddHit('tab', X, TY, W, Self.FToolTabSize, ANode, P, I);
+          if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, TY, W, Self.FToolTabSize, T.TabHover);
+          var TabInk := PickColor(Self.FTabInkColor, T.TabText);
           if Selected then TabInk := T.TabActiveText;
-          ACanvas.DrawText(P.Title, X, TY + 1, W, TOOL_TAB_HEIGHT - 1, TabInk, 12, 'center', 'center');
+          ACanvas.DrawText(P.Title, X, TY + 1, W, Self.FToolTabSize - 1, TabInk, Self.FTextSize, 'center', 'center');
           X += W;
           I += 1;
         end;
@@ -883,10 +949,10 @@ type of
     private method PaintDocGroup(ACanvas: Canvas, ANode: auto);
       var T := Self.FTheme;
       ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, ANode.H, T.Surface);
-      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, DOC_TAB_HEIGHT, T.TabInactive);
-      ACanvas.DrawLine(ANode.X, ANode.Y + DOC_TAB_HEIGHT - 0.5, ANode.X + ANode.W, ANode.Y + DOC_TAB_HEIGHT - 0.5, T.Border, 1);
+      ACanvas.FillRect(ANode.X, ANode.Y, ANode.W, Self.FDocumentTabSize, PickColor(Self.FTabStripColor, T.TabInactive));
+      ACanvas.DrawLine(ANode.X, ANode.Y + Self.FDocumentTabSize - 0.5, ANode.X + ANode.W, ANode.Y + Self.FDocumentTabSize - 0.5, T.Border, 1);
       if ANode.Panels.Size() = 0 then begin
-        ACanvas.DrawText('Drop a document here', ANode.X, ANode.Y + DOC_TAB_HEIGHT, ANode.W, ANode.H - DOC_TAB_HEIGHT, T.SecondaryText, 13, 'center', 'center');
+        ACanvas.DrawText(Self.FEmptyText, ANode.X, ANode.Y + Self.FDocumentTabSize, ANode.W, ANode.H - Self.FDocumentTabSize, T.SecondaryText, 13, 'center', 'center');
         exit;
       end;
       var Active: auto := ANode.ActivePanel();
@@ -916,30 +982,30 @@ type of
         end;
       end;
       ACanvas.Save();
-      ACanvas.ClipRect(ANode.X, ANode.Y, Room, DOC_TAB_HEIGHT);
+      ACanvas.ClipRect(ANode.X, ANode.Y, Room, Self.FDocumentTabSize);
       var X := ANode.X - Offset;
       I := 0;
       while I < ANode.Panels.Size() do begin
         var P: auto := ANode.Panels[I];
         var W := Widths[I];
         var Selected := P = Active;
-        var Fill := T.TabInactive;
-        if Selected then Fill := T.TabActive;
-        ACanvas.FillRect(X, ANode.Y, W, DOC_TAB_HEIGHT, Fill);
-        var Hit := Self.AddHit('tab', X, ANode.Y, W, DOC_TAB_HEIGHT, ANode, P, I);
-        if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, ANode.Y, W, DOC_TAB_HEIGHT, T.TabHover);
+        var Fill := PickColor(Self.FTabStripColor, T.TabInactive);
+        if Selected then Fill := PickColor(Self.FActiveTabColor, T.TabActive);
+        ACanvas.FillRect(X, ANode.Y, W, Self.FDocumentTabSize, Fill);
+        var Hit := Self.AddHit('tab', X, ANode.Y, W, Self.FDocumentTabSize, ANode, P, I);
+        if (not Selected) and Self.HoverIs(Hit) then ACanvas.FillRect(X, ANode.Y, W, Self.FDocumentTabSize, T.TabHover);
         if Selected then begin
-          ACanvas.FillRect(X, ANode.Y, W, 2, T.CaptionActive);
-          ACanvas.FillRect(X, ANode.Y + DOC_TAB_HEIGHT - 1, W, 1, T.TabActive);
+          ACanvas.FillRect(X, ANode.Y, W, 2, PickColor(Self.FCaptionColor, T.CaptionActive));
+          ACanvas.FillRect(X, ANode.Y + Self.FDocumentTabSize - 1, W, 1, PickColor(Self.FActiveTabColor, T.TabActive));
         end;
-        var Ink := T.TabText;
+        var Ink := PickColor(Self.FTabInkColor, T.TabText);
         if Selected then Ink := T.TabActiveText;
         var Face := Self.FFont;
         if P.Preview then Face := Self.FItalic;
-        ACanvas.DrawText(P.Title, X + 10, ANode.Y + 1, W - 44, DOC_TAB_HEIGHT - 1, Ink, 12, 'start', 'center', Face);
+        ACanvas.DrawText(P.Title, X + 10, ANode.Y + 1, W - 44, Self.FDocumentTabSize - 1, Ink, Self.FTextSize, 'start', 'center', Face);
         { dirty dot / close cross }
         var CX := X + W - 16;
-        var CY := ANode.Y + DOC_TAB_HEIGHT / 2 + 1;
+        var CY := ANode.Y + Self.FDocumentTabSize / 2 + 1;
         var CloseHit := Self.AddHit('tabclose', CX - 9, CY - 9, 18, 18, ANode, P, I);
         var Over := Self.HoverIs(CloseHit);
         if Over then begin
@@ -949,15 +1015,15 @@ type of
           ACanvas.FillEllipse(CX - 4, CY - 4, 8, 8, Ink)
         else if Selected or Self.HoverIs(Hit) then
           Self.DrawGlyph(ACanvas, 'close', CX, CY, Fade(Ink, 0.8));
-        if P.Pinned then ACanvas.FillEllipse(X + W - 32, CY - 2, 4, 4, T.CaptionActive);
+        if P.Pinned then ACanvas.FillEllipse(X + W - 32, CY - 2, 4, 4, PickColor(Self.FCaptionColor, T.CaptionActive));
         X += W;
         I += 1;
       end;
       ACanvas.Restore();
       if Total > Room then begin
-        var OV := Self.AddHit('overflow', ANode.X + ANode.W - 28, ANode.Y, 28, DOC_TAB_HEIGHT, ANode, NoRef(), 0);
+        var OV := Self.AddHit('overflow', ANode.X + ANode.W - 28, ANode.Y, 28, Self.FDocumentTabSize, ANode, NoRef(), 0);
         if Self.HoverIs(OV) then ACanvas.FillRect(OV.X, OV.Y, OV.W, OV.H, T.TabHover);
-        Self.DrawGlyph(ACanvas, 'menu', OV.X + 14, ANode.Y + DOC_TAB_HEIGHT / 2, T.TabText);
+        Self.DrawGlyph(ACanvas, 'menu', OV.X + 14, ANode.Y + Self.FDocumentTabSize / 2, PickColor(Self.FTabInkColor, T.TabText));
       end;
     end;
 
@@ -969,9 +1035,9 @@ type of
           if I < ANode.Children.Size() - 1 then begin
             var Child: auto := ANode.Children[I];
             var Hit: auto := NoRef();
-            if ANode.Horizontal then Hit := Self.AddHit('sash', Child.X + Child.W, ANode.Y, SASH_SIZE, ANode.H, ANode, NoRef(), I)
-            else Hit := Self.AddHit('sash', ANode.X, Child.Y + Child.H, ANode.W, SASH_SIZE, ANode, NoRef(), I);
-            var Fill := Self.FTheme.Sash;
+            if ANode.Horizontal then Hit := Self.AddHit('sash', Child.X + Child.W, ANode.Y, Self.FSashThickness, ANode.H, ANode, NoRef(), I)
+            else Hit := Self.AddHit('sash', ANode.X, Child.Y + Child.H, ANode.W, Self.FSashThickness, ANode, NoRef(), I);
+            var Fill := PickColor(Self.FSplitterColor, Self.FTheme.Sash);
             if Self.HoverIs(Hit) or ((Self.FMode = 3) and (Self.FSashNode = ANode) and (Self.FSashIndex = I)) then Fill := Self.FTheme.SashHover;
             ACanvas.FillRect(Hit.X, Hit.Y, Hit.W, Hit.H, Fill);
           end;
@@ -997,21 +1063,21 @@ type of
           if Side = 'bottom' then begin
             ACanvas.FillRect(0, Self.FH - RAIL_SIZE, Self.FW, RAIL_SIZE, T.Rail);
             ACanvas.FillRect(Pos + 20, Self.FH - RAIL_SIZE, Len, RAIL_SIZE, T.Rail);
-            if Selected then ACanvas.FillRect(Pos + 20, Self.FH - RAIL_SIZE, Len, 2, T.CaptionActive);
-            ACanvas.DrawText(P.Title, Pos + 20, Self.FH - RAIL_SIZE + 2, Len, RAIL_SIZE - 2, T.TabText, 12, 'center', 'center');
+            if Selected then ACanvas.FillRect(Pos + 20, Self.FH - RAIL_SIZE, Len, 2, PickColor(Self.FCaptionColor, T.CaptionActive));
+            ACanvas.DrawText(P.Title, Pos + 20, Self.FH - RAIL_SIZE + 2, Len, RAIL_SIZE - 2, PickColor(Self.FTabInkColor, T.TabText), Self.FTextSize, 'center', 'center');
             Self.AddHit('rail', Pos + 20, Self.FH - RAIL_SIZE, Len, RAIL_SIZE, NoRef(), P, 0);
           end else begin
             var RX := 0.0;
             if Side = 'right' then RX := Self.FW - RAIL_SIZE;
             ACanvas.FillRect(RX, 0, RAIL_SIZE, Self.FH, T.Rail);
             if Selected then begin
-              if Side = 'left' then ACanvas.FillRect(RX + RAIL_SIZE - 2, Pos, 2, Len, T.CaptionActive)
-              else ACanvas.FillRect(RX, Pos, 2, Len, T.CaptionActive);
+              if Side = 'left' then ACanvas.FillRect(RX + RAIL_SIZE - 2, Pos, 2, Len, PickColor(Self.FCaptionColor, T.CaptionActive))
+              else ACanvas.FillRect(RX, Pos, 2, Len, PickColor(Self.FCaptionColor, T.CaptionActive));
             end;
             ACanvas.Save();
             ACanvas.Translate(RX + RAIL_SIZE / 2 - 1, Pos);
             ACanvas.Rotate(1.5707963);
-            ACanvas.DrawText(P.Title, 0, -RAIL_SIZE / 2, Len, RAIL_SIZE, T.TabText, 12, 'center', 'center');
+            ACanvas.DrawText(P.Title, 0, -RAIL_SIZE / 2, Len, RAIL_SIZE, PickColor(Self.FTabInkColor, T.TabText), Self.FTextSize, 'center', 'center');
             ACanvas.Restore();
             Self.AddHit('rail', RX, Pos, RAIL_SIZE, Len, NoRef(), P, 0);
           end;
@@ -1037,13 +1103,13 @@ type of
       ACanvas.FillRect(Rect[0] - 1, Rect[1] - 1, Rect[2] + 2, Rect[3] + 2, T.Border);
       ACanvas.FillRect(Rect[0], Rect[1], Rect[2], Rect[3], T.Surface);
       var Ink := T.CaptionInactiveText;
-      ACanvas.FillRect(Rect[0], Rect[1], Rect[2], CAPTION_HEIGHT, T.CaptionActive);
-      ACanvas.DrawText(Self.FPeek.Title, Rect[0] + 8, Rect[1], Rect[2] - 60, CAPTION_HEIGHT, T.CaptionActiveText, 12, 'start', 'center', Self.FBold);
-      var UnpinHit := Self.AddHit('unpin', Rect[0] + Rect[2] - 32, Rect[1], 22, CAPTION_HEIGHT, NoRef(), Self.FPeek, 0);
-      Self.DrawGlyph(ACanvas, 'unpin', UnpinHit.X + 10, Rect[1] + CAPTION_HEIGHT / 2, T.CaptionActiveText);
-      var PeekCloseHit := Self.AddHit('peekclose', Rect[0] + Rect[2] - 12, Rect[1], 12, CAPTION_HEIGHT, NoRef(), Self.FPeek, 0);
-      Self.FPeek.Content.Update(#['Position': 'absolute', 'Left': Rect[0], 'Top': Rect[1] + CAPTION_HEIGHT, 'Width': Rect[2],
-        'Height': Rect[3] - CAPTION_HEIGHT, 'Visible': True, 'ZIndex': 50]);
+      ACanvas.FillRect(Rect[0], Rect[1], Rect[2], Self.FCaptionSize, PickColor(Self.FCaptionColor, T.CaptionActive));
+      ACanvas.DrawText(Self.FPeek.Title, Rect[0] + 8, Rect[1], Rect[2] - 60, Self.FCaptionSize, PickColor(Self.FCaptionTextColor, T.CaptionActiveText), Self.FTextSize, 'start', 'center', Self.FBold);
+      var UnpinHit := Self.AddHit('unpin', Rect[0] + Rect[2] - 32, Rect[1], 22, Self.FCaptionSize, NoRef(), Self.FPeek, 0);
+      Self.DrawGlyph(ACanvas, 'unpin', UnpinHit.X + 10, Rect[1] + Self.FCaptionSize / 2, PickColor(Self.FCaptionTextColor, T.CaptionActiveText));
+      var PeekCloseHit := Self.AddHit('peekclose', Rect[0] + Rect[2] - 12, Rect[1], 12, Self.FCaptionSize, NoRef(), Self.FPeek, 0);
+      Self.FPeek.Content.Update(#['Position': 'absolute', 'Left': Rect[0], 'Top': Rect[1] + Self.FCaptionSize, 'Width': Rect[2],
+        'Height': Rect[3] - Self.FCaptionSize, 'Visible': True, 'ZIndex': 50]);
     end;
 
     public method Paint(ACanvas: Canvas);
@@ -1134,11 +1200,11 @@ type of
       var G := GUIDE_SIZE;
       var Hot := (Self.FTargetKind = 'group') and (Self.FTargetZone = AZone);
       var Fill := T.DropGuide;
-      if Hot then Fill := T.CaptionActive;
+      if Hot then Fill := PickColor(Self.FCaptionColor, T.CaptionActive);
       ACanvas.FillRect(X, Y, G, G, Fill, 4);
       ACanvas.StrokeRect(X + 0.5, Y + 0.5, G - 1, G - 1, T.Border, 1, 4);
-      var Ink := T.TabText;
-      if Hot then Ink := T.CaptionActiveText;
+      var Ink := PickColor(Self.FTabInkColor, T.TabText);
+      if Hot then Ink := PickColor(Self.FCaptionTextColor, T.CaptionActiveText);
       if AZone = 'center' then begin
         ACanvas.StrokeRect(X + 8, Y + 8, G - 16, G - 16, Ink, 1.4, 2);
         ACanvas.FillRect(X + 8, Y + 8, G - 16, 5, Ink, 1);
@@ -1157,7 +1223,7 @@ type of
       var Rect: auto := Self.TargetRect();
       if Rect.Size() > 0 then begin
         ACanvas.FillRect(Rect[0], Rect[1], Rect[2], Rect[3], T.DropHint);
-        ACanvas.StrokeRect(Rect[0] + 0.5, Rect[1] + 0.5, Rect[2] - 1, Rect[3] - 1, T.CaptionActive, 1.5);
+        ACanvas.StrokeRect(Rect[0] + 0.5, Rect[1] + 0.5, Rect[2] - 1, Rect[3] - 1, PickColor(Self.FCaptionColor, T.CaptionActive), 1.5);
       end;
       var Group: auto := Self.GroupAt(Self.FMouseX, Self.FMouseY);
       if Group <> NoRef() then begin
@@ -1172,8 +1238,8 @@ type of
       if Self.FDragPanel <> NoRef() then begin
         var Size := ACanvas.MeasureTextSize(Self.FDragPanel.Title, Self.FFont);
         var W := Size[0] + 24;
-        ACanvas.FillRect(Self.FMouseX + 10, Self.FMouseY + 10, W, 24, T.CaptionActive, 3);
-        ACanvas.DrawText(Self.FDragPanel.Title, Self.FMouseX + 10, Self.FMouseY + 10, W, 24, T.CaptionActiveText, 12, 'center', 'center');
+        ACanvas.FillRect(Self.FMouseX + 10, Self.FMouseY + 10, W, 24, PickColor(Self.FCaptionColor, T.CaptionActive), 3);
+        ACanvas.DrawText(Self.FDragPanel.Title, Self.FMouseX + 10, Self.FMouseY + 10, W, 24, PickColor(Self.FCaptionTextColor, T.CaptionActiveText), Self.FTextSize, 'center', 'center');
       end;
     end;
 
@@ -1450,7 +1516,7 @@ type of
       var Stepping := Self.FPeekT.Step();
       var Moving := Stepping;
       if Self.FKeepAlive then begin
-        if Self.OnIdle then Self.OnIdle();
+        if Self.OnIdle then Self.OnIdle(Signal(Self, 'idle'));
         Moving := True;
       end;
       if Self.FPeek <> NoRef() then begin

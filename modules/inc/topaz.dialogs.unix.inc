@@ -87,7 +87,7 @@ begin
     List := gtk_file_chooser_get_filenames(Dialog);
     Item := List;
     while Item <> nil do begin
-      Path := UTF8Decode(StrPas(PAnsiChar(Item^.data)));
+      Path := TopazUTF8Decode(StrPas(PAnsiChar(Item^.data)));
       if (AKind = dkSaveFile) and (AOptions.DefaultExtension <> '') and
         (ExtractFileExt(Path) = '') then
           Path += '.' + AOptions.DefaultExtension;
@@ -161,7 +161,7 @@ begin
         if gtk_dialog_run(Dialog) = -5 then begin
           Description := gtk_font_chooser_get_font_desc(Dialog);
           if Description <> nil then begin
-            Result.FontName := UTF8Decode(StrPas(pango_font_description_get_family(Description)));
+            Result.FontName := TopazUTF8Decode(StrPas(pango_font_description_get_family(Description)));
             Result.FontSize := pango_font_description_get_size(Description) / 1024;
             Result.Bold := pango_font_description_get_weight(Description) >= 600;
             Result.Italic := pango_font_description_get_style(Description) <> 0;

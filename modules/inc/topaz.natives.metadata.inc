@@ -200,22 +200,22 @@ begin
   Index := 1;
   if (Length(Parts) >= 3) and SameText(Parts[0], 'Core') then begin
     Module := AVM.Modules.Find(Hash('CORE.' + TopazUpperCase(
-      UTF8Decode(Parts[1]))));
+      TopazUTF8Decode(Parts[1]))));
     if Module <> nil then
-      Result := Module.Types.Find(Hash(TopazUpperCase(UTF8Decode(Parts[2]))));
+      Result := Module.Types.Find(Hash(TopazUpperCase(TopazUTF8Decode(Parts[2]))));
     Index := 3;
   end else begin
-    Sym := LangResolve(ASyms, UTF8Decode(Parts[0]), ALine);
+    Sym := LangResolve(ASyms, TopazUTF8Decode(Parts[0]), ALine);
     if (Sym <> nil) and not Sym.IsType and
       not SameText(LangResolvable(ASyms, Sym), AExpression) then
       Result := LangNativeResolveType(AVM, AText, LangResolvable(ASyms, Sym),
         ASyms, ALine, ADepth + 1);
     if Result = nil then
-      Result := LangNativeImportedType(AVM, AText, UTF8Decode(Parts[0]));
+      Result := LangNativeImportedType(AVM, AText, TopazUTF8Decode(Parts[0]));
   end;
 
   while (Result <> nil) and (Index < Length(Parts)) do begin
-    if not LangNativeMember(Result, UTF8Decode(Parts[Index]),
+    if not LangNativeMember(Result, TopazUTF8Decode(Parts[Index]),
       Kind, Signature, Params, ReturnType) then
       exit(nil);
     Result := ReturnType;
@@ -305,6 +305,6 @@ begin
   for I := 0 to ACount - 1 do begin
     if I > 0 then
       Result := Result + '.';
-    Result := Result + UTF8Decode(AChain[I]);
+    Result := Result + TopazUTF8Decode(AChain[I]);
   end;
 end;

@@ -2,9 +2,11 @@ module Status;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
-use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, AttrValue, AttrHas);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
+use Crystal.Hints(CrystalContextMenu);
+use Crystal.Resources(LoadGraphicRef, IsResourceRef);
 
 function StatusPart(ALine: String, AIndex: Integer): String;
   var Text := Trim(ALine);
@@ -27,24 +29,59 @@ function StatusClickAction(AName: String): auto;
   end;
 end;
 
+// The entries of a comma separated list.
+function StatusItems(AText: String): array of String;
+  Result := [];
+  var Rest := AText;
+  while Rest <> '' do begin
+    var Cut := Find(Rest, ',', 0);
+    if Cut < 0 then begin
+      Result.Add(Trim(Rest));
+      Rest := '';
+    end else begin
+      Result.Add(Trim(Copy(Rest, 0, Cut)));
+      Rest := Copy(Rest, Cut + 1, Length(Rest));
+    end;
+  end;
+end;
+
+function StatusChoiceAction(ABar: auto, APart: auto, AChoice: String): auto;
+  Result := ^function();
+    ABar.Choose(APart, AChoice);
+  end;
+end;
+
 type of
 
+  // Kinds: text, link, button, toggle, dropdown, slider, progress, separator and control.
   StatusBarPart = component
     public var Kind, Text, Icon, Handler, Hint: String;
     public var Value, Width: Double;
     public var Visible, Far: Boolean;
     public var OnClick: ControlEvent;
     public var X, W: Double;
+    public var Items, Group: String;
+    public var Lowest, Highest, Increment: Double;
+    public var Checked, Shown, HasControl, HasPicture: Boolean;
+    public var Control: auto;
+    public var Picture: Graphic;
+    public var PictureRef: String;
+    public var KidX, KidY: Double;
 
     constructor New(AKind: String, AText: String);
       Self.Kind := AKind;
       Self.Text := AText;
       Self.Visible := True;
+      Self.Shown := True;
+      Self.Highest := 100;
+      Self.Increment := 10;
+      Self.KidX := -1;
     end;
   end;
 
-  CrystalStatusBar = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalStatusBar = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     public var OnPartClick: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -55,6 +92,10 @@ type of
     private var FRuleDock: String;
     private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     private var FParts: array of StatusBarPart;
+    private var FKids: array of auto;
+    private var FKidParts: array of StatusBarPart;
+    private var FMenu: CrystalContextMenu;
+    private var FSliding: Integer;
     private var FStructure: String;
     private var FGrip, FBorder, FDense: Boolean;
     private var FWidth, FHeight: Double;
@@ -79,9 +120,13 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FFillColor, FTextColor, FLinkColor, FLineColor, FHoverColor, FCheckedColor, FProgressColor, FTrackColor: Color;
+    private var FTextSize, FRounding, FPartPadding, FEdgePadding, FProgressThickness, FBarSize: Double;
+    private var FPartLines, FUppercase, FProgressText: Boolean;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -89,23 +134,119 @@ type of
         Self.Invalidate();
       end);
       Self.FBorder := True;
+      Self.FRounding := 4;
+      Self.FPartPadding := 10;
+      Self.FEdgePadding := 4;
+      Self.FProgressThickness := 4;
       Self.FHover := -1;
+      Self.FSliding := -1;
+      Self.FMenu := CrystalContextMenu();
       Self.FWidth := 480;
       Self.FHeight := 28;
       Self.FFont.Size := 12;
+      Self.FTextSize := 12;
       Self.Root.Update(#['Width': 480, 'Height': 28, 'FlexShrink': 0, 'CustomPaint': True]);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
       Self.SetDesignRules('bottom', False, True, False);
       Self.Structure := 'Ready | text' + FromCharCode(10) + 'Ln 1, Col 1 | text | | far' + FromCharCode(10) + '100% | link | OnZoom | far';
     end;
 
     property Parts: array of StatusBarPart get Self.FParts;
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Link color', 'pl': 'Kolor łączy'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property LinkColor: Color get Self.FLinkColor set begin Self.FLinkColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line color', 'pl': 'Kolor linii'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the border and separators.', 'pl': 'Kolor krawędzi i separatorów.'])
+    property LineColor: Color get Self.FLineColor set begin Self.FLineColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hover color', 'pl': 'Kolor po najechaniu'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property HoverColor: Color get Self.FHoverColor set begin Self.FHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Checked color', 'pl': 'Kolor włączonego'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Back of a switched-on section.', 'pl': 'Tło włączonej sekcji.'])
+    property CheckedColor: Color get Self.FCheckedColor set begin Self.FCheckedColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Progress color', 'pl': 'Kolor postępu'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Filled part of progress bars and sliders.', 'pl': 'Wypełnienie pasków postępu i suwaków.'])
+    property ProgressColor: Color get Self.FProgressColor set begin Self.FProgressColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Track color', 'pl': 'Kolor toru'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Empty part of progress bars and sliders.', 'pl': 'Puste tło pasków postępu i suwaków.'])
+    property TrackColor: Color get Self.FTrackColor set begin Self.FTrackColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text size', 'pl': 'Rozmiar tekstu'], Order := 78,
+      Description := #['default': 'en', 'en': 'Size of the texts.', 'pl': 'Rozmiar napisów.'])
+    property TextSize: Double get Self.FTextSize set begin Self.FTextSize := value; Self.FFont.Size := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Section rounding', 'pl': 'Zaokrąglenie sekcji'], Order := 79,
+      Description := #['default': 'en', 'en': 'Radius of section highlights.', 'pl': 'Promień rogów podświetlenia.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Section padding', 'pl': 'Margines sekcji'], Order := 80,
+      Description := #['default': 'en', 'en': 'Space on both sides of a section.', 'pl': 'Odstęp po obu stronach sekcji.'])
+    property PartPadding: Double get Self.FPartPadding set begin Self.FPartPadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Edge padding', 'pl': 'Margines krawędzi'], Order := 81,
+      Description := #['default': 'en', 'en': 'Space at both ends of the bar.', 'pl': 'Odstęp na końcach paska.'])
+    property EdgePadding: Double get Self.FEdgePadding set begin Self.FEdgePadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Section lines', 'pl': 'Linie między sekcjami'], Order := 82,
+      Description := #['default': 'en', 'en': 'Draws a line after every section.', 'pl': 'Rysuje linię po każdej sekcji.'])
+    property PartLines: Boolean get Self.FPartLines set begin Self.FPartLines := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase', 'pl': 'Wielkie litery'], Order := 83,
+      Description := #['default': 'en', 'en': 'Texts in capital letters.', 'pl': 'Napisy wielkimi literami.'])
+    property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Progress thickness', 'pl': 'Grubość postępu'], Order := 84,
+      Description := #['default': 'en', 'en': 'Height of progress bars.', 'pl': 'Wysokość pasków postępu.'])
+    property ProgressThickness: Double get Self.FProgressThickness set begin Self.FProgressThickness := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Progress percentage', 'pl': 'Procent postępu'], Order := 85,
+      Description := #['default': 'en', 'en': 'Writes the percentage over a progress bar.', 'pl': 'Pokazuje procent przy pasku postępu.'])
+    property ProgressText: Boolean get Self.FProgressText set begin Self.FProgressText := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Bar height', 'pl': 'Wysokość paska'], Order := 86,
+      Description := #['default': 'en', 'en': 'Zero means the standard height.', 'pl': 'Zero oznacza wysokość standardową.'])
+    property BarSize: Double get Self.FBarSize set begin Self.FBarSize := value; Self.Root.Update(#['Height': Self.BarHeight()]); Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
     property LastPart: StatusBarPart get Self.FLast;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Compact', 'pl': 'Kompaktowy'], Order := 1,
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Compact', 'pl': 'Tryb kompaktowy'], Order := 1,
       Description := #['default': 'en', 'en': 'Uses a lower bar and smaller text.', 'pl': 'Używa niższego paska i mniejszego tekstu.'])
     property Dense: Boolean get Self.FDense set begin Self.FDense := value; Self.Root.Update(#['Height': Self.BarHeight()]); Self.Invalidate(); end;
 
@@ -117,34 +258,20 @@ type of
       Description := #['default': 'en', 'en': 'Draws a resize grip in the right corner.', 'pl': 'Rysuje uchwyt zmiany rozmiaru w prawym rogu.'])
     property SizeGrip: Boolean get Self.FGrip set begin Self.FGrip := value; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Dock', 'pl': 'Dokowanie'], Editor := 'list',
-      Options := 'none|top|bottom', Order := 4,
-      Description := #['default': 'en', 'en': 'Keeps the status bar attached to an edge of the form.', 'pl': 'Utrzymuje pasek stanu przy krawędzi formularza.'])
-    property Dock: String get Self.DockName() set Self.SetDock(value);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Order := 5,
       Description := #['default': 'en', 'en': 'Text of the first section.', 'pl': 'Tekst pierwszej sekcji.'])
     property Text: String get Self.FirstText() set Self.SetFirstText(value);
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Sections', 'pl': 'Sekcje'], Editor := 'multiline', Order := 6,
-      Description := #['default': 'en', 'en': 'One section per line: Text | kind | handler | attributes. Kinds: text, link, progress, separator. Attributes: far, icon=, hint=, width=, value=, hidden.',
-        'pl': 'Jedna sekcja w wierszu: Tekst | rodzaj | procedura | atrybuty. Rodzaje: text, link, progress, separator. Atrybuty: far, icon=, hint=, width=, value=, hidden.'])
+      Description := #['default': 'en', 'en': 'One section per line: Text | kind | handler | attributes. Kinds: text, link, button, toggle, dropdown, slider, progress, separator, control. Attributes, divided by ; are far, icon=, hint=, width=, value=, min=, max=, step=, items=a,b, group=, checked, hidden.',
+        'pl': 'Jedna sekcja w wierszu: Tekst | rodzaj | procedura | atrybuty. Rodzaje: text, link, button, toggle, dropdown, slider, progress, separator, control. Atrybuty rozdzielone średnikiem: far, icon=, hint=, width=, value=, min=, max=, step=, items=a,b, group=, checked, hidden.'])
     property Structure: String get Self.FStructure set Self.SetStructure(value);
-
-    private method DockName(): String;
-      Result := Self.RuleDock();
-      if Result = '' then Result := 'none';
-    end;
-
-    private method SetDock(AValue: String);
-      var Name := AValue;
-      if AValue = 'none' then Name := '';
-      Self.SetDesignRules(Name, False, Name = '', False);
-    end;
 
     private method BarHeight(): Double;
       Result := 28;
       if Self.FDense then Result := 22;
+      if Self.FBarSize > 0 then Result := Self.FBarSize;
     end;
 
     private method FirstText(): String;
@@ -177,6 +304,76 @@ type of
       Result.Value := AValue;
     end;
 
+    public method AddButton(AText: String): StatusBarPart;
+      Result := Self.AddPart('button', AText);
+    end;
+
+    public method AddToggle(AText: String): StatusBarPart;
+      Result := Self.AddPart('toggle', AText);
+    end;
+
+    public method AddDropDown(AText: String, AItems: String): StatusBarPart;
+      Result := Self.AddPart('dropdown', AText);
+      Result.Items := AItems;
+    end;
+
+    public method AddSlider((AValue, ALowest, AHighest): Double): StatusBarPart;
+      Result := Self.AddPart('slider', '');
+      Result.Lowest := ALowest;
+      Result.Highest := AHighest;
+      Result.Value := AValue;
+    end;
+
+    // Embedded controls fill the "control" sections in order; the others follow the left side.
+    property Controls: array of auto get Self.FKids;
+    property Layout: String get 'row';
+    property Padding: Double get 4;
+    property Gap: Double get 0;
+
+    {** Puts a system control, such as a Button or a TextBox, on the bar. *}
+    public method AddView(AView: auto);
+      Self.AddControl(BarView.New(AView));
+    end;
+
+    public method AddControl(AControl: auto);
+      AControl.Anchored := False;
+      AControl.Host.Update(#['Position': 'absolute', 'FlexGrow': 0]);
+      Self.Root.AddChild(AControl.Host);
+      var Slot := StatusBarPart.New('control', '');
+      Slot.Control := AControl;
+      Slot.HasControl := True;
+      Self.FKids.Add(AControl);
+      Self.FKidParts.Add(Slot);
+      Self.Invalidate();
+    end;
+
+    public method RemoveControl(AControl: auto);
+      var I := 0;
+      while I < Self.FKids.Size() do begin
+        if Self.FKids[I] = AControl then begin
+          Self.Root.RemoveChild(AControl.Host);
+          AControl.Host.Update(#['Position': 'relative', 'Left': 0, 'Top': 0]);
+          Self.FKids.Remove(I);
+          Self.FKidParts.Remove(I);
+          break;
+        end;
+        I += 1;
+      end;
+      Self.Invalidate();
+    end;
+
+    public method Choose(APart: StatusBarPart, AChoice: String);
+      APart.Text := AChoice;
+      Self.Invalidate();
+      Self.Fire(APart);
+    end;
+
+    private method Fire(APart: StatusBarPart);
+      Self.FLast := APart;
+      if APart.OnClick then APart.OnClick(Signal(APart, 'click'));
+      if Self.OnPartClick then Self.OnPartClick(Signal(Self, 'partclick'));
+    end;
+
     public method AddSeparator(): StatusBarPart;
       Result := Self.AddPart('separator', '');
     end;
@@ -203,6 +400,12 @@ type of
             Part.Hint := AttrValue(Attrs, 'hint');
             if AttrValue(Attrs, 'width') <> '' then Part.Width := Double(AttrValue(Attrs, 'width'));
             if AttrValue(Attrs, 'value') <> '' then Part.Value := Double(AttrValue(Attrs, 'value'));
+            if AttrValue(Attrs, 'min') <> '' then Part.Lowest := Double(AttrValue(Attrs, 'min'));
+            if AttrValue(Attrs, 'max') <> '' then Part.Highest := Double(AttrValue(Attrs, 'max'));
+            if AttrValue(Attrs, 'step') <> '' then Part.Increment := Double(AttrValue(Attrs, 'step'));
+            Part.Items := AttrValue(Attrs, 'items');
+            Part.Group := AttrValue(Attrs, 'group');
+            Part.Checked := AttrHas(Attrs, 'checked');
           end;
         end;
       end;
@@ -226,7 +429,7 @@ type of
             Body := Body + 'var ' + Var1 + ' := ' + AName + '.AddPart(' + Q + Kind + Q + ', ' + Q + StatusPart(Line, 0) + Q + ');' + NL;
             var Handler := StatusPart(Line, 2);
             if Handler <> '' then begin
-              Body := Body + Var1 + '.OnClick := ' + Handler + ';' + NL;
+              Body := Body + Var1 + '.OnClick := ^function(); ' + Handler + '(); end;' + NL;
               var Known := False;
               for var Stub in Stubs do
                 if Stub = Handler then Known := True;
@@ -236,6 +439,12 @@ type of
             if AttrValue(Attrs, 'icon') <> '' then Body := Body + Var1 + '.Icon := ' + Q + AttrValue(Attrs, 'icon') + Q + ';' + NL;
             if AttrValue(Attrs, 'width') <> '' then Body := Body + Var1 + '.Width := ' + AttrValue(Attrs, 'width') + ';' + NL;
             if AttrValue(Attrs, 'value') <> '' then Body := Body + Var1 + '.Value := ' + AttrValue(Attrs, 'value') + ';' + NL;
+            if AttrValue(Attrs, 'min') <> '' then Body := Body + Var1 + '.Lowest := ' + AttrValue(Attrs, 'min') + ';' + NL;
+            if AttrValue(Attrs, 'max') <> '' then Body := Body + Var1 + '.Highest := ' + AttrValue(Attrs, 'max') + ';' + NL;
+            if AttrValue(Attrs, 'step') <> '' then Body := Body + Var1 + '.Increment := ' + AttrValue(Attrs, 'step') + ';' + NL;
+            if AttrValue(Attrs, 'items') <> '' then Body := Body + Var1 + '.Items := ' + Q + AttrValue(Attrs, 'items') + Q + ';' + NL;
+            if AttrValue(Attrs, 'group') <> '' then Body := Body + Var1 + '.Group := ' + Q + AttrValue(Attrs, 'group') + Q + ';' + NL;
+            if AttrHas(Attrs, 'checked') then Body := Body + Var1 + '.Checked := True;' + NL;
           end;
         end;
       end;
@@ -245,39 +454,187 @@ type of
       Result := Result + Body;
     end;
 
+    private method LoadPicture(APart: StatusBarPart);
+      if APart.PictureRef = APart.Icon then exit;
+      APart.PictureRef := APart.Icon;
+      APart.HasPicture := False;
+      if not (IsResourceRef(APart.Icon) or (Find(APart.Icon, '.', 0) > 0)) then exit;
+      try
+        APart.Picture := LoadGraphicRef(APart.Icon);
+        APart.HasPicture := True;
+      except
+        PrintLine('Status icon not loaded: ', APart.Icon);
+      end;
+    end;
+
+    private method Shown(AText: String): String;
+      Result := AText;
+      if Self.FUppercase then Result := Upper(AText);
+    end;
+
     private method Measure(ACanvas: Canvas, APart: StatusBarPart): Double;
+      if APart.HasControl then begin
+        var Wide := Double(APart.Control.Host.Retrieve('width'));
+        if Wide <= 0 then Wide := 100;
+        exit Wide + 8;
+      end;
       if APart.Width > 0 then exit APart.Width;
       if APart.Kind = 'separator' then exit 13;
       if APart.Kind = 'progress' then exit 120;
-      var Size := ACanvas.MeasureTextSize(APart.Text, Self.FFont);
-      Result := Size[0] + 20;
-      if APart.Icon <> '' then Result += 20;
+      if APart.Kind = 'slider' then exit 150;
+      var Iconic := APart.Icon <> '';
+      if Iconic and (APart.Text = '') then exit 28;
+      var Size := ACanvas.MeasureTextSize(Self.Shown(APart.Text), Self.FFont);
+      Result := Size[0] + Self.FPartPadding * 2;
+      if Iconic then Result += 20;
+      if APart.Kind = 'dropdown' then Result += 12;
     end;
 
+    // The parts as they are shown: text sections, with embedded controls in their places.
+    private method Arranged(): array of StatusBarPart;
+      Result := [];
+      var Used := 0;
+      for var Part in Self.FParts do begin
+        if Part.Kind <> 'control' then Result.Add(Part)
+        else if Used < Self.FKidParts.Size() then begin
+          Self.FKidParts[Used].Far := Part.Far;
+          Result.Add(Self.FKidParts[Used]);
+          Used += 1;
+        end;
+      end;
+      while Used < Self.FKidParts.Size() do begin
+        Self.FKidParts[Used].Far := False;
+        Result.Add(Self.FKidParts[Used]);
+        Used += 1;
+      end;
+    end;
+
+    // The right side is placed first; what does not fit beside it is left out.
     private method LayoutParts(ACanvas: Canvas);
-      var X := 4.0;
-      var FarX := Self.FWidth - 4;
+      var All := Self.Arranged();
+      var X := Self.FEdgePadding;
+      var FarX := Self.FWidth - Self.FEdgePadding;
       if Self.FGrip then FarX -= 16;
-      var Near: array of StatusBarPart := [];
-      var Far: array of StatusBarPart := [];
-      var I := 0;
-      while I < Self.FParts.Size() do begin
-        var Part := Self.FParts[I];
-        Part.W := Self.Measure(ACanvas, Part);
-        if Part.Far then Far.Add(Part) else Near.Add(Part);
-        I += 1;
-      end;
-      I := 0;
-      while I < Near.Size() do begin
-        Near[I].X := X;
-        X += Near[I].W;
-        I += 1;
-      end;
-      I := Far.Size() - 1;
+      var I: Integer := All.Size() - 1;
       while I >= 0 do begin
-        FarX -= Far[I].W;
-        Far[I].X := FarX;
+        var Part := All[I];
+        Self.LoadPicture(Part);
+        Part.W := 0;
+        if Part.Visible then Part.W := Self.Measure(ACanvas, Part);
+        if Part.Far then begin
+          FarX -= Part.W;
+          Part.X := FarX;
+          Part.Shown := Part.Visible and (FarX >= 0);
+        end;
         I -= 1;
+      end;
+      // Embedded controls keep their room; text parts give way first.
+      var Pending := 0.0;
+      for var Part in All do
+        if Part.HasControl and not Part.Far then Pending += Part.W;
+      I := 0;
+      while I < All.Size() do begin
+        var Part := All[I];
+        if not Part.Far then begin
+          Part.X := X;
+          if Part.HasControl then begin
+            Pending -= Part.W;
+            Part.Shown := Part.Visible and (X + Part.W <= FarX + 0.5);
+          end else
+            Part.Shown := Part.Visible and (X + Part.W + Pending <= FarX + 0.5);
+          if Part.Shown then X += Part.W;
+        end;
+        if Part.HasControl then Self.PlaceControl(Part);
+        I += 1;
+      end;
+    end;
+
+    private method PlaceControl(APart: StatusBarPart);
+      var Host := APart.Control.Host;
+      var Tall := Double(Host.Retrieve('height'));
+      var Room := Self.FHeight - 4;
+      if (Tall <= 0) or (Tall > Room) then begin
+        Tall := Room;
+        Host.Update(#['Height': Tall]);
+      end;
+      var X := APart.X + 4;
+      if not APart.Shown then X := -10000;
+      var Y := (Self.FHeight - Tall) / 2;
+      if (X = APart.KidX) and (Y = APart.KidY) then exit;
+      APart.KidX := X;
+      APart.KidY := Y;
+      Host.Update(#['Position': 'absolute', 'Left': X, 'Top': Y]);
+    end;
+
+    private method Fraction(APart: StatusBarPart): Double;
+      var Span := APart.Highest - APart.Lowest;
+      if Span <= 0 then exit 0;
+      Result := (APart.Value - APart.Lowest) / Span;
+      if Result < 0 then Result := 0;
+      if Result > 1 then Result := 1;
+    end;
+
+    private method Clickable(APart: StatusBarPart): Boolean;
+      Result := (APart.Kind = 'link') or (APart.Kind = 'button') or (APart.Kind = 'toggle') or (APart.Kind = 'dropdown') or
+        (APart.Kind = 'slider') or ((APart.Kind = 'text') and (APart.Handler <> ''));
+    end;
+
+    private method PaintSlider(ACanvas: Canvas, APart: StatusBarPart, H: Double);
+      var Ink := PickColor(Self.FTextColor, Self.FTheme.SecondaryText);
+      var Mid := H / 2;
+      var Left := APart.X + 26;
+      var Track := APart.W - 52;
+      ACanvas.DrawLine(APart.X + 9, Mid, APart.X + 17, Mid, Ink, 1.2);
+      ACanvas.DrawLine(APart.X + APart.W - 17, Mid, APart.X + APart.W - 9, Mid, Ink, 1.2);
+      ACanvas.DrawLine(APart.X + APart.W - 13, Mid - 4, APart.X + APart.W - 13, Mid + 4, Ink, 1.2);
+      var At := Left + Track * Self.Fraction(APart);
+      ACanvas.FillRect(Left, Mid - 1.5, Track, 3, PickColor(Self.FTrackColor, Self.FTheme.SurfaceBorder), 1.5);
+      ACanvas.FillRect(Left, Mid - 1.5, At - Left, 3, PickColor(Self.FProgressColor, Self.FTheme.Accent), 1.5);
+      ACanvas.FillRect(At - 6, Mid - 6, 12, 12, $FFFFFFFF, 6);
+      ACanvas.StrokeRect(At - 5.5, Mid - 5.5, 11, 11, Ink, 1, 5.5);
+    end;
+
+    private method PaintPart(ACanvas: Canvas, APart: StatusBarPart, H: Double, AHot: Boolean);
+      var Ink := PickColor(Self.FTextColor, Self.FTheme.SecondaryText);
+      if APart.Kind = 'separator' then begin
+        ACanvas.DrawLine(APart.X + APart.W / 2, 6, APart.X + APart.W / 2, H - 6, PickColor(Self.FLineColor, Self.FTheme.SurfaceBorder), 1);
+        exit;
+      end;
+      if APart.Kind = 'progress' then begin
+        var Track := APart.W - 16;
+        var Thick := Self.FProgressThickness;
+        ACanvas.FillRect(APart.X + 8, H / 2 - Thick / 2, Track, Thick, PickColor(Self.FTrackColor, Self.FTheme.SurfaceBorder), Thick / 2);
+        var Done := APart.Value;
+        if Done < 0 then Done := 0;
+        if Done > 100 then Done := 100;
+        ACanvas.FillRect(APart.X + 8, H / 2 - Thick / 2, Track * Done / 100, Thick, PickColor(Self.FProgressColor, Self.FTheme.Accent), Thick / 2);
+        if Self.FProgressText then
+          ACanvas.DrawText(String(Integer(Done)) + '%', APart.X + 8, 0, Track, H, Ink, 10, 'center', 'center');
+        exit;
+      end;
+      if APart.Kind = 'slider' then begin
+        Self.PaintSlider(ACanvas, APart, H);
+        exit;
+      end;
+      if (APart.Kind = 'toggle') and APart.Checked then ACanvas.FillRect(APart.X + 1, 2, APart.W - 2, H - 4, PickColor(Self.FCheckedColor, $80808055), Self.FRounding)
+      else if AHot and Self.Clickable(APart) then ACanvas.FillRect(APart.X + 1, 2, APart.W - 2, H - 4, PickColor(Self.FHoverColor, Self.FTheme.Hover), Self.FRounding);
+      if APart.Kind = 'link' then Ink := PickColor(Self.FLinkColor, Self.FTheme.Accent)
+      else if APart.Kind <> 'text' then Ink := PickColor(Self.FTextColor, Self.FTheme.Text);
+      var TextX := APart.X + Self.FPartPadding;
+      if APart.Icon <> '' then begin
+        var IconX := APart.X + 6;
+        if APart.Text = '' then IconX := APart.X + (APart.W - 16) / 2;
+        if APart.HasPicture and not Self.Enabled then ACanvas.DrawGrayImage(APart.Picture, IconX, (H - 16) / 2, 16, 16, 0.45)
+        else if APart.HasPicture then ACanvas.DrawImage(APart.Picture, IconX, (H - 16) / 2, 16, 16, 1)
+        else ACanvas.DrawText(APart.Icon, IconX, 0, 16, H, Ink, 12, 'center', 'center');
+        TextX += 20;
+      end;
+      if APart.Text <> '' then
+        ACanvas.DrawText(Self.Shown(APart.Text), TextX, 0, APart.W - (TextX - APart.X) - 4, H, Ink, Self.FFont.Size, 'start', 'center', Self.FFont);
+      if APart.Kind = 'dropdown' then begin
+        var AX := APart.X + APart.W - 11;
+        ACanvas.DrawLine(AX - 3, H / 2 - 1.5, AX, H / 2 + 1.5, Ink, 1);
+        ACanvas.DrawLine(AX, H / 2 + 1.5, AX + 3, H / 2 - 1.5, Ink, 1);
       end;
     end;
 
@@ -287,35 +644,15 @@ type of
       Self.FWidth := W;
       Self.FHeight := H;
       Self.LayoutParts(ACanvas);
-      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Background);
-      if Self.FBorder then ACanvas.DrawLine(0, 0.5, W, 0.5, Self.FTheme.SurfaceBorder, 1);
+      ACanvas.FillRect(0, 0, W, H, PickColor(Self.FFillColor, Self.FTheme.Background));
+      var Rule := PickColor(Self.FLineColor, Self.FTheme.SurfaceBorder);
+      if Self.FBorder then ACanvas.DrawLine(0, 0.5, W, 0.5, Rule, 1);
+      var All := Self.Arranged();
       var I := 0;
-      while I < Self.FParts.Size() do begin
-        var Part := Self.FParts[I];
-        if Part.Visible then begin
-          if Part.Kind = 'separator' then
-            ACanvas.DrawLine(Part.X + Part.W / 2, 6, Part.X + Part.W / 2, H - 6, Self.FTheme.SurfaceBorder, 1)
-          else if Part.Kind = 'progress' then begin
-            var Track := Part.W - 16;
-            ACanvas.FillRect(Part.X + 8, H / 2 - 2, Track, 4, Self.FTheme.SurfaceBorder, 2);
-            var Done := Part.Value;
-            if Done < 0 then Done := 0;
-            if Done > 100 then Done := 100;
-            ACanvas.FillRect(Part.X + 8, H / 2 - 2, Track * Done / 100, 4, Self.FTheme.Accent, 2);
-          end else begin
-            var Clickable := (Part.Kind = 'link') or (Part.Handler <> '');
-            if Clickable and (I = Self.FHover) then ACanvas.FillRect(Part.X, 2, Part.W, H - 4, Self.FTheme.Hover, 4);
-            var TextX := Part.X + 10;
-            if Part.Icon <> '' then begin
-              ACanvas.DrawText(Part.Icon, Part.X + 6, 0, 16, H, Self.FTheme.SecondaryText, 12, 'center', 'center');
-              TextX += 20;
-            end;
-            var Ink := Self.FTheme.SecondaryText;
-            if Part.Kind = 'link' then Ink := Self.FTheme.Accent
-            else if Clickable then Ink := Self.FTheme.Text;
-            ACanvas.DrawText(Part.Text, TextX, 0, Part.W - (TextX - Part.X) - 6, H, Ink, 12, 'start', 'center');
-          end;
-        end;
+      while I < All.Size() do begin
+        var Part := All[I];
+        if Part.Shown and not Part.HasControl then Self.PaintPart(ACanvas, Part, H, I = Self.FHover);
+        if Self.FPartLines and Part.Shown then ACanvas.DrawLine(Part.X + Part.W - 0.5, 6, Part.X + Part.W - 0.5, H - 6, Rule, 1);
         I += 1;
       end;
       if Self.FGrip then begin
@@ -329,15 +666,52 @@ type of
 
     private method PartAt(X: Integer): Integer;
       Result := -1;
+      var All := Self.Arranged();
       var I := 0;
-      while I < Self.FParts.Size() do begin
-        var Part := Self.FParts[I];
-        if Part.Visible and (X >= Part.X) and (X < Part.X + Part.W) and (Part.Kind <> 'separator') and (Part.Kind <> 'progress') then exit I;
+      while I < All.Size() do begin
+        var Part := All[I];
+        if Part.Shown and (X >= Part.X) and (X < Part.X + Part.W) and Self.Clickable(Part) then exit I;
         I += 1;
       end;
     end;
 
+    private method SlideTo(APart: StatusBarPart, AValue: Double);
+      var Next := AValue;
+      if Next < APart.Lowest then Next := APart.Lowest;
+      if Next > APart.Highest then Next := APart.Highest;
+      if Next = APart.Value then exit;
+      APart.Value := Next;
+      Self.Invalidate();
+      Self.Fire(APart);
+    end;
+
+    private method SlideAt(APart: StatusBarPart, X: Integer);
+      var At := (X - APart.X - 26) / (APart.W - 52);
+      var Raw := APart.Lowest + At * (APart.Highest - APart.Lowest);
+      Self.SlideTo(APart, Integer(Raw + 0.5));
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      var Index := Self.PartAt(X);
+      if Index < 0 then exit;
+      var Part := Self.Arranged()[Index];
+      if Part.Kind <> 'slider' then exit;
+      if X < Part.X + 22 then Self.SlideTo(Part, Part.Value - Part.Increment)
+      else if X > Part.X + Part.W - 22 then Self.SlideTo(Part, Part.Value + Part.Increment)
+      else begin
+        Self.FSliding := Index;
+        Self.SlideAt(Part, X);
+      end;
+    end;
+
     public method MouseMove((X, Y, Buttons): Integer);
+      if Self.FSliding >= 0 then begin
+        if Buttons = 0 then Self.FSliding := -1
+        else begin
+          Self.SlideAt(Self.Arranged()[Self.FSliding], X);
+          exit;
+        end;
+      end;
       var Index := Self.PartAt(X);
       if Index <> Self.FHover then begin
         Self.FHover := Index;
@@ -351,13 +725,33 @@ type of
     end;
 
     public method MouseUp((X, Y, Buttons): Integer);
+      if Self.FSliding >= 0 then begin
+        Self.FSliding := -1;
+        exit;
+      end;
       var Index := Self.PartAt(X);
       if Index < 0 then exit;
-      var Part := Self.FParts[Index];
-      if (Part.Kind <> 'link') and (Part.Handler = '') then exit;
-      Self.FLast := Part;
-      if Part.OnClick then Part.OnClick();
-      if Self.OnPartClick then Self.OnPartClick();
+      var Part := Self.Arranged()[Index];
+      if Part.Kind = 'slider' then exit;
+      if Part.Kind = 'dropdown' then begin
+        Self.FMenu.Clear();
+        var Choices := StatusItems(Part.Items);
+        for var Choice in Choices do
+          Self.FMenu.AddItem(Choice).OnClick := StatusChoiceAction(Self, Part, Choice);
+        var Above := Integer(Choices.Size()) * 24 + 14;
+        Self.FMenu.ShowAt(Self.Root, Part.X, 0 - Above);
+        exit;
+      end;
+      if Part.Kind = 'toggle' then begin
+        if Part.Group = '' then Part.Checked := not Part.Checked
+        else begin
+          for var Other in Self.FParts do
+            if Other.Group = Part.Group then Other.Checked := False;
+          Part.Checked := True;
+        end;
+        Self.Invalidate();
+      end;
+      Self.Fire(Part);
     end;
 
     public method Resize((Width, Height): Integer);

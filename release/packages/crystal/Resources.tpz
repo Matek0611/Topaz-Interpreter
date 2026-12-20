@@ -244,7 +244,7 @@ function QuoteLiteral(AText: String): String;
   Result := Result + Q;
 end;
 
-{** Source code that registers every resource, followed by its use clause; embed it at the top of a generated form. *}
+{** Source code that registers every resource, followed by its use clause; embed it at the top of a generated window. *}
 function ResourcesCode(): String;
   Result := '';
   if ResourceNames.Size() = 0 then exit;

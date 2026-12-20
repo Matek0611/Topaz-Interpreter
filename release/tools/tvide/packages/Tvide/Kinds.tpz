@@ -1,0 +1,61 @@
+module Kinds;
+
+{** What every component is called in the user's language. A component of an installed package
+    keeps its own name. *}
+
+use Core.Text(Copy, Length);
+use Tvide.Prefs(T);
+
+function KindName(AKind: String): String;
+  if AKind = 'CrystalButton' then exit T('tvide.kind.button', 'Button');
+  if AKind = 'CrystalLabel' then exit T('tvide.kind.label', 'Label');
+  if AKind = 'CrystalTextBox' then exit T('tvide.kind.textBox', 'Text box');
+  if AKind = 'CrystalCheckBox' then exit T('tvide.kind.checkBox', 'Check box');
+  if AKind = 'CrystalComboBox' then exit T('tvide.kind.comboBox', 'Combo box');
+  if AKind = 'CrystalListBox' then exit T('tvide.kind.listBox', 'List box');
+  if AKind = 'CrystalSlider' then exit T('tvide.kind.slider', 'Slider');
+  if AKind = 'Container' then exit T('tvide.kind.container', 'Container');
+  if AKind = 'Pages' then exit T('tvide.kind.pages', 'Pages');
+  if AKind = 'Ribbon' then exit T('tvide.kind.ribbon', 'Ribbon');
+  if AKind = 'CrystalToolBar' then exit T('tvide.kind.toolBar', 'Toolbar');
+  if AKind = 'CrystalStatusBar' then exit T('tvide.kind.statusBar', 'Status bar');
+  if AKind = 'CrystalTitleBar' then exit T('tvide.kind.titleBar', 'Title bar');
+  if AKind = 'ItemView' then exit T('tvide.kind.itemView', 'Item view');
+  if AKind = 'GridView' then exit T('tvide.kind.gridView', 'Grid');
+  if AKind = 'PropertyGrid' then exit T('tvide.kind.propertyGrid', 'Property grid');
+  if AKind = 'RichTextBox' then exit T('tvide.kind.richText', 'Rich text');
+  if AKind = 'CodeEditor' then exit T('tvide.kind.codeEditor', 'Code editor');
+  if AKind = 'MainMenu' then exit T('tvide.kind.mainMenu', 'Main menu');
+  if AKind = 'ContextMenu' then exit T('tvide.kind.contextMenu', 'Context menu');
+  if AKind = 'ActionList' then exit T('tvide.kind.actionList', 'Action list');
+  if AKind = 'ResourceList' then exit T('tvide.kind.resourceList', 'Resources');
+  if AKind = 'ThemeManager' then exit T('tvide.kind.themeManager', 'Theme manager');
+  if AKind = 'NativeButton' then exit T('tvide.kind.button', 'Button');
+  if AKind = 'NativeLabel' then exit T('tvide.kind.label', 'Label');
+  if AKind = 'NativeTextBox' then exit T('tvide.kind.textBox', 'Text box');
+  if AKind = 'NativeCheckBox' then exit T('tvide.kind.checkBox', 'Check box');
+  if AKind = 'NativeRadioButton' then exit T('tvide.kind.radioButton', 'Radio button');
+  if AKind = 'NativeComboBox' then exit T('tvide.kind.comboBox', 'Combo box');
+  if AKind = 'NativeListBox' then exit T('tvide.kind.listBox', 'List box');
+  if AKind = 'NativeSlider' then exit T('tvide.kind.slider', 'Slider');
+  if AKind = 'NativeProgressBar' then exit T('tvide.kind.progressBar', 'Progress bar');
+  if AKind = 'NativeToggleSwitch' then exit T('tvide.kind.toggleSwitch', 'Toggle switch');
+  if AKind = 'NativeImage' then exit T('tvide.kind.image', 'Image');
+  if AKind = 'NativePanel' then exit T('tvide.kind.panel', 'Panel');
+  if AKind = 'NativeGroupBox' then exit T('tvide.kind.groupBox', 'Group box');
+  if AKind = 'NativeScrollView' then exit T('tvide.kind.scrollView', 'Scroll view');
+  if AKind = 'NativeTabControl' then exit T('tvide.kind.tabControl', 'Tab control');
+  if AKind = 'NativeSeparator' then exit T('tvide.kind.separator', 'Separator');
+  if AKind = 'NativeListView' then exit T('tvide.kind.listView', 'List view');
+  if AKind = 'NativeTreeView' then exit T('tvide.kind.treeView', 'Tree view');
+  if AKind = 'NativeToolBar' then exit T('tvide.kind.toolBar', 'Toolbar');
+  if AKind = 'NativeSpinEdit' then exit T('tvide.kind.spinEdit', 'Spin edit');
+  if AKind = 'NativeStatusBar' then exit T('tvide.kind.statusBar', 'Status bar');
+  Result := AKind;
+end;
+
+{** The hint of a gallery choice, telling system controls from their Crystal namesakes. *}
+function KindHint(AKind: String): String;
+  Result := KindName(AKind);
+  if Copy(AKind, 0, 6) = 'Native' then Result := Result + ' (' + T('tvide.kind.nativeSuffix', 'native') + ')';
+end;

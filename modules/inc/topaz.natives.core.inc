@@ -122,7 +122,7 @@ function EncBase64Encode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(EncodeStringBase64(String(SysUtf8(AArguments, 0)))));
+  AResult := SysStr(AVM, TopazUTF8Decode(EncodeStringBase64(String(SysUtf8(AArguments, 0)))));
 end;
 
 function EncBase64Decode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -136,7 +136,7 @@ begin
   except
     Text := '';
   end;
-  AResult := SysStr(AVM, UTF8Decode(Text));
+  AResult := SysStr(AVM, TopazUTF8Decode(Text));
 end;
 
 function EncHexEncode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -174,7 +174,7 @@ begin
     Raw := Raw + Chr(Value);
     Inc(I, 2);
   end;
-  AResult := SysStr(AVM, UTF8Decode(Raw));
+  AResult := SysStr(AVM, TopazUTF8Decode(Raw));
 end;
 
 function EncUrlEncode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -192,7 +192,7 @@ begin
       Text := Text + Raw[I]
     else
       Text := Text + '%' + IntToHex(Ord(Raw[I]), 2);
-  AResult := SysStr(AVM, UTF8Decode(Text));
+  AResult := SysStr(AVM, TopazUTF8Decode(Text));
 end;
 
 function EncUrlDecode(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -218,7 +218,7 @@ begin
       Inc(I);
     end;
   end;
-  AResult := SysStr(AVM, UTF8Decode(Text));
+  AResult := SysStr(AVM, TopazUTF8Decode(Text));
 end;
 
 function EncHtmlEscape(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -531,14 +531,14 @@ begin
     Moment := UniversalTimeToLocal(Moment);
   if Pattern = '' then
     Pattern := 'yyyy-mm-dd hh:nn:ss';
-  AResult := SysStr(AVM, UTF8Decode(FormatDateTime(Pattern, Moment)));
+  AResult := SysStr(AVM, TopazUTF8Decode(FormatDateTime(Pattern, Moment)));
 end;
 
 function DTIso(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(FormatDateTime('yyyy-mm-dd"T"hh:nn:ss.zzz"Z"',
+  AResult := SysStr(AVM, TopazUTF8Decode(FormatDateTime('yyyy-mm-dd"T"hh:nn:ss.zzz"Z"',
     DTToDateTime(TextInt(AArguments, 0)))));
 end;
 
@@ -719,7 +719,7 @@ begin
     Found := False;
     for Line in List do
       if Copy(Line, 1, Length(Key)) = Key then begin
-        AResult := SysStr(AVM, UTF8Decode(StorageUnescape(Copy(Line, Length(Key) + 1, MaxInt))));
+        AResult := SysStr(AVM, TopazUTF8Decode(StorageUnescape(Copy(Line, Length(Key) + 1, MaxInt))));
         Found := True;
         break;
       end;
@@ -796,9 +796,9 @@ begin
     for I := 0 to List.Count - 1 do begin
       P := Pos('=', List[I]);
       if P > 0 then
-        Items[I] := UTF8Decode(StorageUnescape(Copy(List[I], 1, P - 1)))
+        Items[I] := TopazUTF8Decode(StorageUnescape(Copy(List[I], 1, P - 1)))
       else
-        Items[I] := UTF8Decode(List[I]);
+        Items[I] := TopazUTF8Decode(List[I]);
     end;
     AResult := SysStringArray(AVM, Items);
   finally
@@ -810,7 +810,7 @@ function StorageFile(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArr
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, UTF8Decode(StoragePath(String(SysUtf8(AArguments, 0)))));
+  AResult := SysStr(AVM, TopazUTF8Decode(StoragePath(String(SysUtf8(AArguments, 0)))));
 end;
 
 procedure RegisterStdStorage(AVM: TTopazVirtualMachineBase);

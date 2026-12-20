@@ -1,0 +1,175 @@
+module ComponentLibrary;
+
+{** Component packages. Source code cannot name a package that is only known at run time, so
+    installing one writes a small package, TvideInstalled, that imports and registers the
+    components. tvide loads it when it starts, which is why installing asks for a restart. *}
+
+use Core.Text(Copy, Find, Trim, FromCharCode);
+use Core.IO;
+use Core.OS;
+use Tvide.Env(NL, CR, Interpreter, PackagesDir, ComponentsDir, RegistrationDir);
+use Tvide.Util(SplitText, ReplaceText, EndsWithText, DeclaredName, CopyFolder);
+
+// The installed components of this run, filled in by TvideInstalled.Registry.
+var PackageKinds: array of String := [];
+var PackageModules: array of String := [];
+// SVG source for the palette, or '' when the component's module has no "<Component>Icon" function.
+var PackageIcons: array of String := [];
+
+type of
+  ComponentRef = component
+    public var ModuleName: String;
+    public var Kind: String;
+    public var HasIcon: Boolean;
+  end;
+
+  InstallOutcome = component
+    public var Status: String;
+    public var Name: String;
+    public var Output: String;
+  end;
+end;
+
+function InstalledPackages(): array of String;
+  Result := [];
+  if not Core.IO.Exists(ComponentsDir) then exit;
+  for var Folder in Core.IO.ListDirs(ComponentsDir) do begin
+    var Name := Core.IO.FileName(Folder);
+    if Core.IO.Exists(Core.IO.Join(Core.IO.Join(ComponentsDir, Name), 'package.tpk')) then Result.Add(Name);
+  end;
+end;
+
+{** Every designable component declared by the modules under AFolder. *}
+function ScanComponents(AFolder: String, APackage: String): array of auto;
+  Result := [];
+  for var Entry1 in Core.IO.ListFiles(AFolder) do begin
+    var Path := Core.IO.Join(AFolder, Core.IO.FileName(Entry1));
+    if not EndsWithText(Path, '.tpz') then continue;
+    var Source := ReplaceText(Core.IO.ReadText(Path), CR, '');
+    var UnitName := DeclaredName(Source, 'module');
+    if UnitName = '' then continue;
+    for var Line in SplitText(Source, NL) do begin
+      var Text := Trim(Line);
+      var At := Find(Text, ' = component(', 0);
+      // A space in the name means prose, such as a comment that quotes a declaration.
+      if (At > 0) and (Find(Text, ' ', 0) = At) and (Find(Text, 'Designable', 0) > At) then begin
+        var Found := ComponentRef();
+        Found.ModuleName := APackage + '.' + UnitName;
+        Found.Kind := Copy(Text, 0, At);
+        Found.HasIcon := Find(Source, NL + 'function ' + Found.Kind + 'Icon(', 0) >= 0;
+        Result.Add(Found);
+      end;
+    end;
+  end;
+  for var Folder in Core.IO.ListDirs(AFolder) do
+    for var Found in ScanComponents(Core.IO.Join(AFolder, Core.IO.FileName(Folder)), APackage) do Result.Add(Found);
+end;
+
+{** The line that loads an installed package, for scripts that use its components. *}
+function UsePackage(APackage: String): String;
+  Result := 'use package ' + APackage + ' in ' + FromCharCode(39) + ComponentsDir + FromCharCode(39) + ';';
+end;
+
+function PackageOf(AModuleName: String): String;
+  Result := SplitText(AModuleName, '.')[0];
+end;
+
+{** 'use package' lines for every package that AComponents come from. *}
+function UsePackages(AComponents: array of auto): String;
+  Result := '';
+  for var Found in AComponents do begin
+    var Line := UsePackage(PackageOf(Found.ModuleName));
+    if Find(Result, Line, 0) < 0 then Result := Result + Line + NL;
+  end;
+end;
+
+{** Source of the module that registers AComponents. *}
+function RegistrationSource(AComponents: array of auto): String;
+  var Q := FromCharCode(39);
+  var Imports := '';
+  var Body := '';
+  for var Found in AComponents do begin
+    var Names := Found.Kind;
+    var Picture := Q + Q;
+    if Found.HasIcon then begin
+      Names := Names + ', ' + Found.Kind + 'Icon';
+      Picture := Found.Kind + 'Icon()';
+    end;
+    Imports := Imports + 'use ' + Found.ModuleName + '(' + Names + ');' + NL;
+    Body := Body + '  RegisterDesignComponent(' + Q + Found.Kind + Q + ', ^function(): auto; Result := ' + Found.Kind +
+      '(); end);' + NL + '  PackageKinds.Add(' + Q + Found.Kind + Q + ');' + NL +
+      '  PackageModules.Add(' + Q + Found.ModuleName + Q + ');' + NL + '  PackageIcons.Add(' + Picture + ');' + NL;
+  end;
+  Result := 'module Registry;' + NL + NL + 'use Crystal.Views(RegisterDesignComponent);' + NL +
+    'use Tvide.ComponentLibrary(PackageKinds, PackageModules, PackageIcons);' + NL + UsePackages(AComponents) + Imports + NL +
+    'function RegisterInstalled();' + NL + Body + 'end;' + NL;
+end;
+
+{** Brings TvideInstalled up to date with the installed packages. *}
+function WriteRegistrations();
+  var Components: array of auto := [];
+  for var Name in InstalledPackages() do
+    for var Found in ScanComponents(Core.IO.Join(ComponentsDir, Name), Name) do Components.Add(Found);
+  if Core.IO.Exists(RegistrationDir) then Core.IO.RemoveTree(RegistrationDir);
+  if Components.Size() = 0 then exit;
+  Core.IO.CreateDir(RegistrationDir);
+  Core.IO.WriteText(Core.IO.Join(RegistrationDir, 'package.tpk'), 'package TvideInstalled;' + NL +
+    '  version := ' + FromCharCode(39) + '1.0.0' + FromCharCode(39) + ';' + NL +
+    '  compatibility >= ' + FromCharCode(39) + '2026.1' + FromCharCode(39) + ';' + NL +
+    '  contains := ' + FromCharCode(39) + './' + FromCharCode(39) + ';' + NL + 'end.' + NL);
+  Core.IO.WriteText(Core.IO.Join(RegistrationDir, 'Registry.tpz'), RegistrationSource(Components));
+end;
+
+{** Creates every component once in a separate process; returns the errors, or '' when all is well. *}
+function CheckComponents(AComponents: array of auto): String;
+  var Script := '';
+  var Body := '';
+  var I := 0;
+  for var Found in AComponents do begin
+    Script := Script + 'use ' + Found.ModuleName + '(' + Found.Kind + ');' + NL;
+    Body := Body + 'var C' + String(I) + ' := ' + Found.Kind + '();' + NL + 'var R' + String(I) + ' := C' + String(I) + '.Root;' + NL;
+    I += 1;
+  end;
+  var Check := Core.IO.Join(Core.OS.TempDir(), 'tvide-check.tpz');
+  Core.IO.WriteText(Check, UsePackages(AComponents) + Script + Body);
+  var Outcome := Core.OS.Execute(Interpreter, ['-p', PackagesDir, Check], Core.OS.TempDir());
+  Result := '';
+  if Outcome[0] <> '0' then Result := Outcome[1];
+end;
+
+{** Copies a package into the settings folder after checking that its components can be created.
+    Status is 'installed', 'badManifest', 'noComponents' or 'failed'. *}
+function Install(AManifest: String): auto;
+  var Outcome := InstallOutcome();
+  Result := Outcome;
+  var Folder := Core.IO.DirName(AManifest);
+  var Name := DeclaredName(Core.IO.ReadText(AManifest), 'package');
+  Outcome.Name := Name;
+  if (Name = '') or (Find(Name, '/', 0) >= 0) or (Find(Name, '.', 0) >= 0) then begin
+    Outcome.Status := 'badManifest';
+    exit;
+  end;
+  var Components := ScanComponents(Folder, Name);
+  if Components.Size() = 0 then begin
+    Outcome.Status := 'noComponents';
+    exit;
+  end;
+  var Target := Core.IO.Join(ComponentsDir, Name);
+  if Core.IO.Absolute(Folder) <> Core.IO.Absolute(Target) then begin
+    Core.IO.CreateDir(ComponentsDir);
+    if Core.IO.Exists(Target) then Core.IO.RemoveTree(Target);
+    CopyFolder(Folder, Target);
+  end;
+  Outcome.Output := CheckComponents(Components);
+  if Outcome.Output <> '' then begin
+    Core.IO.RemoveTree(Target);
+    Outcome.Status := 'failed';
+  end else
+    Outcome.Status := 'installed';
+  WriteRegistrations();
+end;
+
+function Uninstall(AName: String);
+  Core.IO.RemoveTree(Core.IO.Join(ComponentsDir, AName));
+  WriteRegistrations();
+end;

@@ -289,7 +289,7 @@ begin
         Win32TrayDispatch(Tray, UINT(LOWORD(DWORD(ALParam))));
       except
         on E: Exception do
-          Win32TrayReport(UTF8Decode(E.Message));
+          Win32TrayReport(TopazUTF8Decode(E.Message));
       end;
     exit(0);
   end;
@@ -305,7 +305,7 @@ begin
         Win32TrayToastEnded(Tray, 'toastclose');
       except
         on E: Exception do
-          Win32TrayReport(UTF8Decode(E.Message));
+          Win32TrayReport(TopazUTF8Decode(E.Message));
       end;
     exit(0);
   end;

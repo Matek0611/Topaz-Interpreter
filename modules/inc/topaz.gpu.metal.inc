@@ -248,7 +248,7 @@ end;
 function MetalErrorText(AError: NSError; AFallback: TTopazMessage): UnicodeString;
 begin
   if Assigned(AError) then
-    Result := UTF8Decode(AError.localizedDescription.UTF8String)
+    Result := TopazUTF8Decode(AError.localizedDescription.UTF8String)
   else
     Result := TopazMessage(AFallback);
 end;

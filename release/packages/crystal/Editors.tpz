@@ -1,0 +1,432 @@
+module Editors;
+
+{** The editors the property grid opens for values that do not fit in one row.
+    Each applies its value on OK only; Cancel and Escape leave it as it was. A program that calls
+    UseEditorHost shows them inside its own window; otherwise each opens a window. *}
+
+use Core.GUI(Color, Window, Panel);
+use Core.Text(Upper, Copy, Find, FromCharCode);
+use Crystal.Themes(RibbonTheme);
+use Crystal.Buttons(CrystalButton, CrystalCheckBox);
+use Crystal.Boxes(CrystalLabel, CrystalTextBox, CrystalListBox, CrystalComboBox);
+use Crystal.Sliders(CrystalSlider);
+use Crystal.Design(ParseHexColor, HexColorText);
+
+function Phrase((ALanguage, AEnglish, APolish): String): String;
+  if ALanguage = 'pl' then Result := APolish else Result := AEnglish;
+end;
+
+var HostOpen: auto := nil;
+var HostClose: auto := nil;
+
+{** AOpen(ATitle, APage, AWide) shows an editor page and AClose(APage, AWide) takes it away. *}
+function UseEditorHost(AOpen: auto, AClose: auto);
+  HostOpen := AOpen;
+  HostClose := AClose;
+end;
+
+type of
+  EditorSurface = component
+    public var Title: String;
+    public var Color, Effects: auto;
+    private var FPage: auto;
+    private var FWide: Boolean;
+
+    constructor New(ATitle: String);
+      Self.Title := ATitle;
+    end;
+
+    public method Resize((AWidth, AHeight): Integer);
+      Self.FWide := AWidth > 700;
+    end;
+
+    public method Center();
+    end;
+
+    public method AddElement(APage: auto);
+      Self.FPage := APage;
+    end;
+
+    public method Show();
+      HostOpen(Self.Title, Self.FPage, Self.FWide);
+    end;
+
+    public method Hide();
+      HostClose(Self.FPage, Self.FWide);
+    end;
+  end;
+end;
+
+function EditorWindow(ATitle: String, (AWidth, AHeight): Integer): auto;
+  if HostOpen then begin
+    var Surface := EditorSurface.New(ATitle);
+    Surface.Resize(AWidth, AHeight);
+    exit Surface;
+  end;
+  var Win := Window();
+  Win.Title := ATitle;
+  Win.Resize(AWidth, AHeight);
+  Win.Center();
+  Result := Win;
+end;
+
+function EditorPage(ATheme: RibbonTheme): auto;
+  var Page := Panel();
+  Page.Update(#['Width': '100%', 'Height': '100%', 'Display': 'flex', 'FlexDirection': 'column', 'Gap': 8, 'Padding': 14,
+    'Background': ATheme.PopupBackground]);
+  Result := Page;
+end;
+
+function EditorRow(AHeight: Double): auto;
+  var Row := Panel();
+  Row.Update(#['Width': '100%', 'Height': AHeight, 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'row',
+    'AlignItems': 'center', 'Gap': 8]);
+  Result := Row;
+end;
+
+function EditorLabel(ACaption: String, ATheme: RibbonTheme, AWidth: Double): auto;
+  var Line := CrystalLabel.New(ACaption);
+  Line.Theme := ATheme;
+  Line.Root.Update(#['Width': AWidth, 'Height': 20, 'FlexShrink': 0]);
+  Result := Line;
+end;
+
+function EditorHint(ACaption: String, ATheme: RibbonTheme): auto;
+  var Line := CrystalLabel.New(ACaption);
+  Line.Theme := ATheme;
+  Line.Tone := 'secondary';
+  Line.FontSize := 11;
+  Line.Root.Update(#['Width': '100%', 'Height': 18, 'FlexShrink': 0]);
+  Result := Line;
+end;
+
+function EditorButton(ACaption: String, ATheme: RibbonTheme, AAction: auto): auto;
+  var Push := CrystalButton.New(ACaption);
+  Push.Theme := ATheme;
+  Push.Root.Update(#['Width': 92, 'Height': 30, 'FlexShrink': 1]);
+  Push.OnClick := AAction;
+  Result := Push;
+end;
+
+function EditorFooter(AWin: auto, ATheme: RibbonTheme, ALanguage: String, AAccept: auto): auto;
+  var Row := EditorRow(36);
+  var Space := Panel();
+  Space.Update(#['FlexGrow': 1, 'Height': 1]);
+  var Ok := EditorButton('OK', ATheme, ^function();
+    AAccept();
+    AWin.Hide();
+  end);
+  Ok.Kind := 'accent';
+  var Cancel := EditorButton(Phrase(ALanguage, 'Cancel', 'Anuluj'), ATheme, ^function();
+    AWin.Hide();
+  end);
+  Row.AddChild(Space);
+  Row.AddChild(Ok.Host);
+  Row.AddChild(Cancel.Host);
+  Result := Row;
+end;
+
+function LineCount(AText: String): Integer;
+  Result := 1;
+  for var I := 0..Length(AText) - 1 do
+    if Copy(AText, I, 1) = FromCharCode(10) then Result += 1;
+end;
+
+{** An editor for text of one or more lines. *}
+function OpenTextEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
+  var Win := EditorWindow(ATitle, 560, 380);
+  var Page := EditorPage(ATheme);
+  var Field := CrystalTextBox();
+  Field.Theme := ATheme;
+  Field.Multiline := True;
+  Field.Text := AText;
+  Field.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+  var Status := EditorHint('', ATheme);
+  var Count := ^function();
+    var Typed: String := Field.Text;
+    Status.Caption := Phrase(ALanguage, 'Lines: ', 'Wiersze: ') + String(LineCount(Typed)) + '     ' +
+      Phrase(ALanguage, 'Characters: ', 'Znaki: ') + String(Length(Typed));
+  end;
+  Field.OnChange := ^function(); Count(); end;
+  Field.OnEscape := ^function(); Win.Hide(); end;
+  var Tools := EditorRow(30);
+  Tools.AddChild(EditorButton(Phrase(ALanguage, 'Clear', 'Wyczyść'), ATheme, ^function();
+    Field.Text := '';
+    Count();
+  end).Host);
+  Tools.AddChild(EditorButton(Phrase(ALanguage, 'Restore', 'Przywróć'), ATheme, ^function();
+    Field.Text := AText;
+    Count();
+  end).Host);
+  Page.AddChild(Tools);
+  Page.AddChild(Field.Root);
+  Page.AddChild(Status.Root);
+  Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Field.Text); end));
+  Win.AddElement(Page);
+  Count();
+  Win.Show();
+  Result := Win;
+end;
+
+// What the buttons of the list editor do.
+function ListButton(AList: auto, AStore: auto, AWhich: Integer, AStem: String): auto;
+  Result := ^function();
+    var Items := AList.Items;
+    var Index := AList.SelectedIndex;
+    if AWhich = 0 then begin
+      Items.Add(AStem + ' ' + String(Items.Size() + 1));
+      AStore(Items, Items.Size() - 1);
+      exit;
+    end;
+    if (Index < 0) or (Index >= Items.Size()) then exit;
+    if AWhich = 1 then begin
+      Items.Remove(Index);
+      if Index >= Items.Size() then Index := Items.Size() - 1;
+      AStore(Items, Index);
+      exit;
+    end;
+    if AWhich = 4 then begin
+      var Copied: array of String := [];
+      for var I := 0..Items.Size() - 1 do begin
+        Copied.Add(Items[I]);
+        if I = Index then Copied.Add(Items[I]);
+      end;
+      AStore(Copied, Index + 1);
+      exit;
+    end;
+    var Other := Index - 1;
+    if AWhich = 3 then Other := Index + 1;
+    if (Other < 0) or (Other >= Items.Size()) then exit;
+    var Held := Items[Index];
+    Items[Index] := Items[Other];
+    Items[Other] := Held;
+    AStore(Items, Other);
+  end;
+end;
+
+{** An editor for the items of a list, one per row. *}
+function OpenListEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
+  var Win := EditorWindow(ATitle, 520, 480);
+  var Page := EditorPage(ATheme);
+  var List := CrystalListBox();
+  List.Theme := ATheme;
+  List.ItemsText := AText;
+  List.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+  var Field := CrystalTextBox();
+  Field.Theme := ATheme;
+  Field.Placeholder := Phrase(ALanguage, 'Text of the selected item', 'Tekst zaznaczonego elementu');
+  Field.Root.Update(#['Width': '100%', 'FlexShrink': 0]);
+  var Status := EditorHint('', ATheme);
+  var Loading := False;
+  var Show := ^function();
+    Loading := True;
+    var Index := List.SelectedIndex;
+    if (Index >= 0) and (Index < List.Items.Size()) then Field.Text := List.Items[Index]
+    else Field.Text := '';
+    Status.Caption := Phrase(ALanguage, 'Items: ', 'Elementy: ') + String(List.Items.Size());
+    Loading := False;
+  end;
+  var Store := ^function((AItems, AIndex): auto);
+    List.Items := AItems;
+    List.SelectedIndex := AIndex;
+    Show();
+  end;
+  List.OnChange := ^function(); Show(); end;
+  Field.OnChange := ^function();
+    var Index := List.SelectedIndex;
+    if Loading or (Index < 0) then exit;
+    var Items := List.Items;
+    Items[Index] := Field.Text;
+    List.Items := Items;
+  end;
+  Field.OnEscape := ^function(); Win.Hide(); end;
+  var Stem := Phrase(ALanguage, 'Item', 'Element');
+  var Tools := EditorRow(30);
+  var Captions: array of String := ['Add', 'Remove', 'Up', 'Down', 'Duplicate'];
+  if ALanguage = 'pl' then Captions := ['Dodaj', 'Usuń', 'W górę', 'W dół', 'Duplikuj'];
+  for var I := 0..4 do
+    Tools.AddChild(EditorButton(Captions[I], ATheme, ListButton(List, Store, I, Stem)).Host);
+  Page.AddChild(Tools);
+  Page.AddChild(List.Root);
+  Page.AddChild(Field.Root);
+  Page.AddChild(Status.Root);
+  Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(List.ItemsText); end));
+  Win.AddElement(Page);
+  Show();
+  Win.Show();
+  Result := Win;
+end;
+
+// The hexadecimal digits of a typed color, or '' when it is not one; 'RRGGBB' is opaque.
+function ColorDigits(AText: String): String;
+  Result := '';
+  var Digits := '';
+  var Typed := Upper(AText);
+  for var I := 0..Length(Typed) - 1 do begin
+    var Ch := Copy(Typed, I, 1);
+    if (Ch = '$') or (Ch = '#') or (Ch = ' ') then continue;
+    if Find('0123456789ABCDEF', Ch, 0) < 0 then exit;
+    Digits := Digits + Ch;
+  end;
+  if Length(Digits) = 6 then Digits := Digits + 'FF';
+  if Length(Digits) = 8 then Result := Digits;
+end;
+
+function ColorPart(ADigits: String, AIndex: Integer): Integer;
+  Result := Integer(ParseHexColor(Copy(ADigits, AIndex * 2, 2)));
+end;
+
+{** A color dialog with a preview, a hexadecimal field and red, green, blue and opacity sliders. *}
+function OpenColorEditor(ATitle: String, AColor: Color, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
+  var Win := EditorWindow(ATitle, 440, 380);
+  var Page := EditorPage(ATheme);
+  var Number: LongInteger := AColor;
+  var Start := HexColorText(Number);
+  var Preview := Panel();
+  Preview.Update(#['Width': '100%', 'Height': 72, 'FlexShrink': 0, 'BorderRadius': 10]);
+  var Hex := CrystalTextBox();
+  Hex.Theme := ATheme;
+  Hex.Root.Update(#['FlexGrow': 1]);
+  var HexRow := EditorRow(34);
+  HexRow.AddChild(EditorLabel('Hex', ATheme, 70).Root);
+  HexRow.AddChild(Hex.Root);
+  var Names: array of String := ['Red', 'Green', 'Blue', 'Opacity'];
+  if ALanguage = 'pl' then Names := ['Czerwony', 'Zielony', 'Niebieski', 'Krycie'];
+  var Sliders: array of auto := [];
+  var Values: array of auto := [];
+  var Current := Start;
+  var Loading := False;
+  var Show := ^function((ADigits): String, AFromHex: Boolean);
+    Loading := True;
+    Current := ADigits;
+    var Picked: Color := ParseHexColor(ADigits);
+    Preview.Update(#['Background': Picked]);
+    if not AFromHex then Hex.Text := '$' + ADigits;
+    for var I := 0..3 do begin
+      Sliders[I].Value := ColorPart(ADigits, I);
+      Values[I].Caption := String(ColorPart(ADigits, I));
+    end;
+    Loading := False;
+  end;
+  var Slid := ^function();
+    if Loading then exit;
+    var Total: LongInteger := 0;
+    for var I := 0..3 do Total := Total * 256 + Integer(Sliders[I].Value);
+    Show(HexColorText(Total), False);
+  end;
+  Page.AddChild(Preview);
+  Page.AddChild(HexRow);
+  for var I := 0..3 do begin
+    var Channel := CrystalSlider();
+    Channel.Theme := ATheme;
+    Channel.Maximum := 255;
+    Channel.Root.Update(#['FlexGrow': 1, 'Height': 28]);
+    Channel.OnChange := ^function(); Slid(); end;
+    var Reading := EditorLabel('0', ATheme, 34);
+    var Line := EditorRow(30);
+    Line.AddChild(EditorLabel(Names[I], ATheme, 70).Root);
+    Line.AddChild(Channel.Root);
+    Line.AddChild(Reading.Root);
+    Sliders.Add(Channel);
+    Values.Add(Reading);
+    Page.AddChild(Line);
+  end;
+  Hex.OnChange := ^function();
+    var Digits := ColorDigits(Hex.Text);
+    if not Loading and (Digits <> '') then Show(Digits, True);
+  end;
+  Hex.OnEscape := ^function(); Win.Hide(); end;
+  var Space := Panel();
+  Space.Update(#['FlexGrow': 1, 'Width': 1]);
+  Page.AddChild(Space);
+  Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function();
+    var Picked: Color := ParseHexColor(Current);
+    AApply(Picked);
+  end));
+  Win.AddElement(Page);
+  Show(Start, False);
+  Win.Show();
+  Result := Win;
+end;
+
+function ShortcutKeys(): array of String;
+  Result := [];
+  for var I := 0..25 do Result.Add(FromCharCode(65 + I));
+  for var I := 0..9 do Result.Add(String(I));
+  for var I := 1..12 do Result.Add('F' + String(I));
+  for var Named in ['Enter', 'Esc', 'Space', 'Tab', 'Del', 'Ins', 'Home', 'End', 'PgUp', 'PgDn', 'Up', 'Down', 'Left', 'Right'] do
+    Result.Add(Named);
+end;
+
+{** A dialog that builds a keyboard shortcut such as Ctrl+Shift+S. *}
+function OpenShortcutEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
+  var Win := EditorWindow(ATitle, 440, 300);
+  var Page := EditorPage(ATheme);
+  var Keys := ShortcutKeys();
+  var Options: array of String := [Phrase(ALanguage, '(none)', '(brak)')];
+  for var Key in Keys do Options.Add(Key);
+  var Picker := CrystalComboBox();
+  Picker.Theme := ATheme;
+  Picker.Items := Options;
+  Picker.Root.Update(#['FlexGrow': 1]);
+  var Modifiers: array of String := ['Ctrl', 'Shift', 'Alt'];
+  var Boxes: array of auto := [];
+  var ModifierRow := EditorRow(30);
+  for var Name in Modifiers do begin
+    var Box := CrystalCheckBox.New(Name);
+    Box.Theme := ATheme;
+    Box.Root.Update(#['Width': 90]);
+    Boxes.Add(Box);
+    ModifierRow.AddChild(Box.Root);
+  end;
+
+  var Rest := AText + '+';
+  var Chosen := 0;
+  while Rest <> '' do begin
+    var Cut := Find(Rest, '+', 0);
+    var Part := Copy(Rest, 0, Cut);
+    Rest := Copy(Rest, Cut + 1, Length(Rest) - Cut - 1);
+    for var I := 0..2 do
+      if Upper(Part) = Upper(Modifiers[I]) then Boxes[I].Checked := True;
+    for var I := 0..Keys.Size() - 1 do
+      if Upper(Part) = Upper(Keys[I]) then Chosen := I + 1;
+  end;
+  Picker.Text := Options[Chosen];
+
+  var Composed := ^function(): String;
+    Result := '';
+    var Picked: String := Picker.Text;
+    if (Picked = '') or (Picked = Options[0]) then exit;
+    for var I := 0..2 do
+      if Boxes[I].Checked then Result := Result + Modifiers[I] + '+';
+    Result := Result + Picked;
+  end;
+  var Shown := EditorLabel('', ATheme, 400);
+  Shown.FontSize := 20;
+  Shown.Bold := True;
+  Shown.Align := 'center';
+  Shown.Root.Update(#['Width': '100%', 'Height': 40]);
+  var Show := ^function();
+    var Text := Composed();
+    if Text = '' then Text := Phrase(ALanguage, 'No shortcut', 'Brak skrótu');
+    Shown.Caption := Text;
+  end;
+  for var Box in Boxes do Box.OnChange := ^function(); Show(); end;
+  Picker.OnChange := ^function(); Show(); end;
+
+  var KeyRow := EditorRow(34);
+  KeyRow.AddChild(EditorLabel(Phrase(ALanguage, 'Key', 'Klawisz'), ATheme, 70).Root);
+  KeyRow.AddChild(Picker.Root);
+  var Space := Panel();
+  Space.Update(#['FlexGrow': 1, 'Width': 1]);
+  Page.AddChild(Shown.Root);
+  Page.AddChild(ModifierRow);
+  Page.AddChild(KeyRow);
+  Page.AddChild(Space);
+  Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Composed()); end));
+  Win.AddElement(Page);
+  Show();
+  Win.Show();
+  Result := Win;
+end;
+

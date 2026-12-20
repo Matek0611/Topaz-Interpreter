@@ -1,8 +1,8 @@
 module Hints;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Window, Font);
-use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, PopupOutline);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
 
@@ -73,9 +73,10 @@ type of
     end;
   end;
 
-  RichHint = component(CustomControl, Designable, ElementProps, EventSource)
+  RichHint = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Window: Window;
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -111,9 +112,14 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FFillColor, FTitleColor, FTextColor, FFooterColor, FFrameColor, FStripeColor: Color;
+    private var FTitleAlign: String;
+    private var FImageSize, FShowOffset: Double;
+    private var FHideFooterLine: Boolean;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -137,8 +143,12 @@ type of
       Self.FTitleSize := 13;
       Self.FTextSize := 12;
       Self.FShowBorder := True;
+      Self.FTitleAlign := 'start';
+      Self.FImageSize := 32;
+      Self.FShowOffset := 6;
       Self.FPlacement := HintPlacement.Below;
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -162,11 +172,11 @@ type of
       Description := #['default': 'en', 'en': 'Preferred side of the anchor where the hint appears.', 'pl': 'Preferowana strona kotwicy, po której pojawia się podpowiedź.'])
     property Placement: HintPlacement get Self.FPlacement set Self.FPlacement := value;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie'], Order := 11,
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie rogów'], Order := 11,
       Description := #['default': 'en', 'en': 'Rounds the corners of the hint window.', 'pl': 'Zaokrągla rogi okna podpowiedzi.'])
     property HintRadius: Double get Self.FCornerRadius set Self.FCornerRadius := value;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż ramkę'], Order := 12,
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show border', 'pl': 'Pokaż obramowanie'], Order := 12,
       Description := #['default': 'en', 'en': 'Draws a border around the hint window.', 'pl': 'Rysuje ramkę wokół okna podpowiedzi.'])
     property ShowBorder: Boolean get Self.FShowBorder set Self.FShowBorder := value;
 
@@ -182,6 +192,53 @@ type of
       Description := #['default': 'en', 'en': 'Hides the hint after this many milliseconds. 0 keeps it open until Hide is called.', 'pl': 'Ukrywa podpowiedź po tylu milisekundach. 0 pozostawia ją otwartą do wywołania Hide.'])
     property AutoHide: Integer get Self.FAutoHide set Self.FAutoHide := value;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title color', 'pl': 'Kolor tytułu'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TitleColor: Color get Self.FTitleColor set begin Self.FTitleColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor treści'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Footer color', 'pl': 'Kolor stopki'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FooterColor: Color get Self.FFooterColor set begin Self.FFooterColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki podpowiedzi'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Side stripe color', 'pl': 'Kolor paska bocznego'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no stripe.', 'pl': 'Przezroczysty oznacza brak paska.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Title alignment', 'pl': 'Wyrównanie tytułu'], Order := 76,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Alignment of the title.', 'pl': 'Wyrównanie tytułu.'])
+    property TitleAlign: String get Self.FTitleAlign set begin Self.FTitleAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Image size', 'pl': 'Rozmiar obrazka'], Order := 77,
+      Description := #['default': 'en', 'en': 'Width and height of the image.', 'pl': 'Szerokość i wysokość obrazka.'])
+    property ImageSize: Double get Self.FImageSize set begin Self.FImageSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide footer line', 'pl': 'Ukryj linię stopki'], Order := 78,
+      Description := #['default': 'en', 'en': 'No line above the footer.', 'pl': 'Bez linii nad stopką.'])
+    property HideFooterLine: Boolean get Self.FHideFooterLine set begin Self.FHideFooterLine := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Distance from target', 'pl': 'Odstęp od elementu'], Order := 79,
+      Description := #['default': 'en', 'en': 'Gap between the hint and what it describes.', 'pl': 'Odstęp podpowiedzi od opisywanego elementu.'])
+    property ShowOffset: Double get Self.FShowOffset set begin Self.FShowOffset := value; Self.Invalidate(); end;
+
     property Theme: RibbonTheme get Self.FTheme set Self.FTheme := value;
     property Shown: Boolean get Self.FShown;
 
@@ -192,7 +249,7 @@ type of
 
     private method GraphicWidth(): Double;
       Result := 0;
-      if Self.FGraphic.Size() > 0 then Result := 44;
+      if Self.FGraphic.Size() > 0 then Result := Self.FImageSize + 12;
     end;
 
     private method Measure(): array of Double;
@@ -206,7 +263,7 @@ type of
       if Width > Available then Width := Available;
       var Height := 34.0;
       if Self.FText <> '' then Height += 4 + Lines * 17;
-      if (Self.FGraphic.Size() > 0) and (Height < 56) then Height := 56;
+      if (Self.FGraphic.Size() > 0) and (Height < Self.FImageSize + 24) then Height := Self.FImageSize + 24;
       if Self.FFooter <> '' then Height += 30;
       Result := [Width + 24 + Self.GraphicWidth(), Height];
     end;
@@ -217,12 +274,12 @@ type of
       Self.FShown := True;
       Self.FShownAt := Integer(System.Ticks());
       if Self.FPlacement = HintPlacement.Above then
-        Self.Window.ShowHintRelative(AAnchor, Left, Top - Size[1] - 6, Left, Bottom + 6)
+        Self.Window.ShowHintRelative(AAnchor, Left, Top - Size[1] - Self.FShowOffset, Left, Bottom + Self.FShowOffset)
       else
-        Self.Window.ShowHintRelative(AAnchor, Left, Bottom + 6, Left, Top - Size[1] - 6);
+        Self.Window.ShowHintRelative(AAnchor, Left, Bottom + Self.FShowOffset, Left, Top - Size[1] - Self.FShowOffset);
       Self.Invalidate();
       if Self.FAutoHide > 0 then Self.Root.RequestAnimationFrame();
-      if Self.OnShow then Self.OnShow();
+      if Self.OnShow then Self.OnShow(Signal(Self, 'show'));
     end;
 
     public method AnimationFrame();
@@ -235,28 +292,30 @@ type of
       if not Self.FShown then exit;
       Self.FShown := False;
       Self.Window.Hide();
-      if Self.OnHide then Self.OnHide();
+      if Self.OnHide then Self.OnHide(Signal(Self, 'hide'));
     end;
 
     public method Paint(ACanvas: Canvas);
       var W := ACanvas.Width;
       var H := ACanvas.Height;
-      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Surface, Self.FCornerRadius);
-      if Self.FShowBorder then ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.Border, 1, Self.FCornerRadius);
+      ACanvas.FillRect(0, 0, W, H, PickColor(Self.FFillColor, Self.FTheme.Surface), Self.FCornerRadius);
+      if Self.FShowBorder then PopupOutline(ACanvas, 0.5, 0.5, W - 1, H - 1, PickColor(Self.FFrameColor, Self.FTheme.Border), Self.FCornerRadius);
+      var Band: LongInteger := Self.FStripeColor;
+      if Band mod 256 > 0 then ACanvas.FillRect(1, 6, 3, H - 12, Self.FStripeColor, 1.5);
       var X := 12.0;
       if Self.FGraphic.Size() > 0 then begin
-        ACanvas.DrawImage(Self.FGraphic[0], 12, 12, 32, 32, 1);
-        X := 56;
+        ACanvas.DrawImage(Self.FGraphic[0], 12, 12, Self.FImageSize, Self.FImageSize, 1);
+        X := Self.FImageSize + 24;
       end;
       var TextWidth := W - X - 12;
       var TitleSize := ACanvas.MeasureTextSize(Self.FTitle, Self.FTitleFont, TextWidth);
-      ACanvas.DrawText(Self.FTitle, X, 10, TextWidth, TitleSize[1] + 2, Self.FTheme.Text, Self.FTitleSize, 'start', 'top', Self.FTitleFont);
+      ACanvas.DrawText(Self.FTitle, X, 10, TextWidth, TitleSize[1] + 2, PickColor(Self.FTitleColor, Self.FTheme.Text), Self.FTitleSize, Self.FTitleAlign, 'top', Self.FTitleFont);
       if Self.FText <> '' then
         ACanvas.DrawText(Self.FText, X, 16 + TitleSize[1], TextWidth, H - 22 - TitleSize[1],
-          Self.FTheme.SecondaryText, Self.FTextSize, 'start', 'top', Self.FTextFont);
+          PickColor(Self.FTextColor, Self.FTheme.SecondaryText), Self.FTextSize, 'start', 'top', Self.FTextFont);
       if Self.FFooter <> '' then begin
-        ACanvas.DrawLine(10, H - 31.5, W - 10, H - 31.5, Self.FTheme.Separator, 1);
-        ACanvas.DrawText(Self.FFooter, 12, H - 30, W - 24, 24, Self.FTheme.SecondaryText, 11, 'start', 'center');
+        if not Self.FHideFooterLine then ACanvas.DrawLine(10, H - 31.5, W - 10, H - 31.5, Self.FTheme.Separator, 1);
+        ACanvas.DrawText(Self.FFooter, 12, H - 30, W - 24, 24, PickColor(Self.FFooterColor, Self.FTheme.SecondaryText), 11, 'start', 'center');
       end;
     end;
   end;

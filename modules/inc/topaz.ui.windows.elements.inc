@@ -215,6 +215,10 @@ type
     ButtonImage: Pointer;
     ButtonImagePPI: Integer;
     NativeBorder: Boolean;
+    HintWindow: HWND;
+    HintText, ImagePosition: UnicodeString;
+    FontWeight: Integer;
+    FontItalic: DWORD;
   end;
 
   { TTopazWin32TextMeasurement }
@@ -2227,6 +2231,8 @@ var
   Height: LongInt;
   Quality: DWORD;
   NewFont: HFONT;
+  Weight: Integer;
+  Italic: DWORD;
 begin
   Win32LoadSystemFont;
   Name := Win32SystemFontName;
@@ -2240,6 +2246,16 @@ begin
 
   Height := -Round(Size * AElement^.Window^.PPI / 96);
 
+  Weight := FW_NORMAL;
+  Italic := 0;
+  if AElement^.Properties.Options.Active and (Length(AElement^.Properties.Text.Parts) > 0) then
+  begin
+    if AElement^.Properties.Text.Parts[0].Font.Weight >= 600 then
+      Weight := FW_BOLD;
+    if AElement^.Properties.Text.Parts[0].Font.Style <> fsNormal then
+      Italic := 1;
+  end;
+
   if Assigned(AElement^.Window) and
     ((weBlur in AElement^.Window^.Effects) or (weBackdrop in AElement^.Window^.Effects)) and
     Win32CompositesNativeControl(AElement) and
@@ -2249,10 +2265,11 @@ begin
     Quality := TPZ_CLEARTYPE_NATURAL_QUALITY;
 
   if (AData^.Font <> 0) and (AData^.FontHeight = Height) and
-    (AData^.FontName = Name) and (AData^.FontQuality = Quality) then
+    (AData^.FontName = Name) and (AData^.FontQuality = Quality) and
+    (AData^.FontWeight = Weight) and (AData^.FontItalic = Italic) then
     exit;
 
-  NewFont := CreateFontW(Height, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+  NewFont := CreateFontW(Height, 0, 0, 0, Weight, Italic, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
     CLIP_DEFAULT_PRECIS, Quality, DEFAULT_PITCH or FF_DONTCARE, PWideChar(Name));
 
   if NewFont = 0 then
@@ -2265,6 +2282,8 @@ begin
   AData^.FontHeight := Height;
   AData^.FontName := Name;
   AData^.FontQuality := Quality;
+  AData^.FontWeight := Weight;
+  AData^.FontItalic := Italic;
 end;
 
 procedure Win32RefreshNativeFonts(AWindow: PTopazUIWindow);
@@ -2800,6 +2819,187 @@ begin
   end;
 end;
 
+procedure Win32SetButtonImageList(H: HWND; AImages: HIMAGELIST; APosition: Integer);
+var
+  Images: TTopazWin32ButtonImages;
+begin
+  FillChar(Images, SizeOf(Images), 0);
+  Images.Images := AImages;
+  Images.Margin := Rect(4, 2, 4, 2);
+  case APosition of
+    1: Images.Align := 1;
+    2: Images.Align := 2;
+    3: Images.Align := 3;
+  else
+    Images.Align := 0;
+  end;
+  SendMessageW(H, $1602, 0, LPARAM(@Images));
+end;
+
+procedure Win32ToggleStyle(H: HWND; AClear, ASet: DWORD);
+var
+  Old, New: DWORD;
+begin
+  Old := DWORD(GetWindowLong(H, GWL_STYLE));
+  New := (Old and not AClear) or ASet;
+  if New <> Old then begin
+    SetWindowLong(H, GWL_STYLE, LONG(New));
+    InvalidateRect(H, nil, True);
+  end;
+end;
+
+procedure Win32ApplyHint(AElement: PTopazUIElement; AData: PTopazWin32ElementData);
+var
+  Info: TTOOLINFOW;
+  H: HWND;
+begin
+  H := HWND(AElement^.Base.Handle);
+  with AElement^.Properties.Options do begin
+    if Hint = AData^.HintText then
+      exit;
+    FillChar(Info, SizeOf(Info), 0);
+    Info.cbSize := SizeOf(Info) - SizeOf(Pointer);
+    Info.uFlags := TTF_IDISHWND or TTF_SUBCLASS;
+    Info.hwnd := GetParent(H);
+    Info.uId := UINT_PTR(H);
+    Info.lpszText := PWideChar(Hint);
+    if AData^.HintWindow = 0 then begin
+      AData^.HintWindow := CreateWindowExW(WS_EX_TOPMOST, 'tooltips_class32', nil,
+        WS_POPUP or TTS_ALWAYSTIP or TTS_NOPREFIX, 0, 0, 0, 0, GetParent(H), 0, HINSTANCE, nil);
+      if AData^.HintWindow = 0 then
+        exit;
+      SendMessageW(AData^.HintWindow, TTM_ADDTOOLW, 0, LPARAM(@Info));
+      SendMessageW(AData^.HintWindow, TTM_SETMAXTIPWIDTH, 0, 420);
+    end else
+      SendMessageW(AData^.HintWindow, TTM_UPDATETIPTEXTW, 0, LPARAM(@Info));
+    AData^.HintText := Hint;
+  end;
+end;
+
+procedure Win32ApplyOptions(AElement: PTopazUIElement; AData: PTopazWin32ElementData);
+var
+  H: HWND;
+  Flag: DWORD;
+  Position, I: Integer;
+  Format: TFormatSettings;
+  Shown: UnicodeString;
+begin
+  with AElement^.Properties do begin
+    if not Options.Active then
+      exit;
+    H := HWND(AElement^.Base.Handle);
+    Win32ApplyHint(AElement, AData);
+    case Control of
+      ckButton, ckCheckbox, ckRadio: begin
+        Flag := 0;
+        if Options.TextAlign = 'left' then
+          Flag := BS_LEFT
+        else if Options.TextAlign = 'center' then
+          Flag := BS_CENTER
+        else if Options.TextAlign = 'right' then
+          Flag := BS_RIGHT;
+        Win32ToggleStyle(H, BS_CENTER, Flag);
+        if Control = ckButton then begin
+          if Options.IconOnly and (Image <> nil) then
+            SetWindowTextW(H, '');
+          if (AData^.Images <> 0) and (AData^.ImagePosition <> Options.ImagePosition) then begin
+            Position := 0;
+            if Options.ImagePosition = 'right' then
+              Position := 1
+            else if Options.ImagePosition = 'top' then
+              Position := 2
+            else if Options.ImagePosition = 'bottom' then
+              Position := 3;
+            Win32SetButtonImageList(H, AData^.Images, Position);
+            AData^.ImagePosition := Options.ImagePosition;
+          end;
+        end else begin
+          if Options.TextOnLeft then
+            Win32ToggleStyle(H, 0, BS_LEFTTEXT)
+          else
+            Win32ToggleStyle(H, BS_LEFTTEXT, 0);
+          if Control = ckCheckbox then
+            if Options.Indeterminate then begin
+              Win32ToggleStyle(H, $F, BS_3STATE);
+              SendMessageW(H, BM_SETCHECK, BST_INDETERMINATE, 0);
+            end else begin
+              Win32ToggleStyle(H, $F, BS_AUTOCHECKBOX);
+              SendMessageW(H, BM_SETCHECK, IfThen(Checked, BST_CHECKED, BST_UNCHECKED), 0);
+            end;
+        end;
+      end;
+      ckTextbox, ckSpinEdit: begin
+        SendMessageW(H, EM_SETREADONLY, Ord(Options.ReadOnly), 0);
+        Flag := ES_LEFT;
+        if Options.TextAlign = 'center' then
+          Flag := ES_CENTER
+        else if Options.TextAlign = 'right' then
+          Flag := ES_RIGHT;
+        Win32ToggleStyle(H, ES_CENTER or ES_RIGHT, Flag);
+        if (Control = ckSpinEdit) and (Options.Decimals >= 0) then begin
+          Format := DefaultFormatSettings;
+          Shown := UnicodeString(FloatToStrF(Value, ffFixed, 15, Math.Min(10, Options.Decimals), Format));
+          if (GetFocus <> H) and (Win32GetText(H) <> Shown) then
+            SetWindowTextW(H, PWideChar(Shown));
+        end;
+        if (Control = ckSpinEdit) and (AData^.SpinHandle <> 0) then
+          EnableWindow(AData^.SpinHandle, Enabled and not Options.ReadOnly);
+      end;
+      ckSlider: begin
+        if Options.Vertical then
+          Win32ToggleStyle(H, 0, TBS_VERT)
+        else
+          Win32ToggleStyle(H, TBS_VERT, 0);
+        SendMessageW(H, TBM_CLEARTICS, 1, 0);
+        if Options.TickCount >= 2 then begin
+          Win32ToggleStyle(H, TBS_NOTICKS, 0);
+          for I := 1 to Math.Min(Options.TickCount, 200) - 2 do
+            SendMessageW(H, TBM_SETTIC, 0,
+              Round(I * TPZ_SLIDER_STEPS / (Math.Min(Options.TickCount, 200) - 1)));
+        end else
+          Win32ToggleStyle(H, 0, TBS_NOTICKS);
+        if Max > Min then
+          SendMessageW(H, TPZ_TBM_SETPOS, 1, Round((TopazUISliderFlip(AElement, Value,
+            Options.Inverted xor Options.Vertical) - Min) / (Max - Min) * TPZ_SLIDER_STEPS));
+      end;
+      ckProgress:
+        if Options.Indeterminate then begin
+          Win32ToggleStyle(H, 0, PBS_MARQUEE);
+          SendMessageW(H, PBM_SETMARQUEE, 1, 30);
+        end else if (DWORD(GetWindowLong(H, GWL_STYLE)) and PBS_MARQUEE) <> 0 then begin
+          SendMessageW(H, PBM_SETMARQUEE, 0, 0);
+          Win32ToggleStyle(H, PBS_MARQUEE, 0);
+          SendMessageW(H, TPZ_PBM_SETPOS, Round(Value), 0);
+        end;
+      ckStatusBar:
+        for I := 0 to High(Model.Columns) do begin
+          Shown := Model.Columns[I].Text;
+          if Options.TextAlign = 'center' then
+            Shown := #9 + Shown
+          else if Options.TextAlign = 'right' then
+            Shown := #9#9 + Shown;
+          SendMessageW(H, SB_SETTEXTW, I, LPARAM(PWideChar(Shown)));
+        end;
+      ckListBox:
+        if Options.RowHeight > 0 then begin
+          SendMessageW(H, LB_SETITEMHEIGHT, 0, Round(Options.RowHeight * AElement^.Window^.PPI / 96));
+          InvalidateRect(H, nil, True);
+        end;
+      ckTreeView:
+        if Options.RowHeight > 0 then
+          SendMessageW(H, TVM_SETITEMHEIGHT, Round(Options.RowHeight * AElement^.Window^.PPI / 96), 0);
+      ckListView: begin
+        SendMessageW(H, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_GRIDLINES,
+          IfThen(Options.ShowGrid, LVS_EX_GRIDLINES, 0));
+        if Options.HideHeader then
+          Win32ToggleStyle(H, 0, LVS_NOCOLUMNHEADER)
+        else
+          Win32ToggleStyle(H, LVS_NOCOLUMNHEADER, 0);
+      end;
+    end;
+  end;
+end;
+
 procedure NativeCreate(AElement: PTopazUIElement);
 var
   Parent, H: HWND;
@@ -2943,6 +3143,11 @@ var
   Data: PTopazWin32ElementData;
 begin
   Data := PTopazWin32ElementData(AElement^.Base.Metadata);
+
+  if Assigned(Data) and (Data^.HintWindow <> 0) then begin
+    DestroyWindow(Data^.HintWindow);
+    Data^.HintWindow := 0;
+  end;
   if Assigned(Data) and (Data^.SpinHandle <> 0) then begin
     RemovePropW(Data^.SpinHandle, TPZ_ELEMENT_PROP);
     DestroyWindow(Data^.SpinHandle);
@@ -3881,6 +4086,7 @@ begin
             SendMessageW(H, TPZ_PBM_SETPOS, Round(Value), 0);
         end;
       end;
+    Win32ApplyOptions(AElement, Data);
   finally
     Data^.Updating := False;
   end;
@@ -4126,6 +4332,12 @@ begin
       if Code = UDN_DELTAPOS then begin
         NextValue := Math.Max(E^.Properties.Min, Math.Min(E^.Properties.Max,
           E^.Properties.Value + PNM_UPDOWN(ALParam)^.iDelta * E^.Properties.Step));
+        if E^.Properties.Options.Active and E^.Properties.Options.WrapValue and
+          (NextValue = E^.Properties.Value) then
+          if NextValue = E^.Properties.Max then
+            NextValue := E^.Properties.Min
+          else
+            NextValue := E^.Properties.Max;
         if NextValue = E^.Properties.Value then
           exit(True);
         E^.Properties.Value := NextValue;
@@ -4210,6 +4422,11 @@ begin
         end;
       ckCheckbox:
         if Code = BN_CLICKED then begin
+          if Options.Indeterminate then begin
+            Options.Indeterminate := False;
+            Win32ToggleStyle(H, $F, BS_AUTOCHECKBOX);
+            SendMessageW(H, BM_SETCHECK, BST_CHECKED, 0);
+          end;
           Checked := SendMessageW(H, BM_GETCHECK, 0, 0) = BST_CHECKED;
           Win32Dispatch(E, uieChange);
           Win32Dispatch(E, uieClick);
@@ -4237,7 +4454,13 @@ begin
           if Length(Text.Parts) = 0 then
             E^.SetText('');
 
-          Text.Parts[0].Content := Win32GetText(H);
+          Text.Parts[0].Content := TopazUIFilterText(E, Win32GetText(H));
+          if Text.Parts[0].Content <> Win32GetText(H) then begin
+            Data^.Updating := True;
+            SetWindowTextW(H, PWideChar(Text.Parts[0].Content));
+            SendMessageW(H, EM_SETSEL, Length(Text.Parts[0].Content), Length(Text.Parts[0].Content));
+            Data^.Updating := False;
+          end;
           Win32Dispatch(E, uieInput, E^.GetText);
           Win32Dispatch(E, uieChange, E^.GetText);
         end;
@@ -4259,6 +4482,13 @@ begin
 
   Pos := SendMessageW(HWND(ALParam), TPZ_TBM_GETPOS, 0, 0);
   E^.Properties.Value := E^.Properties.Min + (E^.Properties.Max - E^.Properties.Min) * Pos / TPZ_SLIDER_STEPS;
+  if E^.Properties.Options.Active then
+    with E^.Properties do begin
+      Value := TopazUISliderSnap(E, TopazUISliderFlip(E, Value, Options.Inverted xor Options.Vertical));
+      if Options.SnapToTicks and (Max > Min) then
+        SendMessageW(HWND(ALParam), TPZ_TBM_SETPOS, 1, Round((TopazUISliderFlip(E, Value,
+          Options.Inverted xor Options.Vertical) - Min) / (Max - Min) * TPZ_SLIDER_STEPS));
+    end;
   Win32Dispatch(E, uieInput);
   Win32Dispatch(E, uieChange);
   Result := True;

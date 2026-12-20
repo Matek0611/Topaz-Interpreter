@@ -58,7 +58,7 @@ function CaptureSystemInfo: TSystemInfoSnapshot;
 implementation
 
 uses
-  Classes
+  Topaz.NativesAPI, Classes
   {$ifdef Windows}, Windows, Registry{$endif}
   {$ifdef Unix}, BaseUnix{$endif};
 
@@ -98,7 +98,7 @@ begin
   try
     Lines.Text := UTF8Encode(AContent);
     for I := 0 to Lines.Count - 1 do begin
-      Line := Trim(UTF8Decode(Lines[I]));
+      Line := Trim(TopazUTF8Decode(Lines[I]));
       if (Line = '') or (Line[1] = '#') then continue;
       P := Pos('=', Line);
       if P = 0 then raise EConvertError.Create(TopazMessage(tmMalformedOsReleaseLine));
@@ -372,7 +372,7 @@ begin
     raise Exception.Create(TopazMessage(tmSysctlbynameFailed, [AName]));
   if (N > 0) and (Buffer[N] = #0) then Dec(N);
   SetLength(Buffer, N);
-  Result := UTF8Decode(Buffer);
+  Result := TopazUTF8Decode(Buffer);
 end;
 {$endif}
 
@@ -390,10 +390,10 @@ begin
   FillChar(U, SizeOf(U), 0);
   if SystemInfoUname(U) <> 0 then
     raise Exception.Create(TopazMessage(tmUnameFailed));
-  AResult.KernelName := UTF8Decode(AnsiString(PAnsiChar(@U.SysName[0])));
-  AResult.KernelVersion := UTF8Decode(AnsiString(PAnsiChar(@U.Release[0])));
+  AResult.KernelName := TopazUTF8Decode(AnsiString(PAnsiChar(@U.SysName[0])));
+  AResult.KernelVersion := TopazUTF8Decode(AnsiString(PAnsiChar(@U.Release[0])));
   AResult.OperatingSystemArchitecture := SystemInfoArchitecture(
-    UTF8Decode(AnsiString(PAnsiChar(@U.Machine[0]))));
+    TopazUTF8Decode(AnsiString(PAnsiChar(@U.Machine[0]))));
   AResult.NativeArchitecture := 'Unknown';
   {$ifdef Darwin}
   AResult.OsFamily := 'MacOs';
@@ -411,7 +411,7 @@ begin
   try
     if FileExists('/etc/os-release') then begin
       Lines.LoadFromFile('/etc/os-release');
-      OsRelease := UTF8Decode(Lines.Text);
+      OsRelease := TopazUTF8Decode(Lines.Text);
       Value := SystemInfoOsReleaseValue(OsRelease, 'NAME');
       if Value <> '' then AResult.OsName := Value;
       AResult.DistributionId := SystemInfoOsReleaseValue(OsRelease, 'ID');
@@ -425,7 +425,7 @@ begin
         P := Pos(':', Lines[I]);
         if P = 0 then continue;
         Key := Trim(UnicodeString(Copy(Lines[I], 1, P - 1)));
-        Value := Trim(UTF8Decode(Copy(Lines[I], P + 1, MaxInt)));
+        Value := Trim(TopazUTF8Decode(Copy(Lines[I], P + 1, MaxInt)));
         if (Key = 'vendor_id') and (AResult.CpuVendor = '') then AResult.CpuVendor := Value;
         if (Key = 'model name') and (AResult.CpuModel = '') then AResult.CpuModel := Value;
       end;

@@ -1,0 +1,39 @@
+use Core.Encoding(HexDecode, HexEncode);
+use Core.Json(Document, Read, Quote);
+
+var Failed: Integer := 0;
+
+function Check(Name: String, Actual: String, Expected: String): Integer;
+  if Actual <> Expected then begin
+    PrintLine('FAIL ', Name, ': ', Actual, ' <> ', Expected);
+    Failed := Failed + 1;
+  end;
+  Result := Failed;
+end;
+
+function CheckJson(Name: String, Escaped: String, Hex: String): Integer;
+  var Json: String := '{"text":"' + Escaped + '"}';
+  var Input := Document.Parse(Json);
+  Check(Name + ' document', HexEncode(Input.Root['text'].AsString()), Hex);
+  Check(Name + ' read', HexEncode(Read(Json, 'text')), Hex);
+  var Quoted: String := '{"text":' + Quote(HexDecode(Hex)) + '}';
+  Result := Check(Name + ' quote', HexEncode(Read(Quoted, 'text')), Hex);
+end;
+
+CheckJson('ascii', '\u0041', '41');
+CheckJson('polish', '\u0141', 'c581');
+CheckJson('private use', '\uE000', 'ee8080');
+CheckJson('noncharacter fffe', '\uFFFE', 'efbfbe');
+CheckJson('highest bmp', '\uFFFF', 'efbfbf');
+CheckJson('first supplementary', '\uD800\uDC00', 'f0908080');
+CheckJson('deseret', '\uD801\uDC37', 'f09090b7');
+CheckJson('emoji', '\uD83D\uDE00', 'f09f9880');
+CheckJson('highest scalar', '\uDBFF\uDFFF', 'f48fbfbf');
+CheckJson('mixed', '\u0141\uD83D\uDE00', 'c581f09f9880');
+CheckJson('adjacent', '\uD83D\uDE00\uD83D\uDE00z', 'f09f9880f09f98807a');
+CheckJson('literal backslash', '\\uD83D', '5c7544383344');
+
+Check('lone high surrogate', Read('{"text":"\uD83D"}', 'text'), '');
+Check('lone low surrogate', Read('{"text":"\uDE00"}', 'text'), '');
+
+if Failed = 0 then PrintLine('unicode: OK');

@@ -1,0 +1,132 @@
+module FindBar;
+
+{** The bar under the tabs that finds and replaces text, or takes a line number to jump to. *}
+
+use Core.Text(Trim, Lower, Find, FromCharCode);
+use Crystal.Boxes(CrystalTextBox);
+use Crystal.Buttons(CrystalButton);
+use Tvide.Prefs(T);
+use Tvide.Documents(HasDoc, Current, DesignActive);
+use Tvide.Layout(FindHost, Show, Say);
+
+var Needle := CrystalTextBox();
+var Replacement := CrystalTextBox();
+var MatchCase := CrystalButton();
+var Previous := CrystalButton();
+var Following := CrystalButton();
+var ReplaceOne := CrystalButton();
+var ReplaceEvery := CrystalButton();
+var Closer := CrystalButton();
+var BarMode := '';
+
+function Editing(): Boolean;
+  Result := HasDoc() and not DesignActive();
+end;
+
+function CloseFind();
+  BarMode := '';
+  Show(FindHost, False);
+  if Editing() then Current().Code.Root.Focus();
+end;
+
+function Search(ABackward: Boolean);
+  if not Editing() or (Needle.Text = '') then exit;
+  if not Current().Code.FindText(Needle.Text, ABackward, MatchCase.Checked) then
+    Say(T('tvide.status.noMatch', 'No match for: ') + Needle.Text);
+end;
+
+function ReplaceCurrent();
+  if not Editing() or (Needle.Text = '') then exit;
+  var Editor := Current().Code;
+  var Picked := Editor.SelectedText();
+  if (Picked = Needle.Text) or (not MatchCase.Checked and (Lower(Picked) = Lower(Needle.Text))) then
+    Editor.InsertString(Replacement.Text);
+  Search(False);
+end;
+
+function ReplaceEverything();
+  if not Editing() or (Needle.Text = '') then exit;
+  var Count := Current().Code.ReplaceAll(Needle.Text, Replacement.Text, MatchCase.Checked);
+  Say(T('tvide.status.replaced', 'Replaced occurrences: ') + String(Count));
+end;
+
+function JumpToLine();
+  if not Editing() then exit;
+  var Line := 0;
+  try
+    Line := Integer(Trim(Needle.Text));
+  except of ERuntimeException:
+    Say(T('tvide.status.badLine', 'Type a line number.'));
+    exit;
+  end;
+  var Editor := Current().Code;
+  CloseFind();
+  Editor.GotoLine(Line - 1);
+  Editor.Root.Focus();
+end;
+
+function Relabel();
+  if BarMode = 'goto' then Needle.Placeholder := T('tvide.find.line', 'Line number')
+  else Needle.Placeholder := T('tvide.find.search', 'Find');
+  Replacement.Placeholder := T('tvide.find.replacement', 'Replace with');
+  MatchCase.Caption := 'Aa';
+  Previous.Caption := '↑';
+  Following.Caption := '↓';
+  ReplaceOne.Caption := T('tvide.find.replace', 'Replace');
+  ReplaceEvery.Caption := T('tvide.find.replaceAll', 'Replace all');
+  Closer.Caption := '✕';
+end;
+
+{** Shows the bar as 'find', 'replace' or 'goto'. *}
+function OpenFind(AMode: String);
+  if not Editing() then exit;
+  BarMode := AMode;
+  Relabel();
+  var Jumping := AMode = 'goto';
+  Needle.Text := '';
+  if not Jumping then begin
+    var Picked := Current().Code.SelectedText();
+    if Find(Picked, FromCharCode(10), 0) < 0 then Needle.Text := Picked;
+  end;
+  Show(Replacement.Root, AMode = 'replace');
+  Show(ReplaceOne.Root, AMode = 'replace');
+  Show(ReplaceEvery.Root, AMode = 'replace');
+  Show(MatchCase.Root, not Jumping);
+  Show(Previous.Root, not Jumping);
+  Show(Following.Root, not Jumping);
+  Show(FindHost, True);
+  Needle.Focus();
+end;
+
+{** Finds the next or previous match, opening the bar first when there is nothing to look for. *}
+function FindAgain(ABackward: Boolean);
+  if (Needle.Text = '') or (BarMode = 'goto') then OpenFind('find') else Search(ABackward);
+end;
+
+function Sized(AButton: auto, AWidth: Integer);
+  AButton.Root.Update(#['Width': AWidth, 'Height': 30, 'FlexShrink': 0]);
+  FindHost.AddChild(AButton.Root);
+end;
+
+Needle.Root.Update(#['Width': 240, 'Height': 30]);
+Replacement.Root.Update(#['Width': 240, 'Height': 30]);
+FindHost.AddChild(Needle.Root);
+Sized(MatchCase, 40);
+Sized(Previous, 34);
+Sized(Following, 34);
+FindHost.AddChild(Replacement.Root);
+Sized(ReplaceOne, 90);
+Sized(ReplaceEvery, 110);
+Sized(Closer, 34);
+MatchCase.Toggle := True;
+Previous.OnClick := ^function(); Search(True); end;
+Following.OnClick := ^function(); Search(False); end;
+ReplaceOne.OnClick := ^function(); ReplaceCurrent(); end;
+ReplaceEvery.OnClick := ^function(); ReplaceEverything(); end;
+Closer.OnClick := ^function(); CloseFind(); end;
+Needle.OnEnter := ^function();
+  if BarMode = 'goto' then JumpToLine() else Search(False);
+end;
+Replacement.OnEnter := ^function(); ReplaceCurrent(); end;
+Needle.OnEscape := ^function(); CloseFind(); end;
+Replacement.OnEscape := ^function(); CloseFind(); end;

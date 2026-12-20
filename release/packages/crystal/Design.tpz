@@ -5,6 +5,7 @@ use Core.Reflection(EnumParse);
 use Core.Text(Lower, Upper, Trim, Find, Copy, Length, CharCode, FromCharCode);
 use Crystal.Attributes(Inspectable);
 use Crystal.Resources(LoadGraphicRef);
+use Crystal.Themes(ThemeWithColor);
 
 var ActionNameList: array of String := [];
 
@@ -107,6 +108,12 @@ function HexColorText(AValue: LongInteger): String;
   end;
 end;
 
+{** A colour set on a control wins over the theme's; a transparent one means it is not set. *}
+function PickColor((AChosen, AFallback): Color): Color;
+  var Value: LongInteger := AChosen;
+  if Value mod 256 = 0 then Result := AFallback else Result := AChosen;
+end;
+
 function ApplyPanelLayout(APanel: auto, ALayout: String, (AGap, APad): Double, AColumns: Integer);
   if ALayout = 'absolute' then
     APanel.Update(#['Display': GuiDisplay.Block, 'Padding': 0])
@@ -115,7 +122,7 @@ function ApplyPanelLayout(APanel: auto, ALayout: String, (AGap, APad): Double, A
     var T := 0;
     while T < AColumns do begin
       if T > 0 then Tracks := Tracks + ' ';
-      Tracks := Tracks + String(Integer(100 / AColumns)) + '%';
+      Tracks := Tracks + '1fr';
       T += 1;
     end;
     APanel.Update(#['Display': GuiDisplay.Grid, 'GridColumns': Tracks, 'Gap': AGap, 'Padding': APad]);
@@ -131,8 +138,32 @@ function ApplyPanelLayout(APanel: auto, ALayout: String, (AGap, APad): Double, A
 end;
 
 type of
+  {** A system control standing where a component is expected, such as on a title, status or tool bar. *}
+  BarView = component
+    public var Host: auto;
+    public var Anchored: Boolean;
 
-  ControlEvent = event function();
+    constructor New(AView: auto);
+      Self.Host := AView;
+    end;
+  end;
+end;
+
+type of
+
+  {** What happened, handed to every event handler. A handler that does not need it may leave the parameter out. *}
+  EventArgs = component
+    public var Sender: auto;
+    public var Kind: String;
+    public var X, Y, ScreenX, ScreenY: Integer;
+    public var Buttons, Clicks, Key: Integer;
+    public var Text: String;
+    public var DeltaX, DeltaY: Double;
+    public var Width, Height: Integer;
+    public var Ctrl, Shift, Alt, Meta: Boolean;
+  end;
+
+  ControlEvent = event function(E: EventArgs);
 
   CursorKind = enum (Arrow, Hand, Text, Cross, Wait, Help, No, SizeAll, SizeWE, SizeNS);
 
@@ -147,7 +178,7 @@ type of
     use FRuleDock: String;
     use FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
 
-    {** Design-time rules read by the form designer. ADock is empty (free), 'top', 'bottom', 'left', 'right' or 'fill'. *}
+    {** Design-time rules read by the window designer. ADock is empty (free), 'top', 'bottom', 'left', 'right' or 'fill'. *}
     public method SetDesignRules(ADock: String, (ASingleton, AMovable, AResizable): Boolean);
       Self.FRuleDock := ADock;
       Self.FRuleSingle := ASingleton;
@@ -155,8 +186,29 @@ type of
       Self.FRuleLocked := not AResizable;
     end;
 
+    // FRuleDock holds the dock side and, after "|", the anchored sides when they differ from left and top.
     public method RuleDock(): String;
       Result := Self.FRuleDock;
+      var Cut := Find(Result, '|', 0);
+      if Cut >= 0 then Result := Copy(Result, 0, Cut);
+    end;
+
+    public method AnchorSides(): String;
+      Result := 'LT';
+      var Cut := Find(Self.FRuleDock, '|', 0);
+      if Cut >= 0 then Result := Copy(Self.FRuleDock, Cut + 1, Length(Self.FRuleDock));
+    end;
+
+    public method SetAnchorSide(ASide: String, AOn: Boolean);
+      var Current := Self.AnchorSides();
+      var Sides := '';
+      for var Side in ['L', 'T', 'R', 'B'] do begin
+        var Wanted := Find(Current, Side, 0) >= 0;
+        if Side = ASide then Wanted := AOn;
+        if Wanted then Sides := Sides + Side;
+      end;
+      var Dock := Self.RuleDock();
+      if Sides = 'LT' then Self.FRuleDock := Dock else Self.FRuleDock := Dock + '|' + Sides;
     end;
 
     public method RuleSingleton(): Boolean;
@@ -175,17 +227,51 @@ type of
       Description := #['default': 'en', 'en': 'Identifier used for the control in code.', 'pl': 'Identyfikator kontrolki w kodzie.'])
     property Name: String get String(Self.Root.Retrieve('name')) set Self.Root.Update(#['Name': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewo'], Order := 10,
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Od lewej'], Order := 10,
       Description := #['default': 'en', 'en': 'Distance from the left edge of the parent (absolute layout).', 'pl': 'Odległość od lewej krawędzi rodzica (układ absolutny).'])
     property Left: Double get Self.FDLeft set begin Self.FDLeft := value; Self.Place(); end;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Góra'], Order := 11,
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Od góry'], Order := 11,
       Description := #['default': 'en', 'en': 'Distance from the top edge of the parent (absolute layout).', 'pl': 'Odległość od górnej krawędzi rodzica (układ absolutny).'])
     property Top: Double get Self.FDTop set begin Self.FDTop := value; Self.Place(); end;
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Fill', 'pl': 'Wypełnij'], Order := 12,
       Description := #['default': 'en', 'en': 'Grows to fill the free space along the parent layout direction.', 'pl': 'Rozciąga się, aby wypełnić wolne miejsce w kierunku układu rodzica.'])
     property Fill: Boolean get Self.FDFill set begin Self.FDFill := value; Self.Place(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Dock', 'pl': 'Dokowanie'], Order := 13,
+      Editor := 'list', Options := 'none|top|bottom|left|right|client',
+      Description := #['default': 'en', 'en': 'Keeps the control against a side of its parent, or fills the rest of it (client).', 'pl': 'Trzyma kontrolkę przy krawędzi rodzica albo wypełnia nią resztę (client).'])
+    property Dock: String get Self.DockSide() set Self.SetDockSide(value);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Anchor left', 'pl': 'Kotwica lewa'], Order := 14,
+      Description := #['default': 'en', 'en': 'Keeps the distance to the left edge of the parent (absolute layout).', 'pl': 'Zachowuje odległość od lewej krawędzi rodzica (układ absolutny).'])
+    property AnchorLeft: Boolean get Find(Self.AnchorSides(), 'L', 0) >= 0 set Self.SetAnchorSide('L', value);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Anchor top', 'pl': 'Kotwica górna'], Order := 15,
+      Description := #['default': 'en', 'en': 'Keeps the distance to the top edge of the parent (absolute layout).', 'pl': 'Zachowuje odległość od górnej krawędzi rodzica (układ absolutny).'])
+    property AnchorTop: Boolean get Find(Self.AnchorSides(), 'T', 0) >= 0 set Self.SetAnchorSide('T', value);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Anchor right', 'pl': 'Kotwica prawa'], Order := 16,
+      Description := #['default': 'en', 'en': 'Keeps the distance to the right edge of the parent (absolute layout).', 'pl': 'Zachowuje odległość od prawej krawędzi rodzica (układ absolutny).'])
+    property AnchorRight: Boolean get Find(Self.AnchorSides(), 'R', 0) >= 0 set Self.SetAnchorSide('R', value);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Anchor bottom', 'pl': 'Kotwica dolna'], Order := 17,
+      Description := #['default': 'en', 'en': 'Keeps the distance to the bottom edge of the parent (absolute layout).', 'pl': 'Zachowuje odległość od dolnej krawędzi rodzica (układ absolutny).'])
+    property AnchorBottom: Boolean get Find(Self.AnchorSides(), 'B', 0) >= 0 set Self.SetAnchorSide('B', value);
+
+    public method DockSide(): String;
+      Result := Self.RuleDock();
+      if Result = '' then Result := 'none';
+      if Result = 'fill' then Result := 'client';
+    end;
+
+    public method SetDockSide(AValue: String);
+      var Side := AValue;
+      if AValue = 'none' then Side := '';
+      var Sides := Self.AnchorSides();
+      if Sides = 'LT' then Self.FRuleDock := Side else Self.FRuleDock := Side + '|' + Sides;
+    end;
 
     property Host: auto get Self.Root;
 
@@ -252,7 +338,7 @@ type of
       Description := #['default': 'en', 'en': 'Thickness of the border in pixels.', 'pl': 'Grubość obramowania w pikselach.'])
     property Width: Double get Self.FHost.BorderWidth set Self.FHost.BorderWidth := value;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie'], Order := 2,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie rogów'], Order := 2,
       Description := #['default': 'en', 'en': 'Rounds the corners of the control box.', 'pl': 'Zaokrągla rogi ramki kontrolki.'])
     property Radius: Double get Self.FHost.CornerRadius set Self.FHost.CornerRadius := value;
 
@@ -298,11 +384,11 @@ type of
       Description := #['default': 'en', 'en': 'Row of the parent grid layout where the control is placed (1-based, 0 = automatic).', 'pl': 'Wiersz układu siatki, w którym umieszczona jest kontrolka (od 1, 0 = automatycznie).'])
     property Row: Integer get Self.FHost.GridRow set Self.FHost.GridRow := value;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Column span', 'pl': 'Rozpiętość kolumn'], Order := 2,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Column span', 'pl': 'Łączenie kolumn'], Order := 2,
       Description := #['default': 'en', 'en': 'Number of grid columns the control occupies.', 'pl': 'Liczba kolumn siatki zajmowanych przez kontrolkę.'])
     property ColumnSpan: Integer get Self.FHost.ColumnSpan set Self.FHost.ColumnSpan := value;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Row span', 'pl': 'Rozpiętość wierszy'], Order := 3,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Row span', 'pl': 'Łączenie wierszy'], Order := 3,
       Description := #['default': 'en', 'en': 'Number of grid rows the control occupies.', 'pl': 'Liczba wierszy siatki zajmowanych przez kontrolkę.'])
     property RowSpan: Integer get Self.FHost.RowSpan set Self.FHost.RowSpan := value;
 
@@ -315,7 +401,10 @@ type of
       Self.FHost := AHost;
     end;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Shrink', 'pl': 'Zmniejszanie'], Order := 0,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Grow', 'pl': 'Rozciąganie'], Order := -1)
+    property Grow: Double get Double(Self.FHost.Root.Retrieve('flexgrow')) set Self.FHost.Root.Update(#['FlexGrow': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Shrink', 'pl': 'Kurczenie'], Order := 0,
       Description := #['default': 'en', 'en': 'How strongly the control shrinks when the parent runs out of space.', 'pl': 'Jak mocno kontrolka się zmniejsza, gdy rodzicowi brakuje miejsca.'])
     property Shrink: Double get Self.FHost.FlexShrink set Self.FHost.FlexShrink := value;
 
@@ -323,7 +412,7 @@ type of
       Description := #['default': 'en', 'en': 'Initial size along the parent layout direction before growing or shrinking.', 'pl': 'Początkowy rozmiar w kierunku układu rodzica przed rozciąganiem lub zmniejszaniem.'])
     property Basis: Double get Self.FHost.FlexBasis set Self.FHost.FlexBasis := value;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Align self', 'pl': 'Wyrównanie własne'], Order := 2,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Align self', 'pl': 'Własne wyrównanie'], Order := 2,
       Description := #['default': 'en', 'en': 'Overrides the parent cross-axis alignment for this control.', 'pl': 'Zastępuje wyrównanie rodzica w osi poprzecznej dla tej kontrolki.'])
     property AlignSelf: GuiAlignment get Self.FHost.AlignSelf set Self.FHost.AlignSelf := value;
 
@@ -336,7 +425,7 @@ type of
       Self.FHost := AHost;
     end;
 
-    @Inspectable(DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Przeciągalny'], Order := 0,
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Można przeciągać'], Order := 0,
       Description := #['default': 'en', 'en': 'Lets the control start a drag and drop operation.', 'pl': 'Pozwala kontrolce rozpocząć operację przeciągnij i upuść.'])
     property Enabled: Boolean get Self.FHost.Draggable set Self.FHost.Draggable := value;
 
@@ -344,6 +433,194 @@ type of
       Description := #['default': 'en', 'en': 'Text carried by a drag operation started from this control.', 'pl': 'Tekst przenoszony przez operację przeciągania z tej kontrolki.'])
     property Data: String get Self.FHost.DragData set Self.FHost.DragData := value;
 
+  end;
+
+  PaddingSides = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewy'], Order := 0)
+    property Left: Double get Double(Self.FHost.Root.Retrieve('paddingleft')) set Self.FHost.Root.Update(#['PaddingLeft': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Górny'], Order := 1)
+    property Top: Double get Double(Self.FHost.Root.Retrieve('paddingtop')) set Self.FHost.Root.Update(#['PaddingTop': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Right', 'pl': 'Prawy'], Order := 2)
+    property Right: Double get Double(Self.FHost.Root.Retrieve('paddingright')) set Self.FHost.Root.Update(#['PaddingRight': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Bottom', 'pl': 'Dolny'], Order := 3)
+    property Bottom: Double get Double(Self.FHost.Root.Retrieve('paddingbottom')) set Self.FHost.Root.Update(#['PaddingBottom': value]);
+
+    property Summary: String get String(Self.Left) + ', ' + String(Self.Top) + ', ' + String(Self.Right) + ', ' + String(Self.Bottom);
+  end;
+
+  MarginSides = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Left', 'pl': 'Lewy'], Order := 0)
+    property Left: Double get Double(Self.FHost.Root.Retrieve('marginleft')) set Self.FHost.Root.Update(#['MarginLeft': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Top', 'pl': 'Górny'], Order := 1)
+    property Top: Double get Double(Self.FHost.Root.Retrieve('margintop')) set Self.FHost.Root.Update(#['MarginTop': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Right', 'pl': 'Prawy'], Order := 2)
+    property Right: Double get Double(Self.FHost.Root.Retrieve('marginright')) set Self.FHost.Root.Update(#['MarginRight': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Bottom', 'pl': 'Dolny'], Order := 3)
+    property Bottom: Double get Double(Self.FHost.Root.Retrieve('marginbottom')) set Self.FHost.Root.Update(#['MarginBottom': value]);
+
+    property Summary: String get String(Self.Left) + ', ' + String(Self.Top) + ', ' + String(Self.Right) + ', ' + String(Self.Bottom);
+  end;
+
+  {** The font of a control that draws its own text. *}
+  FontSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Size', 'pl': 'Rozmiar'], Order := 0)
+    property Size: Double get Self.FHost.TextFont().Size set Self.Change(value, Self.Bold, Self.Italic);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Bold', 'pl': 'Pogrubienie'], Order := 1)
+    property Bold: Boolean get Self.FHost.TextFont().Weight >= 600 set Self.Change(Self.Size, value, Self.Italic);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Italic', 'pl': 'Kursywa'], Order := 2)
+    property Italic: Boolean get Self.FHost.TextFont().Style = 'italic' set Self.Change(Self.Size, Self.Bold, value);
+
+    private method Change(ASize: Double, (ABold, AItalic): Boolean);
+      var Used := Self.FHost.TextFont();
+      Used.Size := ASize;
+      var Weight := 400;
+      if ABold then Weight := 600;
+      Used.Weight := Weight;
+      var Slant := 'normal';
+      if AItalic then Slant := 'italic';
+      Used.Style := Slant;
+      Self.FHost.Invalidate();
+    end;
+
+    property Summary: String get String(Self.Size);
+  end;
+
+  {** A soft shadow under the box of the control. *}
+  ShadowSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Color', 'pl': 'Kolor'], Order := 0, Editor := 'color')
+    property Color: LongInteger get LongInteger(Self.FHost.Root.Retrieve('shadowcolor')) set Self.FHost.Root.Update(#['ShadowColor': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Blur', 'pl': 'Rozmycie'], Order := 1)
+    property Blur: Double get Double(Self.FHost.Root.Retrieve('shadowblur')) set Self.FHost.Root.Update(#['ShadowBlur': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Offset X', 'pl': 'Przesunięcie X'], Order := 2)
+    property OffsetX: Double get Double(Self.FHost.Root.Retrieve('shadowx')) set Self.FHost.Root.Update(#['ShadowX': value]);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Offset Y', 'pl': 'Przesunięcie Y'], Order := 3)
+    property OffsetY: Double get Double(Self.FHost.Root.Retrieve('shadowy')) set Self.FHost.Root.Update(#['ShadowY': value]);
+
+    property Summary: String get String(Self.Blur);
+  end;
+
+  {** Colours of one control that replace those of its theme. *}
+  ThemeColors = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Order := 0, Editor := 'color')
+    property Text: LongInteger get Self.FHost.Theme.OwnColor('Text') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Text', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Secondary text', 'pl': 'Tekst pomocniczy'], Order := 1, Editor := 'color')
+    property SecondaryText: LongInteger get Self.FHost.Theme.OwnColor('SecondaryText') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'SecondaryText', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Disabled text', 'pl': 'Tekst nieaktywny'], Order := 2, Editor := 'color')
+    property DisabledText: LongInteger get Self.FHost.Theme.OwnColor('DisabledText') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'DisabledText', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Accent', 'pl': 'Kolor akcentu'], Order := 3, Editor := 'color')
+    property Accent: LongInteger get Self.FHost.Theme.OwnColor('Accent') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Accent', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Surface', 'pl': 'Powierzchnia'], Order := 4, Editor := 'color')
+    property Surface: LongInteger get Self.FHost.Theme.OwnColor('Surface') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Surface', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Surface border', 'pl': 'Obramowanie powierzchni'], Order := 5, Editor := 'color')
+    property SurfaceBorder: LongInteger get Self.FHost.Theme.OwnColor('SurfaceBorder') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'SurfaceBorder', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Hover', 'pl': 'Po najechaniu'], Order := 6, Editor := 'color')
+    property Hover: LongInteger get Self.FHost.Theme.OwnColor('Hover') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Hover', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Pressed', 'pl': 'Po naciśnięciu'], Order := 7, Editor := 'color')
+    property Pressed: LongInteger get Self.FHost.Theme.OwnColor('Pressed') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Pressed', value);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Selected', 'pl': 'Zaznaczenie'], Order := 8, Editor := 'color')
+    property Selected: LongInteger get Self.FHost.Theme.OwnColor('Selected') set Self.FHost.Theme := ThemeWithColor(Self.FHost.Theme, 'Selected', value);
+
+    property Summary: String get String(Self.FHost.Theme.OwnRoles.Size());
+  end;
+
+  {** A two-colour background, shown by panels and containers. *}
+  GradientSettings = component
+    private var FHost: auto;
+
+    constructor New(AHost: auto);
+      Self.FHost := AHost;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'From', 'pl': 'Od'], Order := 0, Editor := 'color')
+    property FromColor: LongInteger get Self.Part(1) set Self.Change(value, Self.Part(2), Self.Angle);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'To', 'pl': 'Do'], Order := 1, Editor := 'color')
+    property ToColor: LongInteger get Self.Part(2) set Self.Change(Self.Part(1), value, Self.Angle);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Angle', 'pl': 'Kąt'], Order := 2)
+    property Angle: Double get Self.ReadAngle() set Self.Change(Self.Part(1), Self.Part(2), value);
+
+    private method Words(): array of String;
+      Result := [];
+      var Text := String(Self.FHost.Root.Retrieve('gradient'));
+      var Word := '';
+      for var I := 0..Length(Text) - 1 do begin
+        var Ch := Copy(Text, I, 1);
+        if Ch = ' ' then begin
+          Result.Add(Word);
+          Word := '';
+        end else
+          Word := Word + Ch;
+      end;
+      if Word <> '' then Result.Add(Word);
+    end;
+
+    private method Part(AIndex: Integer): LongInteger;
+      Result := 0;
+      var Held := Self.Words();
+      if Held.Size() > AIndex then Result := LongInteger(Held[AIndex]);
+    end;
+
+    private method ReadAngle(): Double;
+      Result := 90;
+      var Held := Self.Words();
+      if Held.Size() > 0 then Result := Double(Held[0]);
+    end;
+
+    private method Change((AFrom, ATo): LongInteger, AAngle: Double);
+      Self.FHost.Root.Update(#['Gradient': String(AAngle) + ' ' + String(AFrom) + ' ' + String(ATo)]);
+    end;
+
+    property Summary: String get String(Self.Angle);
   end;
 
   ElementProps = feature
@@ -356,7 +633,7 @@ type of
       Description := #['default': 'en', 'en': 'Mouse cursor shown over the control, including a custom image.', 'pl': 'Kursor myszy nad kontrolką, także z własnym obrazem.'])
     property Cursor: CursorSettings get CursorSettings.New(Self);
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Ramka'], Order := 42,
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Obramowanie'], Order := 42,
       Description := #['default': 'en', 'en': 'Border color, thickness and rounded corners.', 'pl': 'Kolor, grubość i zaokrąglenie ramki.'])
     property Border: BorderSettings get BorderSettings.New(Self);
 
@@ -376,10 +653,22 @@ type of
       Description := #['default': 'en', 'en': 'Lets the control start a drag and drop operation.', 'pl': 'Pozwala kontrolce rozpocząć przeciąganie.'])
     property DragDrop: DragSettings get DragSettings.New(Self);
 
+    @Inspectable(Group := True, Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Padding', 'pl': 'Margines wewnętrzny'], Order := 23)
+    property PaddingEdges: PaddingSides get PaddingSides.New(Self);
+
+    @Inspectable(Group := True, Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin per side', 'pl': 'Marginesy z każdej strony'], Order := 24)
+    property MarginEdges: MarginSides get MarginSides.New(Self);
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Shadow', 'pl': 'Cień'], Order := 46)
+    property Shadow: ShadowSettings get ShadowSettings.New(Self);
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Gradient', 'pl': 'Gradient'], Order := 47)
+    property Gradient: GradientSettings get GradientSettings.New(Self);
+
     property CursorShape: CursorKind get CursorOf(String(Self.Root.Retrieve('cursor'))) set Self.Root.Update(#['Cursor': Lower(String(value))]);
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Action', 'pl': 'Akcja'], Order := 4, Editor := 'action',
-      Description := #['default': 'en', 'en': 'Action from the form action list that this control triggers; it also supplies enabled state.', 'pl': 'Akcja z listy akcji formularza wywoływana przez kontrolkę; określa też jej stan dostępności.'])
+      Description := #['default': 'en', 'en': 'Action from the window action list that this control triggers; it also supplies enabled state.', 'pl': 'Akcja z listy akcji okna wywoływana przez kontrolkę; określa też jej stan dostępności.'])
     property Action: String get Self.FActionName set Self.FActionName := value;
 
     property CursorImage: String get Self.FCursorFile set begin Self.FCursorFile := value; Self.ApplyCursor(); end;
@@ -401,15 +690,15 @@ type of
       end;
     end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Przezroczystość'], Order := 50,
-      Description := #['default': 'en', 'en': 'Transparency from 0 (invisible) to 1 (opaque).', 'pl': 'Przezroczystość od 0 (niewidoczne) do 1 (pełne krycie).'])
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Krycie'], Order := 50,
+      Description := #['default': 'en', 'en': 'Transparency from 0 (invisible) to 1 (opaque).', 'pl': 'Krycie od 0 (niewidoczne) do 1 (pełne).'])
     property Opacity: Double get Double(Self.Root.Retrieve('Opacity')) set Self.Root.Update(#['Opacity': value]);
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Margin', 'pl': 'Margines'], Order := 26,
       Description := #['default': 'en', 'en': 'Space around the control.', 'pl': 'Odstęp wokół kontrolki.'])
     property Margin: Double get Double(Self.Root.Retrieve('Margin')) set Self.Root.Update(#['Margin': value]);
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Z-index'], Order := 27,
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Z-index', 'pl': 'Kolejność warstw'], Order := 27,
       Description := #['default': 'en', 'en': 'Stacking order; higher values are drawn on top.', 'pl': 'Kolejność warstw; wyższe wartości są rysowane na wierzchu.'])
     property ZIndex: Integer get Integer(Self.Root.Retrieve('ZIndex')) set Self.Root.Update(#['ZIndex': value]);
 
@@ -425,33 +714,96 @@ type of
 
     property GridRow: Integer get Integer(Self.Root.Retrieve('GridRow')) set Self.Root.Update(#['GridRow': value]);
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Column span', 'pl': 'Łączenie kolumn'], Order := 60,
+      Description := #['default': 'en', 'en': 'Grid columns the control covers.', 'pl': 'Liczba kolumn siatki zajmowanych przez kontrolkę.'])
     property ColumnSpan: Integer get Integer(Self.Root.Retrieve('ColumnSpan')) set Self.Root.Update(#['ColumnSpan': value]);
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Row span', 'pl': 'Łączenie wierszy'], Order := 61,
+      Description := #['default': 'en', 'en': 'Grid rows the control covers.', 'pl': 'Liczba wierszy siatki zajmowanych przez kontrolkę.'])
     property RowSpan: Integer get Integer(Self.Root.Retrieve('RowSpan')) set Self.Root.Update(#['RowSpan': value]);
 
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Można przeciągać'], Order := 62,
+      Description := #['default': 'en', 'en': 'The control can be dragged with the mouse.', 'pl': 'Kontrolkę można przeciągać myszą.'])
     property Draggable: Boolean get Boolean(Self.Root.Retrieve('Draggable')) set Self.Root.Update(#['Draggable': value]);
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Drag data', 'pl': 'Dane przeciągania'], Order := 63,
+      Description := #['default': 'en', 'en': 'Text handed to the target of a drag.', 'pl': 'Tekst przekazywany do celu przeciągania.'])
     property DragData: String get String(Self.Root.Retrieve('DragData')) set Self.Root.Update(#['DragData': value]);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 40,
       Description := #['default': 'en', 'en': 'Fill color behind the content.', 'pl': 'Kolor wypełnienia pod zawartością.'])
     property Background: Color get Color(LongInteger(Self.Root.Retrieve('background'))) set Self.Root.Update(#['Background': value]);
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border color', 'pl': 'Kolor obramowania'], Order := 41,
+      Description := #['default': 'en', 'en': 'Color of the outline.', 'pl': 'Kolor obramowania.'])
     property BorderColor: Color get Color(LongInteger(Self.Root.Retrieve('bordercolor'))) set Self.Root.Update(#['BorderColor': value]);
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Border width', 'pl': 'Grubość obramowania'], Order := 42,
+      Description := #['default': 'en', 'en': 'Thickness of the outline in pixels.', 'pl': 'Grubość obramowania w pikselach.'])
     property BorderWidth: Double get Double(Self.Root.Retrieve('borderwidth')) set Self.Root.Update(#['BorderWidth': value]);
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie rogów'], Order := 43,
+      Description := #['default': 'en', 'en': 'Radius of the rounded corners.', 'pl': 'Promień zaokrąglonych rogów.'])
     property CornerRadius: Double get Double(Self.Root.Retrieve('radius')) set Self.Root.Update(#['Radius': value]);
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Grow', 'pl': 'Rozciąganie'], Order := 50,
+      Description := #['default': 'en', 'en': 'Share of the free room the control takes.', 'pl': 'Udział w wolnym miejscu, jaki zajmuje kontrolka.'])
+    property FlexGrow: Double get Double(Self.Root.Retrieve('flexgrow')) set Self.Root.Update(#['FlexGrow': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Shrink', 'pl': 'Kurczenie'], Order := 51,
+      Description := #['default': 'en', 'en': 'How readily the control shrinks when room is short.', 'pl': 'Jak chętnie kontrolka się kurczy, gdy brakuje miejsca.'])
     property FlexShrink: Double get Double(Self.Root.Retrieve('flexshrink')) set Self.Root.Update(#['FlexShrink': value]);
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Basis', 'pl': 'Rozmiar bazowy'], Order := 52,
+      Description := #['default': 'en', 'en': 'Size before free room is shared out.', 'pl': 'Rozmiar przed podziałem wolnego miejsca.'])
     property FlexBasis: Double get Double(Self.Root.Retrieve('flexbasis')) set Self.Root.Update(#['FlexBasis': value]);
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Align self', 'pl': 'Własne wyrównanie'], Order := 53,
+      Description := #['default': 'en', 'en': 'Alignment across the parent layout.', 'pl': 'Wyrównanie w poprzek układu rodzica.'])
     property AlignSelf: GuiAlignment get AlignmentOf(String(Self.Root.Retrieve('alignself'))) set Self.Root.Update(#['AlignSelf': value]);
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Overflow', 'pl': 'Przepełnienie'], Order := 48,
       Description := #['default': 'en', 'en': 'What happens with content that does not fit: visible, hidden or scrollable.', 'pl': 'Co dzieje się z zawartością, która się nie mieści: widoczna, ukryta lub przewijana.'])
     property Overflow: GuiOverflow get OverflowOf(String(Self.Root.Retrieve('overflow'))) set Self.Root.Update(#['Overflow': value]);
+  end;
+
+  {** The Colors group, for controls that paint themselves from a Theme. *}
+  ThemedControl = feature
+    use Root: auto;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Colors', 'pl': 'Kolory'], Order := 41,
+      Description := #['default': 'en', 'en': 'Colors of this control that replace those of the theme; zero follows the theme.', 'pl': 'Kolory tej kontrolki zastępujące kolory motywu; zero oznacza kolor motywu.'])
+    property Colors: ThemeColors get ThemeColors.New(Self);
+  end;
+
+  {** What Crystal's own controls offer beyond Designable, ElementProps and EventSource. It is kept apart so that
+      components written against those keep loading unchanged. *}
+  ExtendedControl = feature
+    use Root: auto;
+    use OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+
+    public method WireMoreEvents();
+      Self.Root.Events['mousemove'] := ^@VarArgs function(): Boolean;
+        if Self.OnMouseMove then Self.OnMouseMove(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['char'] := ^@VarArgs function(): Boolean;
+        if Self.OnChar then Self.OnChar(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['show'] := ^@VarArgs function(): Boolean;
+        if Self.OnShow then Self.OnShow(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['hide'] := ^@VarArgs function(): Boolean;
+        if Self.OnHide then Self.OnHide(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['dragend'] := ^@VarArgs function(): Boolean;
+        if Self.OnDragEnd then Self.OnDragEnd(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+    end;
   end;
 
   EventSource = feature
@@ -464,79 +816,83 @@ type of
       Self.OnClick := ^function();
         AAction.Execute();
       end;
-      Self.Root.Update(#['Enabled': AAction.Enabled, 'Visible': AAction.Visible]);
+      var Sync := ^function();
+        Self.Root.Update(#['Enabled': AAction.Enabled, 'Visible': AAction.Visible]);
+      end;
+      AAction.Observe(Sync);
+      Sync();
     end;
 
     public method WireClick();
       Self.Root.Events['click'] := ^@VarArgs function(): Boolean;
-        if Self.OnClick then Self.OnClick();
+        if Self.OnClick then Self.OnClick(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
     end;
 
     public method WireEvents();
       Self.Root.Events['dblclick'] := ^@VarArgs function(): Boolean;
-        if Self.OnDoubleClick then Self.OnDoubleClick();
+        if Self.OnDoubleClick then Self.OnDoubleClick(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['mousedown'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseDown then Self.OnMouseDown();
+        if Self.OnMouseDown then Self.OnMouseDown(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['mouseup'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseUp then Self.OnMouseUp();
+        if Self.OnMouseUp then Self.OnMouseUp(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['mouseenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseEnter then Self.OnMouseEnter();
+        if Self.OnMouseEnter then Self.OnMouseEnter(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['mouseleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnMouseLeave then Self.OnMouseLeave();
+        if Self.OnMouseLeave then Self.OnMouseLeave(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['keydown'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyDown then Self.OnKeyDown();
+        if Self.OnKeyDown then Self.OnKeyDown(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['keyup'] := ^@VarArgs function(): Boolean;
-        if Self.OnKeyUp then Self.OnKeyUp();
+        if Self.OnKeyUp then Self.OnKeyUp(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['focus'] := ^@VarArgs function(): Boolean;
-        if Self.OnFocus then Self.OnFocus();
+        if Self.OnFocus then Self.OnFocus(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['blur'] := ^@VarArgs function(): Boolean;
-        if Self.OnBlur then Self.OnBlur();
+        if Self.OnBlur then Self.OnBlur(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['contextmenu'] := ^@VarArgs function(): Boolean;
-        if Self.OnContextMenu then Self.OnContextMenu();
+        if Self.OnContextMenu then Self.OnContextMenu(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['wheel'] := ^@VarArgs function(): Boolean;
-        if Self.OnWheel then Self.OnWheel();
+        if Self.OnWheel then Self.OnWheel(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['dragstart'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragStart then Self.OnDragStart();
+        if Self.OnDragStart then Self.OnDragStart(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['dragenter'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragEnter then Self.OnDragEnter();
+        if Self.OnDragEnter then Self.OnDragEnter(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['dragover'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragOver then Self.OnDragOver();
+        if Self.OnDragOver then Self.OnDragOver(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['dragleave'] := ^@VarArgs function(): Boolean;
-        if Self.OnDragLeave then Self.OnDragLeave();
+        if Self.OnDragLeave then Self.OnDragLeave(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
       Self.Root.Events['drop'] := ^@VarArgs function(): Boolean;
-        if Self.OnDrop then Self.OnDrop();
+        if Self.OnDrop then Self.OnDrop(EventOf(Self, VarArgs[1]));
         Result := False;
       end;
     end;
@@ -606,6 +962,46 @@ type of
     end;
   end;
 
+end;
+
+{** Arguments of an event the control raises itself, without input behind it. *}
+function Signal(ASender: auto, AKind: String): EventArgs;
+  Result := EventArgs();
+  Result.Sender := ASender;
+  Result.Kind := AKind;
+end;
+
+{** Arguments built from what the element reports. X and Y count from the corner of ASender. *}
+function EventOf(ASender: auto, AData: auto): EventArgs;
+  Result := Signal(ASender, String(AData['Type']));
+  Result.X := Integer(AData['X']);
+  Result.Y := Integer(AData['Y']);
+  try
+    var Root: auto := ASender.Root;
+    Result.X := Result.X - Integer(Root.AbsoluteX);
+    Result.Y := Result.Y - Integer(Root.AbsoluteY);
+  except of ERuntimeException:
+    try
+      Result.X := Result.X - Integer(ASender.AbsoluteX);
+      Result.Y := Result.Y - Integer(ASender.AbsoluteY);
+    except of ERuntimeException:
+      Result.Kind := Result.Kind;
+    end;
+  end;
+  Result.ScreenX := Integer(AData['ScreenX']);
+  Result.ScreenY := Integer(AData['ScreenY']);
+  Result.Buttons := Integer(AData['Buttons']);
+  Result.Clicks := Integer(AData['Clicks']);
+  Result.Key := Integer(AData['Key']);
+  Result.Text := String(AData['Text']);
+  Result.DeltaX := Double(AData['DeltaX']);
+  Result.DeltaY := Double(AData['DeltaY']);
+  Result.Width := Integer(AData['Width']);
+  Result.Height := Integer(AData['Height']);
+  Result.Ctrl := Boolean(AData['Ctrl']);
+  Result.Shift := Boolean(AData['Shift']);
+  Result.Alt := Boolean(AData['Alt']);
+  Result.Meta := Boolean(AData['Meta']);
 end;
 
 function CursorOf(AName: String): CursorKind;

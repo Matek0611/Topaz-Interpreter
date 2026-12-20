@@ -157,7 +157,7 @@ begin
   end;
   {$else}
   for I := 1 to GetEnvironmentVariableCount do begin
-    Entry := UTF8Decode(GetEnvironmentString(I));
+    Entry := TopazUTF8Decode(GetEnvironmentString(I));
     P := Pos('=', Entry);
     if P <= 1 then
       continue;
@@ -347,7 +347,7 @@ begin
   S := SysStrings(AArguments[1]);
   SetLength(D.Arguments, Length(S));
   for I := 0 to High(S) do begin
-    D.Arguments[I] := UTF8Decode(S[I]);
+    D.Arguments[I] := TopazUTF8Decode(S[I]);
     if Pos(#0, D.Arguments[I]) > 0 then
       RaiseAssertionFailure(AVM, TopazMessage(tmProcessArgumentContainsNUL));
   end;
@@ -510,7 +510,7 @@ begin
   D := TProcessComponentData(AArguments[0].TypData);
   if not D.Finished then
     RaiseAssertionFailure(AVM, TopazMessage(tmProcessResultIsUninitialized));
-  AResult := SysStr(AVM, UTF8Decode(D.OutputBytes));
+  AResult := SysStr(AVM, TopazUTF8Decode(D.OutputBytes));
   Result := True;
 end;
 
@@ -521,7 +521,7 @@ begin
   D := TProcessComponentData(AArguments[0].TypData);
   if not D.Finished then
     RaiseAssertionFailure(AVM, TopazMessage(tmProcessResultIsUninitialized));
-  AResult := SysStr(AVM, UTF8Decode(D.ErrorBytes));
+  AResult := SysStr(AVM, TopazUTF8Decode(D.ErrorBytes));
   Result := True;
 end;
 

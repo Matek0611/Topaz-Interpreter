@@ -49,12 +49,12 @@ begin
 
   Value := Trim(GetOptionValue('p', 'packages')).DeQuotedString;
   if (Value <> '') and DirectoryExists(Value) then
-    TOPAZ_DEFAULT_PACKAGES_PATH := UTF8Decode(IncludeTrailingPathDelimiter(ExpandFileName(Value)));
+    TOPAZ_DEFAULT_PACKAGES_PATH := TopazUTF8Decode(IncludeTrailingPathDelimiter(ExpandFileName(Value)));
 
   Value := Trim(GetOptionValue('l', 'language')).DeQuotedString;
   if Value = '' then
     Value := 'en';
-  TranslateErrorsRes(UTF8Decode(Value));
+  TranslateErrorsRes(TopazUTF8Decode(Value));
 
   Server := TTopazLSPServer.Create;
   try

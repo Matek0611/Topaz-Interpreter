@@ -1,0 +1,130 @@
+module ProjectView;
+
+{** The project explorer: every open project with its files, and the standalone files that are open. *}
+
+use Tvide.Util(Present);
+use Core.IO;
+use Core.Text(Copy, Lower);
+use Tvide.Prefs(T);
+use Tvide.Env(WindowExt);
+use Tvide.Util(EndsWithText);
+use Tvide.Documents(Docs, HasDoc, Current);
+use Tvide.Projects(Project, OpenProjects, ActivePath, ProjectExt, ProjectOf, ReloadProjects, ActiveProject);
+use Tvide.Layout(ProjectHead, ProjectTree, ProjectWanted, ProjectsChanged, W);
+use Tvide.Editing(OpenPath);
+
+// Set by the menus: opens the context menu of the explorer.
+var ProjectMenuRequested: auto := nil;
+var Folded: array of String := [];
+var Known: array of auto := [];
+
+function IsFolded(AKey: String): Boolean;
+  Result := False;
+  for var Item in Folded do
+    if Item = AKey then Result := True;
+end;
+
+{** Files that are made by the IDE or the builder are left out. *}
+function IsShown((AFolder, AName): String): Boolean;
+  Result := Copy(AName, 0, 1) <> '.';
+  if EndsWithText(AName, 'Design.tpz') then Result := False;
+end;
+
+function AddFolder(AParent: auto, AFolder: String, ADepth: Integer);
+  for var Sub in Core.IO.ListDirs(AFolder) do begin
+    var Name := Core.IO.FileName(Sub);
+    if (Copy(Name, 0, 1) = '.') or (Name = 'build') or (ADepth > 5) then continue;
+    var Path := Core.IO.Join(AFolder, Name);
+    var Node := ProjectTree.AddTo(AParent, Name + '/');
+    Node.Data := Path;
+    Node.Expanded := not IsFolded(Path);
+    Known.Add(Node);
+    AddFolder(Node, Path, ADepth + 1);
+  end;
+  for var Entry1 in Core.IO.ListFiles(AFolder) do begin
+    var Name := Core.IO.FileName(Entry1);
+    if not IsShown(AFolder, Name) then continue;
+    // The program of a window is opened together with the window.
+    var Path := Core.IO.Join(AFolder, Name);
+    if EndsWithText(Name, '.tpz') and Core.IO.Exists(Core.IO.ChangeExt(Path, WindowExt)) then continue;
+    var Node := ProjectTree.AddTo(AParent, Name);
+    Node.Data := Path;
+  end;
+end;
+
+function RefreshProjects();
+  if not ProjectWanted then exit;
+  for var Node in Known do
+    if Node.Expanded then begin
+      var I := Folded.Size() - 1;
+      while I >= 0 do begin
+        if Folded[I] = String(Node.Data) then Folded.Remove(I);
+        I -= 1;
+      end;
+    end else if not IsFolded(String(Node.Data)) then Folded.Add(String(Node.Data));
+  Known := [];
+  ReloadProjects();
+  ProjectTree.Clear();
+  for var Item in OpenProjects do begin
+    var Caption := Item.Name + '  (' + Item.Kind + ')';
+    if Item.Path = ActivePath then Caption := '● ' + Caption;
+    var Node := ProjectTree.Add(Caption);
+    Node.Data := Item.Path;
+    Node.Expanded := not IsFolded(Item.Path);
+    Known.Add(Node);
+    AddFolder(Node, Item.Folder(), 0);
+  end;
+  var Loose: auto := nil;
+  for var Doc in Docs do
+    if (Doc.Path = '') or not Present(ProjectOf(Doc.Path)) then begin
+      if not Present(Loose) then begin
+        Loose := ProjectTree.Add(T('tvide.project.standalone', 'Standalone files'));
+        Loose.Data := '';
+        Loose.Expanded := True;
+      end;
+      var Node := ProjectTree.AddTo(Loose, Doc.Title());
+      Node.Data := Doc.Path;
+    end;
+  ProjectHead.Glyph := 'project';
+  ProjectHead.Title := T('tvide.panel.project', 'Project');
+  ProjectHead.Summary := '';
+  ProjectHead.Invalidate();
+  ProjectTree.Invalidate();
+end;
+
+function SelectedPath(): String;
+  Result := '';
+  var Sel := ProjectTree.Selected();
+  if Sel.Size() > 0 then Result := String(Sel[0].Data);
+end;
+
+{** The project a command means: the one of the document in front, else the active one. *}
+function CurrentProject(): auto;
+  Result := nil;
+  if HasDoc() then
+    if Current().Path <> '' then Result := ProjectOf(Current().Path);
+  if not Present(Result) then Result := ActiveProject();
+end;
+
+{** The project of the row selected in the explorer, for its context menu. *}
+function SelectedProject(): auto;
+  Result := nil;
+  var Path := SelectedPath();
+  if Path <> '' then begin
+    for var Item in OpenProjects do
+      if Item.Path = Path then exit Item;
+    Result := ProjectOf(Path);
+  end;
+end;
+
+ProjectTree.OnClick := ^function();
+  var Path := SelectedPath();
+  if (Path = '') or EndsWithText(Path, ProjectExt) or Core.IO.IsDir(Path) then exit;
+  OpenPath(Path);
+end;
+
+ProjectTree.OnRowMenu := ^function();
+  if ProjectMenuRequested then ProjectMenuRequested();
+end;
+
+ProjectsChanged := ^function(); RefreshProjects(); end;

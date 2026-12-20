@@ -1,0 +1,122 @@
+module Prefs;
+
+{** The user's preferences and the interface language. *}
+
+use Core.GUI(Application as App);
+use Core.Text(Lower, Copy, SplitLines, JoinLines, FromCharCode);
+use Core.IO;
+use Core.OS;
+use AppKit.I18n(Configure as SetCatalogDir, SetLanguage as LoadCatalog, T as Translate);
+use AppKit.Settings(Configure as SetSettingsName, GetText, SetText, GetBool, SetBool);
+use Tvide.Env(AppDir);
+
+SetSettingsName('tvide');
+SetCatalogDir(Core.IO.Join(AppDir, 'lang'));
+
+var LangChoice := GetText('ui.language', 'auto');
+var Dark := GetBool('ui.dark', False);
+var Minimap := GetBool('ui.minimap', True);
+var Animations := GetBool('ui.animations', True);
+var DefaultQuickAccess := 'newFile,open,save,undo,redo,run';
+// Command ids of the quick access toolbar, separated by commas; '-' when it is empty.
+var QuickAccess := GetText('ui.quickAccess', DefaultQuickAccess);
+
+{** Translates an interface string; AId is the catalog key, AText the English text. *}
+function T(AId: String, AText: String): String;
+  Result := Translate(AId, AText);
+end;
+
+function EffectiveLanguage(): String;
+  if LangChoice <> 'auto' then exit LangChoice;
+  var Code := Lower(Copy(Core.OS.Locale(), 0, 2));
+  if Core.IO.Exists(Core.IO.Join(Core.IO.Join(AppDir, 'lang'), Code + '.po')) then exit Code;
+  Result := 'en';
+end;
+
+function LoadLanguage();
+  var Code := EffectiveLanguage();
+  if not LoadCatalog(Code) then begin
+    LoadCatalog('en');
+    Code := 'en';
+  end;
+  App.Language := Code;
+end;
+
+function SaveLanguageChoice(AChoice: String);
+  LangChoice := AChoice;
+  SetText('ui.language', AChoice);
+  LoadLanguage();
+end;
+
+function FlipDark();
+  Dark := not Dark;
+  SetBool('ui.dark', Dark);
+end;
+
+function FlipAnimations();
+  Animations := not Animations;
+  SetBool('ui.animations', Animations);
+end;
+
+function FlipMinimap();
+  Minimap := not Minimap;
+  SetBool('ui.minimap', Minimap);
+end;
+
+{** The editor features that can be switched from the View menu; all start on except ligatures. *}
+var EditorOptionIds: array of String := ['renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages', 'inlayHints',
+  'usageLens', 'ligatures'];
+
+function EditorOption(AId: String): Boolean;
+  Result := GetBool('editor.' + AId, AId <> 'ligatures');
+end;
+
+function FlipEditorOption(AId: String);
+  SetBool('editor.' + AId, not EditorOption(AId));
+end;
+
+function SaveQuickAccess(AIds: String);
+  QuickAccess := AIds;
+  SetText('ui.quickAccess', AIds);
+end;
+
+{** The size of the code font, changed with the zoom commands. *}
+function EditorFontSize(): Integer;
+  Result := Integer(GetText('editor.fontSize', '13'));
+end;
+
+function SaveEditorFontSize(ASize: Integer);
+  if ASize < 8 then ASize := 8;
+  if ASize > 40 then ASize := 40;
+  SetText('editor.fontSize', String(ASize));
+end;
+
+{** The files opened or saved lately, newest first. *}
+function RecentFiles(): array of String;
+  var Found: array of String := [];
+  for var Path in SplitLines(GetText('files.recent', '')) do
+    if (Path <> '') and Core.IO.Exists(Path) then Found.Add(Path);
+  Result := Found;
+end;
+
+function RememberFile(APath: String);
+  var Kept: array of String := [APath];
+  for var Path in RecentFiles() do
+    if (Path <> APath) and (Kept.Size() < 12) then Kept.Add(Path);
+  SetText('files.recent', JoinLines(Kept, FromCharCode(10)));
+end;
+
+function ForgetRecentFiles();
+  SetText('files.recent', '');
+end;
+
+{** The folder that the file dialogs start in. *}
+function LastFolder(): String;
+  Result := GetText('dir.last', Core.OS.HomeDir());
+end;
+
+function RememberFolder(AFolder: String);
+  SetText('dir.last', AFolder);
+end;
+
+LoadLanguage();

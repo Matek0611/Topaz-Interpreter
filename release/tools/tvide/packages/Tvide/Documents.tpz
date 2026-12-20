@@ -1,0 +1,127 @@
+module Documents;
+
+{** The open documents and which of them is active. *}
+
+use Core.IO;
+use Core.Text(Length, Copy, Find);
+use Tvide.Env(WindowExt);
+use Tvide.Prefs(T);
+
+type of
+  Document = component
+    {** 'code' or 'form'. *}
+    public var Kind: String;
+    public var Path: String;
+    public var Untitled: Integer;
+    public var Modified: Boolean;
+    public var Loading: Boolean;
+    {** 'design' or 'code'. *}
+    public var Mode: String;
+    public var Host: auto;
+    public var Code: auto;
+    public var Designer: auto;
+    {** The settings object of a project's options page. *}
+    public var Info: auto;
+    public var Bindings: array of auto;
+    public var DesignSource: String;
+    public var DesignFresh: Boolean;
+    {** Snapshots of a window for undo, the current one, and the one on disk. *}
+    public var History: array of String;
+    public var HistoryAt: Integer;
+    public var SavedDesign: String;
+
+    public method IsWindow(): Boolean;
+      Result := Self.Kind = 'form';
+    end;
+
+    public method IsPackage(): Boolean;
+      Result := Self.Kind = 'package';
+    end;
+
+    {** The name shown on the tab. *}
+    public method Title(): String;
+      if Self.Path <> '' then exit Core.IO.FileName(Self.Path);
+      if Self.IsWindow() then exit 'Window' + String(Self.Untitled) + WindowExt;
+      Result := T('tvide.untitled', 'Untitled') + String(Self.Untitled) + '.tpz';
+    end;
+  end;
+
+  {** A spot to come back to: a document and a line of its code. *}
+  Place = component
+    public var Doc: auto;
+    public var Line: Integer;
+  end;
+
+  {** One event of the window or of a control, tied to a handler of the program. *}
+  EventBinding = component
+    public var Target: auto;
+    public var EventName: String;
+    public var Handler: String;
+  end;
+end;
+
+var Docs: array of auto := [];
+var Active := -1;
+var NextUntitled := 1;
+// Files of closed tabs, the latest last.
+var ClosedPaths: array of String := [];
+var BackPlaces: array of auto := [];
+var ForwardPlaces: array of auto := [];
+// Set while going back or forward, so that the trip is not recorded again.
+var Navigating := False;
+
+function HasDoc(): Boolean;
+  Result := (Active >= 0) and (Active < Docs.Size());
+end;
+
+function Current(): auto;
+  Result := Docs[Active];
+end;
+
+function DesignActive(): Boolean;
+  Result := False;
+  if HasDoc() then Result := Current().IsWindow() and (Current().Mode = 'design');
+end;
+
+function PackageDesign(): Boolean;
+  Result := False;
+  if HasDoc() then Result := Current().IsPackage() and (Current().Mode = 'design');
+end;
+
+{** Records the caret's place before a jump takes it elsewhere. *}
+function RememberPlace();
+  if Navigating or not HasDoc() then exit;
+  var Here := Place();
+  Here.Doc := Current();
+  Here.Line := Current().Code.CaretLine;
+  if BackPlaces.Size() > 0 then begin
+    var Last := BackPlaces[BackPlaces.Size() - 1];
+    if (Last.Doc = Here.Doc) and (Last.Line = Here.Line) then exit;
+  end;
+  BackPlaces.Add(Here);
+  if BackPlaces.Size() > 50 then BackPlaces.Remove(0);
+  while ForwardPlaces.Size() > 0 do ForwardPlaces.Remove(ForwardPlaces.Size() - 1);
+end;
+
+function FindOpen(APath: String): Integer;
+  Result := -1;
+  for var I := 0..Docs.Size() - 1 do
+    if Docs[I].Path = APath then Result := I;
+end;
+
+function ProgramPath(AWindowPath: String): String;
+  Result := Core.IO.ChangeExt(AWindowPath, '.tpz');
+end;
+
+{** The name of the generated module of a window: its file name made into an identifier. *}
+function DesignName(ADoc: auto): String;
+  var Stem := Core.IO.ChangeExt(ADoc.Title(), '');
+  Result := '';
+  for var I := 0..Length(Stem) - 1 do begin
+    var C := Copy(Stem, I, 1);
+    if Find('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_', C, 0) >= 0 then Result := Result + C
+    else Result := Result + '_';
+  end;
+  if Find('0123456789', Copy(Result, 0, 1), 0) >= 0 then Result := 'Window' + Result;
+  Result := Result + 'Design';
+end;

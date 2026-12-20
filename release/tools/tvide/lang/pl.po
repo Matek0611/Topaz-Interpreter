@@ -1,0 +1,1055 @@
+msgid ""
+msgstr ""
+"Language: pl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#. Design
+msgid "tvide.mode.design"
+msgstr "Projekt"
+
+#. Code
+msgid "tvide.mode.code"
+msgstr "Kod"
+
+#. Properties
+msgid "tvide.panel.inspector"
+msgstr "Właściwości"
+
+#. Output
+msgid "tvide.panel.output"
+msgstr "Wyjście"
+
+#. Messages
+msgid "tvide.panel.messages"
+msgstr "Komunikaty"
+
+#. Variables
+msgid "tvide.panel.variables"
+msgstr "Zmienne"
+
+#. Name
+msgid "tvide.column.name"
+msgstr "Nazwa"
+
+#. Value
+msgid "tvide.column.value"
+msgstr "Wartość"
+
+#. Create a new file or window, or open one from the File menu.
+#. Ready
+msgid "tvide.status.ready"
+msgstr "Gotowe"
+
+#. Installed components could not be loaded; running without them.
+msgid "tvide.status.buildFailed"
+msgstr "Nie można załadować zainstalowanych komponentów; program działa bez nich."
+
+#. Open
+msgid "tvide.dialog.open"
+msgstr "Otwórz"
+
+#. Topaz files|*.tpz;*.tpzw;*.tform;*.tpk|All files|*.*
+msgid "tvide.filter.open"
+msgstr "Pliki Topaza|*.tpz;*.tpzw;*.tform;*.tpk|Wszystkie pliki|*.*"
+
+#. Open a window in design view first.
+msgid "tvide.status.needWindow"
+msgstr "Najpierw otwórz okno w widoku projektu."
+
+#. Click or drag on the window to place: 
+msgid "tvide.status.place"
+msgstr "Kliknij lub przeciągnij na oknie, aby wstawić: "
+
+#. Restart Topaz Visual IDE now to apply the change to its components?
+msgid "tvide.dialog.restart"
+msgstr "Uruchomić Topaz Visual IDE ponownie, aby zastosować zmiany w komponentach?"
+
+#. Restart
+msgid "tvide.button.restart"
+msgstr "Uruchom ponownie"
+
+#. Later
+msgid "tvide.button.later"
+msgstr "Później"
+
+#. This is not a usable package manifest.
+msgid "tvide.status.badPackage"
+msgstr "To nie jest poprawny manifest pakietu."
+
+#. The package has no designable components.
+msgid "tvide.status.noComponents"
+msgstr "Pakiet nie zawiera komponentów do projektowania."
+
+#. The package was not installed; see the output.
+msgid "tvide.status.packageFailed"
+msgstr "Nie zainstalowano pakietu; szczegóły w oknie wyjścia."
+
+#. Installed package: 
+msgid "tvide.status.installed"
+msgstr "Zainstalowano pakiet: "
+
+#. Install package
+msgid "tvide.cmd.install"
+msgstr "Zainstaluj pakiet"
+
+#. Topaz package|*.tpk
+msgid "tvide.filter.package"
+msgstr "Pakiet Topaz|*.tpk"
+
+#. Remove the installed package 
+msgid "tvide.dialog.remove"
+msgstr "Usunąć zainstalowany pakiet "
+
+#. Remove
+msgid "tvide.button.remove"
+msgstr "Usuń"
+
+#. Cancel
+msgid "tvide.button.cancel"
+msgstr "Anuluj"
+
+#. New file
+msgid "tvide.cmd.newFile"
+msgstr "Nowy plik"
+
+#. New window
+msgid "tvide.cmd.newWindow"
+msgstr "Nowe okno"
+
+#. Open
+msgid "tvide.cmd.open"
+msgstr "Otwórz"
+
+#. Save
+msgid "tvide.cmd.save"
+msgstr "Zapisz"
+
+#. Save as
+msgid "tvide.cmd.saveAs"
+msgstr "Zapisz jako"
+
+#. Save all
+msgid "tvide.cmd.saveAll"
+msgstr "Zapisz wszystko"
+
+#. Close tab
+msgid "tvide.cmd.closeTab"
+msgstr "Zamknij kartę"
+
+#. Undo
+msgid "tvide.cmd.undo"
+msgstr "Cofnij"
+
+#. Redo
+msgid "tvide.cmd.redo"
+msgstr "Ponów"
+
+#. Comment
+msgid "tvide.cmd.comment"
+msgstr "Komentarz"
+
+#. Format
+msgid "tvide.cmd.format"
+msgstr "Formatuj"
+
+#. Declaration
+msgid "tvide.cmd.declaration"
+msgstr "Deklaracja"
+
+#. Usages
+msgid "tvide.cmd.usages"
+msgstr "Użycia"
+
+#. Rename
+msgid "tvide.cmd.rename"
+msgstr "Zmień nazwę"
+
+#. Actions
+msgid "tvide.cmd.actions"
+msgstr "Akcje"
+
+#. Run
+msgid "tvide.cmd.run"
+msgstr "Uruchom"
+
+#. Stop
+msgid "tvide.cmd.stop"
+msgstr "Zatrzymaj"
+
+#. Debug
+msgid "tvide.cmd.debug"
+msgstr "Debuguj"
+
+#. Resume
+msgid "tvide.cmd.continue"
+msgstr "Wznów"
+
+#. Step
+msgid "tvide.cmd.step"
+msgstr "Krok"
+
+#. Breakpoint
+msgid "tvide.cmd.breakpoint"
+msgstr "Pułapka"
+
+#. Check
+msgid "tvide.cmd.check"
+msgstr "Sprawdź"
+
+#. Hide panel
+msgid "tvide.cmd.hideOutput"
+msgstr "Ukryj panel"
+
+#. Add handler
+msgid "tvide.cmd.addHandler"
+msgstr "Zdarzenie"
+
+#. Preview
+msgid "tvide.cmd.preview"
+msgstr "Podgląd"
+
+#. Copy
+msgid "tvide.cmd.copy"
+msgstr "Kopiuj"
+
+#. Paste
+msgid "tvide.cmd.paste"
+msgstr "Wklej"
+
+#. Duplicate
+msgid "tvide.cmd.duplicate"
+msgstr "Powiel"
+
+#. Delete
+msgid "tvide.cmd.delete"
+msgstr "Usuń"
+
+#. Dark theme
+msgid "tvide.cmd.dark"
+msgstr "Ciemny motyw"
+
+#. Minimap
+msgid "tvide.cmd.minimap"
+msgstr "Minimapa"
+
+#. Rendered docs
+msgid "tvide.cmd.renderDocs"
+msgstr "Renderowana dokumentacja"
+
+#. Sticky scroll
+msgid "tvide.cmd.stickyScroll"
+msgstr "Przyklejone nagłówki"
+
+#. Breadcrumbs
+msgid "tvide.cmd.breadcrumbs"
+msgstr "Pasek nawigacji"
+
+#. Inline errors
+msgid "tvide.cmd.inlayMessages"
+msgstr "Błędy w wierszu"
+
+#. Parameter hints
+msgid "tvide.cmd.inlayHints"
+msgstr "Podpowiedzi parametrów"
+
+#. Usage lens
+msgid "tvide.cmd.usageLens"
+msgstr "Liczba użyć"
+
+#. Ligatures
+msgid "tvide.cmd.ligatures"
+msgstr "Ligatury"
+
+#. There is no line where this program can stop.
+msgid "tvide.status.noStops"
+msgstr "W tym programie nie ma wiersza, w którym można się zatrzymać."
+
+#. Continuing
+msgid "tvide.status.continued"
+msgstr "Wznowiono"
+
+#. No variables here.
+msgid "tvide.debug.noVariables"
+msgstr "Brak zmiennych w tym miejscu."
+
+#. Paused at line 
+msgid "tvide.status.paused"
+msgstr "Zatrzymano w wierszu "
+
+#. Untitled
+msgid "tvide.untitled"
+msgstr "Bez_nazwy"
+
+#. Breakpoints: 
+msgid "tvide.status.breakpoints"
+msgstr "Punkty przerwania: "
+
+#. Not saved: a file of your own has the name of the design module, 
+msgid "tvide.status.designTaken"
+msgstr "Nie zapisano: Twój własny plik ma nazwę modułu projektu, "
+
+#. This is not a Topaz Visual IDE window file.
+msgid "tvide.status.badWindow"
+msgstr "To nie jest plik okna Topaz Visual IDE."
+
+#. File not found: 
+msgid "tvide.status.missing"
+msgstr "Nie znaleziono pliku: "
+
+#. Could not open 
+msgid "tvide.status.openFailed"
+msgstr "Nie można otworzyć "
+
+#. Could not save 
+msgid "tvide.status.saveFailed"
+msgstr "Nie można zapisać "
+
+#. Topaz source|*.tpz|All files|*.*
+msgid "tvide.filter.source"
+msgstr "Źródła Topaza|*.tpz|Wszystkie pliki|*.*"
+
+#. Topaz window|*.tpzw
+msgid "tvide.filter.window"
+msgstr "Okno Topaza|*.tpzw"
+
+#. Save as
+msgid "tvide.dialog.saveAs"
+msgstr "Zapisz jako"
+
+#. Saved 
+msgid "tvide.status.saved"
+msgstr "Zapisano "
+
+#. Save changes to 
+msgid "tvide.dialog.unsaved"
+msgstr "Zapisać zmiany w pliku "
+
+#. Save
+msgid "tvide.button.save"
+msgstr "Zapisz"
+
+#. Don't save
+msgid "tvide.button.discard"
+msgstr "Nie zapisuj"
+
+#. File
+msgid "tvide.group.file"
+msgstr "Plik"
+
+#. Edit
+msgid "tvide.group.edit"
+msgstr "Edycja"
+
+#. Automatic
+msgid "tvide.language.auto"
+msgstr "Automatyczny"
+
+#. View
+msgid "tvide.page.view"
+msgstr "Widok"
+
+#. Run
+msgid "tvide.group.run"
+msgstr "Uruchamianie"
+
+#. Remove
+msgid "tvide.cmd.remove"
+msgstr "Usuń"
+
+#. Components
+msgid "tvide.group.components"
+msgstr "Komponenty"
+
+#. No problems found.
+msgid "tvide.status.noProblems"
+msgstr "Nie znaleziono problemów."
+
+#. Errors found: 
+msgid "tvide.status.problems"
+msgstr "Znalezione błędy: "
+
+#. Reset to default
+msgid "tvide.quickAccess.reset"
+msgstr "Przywróć domyślne"
+
+#. Customize the quick access toolbar
+msgid "tvide.quickAccess.customize"
+msgstr "Dostosuj pasek szybkiego dostępu"
+
+#. Home
+msgid "tvide.page.home"
+msgstr "Narzędzia główne"
+
+#. Code
+msgid "tvide.group.code"
+msgstr "Kod"
+
+#. Controls
+msgid "tvide.group.controls"
+msgstr "Kontrolki"
+
+#. Button
+msgid "tvide.kind.button"
+msgstr "Przycisk"
+
+#. Label
+msgid "tvide.kind.label"
+msgstr "Etykieta"
+
+#. Text box
+msgid "tvide.kind.textBox"
+msgstr "Pole tekstowe"
+
+#. Check box
+msgid "tvide.kind.checkBox"
+msgstr "Pole wyboru"
+
+#. Combo box
+msgid "tvide.kind.comboBox"
+msgstr "Lista rozwijana"
+
+#. List box
+msgid "tvide.kind.listBox"
+msgstr "Lista"
+
+#. Slider
+msgid "tvide.kind.slider"
+msgstr "Suwak"
+
+#. Containers
+msgid "tvide.group.containers"
+msgstr "Kontenery"
+
+#. Container
+msgid "tvide.kind.container"
+msgstr "Kontener"
+
+#. Pages
+msgid "tvide.kind.pages"
+msgstr "Strony"
+
+#. Toolbar
+msgid "tvide.kind.toolBar"
+msgstr "Pasek narzędzi"
+
+#. Status bar
+msgid "tvide.kind.statusBar"
+msgstr "Pasek stanu"
+
+#. Data
+msgid "tvide.group.data"
+msgstr "Dane"
+
+#. Item view
+msgid "tvide.kind.itemView"
+msgstr "Widok elementów"
+
+#. Grid
+msgid "tvide.kind.gridView"
+msgstr "Siatka danych"
+
+#. Properties
+msgid "tvide.kind.propertyGrid"
+msgstr "Siatka właściwości"
+
+#. Rich text
+msgid "tvide.kind.richText"
+msgstr "Edytor tekstu"
+
+#. Code editor
+msgid "tvide.kind.codeEditor"
+msgstr "Edytor kodu"
+
+#. Non-visual
+msgid "tvide.group.nonVisual"
+msgstr "Niewizualne"
+
+#. Main menu
+msgid "tvide.kind.mainMenu"
+msgstr "Menu główne"
+
+#. Context menu
+msgid "tvide.kind.contextMenu"
+msgstr "Menu kontekstowe"
+
+#. Action list
+msgid "tvide.kind.actionList"
+msgstr "Lista akcji"
+
+#. Resources
+msgid "tvide.kind.resourceList"
+msgstr "Zasoby"
+
+#. Native
+msgid "tvide.group.native"
+msgstr "Natywne"
+
+#. Installed
+msgid "tvide.group.installed"
+msgstr "Zainstalowane"
+
+#. Window design
+msgid "tvide.page.design"
+msgstr "Projekt okna"
+
+#. Form
+msgid "tvide.group.window"
+msgstr "Okno"
+
+#. Debugging
+msgid "tvide.page.debug"
+msgstr "Debugowanie"
+
+#. Session
+msgid "tvide.group.session"
+msgstr "Sesja"
+
+#. A program is already running.
+msgid "tvide.status.running"
+msgstr "Program już działa."
+
+#. Process finished with exit code 
+msgid "tvide.status.exited"
+msgstr "Proces zakończył się z kodem "
+
+#. Running 
+msgid "tvide.status.started"
+msgstr "Uruchomiono "
+
+msgid "tvide.cmd.animations"
+msgstr "Animacje"
+
+#. Title bar
+msgid "tvide.kind.titleBar"
+msgstr "Pasek tytułu"
+
+#. Command palette
+msgid "tvide.cmd.palette"
+msgstr "Paleta poleceń"
+
+#. Type a command
+msgid "tvide.palette.hint"
+msgstr "Szukaj poleceń, plików i tekstu"
+
+#. No matching commands
+msgid "tvide.palette.none"
+msgstr "Nic nie znaleziono"
+
+#. Search commands
+msgid "tvide.palette.search"
+msgstr "Szukaj wszędzie"
+
+msgid "tvide.status.builtin"
+msgstr " jest wbudowany i nie ma pliku źródłowego."
+
+msgid "tvide.status.saveForDesign"
+msgstr "Zapisz okno, aby otworzyć jego moduł projektu."
+
+msgid "tvide.kind.radioButton"
+msgstr "Przycisk opcji"
+
+msgid "tvide.kind.progressBar"
+msgstr "Pasek postępu"
+
+msgid "tvide.kind.toggleSwitch"
+msgstr "Przełącznik"
+
+msgid "tvide.kind.image"
+msgstr "Obraz"
+
+msgid "tvide.kind.panel"
+msgstr "Panel"
+
+msgid "tvide.kind.groupBox"
+msgstr "Ramka grupy"
+
+msgid "tvide.kind.scrollView"
+msgstr "Obszar przewijany"
+
+msgid "tvide.kind.tabControl"
+msgstr "Zakładki"
+
+msgid "tvide.kind.separator"
+msgstr "Separator"
+
+msgid "tvide.kind.listView"
+msgstr "Widok listy"
+
+msgid "tvide.kind.treeView"
+msgstr "Widok drzewa"
+
+msgid "tvide.kind.spinEdit"
+msgstr "Pole liczbowe"
+
+msgid "tvide.kind.ribbon"
+msgstr "Wstążka"
+
+msgid "tvide.kind.themeManager"
+msgstr "Menedżer motywów"
+
+msgid "tvide.kind.nativeSuffix"
+msgstr "natywny"
+
+#. Cut
+msgid "tvide.cmd.cut"
+msgstr "Wytnij"
+
+#. Select all
+msgid "tvide.cmd.selectAll"
+msgstr "Zaznacz wszystko"
+
+#. Duplicate line
+msgid "tvide.cmd.duplicateLine"
+msgstr "Powiel wiersz"
+
+#. Delete line
+msgid "tvide.cmd.deleteLine"
+msgstr "Usuń wiersz"
+
+#. Move line up
+msgid "tvide.cmd.moveUp"
+msgstr "Przesuń wiersz w górę"
+
+#. Move line down
+msgid "tvide.cmd.moveDown"
+msgstr "Przesuń wiersz w dół"
+
+#. To uppercase
+msgid "tvide.cmd.upper"
+msgstr "Na wielkie litery"
+
+#. To lowercase
+msgid "tvide.cmd.lower"
+msgstr "Na małe litery"
+
+#. Errors
+msgid "tvide.messages.errors"
+msgstr "Błędy"
+
+#. Warnings
+msgid "tvide.messages.warnings"
+msgstr "Ostrzeżenia"
+
+#. Info
+msgid "tvide.messages.info"
+msgstr "Informacje"
+
+#. Clear
+msgid "tvide.messages.clear"
+msgstr "Wyczyść"
+
+#. Copy
+msgid "tvide.messages.copy"
+msgstr "Kopiuj"
+
+#. Output cleared.
+msgid "tvide.status.outputCleared"
+msgstr "Wyczyszczono wyjście."
+
+#. Message
+msgid "tvide.column.message"
+msgstr "Komunikat"
+
+#. File
+msgid "tvide.column.file"
+msgstr "Plik"
+
+#. Line
+msgid "tvide.column.line"
+msgstr "Wiersz"
+
+#. All
+msgid "tvide.palette.all"
+msgstr "Wszystko"
+
+#. Commands
+msgid "tvide.palette.commands"
+msgstr "Polecenia"
+
+#. Files
+msgid "tvide.palette.files"
+msgstr "Pliki"
+
+#. Text
+msgid "tvide.palette.text"
+msgstr "Tekst"
+
+#. Type input for the program and press Enter
+msgid "tvide.console.input"
+msgstr "Wpisz dane dla programu i naciśnij Enter"
+
+#. Structure
+msgid "tvide.panel.structure"
+msgstr "Struktura"
+
+#. Structure
+msgid "tvide.cmd.structure"
+msgstr "Struktura"
+
+msgid "tvide.cmd.cursor"
+msgstr "Zaznacz"
+
+msgid "tvide.group.tools"
+msgstr "Wskaźnik"
+
+msgid "tvide.status.noMatch"
+msgstr "Brak wyników dla: "
+
+msgid "tvide.status.replaced"
+msgstr "Zastąpione wystąpienia: "
+
+msgid "tvide.status.badLine"
+msgstr "Wpisz numer wiersza."
+
+msgid "tvide.find.line"
+msgstr "Numer wiersza"
+
+msgid "tvide.find.search"
+msgstr "Znajdź"
+
+msgid "tvide.find.replacement"
+msgstr "Zastąp przez"
+
+msgid "tvide.find.replace"
+msgstr "Zastąp"
+
+msgid "tvide.find.replaceAll"
+msgstr "Zastąp wszystko"
+
+msgid "tvide.cmd.title"
+msgstr "Jak w tytule"
+
+msgid "tvide.cmd.find"
+msgstr "Znajdź"
+
+msgid "tvide.cmd.replace"
+msgstr "Zastąp"
+
+msgid "tvide.cmd.findNext"
+msgstr "Znajdź następne"
+
+msgid "tvide.cmd.findPrevious"
+msgstr "Znajdź poprzednie"
+
+msgid "tvide.cmd.gotoLine"
+msgstr "Wiersz…"
+
+msgid "tvide.cmd.nextError"
+msgstr "Następny problem"
+
+msgid "tvide.cmd.previousError"
+msgstr "Poprzedni problem"
+
+msgid "tvide.cmd.selectWord"
+msgstr "Zaznacz słowo"
+
+msgid "tvide.cmd.selectLine"
+msgstr "Zaznacz wiersz"
+
+msgid "tvide.cmd.lineBelow"
+msgstr "Wstaw wiersz poniżej"
+
+msgid "tvide.cmd.lineAbove"
+msgstr "Wstaw wiersz powyżej"
+
+msgid "tvide.cmd.joinLines"
+msgstr "Połącz wiersze"
+
+msgid "tvide.cmd.sortAscending"
+msgstr "Sortuj rosnąco"
+
+msgid "tvide.cmd.sortDescending"
+msgstr "Sortuj malejąco"
+
+msgid "tvide.cmd.reverseLines"
+msgstr "Odwróć kolejność"
+
+msgid "tvide.cmd.uniqueLines"
+msgstr "Usuń powtórzone wiersze"
+
+msgid "tvide.cmd.trimTrailing"
+msgstr "Usuń spacje na końcach"
+
+msgid "tvide.cmd.indent"
+msgstr "Zwiększ wcięcie"
+
+msgid "tvide.cmd.outdent"
+msgstr "Zmniejsz wcięcie"
+
+msgid "tvide.cmd.fold"
+msgstr "Zwiń"
+
+msgid "tvide.cmd.unfold"
+msgstr "Rozwiń"
+
+msgid "tvide.cmd.foldAll"
+msgstr "Zwiń wszystko"
+
+msgid "tvide.cmd.unfoldAll"
+msgstr "Rozwiń wszystko"
+
+msgid "tvide.cmd.zoomIn"
+msgstr "Powiększ"
+
+msgid "tvide.cmd.zoomOut"
+msgstr "Pomniejsz"
+
+msgid "tvide.cmd.zoomReset"
+msgstr "Domyślny rozmiar"
+
+msgid "tvide.menu.noRecent"
+msgstr "Brak ostatnich plików"
+
+msgid "tvide.menu.clearRecent"
+msgstr "Wyczyść listę"
+
+msgid "tvide.menu.recent"
+msgstr "Otwórz ostatnie"
+
+msgid "tvide.menu.find"
+msgstr "Szukanie"
+
+msgid "tvide.menu.selection"
+msgstr "Zaznaczenie"
+
+msgid "tvide.menu.line"
+msgstr "Wiersze"
+
+msgid "tvide.menu.text"
+msgstr "Porządkowanie"
+
+msgid "tvide.menu.code"
+msgstr "Kod"
+
+msgid "tvide.menu.goto"
+msgstr "Przejdź do"
+
+msgid "tvide.menu.folding"
+msgstr "Zwijanie"
+
+msgid "tvide.menu.zoom"
+msgstr "Powiększenie"
+
+msgid "tvide.menu.language"
+msgstr "Język"
+
+msgid "tvide.menu.textSize"
+msgstr "Rozmiar tekstu"
+
+msgid "tvide.menu.template"
+msgstr "Wstaw szablon"
+
+msgid "tvide.cmd.closeOthers"
+msgstr "Zamknij pozostałe karty"
+
+msgid "tvide.cmd.closeAll"
+msgstr "Zamknij wszystkie karty"
+
+msgid "tvide.cmd.reopen"
+msgstr "Otwórz zamkniętą kartę"
+
+msgid "tvide.cmd.nextTab"
+msgstr "Następna karta"
+
+msgid "tvide.cmd.previousTab"
+msgstr "Poprzednia karta"
+
+msgid "tvide.cmd.back"
+msgstr "Wstecz"
+
+msgid "tvide.cmd.forward"
+msgstr "Dalej"
+
+msgid "tvide.cmd.reload"
+msgstr "Wczytaj ponownie z dysku"
+
+msgid "tvide.cmd.copyPath"
+msgstr "Kopiuj ścieżkę pliku"
+
+msgid "tvide.cmd.reveal"
+msgstr "Pokaż w menedżerze plików"
+
+msgid "tvide.cmd.alignLeft"
+msgstr "Wyrównaj lewe krawędzie"
+
+msgid "tvide.cmd.alignRight"
+msgstr "Wyrównaj prawe krawędzie"
+
+msgid "tvide.cmd.alignTop"
+msgstr "Wyrównaj górne krawędzie"
+
+msgid "tvide.cmd.alignBottom"
+msgstr "Wyrównaj dolne krawędzie"
+
+msgid "tvide.cmd.centerHorizontal"
+msgstr "Wyśrodkuj w poziomie"
+
+msgid "tvide.cmd.centerVertical"
+msgstr "Wyśrodkuj w pionie"
+
+msgid "tvide.cmd.sameWidth"
+msgstr "Ta sama szerokość"
+
+msgid "tvide.cmd.sameHeight"
+msgstr "Ta sama wysokość"
+
+msgid "tvide.cmd.sameSize"
+msgstr "Ten sam rozmiar"
+
+msgid "tvide.cmd.distributeHorizontal"
+msgstr "Rozłóż równo w poziomie"
+
+msgid "tvide.cmd.distributeVertical"
+msgstr "Rozłóż równo w pionie"
+
+msgid "tvide.cmd.bringToFront"
+msgstr "Przenieś na wierzch"
+
+msgid "tvide.cmd.sendToBack"
+msgstr "Przenieś na spód"
+
+msgid "tvide.menu.layout"
+msgstr "Układ okna"
+
+msgid "tvide.status.copied"
+msgstr "Skopiowano: "
+
+msgid "tvide.dialog.reload"
+msgstr "Odrzucić zmiany i wczytać plik ponownie: "
+
+msgid "tvide.start.tagline"
+msgstr "Zintegrowane środowisko tworzenia wieloplatformowych aplikacji w języku Topaz"
+
+msgid "tvide.start.start"
+msgstr "Rozpocznij"
+
+msgid "tvide.start.recent"
+msgstr "Ostatnie pliki"
+
+msgid "tvide.start.noRecent"
+msgstr "Tu pojawią się otwierane pliki."
+
+msgid "tvide.start.newFile"
+msgstr "Zacznij pusty program"
+
+msgid "tvide.start.newWindow"
+msgstr "Zaprojektuj okno i napisz jego zdarzenia"
+
+msgid "tvide.start.open"
+msgstr "Wróć do programu lub okna"
+
+msgid "tvide.start.palette"
+msgstr "Znajdź dowolną akcję po nazwie"
+
+msgid "tvide.start.install"
+msgstr "Dodaj komponenty stworzone przez innych"
+
+msgid "tvide.cmd.runFile"
+msgstr "Uruchom bieżący plik"
+
+msgid "tvide.cmd.build"
+msgstr "Zbuduj plik wykonywalny"
+
+msgid "tvide.cmd.newConsole"
+msgstr "Aplikacja konsolowa…"
+
+msgid "tvide.cmd.newGui"
+msgstr "Aplikacja okienkowa…"
+
+msgid "tvide.cmd.newPackage"
+msgstr "Pakiet…"
+
+msgid "tvide.cmd.openProject"
+msgstr "Otwórz projekt"
+
+msgid "tvide.cmd.closeProject"
+msgstr "Zamknij projekt"
+
+msgid "tvide.cmd.projectOptions"
+msgstr "Opcje projektu"
+
+msgid "tvide.cmd.newUnit"
+msgstr "Nowy moduł"
+
+msgid "tvide.cmd.projects"
+msgstr "Eksplorator projektów"
+
+msgid "tvide.menu.newProject"
+msgstr "Nowy projekt"
+
+msgid "tvide.group.project"
+msgstr "Projekt"
+
+msgid "tvide.panel.project"
+msgstr "Projekt"
+
+msgid "tvide.project.standalone"
+msgstr "Pliki samodzielne"
+
+msgid "tvide.project.setActive"
+msgstr "Ustaw jako aktywny projekt"
+
+msgid "tvide.status.projectOpened"
+msgstr "Otwarto projekt "
+
+msgid "tvide.status.projectCreated"
+msgstr "Utworzono projekt "
+
+msgid "tvide.status.badName"
+msgstr "W nazwie użyj liter, cyfr i \"_\", zaczynając od litery."
+
+msgid "tvide.status.folderTaken"
+msgstr "Folder zawiera już pliki: "
+
+msgid "tvide.status.noMain"
+msgstr "Projekt nie ma pliku głównego."
+
+msgid "tvide.status.packageNoExe"
+msgstr "Pakietu nie można zbudować do pliku wykonywalnego."
+
+msgid "tvide.dialog.newProject"
+msgstr "Nowy projekt"
+
+msgid "tvide.dialog.deleteUnit"
+msgstr "Usunąć plik modułu z dysku? "
+
+msgid "tvide.filter.project"
+msgstr "Projekt Topaz|*.tpzproj"
+
+msgid "tvide.package.unit"
+msgstr "Moduł"
+
+msgid "tvide.package.components"
+msgstr "Komponenty"
+
+msgid "tvide.package.title"
+msgstr "Pakiet"
+
+msgid "tvide.package.newUnit"
+msgstr "Nowy moduł"
+
+msgid "tvide.package.newComponent"
+msgstr "Nowy komponent"
+
+msgid "tvide.package.addUnit"
+msgstr "Dodaj moduł"
+
+msgid "tvide.package.removeUnit"
+msgstr "Usuń moduł"
+
+msgid "tvide.package.compile"
+msgstr "Kompiluj"
+
+msgid "tvide.package.install"
+msgstr "Zainstaluj"
+
+msgid "tvide.package.export"
+msgstr "Eksportuj .zip"
+
+msgid "tvide.start.newProject"
+msgstr "Program okienkowy, który zbudujesz i przekażesz dalej"
+
+msgid "tvide.start.openProject"
+msgstr "Pracuj nad wieloma projektami naraz"

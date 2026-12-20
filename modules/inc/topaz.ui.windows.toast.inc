@@ -531,7 +531,7 @@ begin
     Toast^.Handlers.Fire(AName, @Event);
   except
     on E: Exception do
-      Win32TrayReport(UTF8Decode(E.Message));
+      Win32TrayReport(TopazUTF8Decode(E.Message));
   end;
 end;
 

@@ -1,0 +1,51 @@
+module Badges;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel);
+use Crystal.Attributes(Inspectable);
+use Crystal.Design(Designable, ElementProps, EventSource, ControlEvent);
+
+{** A rounded, coloured label: a template for components of your own.
+
+    tvide lists every "Name = component(..., Designable, ...)" of an installed package. Such a component needs
+    a parameterless constructor, a public Root panel and the fields that the Crystal.Design features use. *}
+type of
+  Badge = component(CustomControl, Designable, ElementProps, EventSource)
+    public var Root: Panel;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FCaption: String;
+    private var FFillColor: Color;
+
+    constructor();
+      Self.FCaption := 'Badge';
+      Self.FFillColor := $3574F0FF;
+      Self.Root.Update(#['Width': 90, 'Height': 24, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireClick();
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption', 'pl': 'Napis'])
+    property Caption: String get Self.FCaption set begin Self.FCaption := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Editor := 'color')
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    public method Paint(ACanvas: Canvas);
+      ACanvas.FillRect(0, 0, ACanvas.Width, ACanvas.Height, Self.FFillColor, ACanvas.Height / 2);
+      ACanvas.DrawText(Self.FCaption, 0, 0, ACanvas.Width, ACanvas.Height, $FFFFFFFF, 12, 'center', 'center');
+    end;
+  end;
+end;
+
+// The picture in the component palette: SVG source, in a function named "<Component>Icon".
+function BadgeIcon(): String;
+  Result := '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+    '<rect x="3" y="9" width="26" height="14" rx="7" fill="#3574F0"/><rect x="9" y="15" width="14" height="2" fill="#FFFFFF"/></svg>';
+end;

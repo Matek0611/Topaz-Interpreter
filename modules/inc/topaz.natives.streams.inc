@@ -1021,7 +1021,7 @@ begin
       Reader.Delimiter := System.WideChar(Dialect.Delimiter);
       Reader.Quote := System.WideChar(Dialect.Quote);
       Reader.Escape := System.WideChar(Dialect.Escape);
-      Reader.NewLine := UTF8Decode(Dialect.NewLine);
+      Reader.NewLine := TopazUTF8Decode(Dialect.NewLine);
       Reader.MaxFieldLength := Dialect.MaxFieldLength;
       Reader.MaxRecordLength := Dialect.MaxRecordLength;
       if Dialect.HasHeader then begin
@@ -1041,7 +1041,7 @@ begin
       Writer.Delimiter := System.WideChar(Dialect.Delimiter);
       Writer.Quote := System.WideChar(Dialect.Quote);
       Writer.Escape := System.WideChar(Dialect.Escape);
-      Writer.NewLine := UTF8Decode(Dialect.NewLine);
+      Writer.NewLine := TopazUTF8Decode(Dialect.NewLine);
       Writer.MaxFieldLength := Dialect.MaxFieldLength;
       Writer.MaxRecordLength := Dialect.MaxRecordLength;
     end;
@@ -1201,7 +1201,7 @@ begin
       Data.Delimiter := System.WideChar(Dialect.Delimiter);
       Data.Quote := System.WideChar(Dialect.Quote);
       Data.Escape := System.WideChar(Dialect.Escape);
-      Data.NewLine := UTF8Decode(Dialect.NewLine);
+      Data.NewLine := TopazUTF8Decode(Dialect.NewLine);
       Data.MaxFieldLength := Dialect.MaxFieldLength;
       Data.MaxRecordLength := Dialect.MaxRecordLength;
     end;

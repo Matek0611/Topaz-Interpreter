@@ -1,0 +1,117 @@
+module Manifest;
+
+{** Reading and changing the entries of a "package.tpk" one line at a time, so that whatever else the
+    author wrote stays as it was. *}
+
+use Core.Text(Find, Copy, Trim, Lower, Length, FromCharCode);
+use Tvide.Env(NL, CR);
+use Tvide.Util(SplitText, ReplaceText);
+
+var Quote := FromCharCode(39);
+
+function IsEntry((ALine, AKey): String): Boolean;
+  var Text := Lower(Trim(ALine));
+  var Next := Copy(Text, Length(AKey), 1);
+  Result := (Copy(Text, 0, Length(AKey)) = Lower(AKey)) and ((Next = ' ') or (Next = ':') or (Next = '>') or
+    (Next = '<') or (Next = '='));
+end;
+
+{** The quoted values of an entry, separated by ", "; '' when the manifest has no such entry. *}
+function ManifestValue((AText, AKey): String): String;
+  Result := '';
+  for var Line in SplitText(ReplaceText(AText, CR, ''), NL) do begin
+    if not IsEntry(Line, AKey) then continue;
+    var Parts := SplitText(Line, Quote);
+    var I := 1;
+    while I < Parts.Size() do begin
+      if Result <> '' then Result := Result + ', ';
+      Result := Result + Parts[I];
+      I += 2;
+    end;
+    exit;
+  end;
+end;
+
+{** The manifest with the entry set; an empty value removes it. *}
+function WithManifestValue((AText, AKey, AOperator, AValue): String): String;
+  var Line := '';
+  var Clean := ReplaceText(AValue, Quote, '');
+  if (AKey = 'keywords') or (AKey = 'requires') then begin
+    var List := '';
+    for var Item in SplitText(Clean, ',') do
+      if Trim(Item) <> '' then begin
+        if List <> '' then List := List + ', ';
+        List := List + Quote + Trim(Item) + Quote;
+      end;
+    if List <> '' then Line := '  ' + AKey + ' ' + AOperator + ' ' + List + ';';
+  end else if Clean <> '' then
+    Line := '  ' + AKey + ' ' + AOperator + ' ' + Quote + Clean + Quote + ';';
+  var Lines := SplitText(ReplaceText(AText, CR, ''), NL);
+  var Out: array of String := [];
+  var Done := False;
+  for var Old in Lines do begin
+    if IsEntry(Old, AKey) then begin
+      if not Done and (Line <> '') then Out.Add(Line);
+      Done := True;
+      continue;
+    end;
+    if not Done and (Lower(Trim(Old)) = 'end.') then begin
+      if Line <> '' then Out.Add(Line);
+      Done := True;
+    end;
+    Out.Add(Old);
+  end;
+  Result := '';
+  for var I := 0..Out.Size() - 1 do begin
+    if I > 0 then Result := Result + NL;
+    Result := Result + Out[I];
+  end;
+end;
+
+function NewManifest(AName: String): String;
+  Result := 'package ' + AName + ';' + NL +
+    '  version := ' + Quote + '1.0.0' + Quote + ';' + NL +
+    '  compatibility >= ' + Quote + '2026.1' + Quote + ';' + NL + NL +
+    '  description := ' + Quote + 'Components of ' + AName + Quote + ';' + NL +
+    '  category := ' + Quote + 'GUI' + Quote + ';' + NL + NL +
+    '  contains := ' + Quote + '.' + Quote + ';' + NL + 'end.' + NL;
+end;
+
+{** A module with a designable component to start from. *}
+function ComponentUnit((AModule, AComponent): String): String;
+  var Q := Quote;
+  Result := 'module ' + AModule + ';' + NL + NL +
+    'use Core.GUI(Color, Canvas, CustomControl, Panel);' + NL +
+    'use Crystal.Attributes(Inspectable);' + NL +
+    'use Crystal.Design(Designable, ElementProps, EventSource, ControlEvent);' + NL + NL +
+    'type of' + NL +
+    '  ' + AComponent + ' = component(CustomControl, Designable, ElementProps, EventSource)' + NL +
+    '    public var Root: Panel;' + NL +
+    '    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, ' +
+    'OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;' + NL +
+    '    private var FDLeft, FDTop: Double;' + NL +
+    '    private var FDFill, FDAbsolute: Boolean;' + NL +
+    '    private var FCursorFile: String;' + NL +
+    '    private var FHotX, FHotY: Double;' + NL +
+    '    private var FActionName: String;' + NL +
+    '    private var FRuleDock: String;' + NL +
+    '    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;' + NL +
+    '    private var FCaption: String;' + NL + NL +
+    '    constructor();' + NL +
+    '      Self.FCaption := ' + Q + AComponent + Q + ';' + NL +
+    '      Self.Root.Update(#[' + Q + 'Width' + Q + ': 120, ' + Q + 'Height' + Q + ': 28, ' + Q + 'FlexShrink' + Q + ': 0, ' +
+    Q + 'CustomPaint' + Q + ': True]);' + NL +
+    '      Self.Initialize();' + NL +
+    '      Self.WireEvents();' + NL +
+    '      Self.WireClick();' + NL +
+    '    end;' + NL + NL +
+    '    @Inspectable(Category := ' + Q + 'Appearance' + Q + ')' + NL +
+    '    property Caption: String get Self.FCaption set begin Self.FCaption := value; Self.Invalidate(); end;' + NL + NL +
+    '    public method Paint(ACanvas: Canvas);' + NL +
+    '      ACanvas.FillRect(0, 0, ACanvas.Width, ACanvas.Height, $3574F0FF, 6);' + NL +
+    '      ACanvas.DrawText(Self.FCaption, 0, 0, ACanvas.Width, ACanvas.Height, $FFFFFFFF, 12, ' + Q + 'center' + Q + ', ' +
+    Q + 'center' + Q + ');' + NL +
+    '    end;' + NL +
+    '  end;' + NL +
+    'end;' + NL;
+end;

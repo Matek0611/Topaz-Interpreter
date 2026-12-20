@@ -42,6 +42,8 @@ type
 
 implementation
 
+uses Topaz.NativesAPI;
+
 const
   MaxHeaderSize = 8192;
   MaxBodySize = 16 * 1024 * 1024;
@@ -202,7 +204,7 @@ begin
   end;
   // Wire bytes must not inherit the host ANSI code page.
   SetCodePage(Body, CP_UTF8, False);
-  AMessage := UTF8Decode(Body);
+  AMessage := TopazUTF8Decode(Body);
   if UTF8Encode(AMessage) <> Body then
     raise ETopazLSPProtocolError.Create(TopazMessage(tmLSPBodyIsNotValidUTF8));
   Result := True;

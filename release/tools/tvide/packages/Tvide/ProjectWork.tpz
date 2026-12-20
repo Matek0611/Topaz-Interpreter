@@ -1,0 +1,368 @@
+module ProjectWork;
+
+{** What can be done with projects, packages and executables. *}
+
+use Tvide.Util(Present);
+use Core.Dialogs;
+use Core.IO;
+use Core.OS;
+use Core.Text(Copy, Find, Length, Lower, FromCharCode);
+use Tvide.Env(NL, WindowExt, PackagesDir);
+use Tvide.Prefs(T, LastFolder, RememberFolder);
+use Tvide.Util(EndsWithText);
+use Tvide.Documents(Docs, HasDoc, Current, ProgramPath);
+use Tvide.Projects(Project, ProjectExt, ProjectText, LoadProject, AddProject, RemoveProject, SetActiveProject, ProjectOf, IsInside);
+use Tvide.ProjectView(CurrentProject, RefreshProjects);
+use Tvide.Layout(W, Say, ShowProjects, ProjectsChanged, ActionsChanged);
+use Tvide.Editing(OpenPath, OpenProjectOptions, NewWindow, SaveDocument, WriteFile, CloseDocument, ConfirmClosing, ShowActive);
+use Tvide.Runner(StartProgram, StartProgramWith, IsProgramRunning, RunActive);
+use Tvide.Manifest(NewManifest, ComponentUnit, ManifestValue);
+use Tvide.PackageView(PackageEditor);
+use Tvide.Debugger(Debug, DebugStep, Paused, LaunchOptions, LaunchFolder, LaunchArguments);
+
+// Set by the commands, which know how to install a package into the IDE.
+var InstallRequested: auto := nil;
+
+function IsIdentifier(AText: String): Boolean;
+  Result := AText <> '';
+  for var I := 0..Length(AText) - 1 do begin
+    var C := Lower(Copy(AText, I, 1));
+    var Letter := Find('abcdefghijklmnopqrstuvwxyz_', C, 0) >= 0;
+    if not Letter and ((I = 0) or (Find('0123456789', C, 0) < 0)) then Result := False;
+  end;
+end;
+
+function AskFile((ATitle, ASuggested, AFilter, AFolder): String): String;
+  Result := '';
+  var Picked := Core.Dialogs.SaveFile(#['Owner': W, 'Title': ATitle, 'Filter': AFilter,
+    'Path': Core.IO.Join(AFolder, ASuggested)]);
+  if Picked['Accepted'] then Result := Picked['Path'];
+end;
+
+function OpenProjectFile(APath: String);
+  var Found := AddProject(APath);
+  if not Present(Found) then begin
+    Say(T('tvide.status.missing', 'File not found: ') + APath);
+    exit;
+  end;
+  ShowProjects();
+  var Main: String := Found.MainFile();
+  if (Main <> '') and Core.IO.Exists(Main) then OpenPath(Main);
+  RefreshProjects();
+  Say(T('tvide.status.projectOpened', 'Opened project ') + Found.Name);
+end;
+
+function OpenProjectDialog();
+  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': T('tvide.cmd.openProject', 'Open project'),
+    'Filter': T('tvide.filter.project', 'Topaz project|*.tpzproj')]);
+  if Picked['Accepted'] then OpenProjectFile(Picked['Path']);
+end;
+
+{** Creates a folder with a project of the given kind: 'console', 'gui' or 'package'. *}
+function NewProject(AKind: String);
+  var Suggested := 'MyApp';
+  if AKind = 'package' then Suggested := 'MyPackage';
+  var Chosen := AskFile(T('tvide.dialog.newProject', 'New project'), Suggested, '', LastFolder());
+  if Chosen = '' then exit;
+  var Name := Core.IO.ChangeExt(Core.IO.FileName(Chosen), '');
+  if not IsIdentifier(Name) then begin
+    Say(T('tvide.status.badName', 'Use letters, digits and "_" for the name, starting with a letter.'));
+    exit;
+  end;
+  var Folder := Core.IO.Join(Core.IO.DirName(Chosen), Name);
+  if Core.IO.Exists(Folder) then
+    if not Core.IO.IsDir(Folder) or (Core.IO.ListFiles(Folder).Size() > 0) then begin
+      Say(T('tvide.status.folderTaken', 'The folder already has files: ') + Folder);
+      exit;
+    end;
+  Core.IO.CreateDir(Folder);
+  var Main := 'main.tpz';
+  var Opened := '';
+  if AKind = 'gui' then Main := 'MainForm.tpz'
+  else if AKind = 'package' then begin
+    Main := 'package.tpk';
+    WriteFile(Core.IO.Join(Folder, Main), NewManifest(Name));
+    WriteFile(Core.IO.Join(Folder, Name + 'Controls.tpz'), ComponentUnit(Name + 'Controls', Name + 'Box'));
+    Opened := Core.IO.Join(Folder, Main);
+  end else begin
+    var Program := '{** ' + Name + ' *}' + NL + NL + 'PrintLine(' + FromCharCode(39) + 'Hello from ' + Name + '!' + FromCharCode(39) + ');' + NL;
+    WriteFile(Core.IO.Join(Folder, Main), Program);
+    Opened := Core.IO.Join(Folder, Main);
+  end;
+  var ProjectFile := Core.IO.Join(Folder, Name + ProjectExt);
+  if not WriteFile(ProjectFile, ProjectText(Name, AKind, Main)) then exit;
+  AddProject(ProjectFile);
+  RememberFolder(Core.IO.DirName(Folder));
+  ShowProjects();
+  if AKind = 'gui' then begin
+    NewWindow();
+    var Doc := Current();
+    Doc.Designer.DesignedWindow.Title := Name;
+    Doc.Path := Core.IO.Join(Folder, 'MainForm' + WindowExt);
+    SaveDocument(Doc, False);
+    Doc.Designer.Refresh();
+    ShowActive();
+  end else
+    OpenPath(Opened);
+  RefreshProjects();
+  Say(T('tvide.status.projectCreated', 'Created project ') + Name);
+end;
+
+function CloseProject(AProject: auto);
+  if not Present(AProject) then exit;
+  var Indexes: array of Integer := [];
+  var Closing: array of auto := [];
+  var I := Docs.Size() - 1;
+  while I >= 0 do begin
+    var Path: String := Docs[I].Path;
+    if (Path <> '') and IsInside(Path, AProject.Folder()) then begin
+      Indexes.Add(I);
+      Closing.Add(Docs[I]);
+    end;
+    I -= 1;
+  end;
+  if not ConfirmClosing(Closing) then exit;
+  for var Index in Indexes do CloseDocument(Index);
+  RemoveProject(AProject);
+  RefreshProjects();
+  ActionsChanged();
+end;
+
+function ActivateProject(AProject: auto);
+  if not Present(AProject) then exit;
+  SetActiveProject(AProject);
+  RefreshProjects();
+end;
+
+function ProjectSettings(AProject: auto);
+  if Present(AProject) then OpenProjectOptions(AProject.Path);
+end;
+
+{** Splits program arguments at spaces; quotes keep spaces inside one argument. *}
+function SplitArguments(AText: String): array of String;
+  Result := [];
+  var Item := '';
+  var Quoted := False;
+  var Any := False;
+  for var I := 0..Length(AText) - 1 do begin
+    var C := Copy(AText, I, 1);
+    if C = '"' then begin
+      Quoted := not Quoted;
+      Any := True;
+    end else if (C = ' ') and not Quoted then begin
+      if Any then Result.Add(Item);
+      Item := '';
+      Any := False;
+    end else begin
+      Item := Item + C;
+      Any := True;
+    end;
+  end;
+  if Any then Result.Add(Item);
+end;
+
+{** Saves the changed files of a project; False when one could not be saved. *}
+function SaveProjectFiles(AProject: auto): Boolean;
+  Result := True;
+  for var Doc in Docs do
+    if Result and Doc.Modified and (Doc.Path <> '') then
+      if IsInside(Doc.Path, AProject.Folder()) then Result := SaveDocument(Doc, False);
+end;
+
+function DeclaredPackage(AManifest: String): String;
+  var Text := Core.IO.ReadText(AManifest);
+  var At := Find(Text, 'package ', 0);
+  Result := '';
+  if At < 0 then exit;
+  var Rest := Copy(Text, At + 8, 200);
+  var Stop := Find(Rest, ';', 0);
+  if Stop > 0 then Result := Copy(Rest, 0, Stop);
+end;
+
+{** A script that loads every unit of the package, which makes the interpreter compile it. *}
+function CompilePackage(AFolder: String);
+  if IsProgramRunning() then exit;
+  var Manifest := Core.IO.Join(AFolder, 'package.tpk');
+  if not Core.IO.Exists(Manifest) then exit;
+  var Parent := Core.IO.DirName(AFolder);
+  var Script := 'use package ' + DeclaredPackage(Manifest) + ' in ' + FromCharCode(39) + Parent + FromCharCode(39) + ';' + NL;
+  for var Entry1 in Core.IO.ListFiles(AFolder) do begin
+    var File := Core.IO.FileName(Entry1);
+    if EndsWithText(File, '.tpz') then
+      Script := Script + 'use ' + DeclaredPackage(Manifest) + '.' + Core.IO.ChangeExt(File, '') + ';' + NL;
+  end;
+  Script := Script + 'PrintLine(' + FromCharCode(39) + 'Compiled.' + FromCharCode(39) + ');' + NL;
+  var Check := Core.IO.Join(Core.OS.TempDir(), 'tvide-package.tpz');
+  if WriteFile(Check, Script) then StartProgram(Check, AFolder, Check, []);
+end;
+
+function RunProject(AProject: auto);
+  if not Present(AProject) or IsProgramRunning() then exit;
+  if not SaveProjectFiles(AProject) then exit;
+  // The options may just have been saved.
+  var Fresh := LoadProject(AProject.Path);
+  if not Present(Fresh) then exit;
+  if Fresh.Kind = 'package' then begin
+    CompilePackage(Fresh.Folder());
+    exit;
+  end;
+  var Main: String := Fresh.MainFile();
+  if not Core.IO.Exists(Main) then begin
+    Say(T('tvide.status.noMain', 'The project has no main file.'));
+    exit;
+  end;
+  var Folder: String := Fresh.Folder();
+  if Fresh.Directory <> '' then Folder := Core.IO.Join(Folder, Fresh.Directory);
+  var Options: array of String := [];
+  if Fresh.Optimization <> '' then begin
+    Options.Add('-O');
+    Options.Add(Fresh.Optimization);
+  end;
+  StartProgramWith(Options, Main, Folder, Main, SplitArguments(Fresh.Arguments));
+end;
+
+{** Debugs the main file of the project of the document in front, or that document when it is a
+    standalone file. A session that is paused or running just goes on. *}
+function DebugContext(AStepping: Boolean);
+  if not Paused and not IsProgramRunning() then begin
+    LaunchOptions := [];
+    LaunchFolder := '';
+    LaunchArguments := [];
+    var Found: auto := nil;
+    if HasDoc() then begin
+      if Current().Path <> '' then Found := ProjectOf(Current().Path);
+    end else Found := CurrentProject();
+    if Present(Found) then begin
+      if not SaveProjectFiles(Found) then exit;
+      var Fresh := LoadProject(Found.Path);
+      if not Present(Fresh) then exit;
+      if Fresh.Kind = 'package' then begin
+        Say(T('tvide.status.packageNoDebug', 'A package has no program to debug.'));
+        exit;
+      end;
+      var Main: String := Fresh.MainFile();
+      if not Core.IO.Exists(Main) then begin
+        Say(T('tvide.status.noMain', 'The project has no main file.'));
+        exit;
+      end;
+      var WindowPath := Core.IO.ChangeExt(Main, WindowExt);
+      if Core.IO.Exists(WindowPath) then OpenPath(WindowPath) else OpenPath(Main);
+      var StartIn: String := Fresh.Folder();
+      if Fresh.Directory <> '' then StartIn := Core.IO.Join(StartIn, Fresh.Directory);
+      LaunchFolder := StartIn;
+      if Fresh.Optimization <> '' then LaunchOptions := ['-O', Fresh.Optimization];
+      LaunchArguments := SplitArguments(Fresh.Arguments);
+    end;
+  end;
+  if AStepping then DebugStep() else Debug();
+end;
+
+{** Runs the project of the document in front, or that document when it is a standalone file. *}
+function RunContext();
+  var Found: auto := nil;
+  if HasDoc() then begin
+    if Current().Path <> '' then Found := ProjectOf(Current().Path);
+  end else Found := CurrentProject();
+  if Present(Found) then RunProject(Found) else RunActive();
+end;
+
+function BuildProject(AProject: auto);
+  if not Present(AProject) or IsProgramRunning() then exit;
+  if AProject.Kind = 'package' then begin
+    Say(T('tvide.status.packageNoExe', 'A package cannot be built into an executable.'));
+    exit;
+  end;
+  if not SaveProjectFiles(AProject) then exit;
+  StartProgram('--build=' + AProject.Path, AProject.Folder(), AProject.Path, []);
+end;
+
+{** Builds a standalone executable of the project in front, or of the standalone file in front. *}
+function BuildExecutable();
+  if IsProgramRunning() then exit;
+  if not HasDoc() then begin
+    BuildProject(CurrentProject());
+    exit;
+  end;
+  var Doc := Current();
+  if Doc.Path <> '' then
+    if Present(ProjectOf(Doc.Path)) then begin
+      BuildProject(ProjectOf(Doc.Path));
+      exit;
+    end;
+  if (Doc.Modified or (Doc.Path = '')) and not SaveDocument(Doc, False) then exit;
+  var Target: String := Doc.Path;
+  var Folder := Core.IO.DirName(Target);
+  if Doc.IsWindow() then begin
+    // A window needs a windowed program, which a project file says.
+    var Name := Core.IO.ChangeExt(Core.IO.FileName(Target), '');
+    var File := Core.IO.Join(Folder, Name + ProjectExt);
+    if not Core.IO.Exists(File) then
+      if not WriteFile(File, ProjectText(Name, 'gui', Name + '.tpz')) then exit;
+    Target := File;
+  end;
+  StartProgram('--build=' + Target, Folder, Target, []);
+end;
+
+{** A new module in AFolder; a component unit has a designable component to start from. *}
+function NewUnit(AFolder: String, AComponent: Boolean);
+  if AFolder = '' then exit;
+  var Suggested := 'Unit1.tpz';
+  if AComponent then Suggested := 'MyControls.tpz';
+  var Chosen := AskFile(T('tvide.cmd.newUnit', 'New unit'), Suggested, '', AFolder);
+  if Chosen = '' then exit;
+  var Name := Core.IO.ChangeExt(Core.IO.FileName(Chosen), '');
+  if not IsIdentifier(Name) then begin
+    Say(T('tvide.status.badName', 'Use letters, digits and "_" for the name, starting with a letter.'));
+    exit;
+  end;
+  var Path := Core.IO.Join(Core.IO.DirName(Chosen), Name + '.tpz');
+  if Core.IO.Exists(Path) then begin
+    OpenPath(Path);
+    exit;
+  end;
+  var Source := 'module ' + Name + ';' + NL + NL;
+  if AComponent then Source := ComponentUnit(Name, Name + 'Box');
+  if not WriteFile(Path, Source) then exit;
+  OpenPath(Path);
+  RefreshProjects();
+end;
+
+{** An action of the package editor. *}
+function PackageAction((AFolder, AAction): String, AUnit: String);
+  var Manifest := Core.IO.Join(AFolder, 'package.tpk');
+  if AAction = 'newUnit' then NewUnit(AFolder, False)
+  else if AAction = 'newComponent' then NewUnit(AFolder, True)
+  else if AAction = 'addUnit' then begin
+    var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': T('tvide.package.addUnit', 'Add unit'),
+      'Filter': T('tvide.filter.source', 'Topaz source|*.tpz|All files|*.*')]);
+    if Picked['Accepted'] then begin
+      var From: String := Picked['Path'];
+      var Target := Core.IO.Join(AFolder, Core.IO.FileName(From));
+      if not Core.IO.Exists(Target) then Core.IO.CopyFile(From, Target);
+    end;
+  end else if AAction = 'removeUnit' then begin
+    if AUnit = '' then exit;
+    var Answer := Core.Dialogs.&Task(#['Owner': W, 'Title': 'Topaz Visual IDE',
+      'Text': T('tvide.dialog.deleteUnit', 'Delete the file of the unit from disk? ') + Core.IO.FileName(AUnit),
+      'Buttons': [T('tvide.button.remove', 'Remove'), T('tvide.button.cancel', 'Cancel')], 'DefaultButton': 1, 'CancelButton': 1]);
+    if Answer['Button'] <> 0 then exit;
+    var I := Docs.Size() - 1;
+    while I >= 0 do begin
+      if Docs[I].Path = AUnit then begin
+        Docs[I].Modified := False;
+        CloseDocument(I);
+      end;
+      I -= 1;
+    end;
+    Core.IO.Remove(AUnit);
+  end else if AAction = 'compile' then CompilePackage(AFolder)
+  else if AAction = 'install' then InstallRequested(Manifest)
+  else if AAction = 'export' then begin
+    var Name := DeclaredPackage(Manifest);
+    var Archive := AskFile(T('tvide.package.export', 'Export .zip'), Name + '.zip', '', Core.IO.DirName(AFolder));
+    if Archive = '' then exit;
+    if Core.IO.Zip(AFolder, Archive, Name + '/') then Say(T('tvide.status.saved', 'Saved ') + Archive)
+    else Say(T('tvide.status.saveFailed', 'Could not save ') + Archive);
+  end;
+  RefreshProjects();
+end;

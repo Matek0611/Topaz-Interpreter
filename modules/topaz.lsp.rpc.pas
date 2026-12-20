@@ -12,7 +12,7 @@ unit Topaz.LSP.Rpc;
 interface
 
 uses
-  Classes, SysUtils, fpjson, jsonparser, Topaz.LSP.Protocol, Topaz.ErrorMessages;
+  Classes, SysUtils, fpjson, jsonparser, Topaz.LSP.Protocol, Topaz.ErrorMessages, Topaz.NativesAPI;
 
 type
 
@@ -260,7 +260,7 @@ procedure TTopazLSPRpcConnection.Send(AEnvelope: TJSONObject);
 begin
   RequireOpen;
   try
-    FTransport.SendMessage(UTF8Decode(AEnvelope.AsJSON));
+    FTransport.SendMessage(TopazUTF8Decode(AEnvelope.AsJSON));
   except
     on E: ETopazLSPProtocolError do begin
       Close(UnicodeString(E.Message));
@@ -352,7 +352,7 @@ begin
   Data := nil;
   try
     try
-      Data := GetJSON(UTF8Encode(AMessage));
+      Data := TopazGetJSON(UTF8Encode(AMessage));
     except
       on E: EJSONParser do begin
         if Assigned(FHandler) then begin

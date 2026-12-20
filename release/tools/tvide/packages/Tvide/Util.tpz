@@ -1,0 +1,89 @@
+module Util;
+
+{** Small text and file helpers. *}
+
+use Core.Text(Lower, Copy, Find, Length, Trim, FromCharCode);
+use Core.IO;
+use AppKit.I18n(Replace);
+use Tvide.Env(NL, CR);
+
+{** AText without the colour codes that a terminal would have understood. *}
+function StripAnsi(AText: String): String;
+  var Escape := FromCharCode(27);
+  if Find(AText, Escape, 0) < 0 then exit AText;
+  Result := '';
+  var I := 0;
+  var Size := Length(AText);
+  while I < Size do begin
+    var Letter := Copy(AText, I, 1);
+    if (Letter = Escape) and (I + 1 < Size) and (Copy(AText, I + 1, 1) = '[') then begin
+      I += 2;
+      while (I < Size) and (Find('0123456789;?', Copy(AText, I, 1), 0) >= 0) do I += 1;
+      I += 1;
+    end else begin
+      Result := Result + Letter;
+      I += 1;
+    end;
+  end;
+end;
+
+function SplitText(AText: String, ASeparator: String): array of String;
+  Result := [];
+  var Rest := AText;
+  while True do begin
+    var Cut := Find(Rest, ASeparator, 0);
+    if Cut < 0 then begin
+      Result.Add(Rest);
+      break;
+    end;
+    Result.Add(Copy(Rest, 0, Cut));
+    Rest := Copy(Rest, Cut + Length(ASeparator), Length(Rest));
+  end;
+end;
+
+function ReplaceText(AText: String, AOld: String, ANew: String): String;
+  Result := Replace(AText, AOld, ANew);
+end;
+
+{** Escapes a value so that it fits one '|' separated field of a window file line. *}
+function Pack(AText: String): String;
+  Result := ReplaceText(ReplaceText(ReplaceText(ReplaceText(AText, '%', '%25'), '|', '%7C'), NL, '%0A'), CR, '%0D');
+end;
+
+function Unpack(AText: String): String;
+  Result := ReplaceText(ReplaceText(ReplaceText(ReplaceText(AText, '%0D', CR), '%0A', NL), '%7C', '|'), '%25', '%');
+end;
+
+function EndsWithText(AText: String, AEnd: String): Boolean;
+  Result := (Length(AText) >= Length(AEnd)) and (Lower(Copy(AText, Length(AText) - Length(AEnd), Length(AEnd))) = Lower(AEnd));
+end;
+
+{** The word following AKeyword at the start of a line, such as the name in "module X;". *}
+function DeclaredName(ASource: String, AKeyword: String): String;
+  Result := '';
+  for var Line in SplitText(ReplaceText(ASource, CR, ''), NL) do begin
+    var Text := Trim(Line);
+    if (Result = '') and (Find(Text, AKeyword + ' ', 0) = 0) then begin
+      var Rest := Copy(Text, Length(AKeyword) + 1, Length(Text));
+      var Cut := Find(Rest, ';', 0);
+      if Cut >= 0 then Result := Trim(Copy(Rest, 0, Cut));
+    end;
+  end;
+end;
+
+function CopyFolder(AFrom: String, ATo: String);
+  Core.IO.CreateDir(ATo);
+  for var Entry1 in Core.IO.ListFiles(AFrom) do
+    Core.IO.CopyFile(Core.IO.Join(AFrom, Core.IO.FileName(Entry1)), Core.IO.Join(ATo, Core.IO.FileName(Entry1)));
+  for var Folder in Core.IO.ListDirs(AFrom) do
+    CopyFolder(Core.IO.Join(AFrom, Core.IO.FileName(Folder)), Core.IO.Join(ATo, Core.IO.FileName(Folder)));
+end;
+
+{** Whether AValue holds something. A component cannot be compared with nil, which therefore means there is one. *}
+function Present(AValue: auto): Boolean;
+  try
+    Result := AValue <> nil;
+  except of ERuntimeException:
+    Result := True;
+  end;
+end;

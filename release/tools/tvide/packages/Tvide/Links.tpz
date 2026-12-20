@@ -1,0 +1,159 @@
+module Links;
+
+{** Follows a name from the code to the source file it comes from: "use" lines, imported names and
+    members of imported modules. Built-in packages have no source, so nothing opens for them. *}
+
+use Core.Text(Lower, Copy, Find, Trim, Length, SplitLines);
+use Core.IO;
+use Tvide.Env(PackagesDir, ComponentsDir);
+
+function IsWordPart(AChar: String): Boolean;
+  Result := (AChar <> '') and (Find('abcdefghijklmnopqrstuvwxyz0123456789_', Lower(AChar), 0) >= 0);
+end;
+
+function WordOn(ALine: String, ACol: Integer): String;
+  var From := ACol;
+  if From > Length(ALine) then From := Length(ALine);
+  while (From > 0) and IsWordPart(Copy(ALine, From - 1, 1)) do From -= 1;
+  var Upto := ACol;
+  while (Upto < Length(ALine)) and IsWordPart(Copy(ALine, Upto, 1)) do Upto += 1;
+  Result := Copy(ALine, From, Upto - From);
+end;
+
+function IsUseLine(ALine: String): Boolean;
+  Result := Copy(Lower(Trim(ALine)), 0, 4) = 'use ';
+end;
+
+// What a "use" line names: the module path, and the names taken from it.
+function UseTarget(ALine: String): String;
+  var Rest := Trim(Copy(Trim(ALine), 4, Length(ALine)));
+  for var Keyword in ['module ', 'package '] do
+    if Lower(Copy(Rest, 0, Length(Keyword))) = Keyword then Rest := Trim(Copy(Rest, Length(Keyword), Length(Rest)));
+  for var Stop in ['(', ';', ' '] do begin
+    var Cut := Find(Rest, Stop, 0);
+    if Cut >= 0 then Rest := Copy(Rest, 0, Cut);
+  end;
+  Result := Trim(Rest);
+end;
+
+function UseNames(ALine: String): String;
+  var Open := Find(ALine, '(', 0);
+  if Open < 0 then exit '*';
+  var Rest := Copy(ALine, Open + 1, Length(ALine));
+  var Close := Find(Rest, ')', 0);
+  if Close >= 0 then Rest := Copy(Rest, 0, Close);
+  Result := Rest;
+end;
+
+function Imports((ALine, AName): String): Boolean;
+  var Names := UseNames(ALine);
+  if Find(Names, '*', 0) >= 0 then exit True;
+  var Spaced := ' ' + Lower(Names) + ' ';
+  var At := Find(Spaced, Lower(AName), 0);
+  while At >= 0 do begin
+    if not IsWordPart(Copy(Spaced, At - 1, 1)) and not IsWordPart(Copy(Spaced, At + Length(AName), 1)) then exit True;
+    At := Find(Spaced, Lower(AName), At + 1);
+  end;
+  Result := False;
+end;
+
+function FirstExisting(APaths: array of String): String;
+  Result := '';
+  for var Path in APaths do
+    if Core.IO.Exists(Path) then exit Path;
+end;
+
+// The source of "Name" or "Package.Name" as seen from a folder; empty for a built-in one.
+function ModuleFile((ATarget, AFolder): String): String;
+  Result := '';
+  if ATarget = '' then exit;
+  var Dot := Find(ATarget, '.', 0);
+  if (Dot < 0) and (AFolder <> '') then begin
+    var Local := Core.IO.Join(AFolder, ATarget + '.tpz');
+    if Core.IO.Exists(Local) then exit Local;
+  end;
+  var Owner := ATarget;
+  var Leaf := 'package.tpk';
+  if Dot >= 0 then begin
+    Owner := Copy(ATarget, 0, Dot);
+    Leaf := Copy(ATarget, Dot + 1, Length(ATarget)) + '.tpz';
+  end;
+  var Roots: array of String := [];
+  var Folder := AFolder;
+  while Folder <> '' do begin
+    Roots.Add(Core.IO.Join(Folder, 'packages'));
+    Roots.Add(Folder);
+    var Above := Core.IO.DirName(Folder);
+    if Above = Folder then break;
+    Folder := Above;
+  end;
+  Roots.Add(PackagesDir);
+  Roots.Add(ComponentsDir);
+  for var Root in Roots do begin
+    var Found := FirstExisting([Core.IO.Join(Core.IO.Join(Root, Lower(Owner)), Leaf),
+      Core.IO.Join(Core.IO.Join(Root, Owner), Leaf)]);
+    if Found <> '' then exit Found;
+  end;
+end;
+
+// The line declaring a name, or -1. Members are methods and properties.
+function DeclarationLine((APath, AName): String, AMember: Boolean): Integer;
+  Result := -1;
+  var Name := Lower(AName);
+  var Lines := SplitLines(Core.IO.ReadText(APath));
+  var Heads: array of String := ['function ', 'generator ', 'var ', 'const '];
+  if AMember then Heads := ['method ', 'property ', 'class method ', 'generator '];
+  for var I := 0..Lines.Size() - 1 do begin
+    var Text := Lower(Trim(Lines[I]));
+    for var Modifier in ['public ', 'private ', 'protected ', 'static ', 'override ', 'virtual '] do
+      if Copy(Text, 0, Length(Modifier)) = Modifier then Text := Copy(Text, Length(Modifier), Length(Text));
+    for var Head in Heads do
+      if (Copy(Text, 0, Length(Head) + Length(Name)) = Head + Name) and
+        not IsWordPart(Copy(Text, Length(Head) + Length(Name), 1)) then exit I;
+    if not AMember and (Copy(Text, 0, Length(Name)) = Name) then begin
+      var After := Trim(Copy(Text, Length(Name), Length(Text)));
+      if (Copy(After, 0, 1) = '=') or (Copy(After, 0, 1) = '<') then exit I;
+    end;
+  end;
+end;
+
+{** Where the name at a position leads: [file, line], ["", name] for a built-in module, or [] when
+    the link is not ours and the editor's own "go to declaration" should handle it. *}
+function LinkTarget((AText, APath): String, (ALine, ACol, ADeclLine): Integer): array of auto;
+  Result := [];
+  var Lines := SplitLines(AText);
+  if (ALine < 0) or (ALine >= Lines.Size()) then exit;
+  var Line := Lines[ALine];
+  var Word := WordOn(Line, ACol);
+  if Word = '' then exit;
+  var Folder := '';
+  if APath <> '' then Folder := Core.IO.DirName(APath);
+  if IsUseLine(Line) then begin
+    var Target := UseTarget(Line);
+    var Source := ModuleFile(Target, Folder);
+    var Open := Find(Line, '(', 0);
+    if (Open >= 0) and (ACol > Open) and (Source <> '') then begin
+      var At := DeclarationLine(Source, Word, False);
+      if At < 0 then At := 0;
+      exit [Source, At];
+    end;
+    if (Lower(Word) = 'use') or (Lower(Word) = 'module') or (Lower(Word) = 'package') then exit;
+    if Source = '' then exit ['', Target];
+    exit [Source, 0];
+  end;
+  if (ADeclLine >= 0) and (ADeclLine < Lines.Size()) then
+    if not IsUseLine(Lines[ADeclLine]) then exit;
+  var From := ACol;
+  if From > Length(Line) then From := Length(Line);
+  while (From > 0) and IsWordPart(Copy(Line, From - 1, 1)) do From -= 1;
+  var Member := (From > 0) and (Copy(Line, From - 1, 1) = '.');
+  for var Used in Lines do
+    if IsUseLine(Used) then
+      if Member or Imports(Used, Word) then begin
+        var Source := ModuleFile(UseTarget(Used), Folder);
+        if Source <> '' then begin
+          var At := DeclarationLine(Source, Word, Member);
+          if At >= 0 then exit [Source, At];
+        end;
+      end;
+end;

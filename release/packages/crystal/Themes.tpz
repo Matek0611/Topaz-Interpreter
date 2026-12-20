@@ -1,6 +1,25 @@
 module Themes;
 
-use Core.GUI(Color);
+use Core.GUI(Color, Canvas);
+use Core.OS;
+use Core.Diagnostics(*);
+use Core.Text(Copy, Find, Length, Upper, Trim, FromCharCode);
+
+{** The outline of a floating window. macOS draws its own around a window with a shadow, so none is painted there. *}
+function PopupOutline(ACanvas: Canvas, (AX, AY, AWidth, AHeight): Double, AColor: Color, ARadius: Double);
+  if Core.OS.OsName() <> 'macos' then ACanvas.StrokeRect(AX, AY, AWidth, AHeight, AColor, 1, ARadius);
+end;
+
+{** The lower edge of a rounded box, drawn a row at a time so that its corner arcs fade out as they rise. *}
+function BottomEdge(ACanvas: Canvas, (AX, AY, AWidth, AHeight): Double, AColor: Color, ARadius: Integer);
+  var Full := Integer(AColor and $FF);
+  for var Row := 0..ARadius - 1 do begin
+    ACanvas.Save();
+    ACanvas.ClipRect(AX - 1, AY + AHeight - 0.5 - Row, AWidth + 2, 1);
+    ACanvas.StrokeRect(AX, AY, AWidth, AHeight, (AColor and $FFFFFF00) or (Full * (ARadius - Row) div ARadius), 1, ARadius);
+    ACanvas.Restore();
+  end;
+end;
 
 function Channel(AValue: LongInteger, AShift: Integer): LongInteger;
   Result := AValue;
@@ -90,6 +109,12 @@ type of
 
   RibbonTheme = component(Theme)
     private var Kind: String;
+    // 'light' or 'dark' for the fixed themes; empty for one that follows the application.
+    public var ThemeName: String;
+    // Set on a control's own copy of a theme: the theme it follows and the colours it replaces.
+    public var Base: array of auto;
+    public var OwnRoles: array of String;
+    public var OwnColors: array of LongInteger;
 
     public var Background: Color;
     public var Header: Color;
@@ -105,7 +130,16 @@ type of
 
     constructor();
       Self.Kind := 'Ribbon';
+      Self.Base := [];
+      Self.OwnRoles := [];
+      Self.OwnColors := [];
       Self.Reset();
+    end;
+
+    {** Popup highlight: a translucent accent, between the accent and grey. *}
+    public method TintPopup();
+      Self.PopupHover := (Self.Accent and $FFFFFF00) or $40;
+      Self.PopupPressed := (Self.Accent and $FFFFFF00) or $60;
     end;
 
     public method Reset();
@@ -120,10 +154,9 @@ type of
       Self.Border := $DCDCDCFF;
       Self.Separator := $D8D8D8FF;
       Self.Accent := $2F80D1FF;
-      Self.PopupBackground := $F0F0F0B0;
+      Self.TintPopup();
+      Self.PopupBackground := $F0F0F070;
       Self.PopupBorder := $A5A5A570;
-      Self.PopupHover := $E5E5E5C8;
-      Self.PopupPressed := $DCDCDCDC;
       Self.Surface := $FFFFFFFF;
       Self.SurfaceBorder := $C4C4C4FF;
       Self.ScrollTrack := $DADADA60;
@@ -145,6 +178,125 @@ type of
       Self.Rail := $EEEEF2FF;
     end;
 
+    {** The colour this copy replaces, or zero where it follows its base theme. *}
+    public method OwnColor(ARole: String): LongInteger;
+      Result := 0;
+      for var I := 0..Self.OwnRoles.Size() - 1 do
+        if Self.OwnRoles[I] = ARole then exit Self.OwnColors[I];
+    end;
+
+    public method SetOwnColor(ARole: String, AColor: LongInteger);
+      var I: Integer := Self.OwnRoles.Size() - 1;
+      while I >= 0 do begin
+        if Self.OwnRoles[I] = ARole then begin
+          Self.OwnRoles.Remove(I);
+          Self.OwnColors.Remove(I);
+        end;
+        I -= 1;
+      end;
+      if AColor <> 0 then begin
+        Self.OwnRoles.Add(ARole);
+        Self.OwnColors.Add(AColor);
+      end;
+      Self.Follow();
+    end;
+
+    {** Takes the base theme's colours again and puts the replaced ones back on top. *}
+    public method Follow();
+      if Self.Base.Size() = 0 then exit;
+      Self.CopyFrom(Self.Base[0]);
+      for var I := 0..Self.OwnRoles.Size() - 1 do Self.SetColorOf(Self.OwnRoles[I], Self.OwnColors[I]);
+    end;
+
+    public method CopyFrom(AOther: auto);
+      Self.Background := AOther.Background;
+      Self.Header := AOther.Header;
+      Self.Hover := AOther.Hover;
+      Self.Pressed := AOther.Pressed;
+      Self.Selected := AOther.Selected;
+      Self.Text := AOther.Text;
+      Self.DisabledText := AOther.DisabledText;
+      Self.SecondaryText := AOther.SecondaryText;
+      Self.Border := AOther.Border;
+      Self.Separator := AOther.Separator;
+      Self.Accent := AOther.Accent;
+      Self.PopupBackground := AOther.PopupBackground;
+      Self.PopupBorder := AOther.PopupBorder;
+      Self.PopupHover := AOther.PopupHover;
+      Self.PopupPressed := AOther.PopupPressed;
+      Self.Surface := AOther.Surface;
+      Self.SurfaceBorder := AOther.SurfaceBorder;
+      Self.ScrollTrack := AOther.ScrollTrack;
+      Self.ScrollThumb := AOther.ScrollThumb;
+      Self.Workspace := AOther.Workspace;
+      Self.CaptionActive := AOther.CaptionActive;
+      Self.CaptionActiveText := AOther.CaptionActiveText;
+      Self.CaptionInactive := AOther.CaptionInactive;
+      Self.CaptionInactiveText := AOther.CaptionInactiveText;
+      Self.TabActive := AOther.TabActive;
+      Self.TabInactive := AOther.TabInactive;
+      Self.TabHover := AOther.TabHover;
+      Self.TabText := AOther.TabText;
+      Self.TabActiveText := AOther.TabActiveText;
+      Self.Sash := AOther.Sash;
+      Self.SashHover := AOther.SashHover;
+      Self.DropHint := AOther.DropHint;
+      Self.DropGuide := AOther.DropGuide;
+      Self.Rail := AOther.Rail;
+    end;
+
+    public method ColorOf(AName: String): Color;
+      Result := 0;
+      if AName = 'Background' then exit Self.Background;
+      if AName = 'Header' then exit Self.Header;
+      if AName = 'Surface' then exit Self.Surface;
+      if AName = 'SurfaceBorder' then exit Self.SurfaceBorder;
+      if AName = 'Text' then exit Self.Text;
+      if AName = 'SecondaryText' then exit Self.SecondaryText;
+      if AName = 'DisabledText' then exit Self.DisabledText;
+      if AName = 'Accent' then exit Self.Accent;
+      if AName = 'Hover' then exit Self.Hover;
+      if AName = 'Pressed' then exit Self.Pressed;
+      if AName = 'Selected' then exit Self.Selected;
+      if AName = 'Border' then exit Self.Border;
+      if AName = 'Separator' then exit Self.Separator;
+      if AName = 'PopupBackground' then exit Self.PopupBackground;
+      if AName = 'PopupBorder' then exit Self.PopupBorder;
+      if AName = 'Workspace' then exit Self.Workspace;
+      if AName = 'ScrollTrack' then exit Self.ScrollTrack;
+      if AName = 'ScrollThumb' then exit Self.ScrollThumb;
+      if AName = 'TabActive' then exit Self.TabActive;
+      if AName = 'TabText' then exit Self.TabText;
+    end;
+
+    {** Changes one colour, and with the accent the colours derived from it. *}
+    public method SetColorOf(AName: String, AColor: Color);
+      if AName = 'Background' then Self.Background := AColor
+      else if AName = 'Header' then Self.Header := AColor
+      else if AName = 'Surface' then Self.Surface := AColor
+      else if AName = 'SurfaceBorder' then Self.SurfaceBorder := AColor
+      else if AName = 'Text' then Self.Text := AColor
+      else if AName = 'SecondaryText' then Self.SecondaryText := AColor
+      else if AName = 'DisabledText' then Self.DisabledText := AColor
+      else if AName = 'Accent' then Self.Accent := AColor
+      else if AName = 'Hover' then Self.Hover := AColor
+      else if AName = 'Pressed' then Self.Pressed := AColor
+      else if AName = 'Selected' then Self.Selected := AColor
+      else if AName = 'Border' then Self.Border := AColor
+      else if AName = 'Separator' then Self.Separator := AColor
+      else if AName = 'PopupBackground' then Self.PopupBackground := AColor
+      else if AName = 'PopupBorder' then Self.PopupBorder := AColor
+      else if AName = 'Workspace' then Self.Workspace := AColor
+      else if AName = 'ScrollTrack' then Self.ScrollTrack := AColor
+      else if AName = 'ScrollThumb' then Self.ScrollThumb := AColor
+      else if AName = 'TabActive' then Self.TabActive := AColor
+      else if AName = 'TabText' then Self.TabText := AColor;
+      if AName = 'Accent' then begin
+        Self.CaptionActive := AColor;
+        Self.TintPopup();
+      end;
+    end;
+
     public method Dark();
       Self.Background := $202020A0;
       Self.Header := $00000000;
@@ -157,10 +309,9 @@ type of
       Self.Border := $4A4A4AFF;
       Self.Separator := $444444FF;
       Self.Accent := $4CA0F0FF;
+      Self.TintPopup();
       Self.PopupBackground := $2B2B2BB0;
       Self.PopupBorder := $5A5A5A70;
-      Self.PopupHover := $3A3A3AC8;
-      Self.PopupPressed := $464646DC;
       Self.Surface := $2D2D2DFF;
       Self.SurfaceBorder := $5A5A5AFF;
       Self.ScrollTrack := $40404060;
@@ -186,9 +337,19 @@ type of
 end;
 
 var SharedStore: array of RibbonTheme := [];
+var AnimationStore: array of Boolean := [True];
 var ThemedControls: array of auto := [];
 var ThemedKeys: array of Integer := [];
 var ThemedNext: array of Integer := [0];
+
+{** Turns ribbon and popup menu animations on or off for the whole application. *}
+function SetUIAnimations(AEnabled: Boolean);
+  AnimationStore[0] := AEnabled;
+end;
+
+function UIAnimationsEnabled(): Boolean;
+  Result := AnimationStore[0];
+end;
 
 function SharedTheme(): RibbonTheme;
   if SharedStore.Size() = 0 then SharedStore.Add(RibbonTheme());
@@ -221,6 +382,113 @@ function ApplyTheme(AName: String, AAccent: LongInteger := 0);
   if AAccent <> 0 then begin
     Shared.Accent := AAccent;
     Shared.CaptionActive := AAccent;
+    Shared.TintPopup();
   end;
-  for var Handler in ThemedControls do Handler();
+  RunThemeHandlers();
+end;
+
+// One control that fails to repaint must not leave the ones after it, or the caller, in the old palette.
+function RunThemeHandlers();
+  var Waiting: array of auto := [];
+  for var Known in ThemedControls do Waiting.Add(Known);
+  for var Handler in Waiting do begin
+    try
+      Handler();
+    except of ERuntimeException:
+      PrintLine('A control could not follow the theme.');
+    end;
+  end;
+end;
+
+// The roles a theme manager and its editor offer.
+function ThemeRoles(): array of String;
+  Result := ['Accent', 'Background', 'Header', 'Surface', 'SurfaceBorder', 'Text', 'SecondaryText', 'DisabledText', 'Hover', 'Pressed', 'Selected', 'Border', 'Separator', 'PopupBackground', 'PopupBorder', 'Workspace', 'ScrollTrack', 'ScrollThumb', 'TabActive', 'TabText'];
+end;
+
+var FixedStore: array of RibbonTheme := [];
+
+function FixedTheme(AName: String): RibbonTheme;
+  for var Known in FixedStore do
+    if Known.ThemeName = AName then exit Known;
+  Result := RibbonTheme();
+  if AName = 'dark' then Result.Dark();
+  Result.ThemeName := AName;
+  FixedStore.Add(Result);
+end;
+
+{** The theme of a control's ThemeName: 'light', 'dark', or the application's for anything else. *}
+function NamedTheme(AName: String): RibbonTheme;
+  if (AName = 'light') or (AName = 'dark') then exit FixedTheme(AName);
+  Result := SharedTheme();
+end;
+
+function KeepFollowing(ATheme: RibbonTheme);
+  RegisterThemed(^function(); ATheme.Follow(); end);
+end;
+
+{** ATheme with one colour replaced for a single control; zero gives that colour back to the theme. *}
+function ThemeWithColor(ATheme: RibbonTheme, ARole: String, AColor: LongInteger): RibbonTheme;
+  Result := ATheme;
+  if ATheme.Base.Size() = 0 then begin
+    if AColor = 0 then exit;
+    Result := RibbonTheme();
+    Result.ThemeName := ATheme.ThemeName;
+    Result.Base := [ATheme];
+    KeepFollowing(Result);
+  end;
+  Result.SetOwnColor(ARole, AColor);
+end;
+
+function ThemeNameOf(ATheme: RibbonTheme): String;
+  Result := ATheme.ThemeName;
+  if Result = '' then Result := 'default';
+end;
+
+// The entries of a theme text, which end with a line break or ';'.
+function ThemeLines(AText: String): array of String;
+  Result := [];
+  var Line := '';
+  for var I := 0..Length(AText) - 1 do begin
+    var Ch := Copy(AText, I, 1);
+    if (Ch = ';') or (Ch = FromCharCode(10)) then begin
+      Result.Add(Line);
+      Line := '';
+    end
+    else
+      Line := Line + Ch;
+  end;
+  Result.Add(Line);
+end;
+
+function HexByte(AText: String): LongInteger;
+  var Digits := '0123456789ABCDEF';
+  Result := 0;
+  for var I := 0..Length(AText) - 1 do begin
+    var Value := Find(Digits, Upper(Copy(AText, I, 1)), 0);
+    if Value < 0 then Value := 0;
+    Result := Result * 16 + Value;
+  end;
+end;
+
+{** A theme written as text: "base=light" or "base=dark", then "Role=$RRGGBBAA" for every colour that
+    differs from the base. Entries end with a line break or ';'. *}
+function BuildTheme(AText: String): RibbonTheme;
+  Result := RibbonTheme();
+  var Lines := ThemeLines(AText);
+  for var Line in Lines do
+    if Trim(Line) = 'base=dark' then Result.Dark();
+  for var Line in Lines do begin
+    var At := Find(Line, '=', 0);
+    if At < 0 then continue;
+    var Name := Trim(Copy(Line, 0, At));
+    var Value := Trim(Copy(Line, At + 1, Length(Line) - At - 1));
+    if (Name <> 'base') and (Copy(Value, 0, 1) = '$') then
+      Result.SetColorOf(Name, Color(HexByte(Copy(Value, 1, Length(Value) - 1))));
+  end;
+end;
+
+{** Gives the application's theme the colours of AText; every control that follows it repaints. *}
+function ApplyThemeText(AText: String);
+  SharedTheme().CopyFrom(BuildTheme(AText));
+  RunThemeHandlers();
 end;

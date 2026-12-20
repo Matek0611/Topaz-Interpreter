@@ -1,0 +1,12 @@
+package Tvide;
+  version := '0.1.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'The modules of Topaz Visual IDE';
+  readme := '';
+  category := 'Tools';
+  keywords := 'ide', 'editor', 'designer';
+
+  contains := '.';
+end.

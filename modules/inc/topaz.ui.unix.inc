@@ -75,10 +75,10 @@ var
 
 function GtkWindowCanvas(AWindow: PTopazUIWindow): PGtkWidget; forward;
 
-{$i inc/topaz.ui.unix.canvas.inc}
-{$i inc/topaz.ui.unix.menus.inc}
-{$i inc/topaz.ui.unix.tray.inc}
-{$i inc/topaz.ui.unix.elements.inc}
+{$i topaz.ui.unix.canvas.inc}
+{$i topaz.ui.unix.menus.inc}
+{$i topaz.ui.unix.tray.inc}
+{$i topaz.ui.unix.elements.inc}
 
 function GtkWindowCanvas(AWindow: PTopazUIWindow): PGtkWidget;
 begin
@@ -1015,7 +1015,7 @@ begin
       '; }' + Solid + ', ' + Solid +
       ':backdrop { border: none; padding: 1px; box-shadow: none; background-color: ' +
       GtkCssColor(AWindow^.Border.Color) + '; }'
-  else
+  else if not AWindow^.Border.Visible then
     Css += Frame + ', ' + Frame + ':backdrop { border: none; }' +
       Solid + ', ' + Solid + ':backdrop { padding: 0; box-shadow: none; }';
   if Meta^.Style = nil then begin
@@ -1066,6 +1066,9 @@ begin
   if Meta^.Header = nil then begin
     if (gtk_widget_get_window(Meta^.Window) <> nil) or (AWindow^.Border.Style = wbsPlain) or
       not AWindow^.Titlebar.Visible then
+        exit;
+    if AWindow^.Titlebar.Color.IsTransparent and
+      (AWindow^.Titlebar.Buttons = [wtbMinimize, wtbZoom, wtbClose]) then
         exit;
     Meta^.Header := gtk_header_bar_new();
     gtk_widget_set_name(Meta^.Header, PAnsiChar(AnsiString('topazh' + IntToStr(Meta^.Serial))));
@@ -1669,6 +1672,70 @@ begin
     gtk_widget_set_opacity(PTopazGtkWindow(Base.Metadata)^.Window, AOpacity / 255);
 end;
 
+procedure TTopazUIWindow.BeginMove;
+var
+  Display, Seat, Pointing: Pointer;
+  X: cint = 0;
+  Y: cint = 0;
+begin
+  if not Base.Initialized then
+    exit;
+  Display := gdk_display_get_default();
+  if Display = nil then
+    exit;
+  Seat := gdk_display_get_default_seat(Display);
+  if Seat = nil then
+    exit;
+  Pointing := gdk_seat_get_pointer(Seat);
+  if Pointing = nil then
+    exit;
+  gdk_device_get_position(Pointing, nil, @X, @Y);
+  gtk_window_begin_move_drag(PTopazGtkWindow(Base.Metadata)^.Window, 1, X, Y, 0);
+end;
+
+procedure TTopazUIWindow.Minimize;
+begin
+  if Base.Initialized then
+    gtk_window_iconify(PTopazGtkWindow(Base.Metadata)^.Window);
+end;
+
+procedure TTopazUIWindow.ToggleZoom;
+var
+  Window: PGtkWidget;
+begin
+  if not Base.Initialized or not Resizeable then
+    exit;
+  Window := PTopazGtkWindow(Base.Metadata)^.Window;
+  if gtk_window_is_maximized(Window) <> 0 then
+    gtk_window_unmaximize(Window)
+  else
+    gtk_window_maximize(Window);
+end;
+
+procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
+begin
+  TitlebarSpan := AHeight;
+end;
+
+procedure TTopazUIWindow.SetTitlebarCaption(AShow: Boolean; ARight: Integer);
+begin
+end;
+
+function TTopazUIWindow.TitlebarMetrics(ACompact: Boolean): UnicodeString;
+begin
+  Result := '';
+end;
+
+function TTopazUIWindow.IsZoomed: Boolean;
+begin
+  Result := Base.Initialized and (gtk_window_is_maximized(PTopazGtkWindow(Base.Metadata)^.Window) <> 0);
+end;
+
+function TTopazUIWindow.IsActive: Boolean;
+begin
+  Result := Base.Initialized and (gtk_window_is_active(PTopazGtkWindow(Base.Metadata)^.Window) <> 0);
+end;
+
 procedure TTopazUIWindow.Hide;
 var
   WasPopup: Boolean;
@@ -1874,7 +1941,8 @@ var
   Snapshot: array of PTopazUIWindow;
   Progress: Double;
 begin
-  CheckSynchronize;
+  if GetCurrentThreadID = MainThreadID then
+    CheckSynchronize;
   GtkTrackActivation(AApplication);
   if Assigned(AApplication^.Animations) then
     AApplication^.Animations.Update;
@@ -1951,7 +2019,7 @@ begin
   Result := '';
   P := gtk_clipboard_wait_for_text(gtk_clipboard_get(gdk_atom_intern_static_string('CLIPBOARD')));
   if P <> nil then begin
-    Result := UTF8Decode(StrPas(P));
+    Result := TopazUTF8Decode(StrPas(P));
     g_free(P);
   end;
 end;

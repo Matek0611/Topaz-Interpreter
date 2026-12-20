@@ -1,0 +1,44 @@
+module Icons;
+
+{** Which picture stands for a name. A file "icons/<name>.svg" of the user wins over the built-in one.
+    A component of an installed package brings its own, as in Lazarus and Delphi: a function
+    "<Component>Icon" returning SVG, or "icons/<Component>.svg" or "<Component>.svg" in the package. *}
+
+use Core.GUI(Graphic);
+use Core.IO;
+use Core.Text(Copy, Find);
+use Tvide.Env(AppDir, ComponentsDir);
+use Tvide.Glyphs(Glyphs);
+use Tvide.ComponentLibrary(PackageKinds, PackageModules, PackageIcons);
+
+function UserPath(AName: String): String;
+  Result := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), AName + '.svg');
+end;
+
+function FromFile(APath: String): Graphic;
+  Result := Glyphs.Make(APath, Core.IO.ReadText(APath));
+end;
+
+function HasCommandIcon(AName: String): Boolean;
+  Result := (AName <> '') and (Glyphs.Has(AName) or Core.IO.Exists(UserPath(AName)));
+end;
+
+function CommandIcon(AName: String, ASize: Integer): Graphic;
+  if Core.IO.Exists(UserPath(AName)) then exit FromFile(UserPath(AName));
+  Result := Glyphs.ItemSized(AName, ASize);
+end;
+
+function ComponentIcon(AKind: String, ASize: Integer): Graphic;
+  if Core.IO.Exists(UserPath(AKind)) then exit FromFile(UserPath(AKind));
+  for var I := 0..PackageKinds.Size() - 1 do
+    if PackageKinds[I] = AKind then begin
+      if I < PackageIcons.Size() then
+        if PackageIcons[I] <> '' then exit Glyphs.Make('package:' + AKind, PackageIcons[I]);
+      var Name := PackageModules[I];
+      var Folder := Core.IO.Join(ComponentsDir, Copy(Name, 0, Find(Name, '.', 0)));
+      for var Path in [Core.IO.Join(Core.IO.Join(Folder, 'icons'), AKind + '.svg'), Core.IO.Join(Folder, AKind + '.svg')] do
+        if Core.IO.Exists(Path) then exit FromFile(Path);
+    end;
+  if Glyphs.Has(AKind) then exit Glyphs.ItemSized(AKind, ASize);
+  Result := Glyphs.ItemSized('Component', ASize);
+end;

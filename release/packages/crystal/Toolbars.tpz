@@ -2,10 +2,10 @@ module Toolbars;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
-use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, AttrValue, AttrHas, EscapeField);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, EscapeField, FontSettings, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
-use Crystal.Hints(CrystalContextMenu);
+use Crystal.Hints(CrystalContextMenu, RichHint);
 use Crystal.Resources(LoadGraphicRef, IsResourceRef);
 
 function ToolPart(ALine: String, AIndex: Integer): String;
@@ -52,17 +52,22 @@ type of
     public var Bound: array of auto;
     public var X, W: Double;
     public var Overflowed: Boolean;
+    public var HasControl: Boolean;
+    public var Control: auto;
+    public var KidX, KidY: Double;
 
     constructor New(AKind: String, ACaption: String);
       Self.Kind := AKind;
       Self.Caption := ACaption;
       Self.Enabled := True;
       Self.Visible := True;
+      Self.KidX := -1;
     end;
   end;
 
-  CrystalToolBar = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalToolBar = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     public var OnItemClick: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -80,6 +85,16 @@ type of
     private var FHasOverflow: Boolean;
     private var FLast: ToolBarItem;
     private var FMenu: CrystalContextMenu;
+    private var FKids: array of auto;
+    private var FKidItems: array of ToolBarItem;
+    private var FSubMenus: array of CrystalContextMenu;
+    private var FTip: array of RichHint;
+    private var FTipIndex: Integer;
+    private var FTipSince: Integer;
+    private var FHintsOff: Boolean;
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Hide hints', 'pl': 'Bez podpowiedzi'],
+      Description := #['default': 'en', 'en': 'No hints over the toolbar items.', 'pl': 'Bez podpowiedzi nad elementami paska.'])
+    property HintsOff: Boolean get Self.FHintsOff set begin Self.FHintsOff := value; Self.Invalidate(); end;
     private var FPictures: array of Graphic;
     private var FPicturePaths: array of String;
     private var FTheme: RibbonTheme;
@@ -102,9 +117,15 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FFillColor, FTextColor, FIconColor, FHoverColor, FPressedColor, FCheckedColor, FLineColor, FStripeColor: Color;
+    private var FRounding, FItemGap, FEdgePadding, FItemPadding, FTextSize: Double;
+    private var FUppercase, FHideSeparators: Boolean;
+    private var FContentAlign: String;
+    private var FHintDelay: Integer;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -114,9 +135,17 @@ type of
       Self.FLabels := 'right';
       Self.FBorder := True;
       Self.FIconSize := 18;
+      Self.FRounding := 4;
+      Self.FItemGap := 2;
+      Self.FEdgePadding := 8;
+      Self.FItemPadding := 10;
+      Self.FTextSize := 12;
+      Self.FContentAlign := 'start';
+      Self.FHintDelay := 500;
       Self.FHover := -1;
       Self.FPressed := -1;
       Self.FFocus := -1;
+      Self.FTipIndex := -1;
       Self.FWidth := 480;
       Self.FFont.Size := 12;
       Self.FBold.Size := 12;
@@ -124,6 +153,7 @@ type of
       Self.Root.Update(#['Width': 480, 'Height': 48, 'FlexShrink': 0, 'CustomPaint': True, 'Focusable': True]);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
       Self.SetDesignRules('top', False, True, False);
       Self.Structure := 'New | button | OnNew | icon=add' + FromCharCode(10) + 'Open | button | OnOpen | icon=open' + FromCharCode(10) +
@@ -133,6 +163,95 @@ type of
     end;
 
     property Items: array of ToolBarItem get Self.FItems;
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Glyph color', 'pl': 'Kolor symboli'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the built-in glyphs.', 'pl': 'Kolor wbudowanych symboli.'])
+    property IconColor: Color get Self.FIconColor set begin Self.FIconColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hover color', 'pl': 'Kolor po najechaniu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property HoverColor: Color get Self.FHoverColor set begin Self.FHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Pressed color', 'pl': 'Kolor po naciśnięciu'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property PressedColor: Color get Self.FPressedColor set begin Self.FPressedColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Checked color', 'pl': 'Kolor włączonego'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Back of a switched-on button.', 'pl': 'Tło włączonego przycisku.'])
+    property CheckedColor: Color get Self.FCheckedColor set begin Self.FCheckedColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Line color', 'pl': 'Kolor linii'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the border and separators.', 'pl': 'Kolor krawędzi i separatorów.'])
+    property LineColor: Color get Self.FLineColor set begin Self.FLineColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Top stripe color', 'pl': 'Kolor paska górnego'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no stripe.', 'pl': 'Przezroczysty oznacza brak paska.'])
+    property StripeColor: Color get Self.FStripeColor set begin Self.FStripeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Button rounding', 'pl': 'Zaokrąglenie przycisków'], Order := 78,
+      Description := #['default': 'en', 'en': 'Radius of button corners.', 'pl': 'Promień rogów przycisków.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item gap', 'pl': 'Odstęp elementów'], Order := 79,
+      Description := #['default': 'en', 'en': 'Space between items.', 'pl': 'Odstęp między elementami.'])
+    property ItemGap: Double get Self.FItemGap set begin Self.FItemGap := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Edge padding', 'pl': 'Margines krawędzi'], Order := 80,
+      Description := #['default': 'en', 'en': 'Space before the first item.', 'pl': 'Odstęp przed pierwszym elementem.'])
+    property EdgePadding: Double get Self.FEdgePadding set begin Self.FEdgePadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item padding', 'pl': 'Margines przycisku'], Order := 81,
+      Description := #['default': 'en', 'en': 'Space inside a button.', 'pl': 'Odstęp wewnątrz przycisku.'])
+    property ItemPadding: Double get Self.FItemPadding set begin Self.FItemPadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text size', 'pl': 'Rozmiar tekstu'], Order := 82,
+      Description := #['default': 'en', 'en': 'Size of the captions.', 'pl': 'Rozmiar napisów.'])
+    property TextSize: Double get Self.FTextSize set begin Self.FTextSize := value; Self.FFont.Size := value; Self.FBold.Size := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase', 'pl': 'Wielkie litery'], Order := 83,
+      Description := #['default': 'en', 'en': 'Captions in capital letters.', 'pl': 'Napisy wielkimi literami.'])
+    property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item alignment', 'pl': 'Wyrównanie elementów'], Order := 84,
+      Editor := 'list', Options := 'start|center|end',
+      Description := #['default': 'en', 'en': 'Where the left group stands.', 'pl': 'Położenie lewej grupy.'])
+    property ContentAlign: String get Self.FContentAlign set begin Self.FContentAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide separators', 'pl': 'Ukryj separatory'], Order := 85,
+      Description := #['default': 'en', 'en': 'Separators keep their room but are not drawn.', 'pl': 'Separatory zajmują miejsce, ale nie są rysowane.'])
+    property HideSeparators: Boolean get Self.FHideSeparators set begin Self.FHideSeparators := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Hint delay (ms)', 'pl': 'Opóźnienie podpowiedzi (ms)'], Order := 86,
+      Description := #['default': 'en', 'en': 'Rest time before a hint appears.', 'pl': 'Czas spoczynku przed pokazaniem podpowiedzi.'])
+    property HintDelay: Integer get Self.FHintDelay set begin Self.FHintDelay := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Label position', 'pl': 'Położenie etykiet'], Editor := 'list',
@@ -140,7 +259,7 @@ type of
       Description := #['default': 'en', 'en': 'Where item captions are drawn: right of the icon, below it, or hidden.', 'pl': 'Gdzie rysowane są podpisy: obok ikony, pod nią lub ukryte.'])
     property LabelPosition: String get Self.FLabels set begin Self.FLabels := value; Self.FixHeight(); Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Compact', 'pl': 'Kompaktowy'], Order := 2,
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Compact', 'pl': 'Tryb kompaktowy'], Order := 2,
       Description := #['default': 'en', 'en': 'Uses a denser bar and smaller buttons.', 'pl': 'Używa niższego paska i mniejszych przycisków.'])
     property Dense: Boolean get Self.FDense set begin Self.FDense := value; Self.FixHeight(); Self.Invalidate(); end;
 
@@ -152,26 +271,11 @@ type of
       Description := #['default': 'en', 'en': 'Draws a thin line along the bottom edge.', 'pl': 'Rysuje cienką linię wzdłuż dolnej krawędzi.'])
     property ShowBorder: Boolean get Self.FBorder set begin Self.FBorder := value; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Dock', 'pl': 'Dokowanie'], Editor := 'list',
-      Options := 'none|top|bottom', Order := 5,
-      Description := #['default': 'en', 'en': 'Keeps the toolbar attached to the top or bottom edge of the form.', 'pl': 'Utrzymuje pasek przy górnej lub dolnej krawędzi formularza.'])
-    property Dock: String get Self.DockName() set Self.SetDock(value);
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Items', 'pl': 'Elementy'], Editor := 'multiline', Order := 6,
       Description := #['default': 'en', 'en': 'One item per line: Caption | kind | handler | attributes. Kinds: button, toggle, dropdown, separator, label. Double-click the toolbar in the designer for the visual editor.',
         'pl': 'Jeden element w wierszu: Nazwa | rodzaj | procedura | atrybuty. Rodzaje: button, toggle, dropdown, separator, label. Kliknij dwukrotnie pasek w projektancie, aby otworzyć edytor wizualny.'])
     property Structure: String get Self.FStructure set Self.SetStructure(value);
-
-    private method DockName(): String;
-      Result := Self.RuleDock();
-      if Result = '' then Result := 'none';
-    end;
-
-    private method SetDock(AValue: String);
-      var Name := AValue;
-      if AValue = 'none' then Name := '';
-      Self.SetDesignRules(Name, False, Name = '', False);
-    end;
 
     private method FixHeight();
       var Bar := 48.0;
@@ -219,7 +323,85 @@ type of
       Self.Invalidate();
     end;
 
+    // Embedded controls fill the "control" items in order; the others follow the left side.
+    property Controls: array of auto get Self.FKids;
+    property Layout: String get 'row';
+    property Padding: Double get 8;
+    property Gap: Double get 2;
+
+    {** Puts a system control, such as a Button or a TextBox, on the bar. *}
+    public method AddView(AView: auto);
+      Self.AddControl(BarView.New(AView));
+    end;
+
+    public method AddControl(AControl: auto);
+      AControl.Anchored := False;
+      AControl.Host.Update(#['Position': 'absolute', 'FlexGrow': 0]);
+      Self.Root.AddChild(AControl.Host);
+      var Slot := ToolBarItem.New('control', '');
+      Slot.Control := AControl;
+      Slot.HasControl := True;
+      Self.FKids.Add(AControl);
+      Self.FKidItems.Add(Slot);
+      Self.Invalidate();
+    end;
+
+    public method RemoveControl(AControl: auto);
+      var I := 0;
+      while I < Self.FKids.Size() do begin
+        if Self.FKids[I] = AControl then begin
+          Self.Root.RemoveChild(AControl.Host);
+          AControl.Host.Update(#['Position': 'relative', 'Left': 0, 'Top': 0]);
+          Self.FKids.Remove(I);
+          Self.FKidItems.Remove(I);
+          break;
+        end;
+        I += 1;
+      end;
+      Self.Invalidate();
+    end;
+
+    private method Arranged(): array of ToolBarItem;
+      Result := [];
+      var Used := 0;
+      for var Item in Self.FItems do begin
+        if Item.Kind <> 'control' then Result.Add(Item)
+        else if Used < Self.FKidItems.Size() then begin
+          Self.FKidItems[Used].Far := Item.Far;
+          Result.Add(Self.FKidItems[Used]);
+          Used += 1;
+        end;
+      end;
+      while Used < Self.FKidItems.Size() do begin
+        Self.FKidItems[Used].Far := False;
+        Result.Add(Self.FKidItems[Used]);
+        Used += 1;
+      end;
+    end;
+
+    private method PlaceControl(AItem: ToolBarItem);
+      var Host := AItem.Control.Host;
+      var Tall := Double(Host.Retrieve('height'));
+      var Room := Self.FHeight - 8;
+      if (Tall <= 0) or (Tall > Room) then begin
+        Tall := Room;
+        Host.Update(#['Height': Tall]);
+      end;
+      var X := AItem.X;
+      if AItem.Overflowed then X := -10000;
+      var Y := (Self.FHeight - Tall) / 2;
+      if (X = AItem.KidX) and (Y = AItem.KidY) then exit;
+      AItem.KidX := X;
+      AItem.KidY := Y;
+      Host.Update(#['Position': 'absolute', 'Left': X, 'Top': Y]);
+    end;
+
     public method BindAction(AName: String, AAction: auto);
+      AAction.Observe(^function(); Self.RefreshAction(AName, AAction); end);
+      Self.RefreshAction(AName, AAction);
+    end;
+
+    private method RefreshAction(AName: String, AAction: auto);
       var I := 0;
       while I < Self.FItems.Size() do begin
         if Self.FItems[I].Action = AName then begin
@@ -282,7 +464,7 @@ type of
             var Handler := ToolPart(Line, 2);
             var ActionName := AttrValue(Attrs, 'action');
             if (Handler <> '') and (ActionName = '') then begin
-              Body := Body + Var1 + '.OnClick := ' + Handler + ';' + NL;
+              Body := Body + Var1 + '.OnClick := ^function(); ' + Handler + '(); end;' + NL;
               var Known := False;
               for var Stub in Stubs do
                 if Stub = Handler then Known := True;
@@ -416,20 +598,31 @@ type of
       var Dot := Find(AItem.Icon, '.', 0);
       if (Dot >= 0) or IsResourceRef(AItem.Icon) then begin
         var Slot := Self.Picture(AItem.Icon);
-        ACanvas.DrawImage(Self.FPictures[Slot], X, Y, S, S, 1);
+        if AInk <> Self.FTheme.DisabledText then ACanvas.DrawImage(Self.FPictures[Slot], X, Y, S, S, 1)
+        else ACanvas.DrawGrayImage(Self.FPictures[Slot], X, Y, S, S, 0.45);
       end else
         Self.DrawGlyph(ACanvas, Lower(AItem.Icon), X, Y, S, AInk);
     end;
 
+    private method Shown(AText: String): String;
+      Result := AText;
+      if Self.FUppercase then Result := Upper(AText);
+    end;
+
     private method Measure(ACanvas: Canvas, AItem: ToolBarItem): Double;
+      if AItem.HasControl then begin
+        var Wide := Double(AItem.Control.Host.Retrieve('width'));
+        if Wide <= 0 then Wide := 100;
+        exit Wide + 4;
+      end;
       if AItem.Kind = 'separator' then exit 9;
       var TextW := 0.0;
       if (AItem.Caption <> '') and (Self.FLabels <> 'collapsed') then begin
-        var Size := ACanvas.MeasureTextSize(AItem.Caption, Self.FFont);
+        var Size := ACanvas.MeasureTextSize(Self.Shown(AItem.Caption), Self.FFont);
         TextW := Size[0];
       end;
-      var Pad := 10.0;
-      if Self.FDense then Pad := 7;
+      var Pad := Self.FItemPadding;
+      if Self.FDense then Pad := Pad - 3;
       var HasIcon := AItem.Icon <> '';
       if AItem.Kind = 'label' then exit TextW + Pad * 2;
       if Self.FLabels = 'bottom' then begin
@@ -448,13 +641,14 @@ type of
 
     private method LayoutItems(ACanvas: Canvas);
       var W := Self.FWidth;
-      var Gap := 2.0;
+      var Gap := Self.FItemGap;
       var Near: array of ToolBarItem := [];
       var Far: array of ToolBarItem := [];
       Self.FHasOverflow := False;
+      var All := Self.Arranged();
       var I := 0;
-      while I < Self.FItems.Size() do begin
-        var Item := Self.FItems[I];
+      while I < All.Size() do begin
+        var Item := All[I];
         Item.Overflowed := False;
         Item.W := Self.Measure(ACanvas, Item);
         if not Item.Visible then
@@ -468,7 +662,7 @@ type of
       end;
       var Reserve := 8.0;
       if Self.FHasOverflow then Reserve := 48;
-      var Total := 8.0;
+      var Total := Self.FEdgePadding;
       var K := 0;
       while K < Near.Size() do begin
         Total += Near[K].W + Gap;
@@ -480,19 +674,53 @@ type of
         K += 1;
       end;
       var Limit := W - Reserve;
-      while (Total > Limit) and (Near.Size() > 0) do begin
-        var Last := Near[Near.Size() - 1];
-        Last.Overflowed := True;
-        Self.FHasOverflow := True;
-        Total -= Last.W + Gap;
-        Near.Remove(Near.Size() - 1);
-        if Reserve < 48 then begin
-          Reserve := 48;
-          Limit := W - Reserve;
-          Total += 40;
+      while (Total > Limit) and (Near.Size() + Far.Size() > 0) do begin
+        // Buttons make way before embedded controls, which have no place in the overflow menu.
+        var Pick: Integer := Near.Size();
+        Pick -= 1;
+        while Pick >= 0 do begin
+          if not Near[Pick].HasControl then break;
+          Pick -= 1;
         end;
+        var FarPick := 0;
+        while FarPick < Far.Size() do begin
+          if not Far[FarPick].HasControl then break;
+          FarPick += 1;
+        end;
+        var Gone: ToolBarItem;
+        if Pick >= 0 then begin
+          Gone := Near[Pick];
+          Near.Remove(Pick);
+        end else if FarPick < Far.Size() then begin
+          Gone := Far[FarPick];
+          Far.Remove(FarPick);
+        end else if Near.Size() > 0 then begin
+          Gone := Near[Near.Size() - 1];
+          Near.Remove(Near.Size() - 1);
+        end else begin
+          Gone := Far[0];
+          Far.Remove(0);
+        end;
+        Gone.Overflowed := True;
+        Self.FHasOverflow := True;
+        Total -= Gone.W + Gap;
+        Reserve := 48;
+        Limit := W - Reserve;
       end;
-      var X := 8.0;
+      // A separator left at the end has nothing to separate.
+      while (Near.Size() > 0) and Self.FHasOverflow do begin
+        if Near[Near.Size() - 1].Kind <> 'separator' then break;
+        Near[Near.Size() - 1].Overflowed := True;
+        Near.Remove(Near.Size() - 1);
+      end;
+      var X := Self.FEdgePadding;
+      var NearWide := 0.0;
+      for var Part in Near do NearWide := NearWide + Part.W + Gap;
+      var FarWide := 0.0;
+      for var Part in Far do FarWide := FarWide + Part.W + Gap;
+      if Self.FContentAlign = 'center' then X := (W - NearWide) / 2;
+      if Self.FContentAlign = 'end' then X := W - Reserve - FarWide - NearWide;
+      if X < Self.FEdgePadding then X := Self.FEdgePadding;
       K := 0;
       while K < Near.Size() do begin
         Near[K].X := X;
@@ -500,14 +728,20 @@ type of
         K += 1;
       end;
       var FarX := W - Reserve;
-      K := Far.Size() - 1;
-      while K >= 0 do begin
-        FarX -= Far[K].W;
-        Far[K].X := FarX;
+      var Back: Integer := Far.Size();
+      while Back > 0 do begin
+        Back -= 1;
+        FarX -= Far[Back].W;
+        Far[Back].X := FarX;
         FarX -= Gap;
-        K -= 1;
       end;
       Self.FOverflowX := W - 44;
+      for var Kid in Self.FKidItems do Self.PlaceControl(Kid);
+    end;
+
+    private method GlyphInk(AItem: ToolBarItem, AInk: Color): Color;
+      Result := AInk;
+      if AItem.Enabled then Result := PickColor(Self.FIconColor, AInk);
     end;
 
     public method Paint(ACanvas: Canvas);
@@ -516,42 +750,45 @@ type of
       Self.FWidth := W;
       Self.FHeight := H;
       Self.LayoutItems(ACanvas);
-      ACanvas.FillRect(0, 0, W, H, Self.FTheme.Surface);
-      if Self.FBorder then ACanvas.DrawLine(0, H - 0.5, W, H - 0.5, Self.FTheme.SurfaceBorder, 1);
+      ACanvas.FillRect(0, 0, W, H, PickColor(Self.FFillColor, Self.FTheme.Surface));
+      var Rule := PickColor(Self.FLineColor, Self.FTheme.SurfaceBorder);
+      if Self.FBorder then ACanvas.DrawLine(0, H - 0.5, W, H - 0.5, Rule, 1);
+      var Band: LongInteger := Self.FStripeColor;
+      if Band mod 256 > 0 then ACanvas.FillRect(0, 0, W, 2, Self.FStripeColor);
       var Inset := 4.0;
       var IH := H - Inset * 2;
       var I := 0;
       while I < Self.FItems.Size() do begin
         var Item := Self.FItems[I];
-        if Item.Visible and not Item.Overflowed then begin
-          if Item.Kind = 'separator' then
-            ACanvas.DrawLine(Item.X + Item.W / 2, H / 2 - 12, Item.X + Item.W / 2, H / 2 + 12, Self.FTheme.SurfaceBorder, 1)
-          else begin
-            var Ink := Self.FTheme.Text;
+        if Item.Visible and not Item.Overflowed and (Item.Kind <> 'control') then begin
+          if Item.Kind = 'separator' then begin
+            if not Self.FHideSeparators then ACanvas.DrawLine(Item.X + Item.W / 2, H / 2 - 12, Item.X + Item.W / 2, H / 2 + 12, Rule, 1);
+          end else begin
+            var Ink := PickColor(Self.FTextColor, Self.FTheme.Text);
             if not Item.Enabled then Ink := Self.FTheme.DisabledText;
             if Item.Kind <> 'label' then begin
-              if Item.Enabled and (I = Self.FPressed) then ACanvas.FillRect(Item.X, Inset, Item.W, IH, Self.FTheme.Pressed, 4)
-              else if Item.Checked then ACanvas.FillRect(Item.X, Inset, Item.W, IH, Fade(Self.FTheme.Accent, 0.18), 4)
-              else if Item.Enabled and (I = Self.FHover) then ACanvas.FillRect(Item.X, Inset, Item.W, IH, Self.FTheme.Hover, 4);
-              if I = Self.FFocus then ACanvas.StrokeRect(Item.X + 0.5, Inset + 0.5, Item.W - 1, IH - 1, Self.FTheme.Accent, 1.4, 4);
+              if Item.Enabled and (I = Self.FPressed) then ACanvas.FillRect(Item.X, Inset, Item.W, IH, PickColor(Self.FPressedColor, Self.FTheme.Pressed), Self.FRounding)
+              else if Item.Checked then ACanvas.FillRect(Item.X, Inset, Item.W, IH, PickColor(Self.FCheckedColor, Fade(Self.FTheme.Accent, 0.18)), Self.FRounding)
+              else if Item.Enabled and (I = Self.FHover) then ACanvas.FillRect(Item.X, Inset, Item.W, IH, PickColor(Self.FHoverColor, Self.FTheme.Hover), Self.FRounding);
+              if I = Self.FFocus then ACanvas.StrokeRect(Item.X + 0.5, Inset + 0.5, Item.W - 1, IH - 1, Self.FTheme.Accent, 1.4, Self.FRounding);
             end;
             var HasText := (Item.Caption <> '') and (Self.FLabels <> 'collapsed');
-            var Pad := 10.0;
-            if Self.FDense then Pad := 7;
+            var Pad := Self.FItemPadding;
+            if Self.FDense then Pad := Pad - 3;
             if Item.Kind = 'label' then
-              ACanvas.DrawText(Item.Caption, Item.X + Pad, 0, Item.W, H, Self.FTheme.SecondaryText, 12, 'start', 'center')
+              ACanvas.DrawText(Self.Shown(Item.Caption), Item.X + Pad, 0, Item.W, H, Self.FTheme.SecondaryText, Self.FFont.Size, 'start', 'center', Self.FFont)
             else if Self.FLabels = 'bottom' then begin
               var IconX := Item.X + (Item.W - Self.FIconSize) / 2;
               if Item.Kind = 'dropdown' then IconX -= 6;
-              Self.DrawIcon(ACanvas, Item, IconX, Inset + 6, Self.FIconSize, Ink);
-              if HasText then ACanvas.DrawText(Item.Caption, Item.X, Inset + 6 + Self.FIconSize + 2, Item.W, 16, Ink, 11, 'center', 'center');
+              Self.DrawIcon(ACanvas, Item, IconX, Inset + 6, Self.FIconSize, Self.GlyphInk(Item, Ink));
+              if HasText then ACanvas.DrawText(Self.Shown(Item.Caption), Item.X, Inset + 6 + Self.FIconSize + 2, Item.W, 16, Ink, Self.FFont.Size - 1, 'center', 'center', Self.FFont);
             end else begin
               var TextX := Item.X + Pad;
               if Item.Icon <> '' then begin
-                Self.DrawIcon(ACanvas, Item, Item.X + Pad, (H - Self.FIconSize) / 2, Self.FIconSize, Ink);
+                Self.DrawIcon(ACanvas, Item, Item.X + Pad, (H - Self.FIconSize) / 2, Self.FIconSize, Self.GlyphInk(Item, Ink));
                 TextX += Self.FIconSize + 8;
               end;
-              if HasText then ACanvas.DrawText(Item.Caption, TextX, 0, Item.W - (TextX - Item.X) - Pad, H, Ink, 12, 'start', 'center');
+              if HasText then ACanvas.DrawText(Self.Shown(Item.Caption), TextX, 0, Item.W - (TextX - Item.X) - Pad, H, Ink, Self.FFont.Size, 'start', 'center', Self.FFont);
             end;
             if Item.Kind = 'dropdown' then begin
               var CX := Item.X + Item.W - 12;
@@ -574,7 +811,7 @@ type of
       var I := 0;
       while I < Self.FItems.Size() do begin
         var Item := Self.FItems[I];
-        if Item.Visible and not Item.Overflowed and (Item.Kind <> 'separator') and (Item.Kind <> 'label') and
+        if Item.Visible and not Item.Overflowed and (Item.Kind <> 'separator') and (Item.Kind <> 'label') and (Item.Kind <> 'control') and
           (X >= Item.X) and (X < Item.X + Item.W) then exit I;
         I += 1;
       end;
@@ -585,16 +822,52 @@ type of
       if Index <> Self.FHover then begin
         Self.FHover := Index;
         Self.Invalidate();
+        Self.HideTip();
+        if Index >= 0 then begin
+          Self.FTipIndex := Index;
+          Self.FTipSince := Integer(System.Ticks());
+          Self.Root.RequestAnimationFrame();
+        end;
       end;
+    end;
+
+    private method HideTip();
+      Self.FTipIndex := -1;
+      if Self.FTip.Size() > 0 then Self.FTip[0].Hide();
+    end;
+
+    // Waits for the pointer to rest, then shows the item's hint, or its caption when captions are hidden.
+    public method AnimationFrame();
+      if Self.HintsOff then exit;
+      if (Self.FTipIndex < 0) or (Self.FTipIndex >= Self.FItems.Size()) then exit;
+      if Integer(System.Ticks()) - Self.FTipSince < Self.FHintDelay then begin
+        Self.Root.RequestAnimationFrame();
+        exit;
+      end;
+      var Item := Self.FItems[Self.FTipIndex];
+      Self.FTipIndex := -1;
+      if (Item.Hint = '') and ((Self.FLabels <> 'collapsed') or (Item.Caption = '')) then exit;
+      if Self.FTip.Size() = 0 then begin
+        Self.FTip.Add(RichHint());
+        // Closes by itself should the pointer leave without the bar being told.
+        Self.FTip[0].AutoHide := 5000;
+      end;
+      var Tip := Self.FTip[0];
+      Tip.Title := Item.Caption;
+      Tip.Text := Item.Hint;
+      Tip.Footer := Item.Shortcut;
+      Tip.ShowAt(Self.Root, Item.X, 0, Item.X + Item.W, Self.FHeight);
     end;
 
     public method MouseLeave();
       Self.FHover := -1;
       Self.FPressed := -1;
+      Self.HideTip();
       Self.Invalidate();
     end;
 
     public method MouseDown((X, Y, Buttons): Integer);
+      Self.HideTip();
       Self.Root.Focus();
       Self.FPressed := Self.ItemAt(X, Y);
       Self.Invalidate();
@@ -614,7 +887,7 @@ type of
         if Key = 37 then Step := -1;
         var Next := Self.FFocus + Step;
         while (Next >= 0) and (Next < Self.FItems.Size()) and
-          (Self.FItems[Next].Overflowed or not Self.FItems[Next].Visible or (Self.FItems[Next].Kind = 'separator') or (Self.FItems[Next].Kind = 'label')) do
+          (Self.FItems[Next].Overflowed or not Self.FItems[Next].Visible or (Self.FItems[Next].Kind = 'separator') or (Self.FItems[Next].Kind = 'label') or (Self.FItems[Next].Kind = 'control')) do
           Next += Step;
         if (Next >= 0) and (Next < Self.FItems.Size()) then Self.FFocus := Next;
         Self.Invalidate();
@@ -653,8 +926,8 @@ type of
       if AItem.Bound.Size() > 0 then begin
         if AItem.Kind = 'toggle' then AItem.Bound[0].Checked := AItem.Checked;
         AItem.Bound[0].Execute();
-      end else if AItem.OnClick then AItem.OnClick();
-      if Self.OnItemClick then Self.OnItemClick();
+      end else if AItem.OnClick then AItem.OnClick(Signal(AItem, 'click'));
+      if Self.OnItemClick then Self.OnItemClick(Signal(Self, 'itemclick'));
       Self.Invalidate();
     end;
 
@@ -669,17 +942,34 @@ type of
 
     private method ShowOverflow();
       Self.FMenu.Clear();
+      Self.FSubMenus := [];
+      var Added := False;
+      var Divide := False;
       var I := 0;
       while I < Self.FItems.Size() do begin
         var Item := Self.FItems[I];
-        if Item.Visible and Item.Overflowed then begin
-          if Item.Kind = 'separator' then Self.FMenu.AddSeparator()
-          else if Item.Kind = 'label' then Self.FMenu.AddLabel(Item.Caption)
-          else if Item.Kind = 'toggle' then Self.FMenu.AddCheck(Item.Caption, Item.Checked).OnClick := ToolMenuHandler(Item, Self)
+        if Item.Visible and Item.Overflowed and (Item.Kind <> 'control') then begin
+          if Item.Kind = 'separator' then Divide := Added
           else begin
-            var Entry := Self.FMenu.AddItem(Item.Caption, Item.Shortcut);
-            Entry.Enabled := Item.Enabled;
-            Entry.OnClick := ToolMenuHandler(Item, Self);
+            if Divide then Self.FMenu.AddSeparator();
+            Divide := False;
+            Added := True;
+            if Item.Kind = 'label' then Self.FMenu.AddLabel(Item.Caption)
+            else if Item.Kind = 'toggle' then begin
+              var Check := Self.FMenu.AddCheck(Item.Caption, Item.Checked);
+              Check.Enabled := Item.Enabled;
+              Check.OnClick := ToolMenuHandler(Item, Self);
+            end else if (Item.Kind = 'dropdown') and (Item.Options.Size() > 0) then begin
+              var Choices := CrystalContextMenu();
+              Self.FSubMenus.Add(Choices);
+              for var Option in Item.Options do
+                Choices.AddItem(Option).OnClick := ToolOptionHandler(Item, Self, Option);
+              Self.FMenu.AddSubmenu(Item.Caption, Choices);
+            end else begin
+              var Entry := Self.FMenu.AddItem(Item.Caption, Item.Shortcut);
+              Entry.Enabled := Item.Enabled;
+              Entry.OnClick := ToolMenuHandler(Item, Self);
+            end;
           end;
         end;
         I += 1;

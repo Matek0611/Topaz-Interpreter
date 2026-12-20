@@ -90,6 +90,8 @@ type
 
 implementation
 
+uses Topaz.NativesAPI;
+
 function DecodeStreamUtf8(const ABytes: RawByteString): UnicodeString;
 var
   I, J, Count: SizeInt;
@@ -131,7 +133,7 @@ begin
       raise EConvertError.Create(TopazMessage(tmInvalidUTF8CodePoint));
     Inc(I, Count + 1);
   end;
-  Result := UTF8Decode(ABytes);
+  Result := TopazUTF8Decode(ABytes);
 end;
 
 constructor TTopazStreamHandle.Create(AStream: TStream);

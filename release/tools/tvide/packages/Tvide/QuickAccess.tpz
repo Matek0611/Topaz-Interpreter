@@ -1,0 +1,83 @@
+module QuickAccess;
+
+{** The quick access toolbar in the top row, with a menu that chooses its commands. *}
+
+use Core.Text(Find);
+use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
+use Tvide.Prefs(T, QuickAccess, DefaultQuickAccess, SaveQuickAccess);
+use Tvide.Util(SplitText);
+use Tvide.Icons(HasCommandIcon, CommandIcon);
+use Tvide.Layout(R);
+use Tvide.Commands(Bind, CommandById);
+use Tvide.Menus(MenuEntry, AddTopMenu);
+
+// Set by the program that assembles tvide: builds the ribbon again.
+var QuickAccessChanged: auto := nil;
+
+// The commands offered for the toolbar, in the order they appear on it.
+var Offered: array of String := ['newFile', 'newWindow', 'open', 'save', 'saveAs', 'saveAll', 'undo', 'redo', 'comment',
+  'format', 'run', 'debug', 'step', 'stop', 'check', 'addHandler', 'preview', 'dark'];
+
+function Chosen(AId: String): Boolean;
+  Result := False;
+  for var Id in SplitText(QuickAccess, ',') do
+    if Id = AId then Result := True;
+end;
+
+function Choose(AIds: String);
+  SaveQuickAccess(AIds);
+  QuickAccessChanged();
+end;
+
+{** Adds the command to the toolbar, or takes it off. *}
+function Toggle(AId: String);
+  var Ids := '';
+  for var Id in Offered do begin
+    var Keep := Chosen(Id);
+    if Id = AId then Keep := not Keep;
+    if Keep then begin
+      if Ids <> '' then Ids := Ids + ',';
+      Ids := Ids + Id;
+    end;
+  end;
+  if Ids = '' then Ids := '-';
+  Choose(Ids);
+end;
+
+function ToggleAction(AId: String): auto;
+  Result := ^function();
+    Toggle(AId);
+  end;
+end;
+
+{** Puts the chosen commands and the Customize menu into the top row. *}
+function BuildQuickAccess();
+  var First := True;
+  for var Id in Offered do begin
+    if not Chosen(Id) then continue;
+    var Def := CommandById(Id);
+    var Item := RibbonItem.NewStandardButton(Def.Caption());
+    Item.OnClick := Def.Action;
+    Item.HintText := Def.Caption();
+    Item.SeparatorBefore := First;
+    First := False;
+    // With a picture the button needs no words.
+    if HasCommandIcon(Def.Icon) then begin
+      Item.SetGraphic(CommandIcon(Def.Icon, 16));
+      Item.Caption := '';
+    end;
+    R.AddTopItem(Item);
+    Bind(Item, Id);
+  end;
+
+  var Menu := RibbonPopupWindow();
+  for var Id in Offered do
+    MenuEntry(Menu, CommandById(Id).Caption(), '', ToggleAction(Id)).Checked := Chosen(Id);
+  Menu.AddItem(RibbonItem.NewSeparator());
+  MenuEntry(Menu, T('tvide.quickAccess.reset', 'Reset to default'), '', ^function(); Choose(DefaultQuickAccess); end);
+  // Without a caption the drop-down is just its chevron.
+  var Customize := AddTopMenu('', Menu);
+  Customize.ShowDropDownArrow := True;
+  Customize.HintText := T('tvide.quickAccess.customize', 'Customize the quick access toolbar');
+  Customize.SeparatorBefore := First;
+end;

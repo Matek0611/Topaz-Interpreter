@@ -11,7 +11,7 @@ begin
   if Trim(AText) = '' then
     exit;
   try
-    Result := GetJSON(AText);
+    Result := TopazGetJSON(AText);
   except
     Result := nil;
   end;
@@ -122,7 +122,7 @@ begin
   Result := True;
   Root := JsonParse(String(SysUtf8(AArguments, 0)));
   try
-    AResult := SysStr(AVM, UTF8Decode(JsonText(JsonFind(Root, String(SysUtf8(AArguments, 1))))));
+    AResult := SysStr(AVM, TopazUTF8Decode(JsonText(JsonFind(Root, String(SysUtf8(AArguments, 1))))));
   finally
     Root.Free;
   end;
@@ -148,7 +148,7 @@ begin
         jtBoolean: Name := 'boolean';
         jtNull: Name := 'null';
       end;
-    AResult := SysStr(AVM, UTF8Decode(Name));
+    AResult := SysStr(AVM, TopazUTF8Decode(Name));
   finally
     Root.Free;
   end;
@@ -188,7 +188,7 @@ begin
     if (Node <> nil) and (Node is TJSONObject) then begin
       SetLength(Items, Node.Count);
       for I := 0 to Node.Count - 1 do
-        Items[I] := UTF8Decode(TJSONObject(Node).Names[I]);
+        Items[I] := TopazUTF8Decode(TJSONObject(Node).Names[I]);
     end;
     AResult := SysStringArray(AVM, Items);
   finally
@@ -211,7 +211,7 @@ begin
     Index := TextInt(AArguments, 2);
     if (Node <> nil) and (Node.JSONType in [jtObject, jtArray]) and (Index >= 0) and (Index < Node.Count) then
       Text := JsonText(Node.Items[Index]);
-    AResult := SysStr(AVM, UTF8Decode(Text));
+    AResult := SysStr(AVM, TopazUTF8Decode(Text));
   finally
     Root.Free;
   end;
@@ -225,7 +225,7 @@ begin
   Result := True;
   Node := TJSONString.Create(String(SysUtf8(AArguments, 0)));
   try
-    AResult := SysStr(AVM, UTF8Decode(Node.AsJSON));
+    AResult := SysStr(AVM, TopazUTF8Decode(Node.AsJSON));
   finally
     Node.Free;
   end;
@@ -290,7 +290,7 @@ begin
         end;
       end;
     end;
-    AResult := SysStr(AVM, UTF8Decode(Root.AsJSON));
+    AResult := SysStr(AVM, TopazUTF8Decode(Root.AsJSON));
   finally
     Value.Free;
     Root.Free;
@@ -308,7 +308,7 @@ begin
   Result := True;
   Root := JsonParse(String(SysUtf8(AArguments, 0)));
   if Root = nil then begin
-    AResult := SysStr(AVM, UTF8Decode(String(SysUtf8(AArguments, 0))));
+    AResult := SysStr(AVM, TopazUTF8Decode(String(SysUtf8(AArguments, 0))));
     exit;
   end;
   try
@@ -329,7 +329,7 @@ begin
         end else if (Node is TJSONObject) and (TJSONObject(Node).IndexOfName(Last) >= 0) then
           TJSONObject(Node).Delete(Last);
     end;
-    AResult := SysStr(AVM, UTF8Decode(Root.AsJSON));
+    AResult := SysStr(AVM, TopazUTF8Decode(Root.AsJSON));
   finally
     Root.Free;
   end;
@@ -346,11 +346,11 @@ begin
   try
     Indent := TextInt(AArguments, 1);
     if Root = nil then
-      AResult := SysStr(AVM, UTF8Decode(String(SysUtf8(AArguments, 0))))
+      AResult := SysStr(AVM, TopazUTF8Decode(String(SysUtf8(AArguments, 0))))
     else if Indent <= 0 then
-      AResult := SysStr(AVM, UTF8Decode(Root.AsJSON))
+      AResult := SysStr(AVM, TopazUTF8Decode(Root.AsJSON))
     else
-      AResult := SysStr(AVM, UTF8Decode(Root.FormatJSON(DefaultFormat, Indent)));
+      AResult := SysStr(AVM, TopazUTF8Decode(Root.FormatJSON(DefaultFormat, Indent)));
   finally
     Root.Free;
   end;
@@ -874,7 +874,7 @@ begin
     if (Forms <> nil) and (Forms.Count > 0) then
       Text := Forms[0];
   end;
-  AResult := SysStr(AVM, UTF8Decode(Text));
+  AResult := SysStr(AVM, TopazUTF8Decode(Text));
 end;
 
 function LocPlural(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -897,7 +897,7 @@ begin
       Text := Forms[Index];
     end;
   end;
-  AResult := SysStr(AVM, UTF8Decode(Text));
+  AResult := SysStr(AVM, TopazUTF8Decode(Text));
 end;
 
 function LocCount(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -923,7 +923,7 @@ begin
   if Catalog = nil then
     AResult := SysStr(AVM, '')
   else
-    AResult := SysStr(AVM, UTF8Decode(Catalog.Language));
+    AResult := SysStr(AVM, TopazUTF8Decode(Catalog.Language));
 end;
 
 function LocName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -936,7 +936,7 @@ begin
   if Catalog = nil then
     AResult := SysStr(AVM, '')
   else
-    AResult := SysStr(AVM, UTF8Decode(Catalog.Name));
+    AResult := SysStr(AVM, TopazUTF8Decode(Catalog.Name));
 end;
 
 function LocRelease(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;

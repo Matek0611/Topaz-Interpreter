@@ -2,14 +2,15 @@ module Sliders;
 
 use Core.GUI(Color, Canvas, CustomControl, Panel, Font);
 use Core.Text(FromCharCode, Lower);
-use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween, MixColor);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween, MixColor, NamedTheme, ThemeNameOf);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, FontSettings, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 
 type of
 
-  CrystalSlider = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalSlider = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     public var OnChange: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -42,9 +43,14 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Root.Update(#['Enabled': value]); Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FTrackThickness, FThumbSize, FTickLength, FLargeStep: Double;
+    private var FTrackColor, FProgressColor, FThumbColor, FThumbFrameColor, FTickColor: Color;
+    private var FHideProgress, FShowValue, FReversed, FReadOnly, FIgnoreWheel: Boolean;
+    private var FThumbStyle, FValuePrefix, FValueSuffix: String;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -62,9 +68,15 @@ type of
       Self.FHoverT.Duration := 120;
       Self.FPressT.Duration := 90;
       Self.FFont.Size := 12;
+      Self.FTrackThickness := 4;
+      Self.FThumbSize := 20;
+      Self.FThumbStyle := 'round';
+      Self.FTickLength := 5;
+      Self.FLargeStep := 10;
       Self.Root.Update(#['Width': 200, 'Height': 44, 'FlexShrink': 0, 'CustomPaint': True, 'Focusable': True]);
       Self.Initialize();
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -75,6 +87,94 @@ type of
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Maximum', 'pl': 'Maksimum'], Order := 2,
       Description := #['default': 'en', 'en': 'Largest value.', 'pl': 'Największa wartość.'])
     property Maximum: Double get Self.FMax set begin Self.FMax := value; Self.Clamp(); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Track thickness', 'pl': 'Grubość toru'], Order := 70,
+      Description := #['default': 'en', 'en': 'Thickness of the track in pixels.', 'pl': 'Grubość toru w pikselach.'])
+    property TrackThickness: Double get Self.FTrackThickness set begin Self.FTrackThickness := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Track color', 'pl': 'Kolor toru'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TrackColor: Color get Self.FTrackColor set begin Self.FTrackColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Progress color', 'pl': 'Kolor wypełnienia toru'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the filled part.', 'pl': 'Kolor wypełnionej części.'])
+    property ProgressColor: Color get Self.FProgressColor set begin Self.FProgressColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide progress', 'pl': 'Ukryj wypełnienie'], Order := 73,
+      Description := #['default': 'en', 'en': 'Does not color the part up to the thumb.', 'pl': 'Nie koloruje toru do uchwytu.'])
+    property HideProgress: Boolean get Self.FHideProgress set begin Self.FHideProgress := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Thumb size', 'pl': 'Rozmiar uchwytu'], Order := 74,
+      Description := #['default': 'en', 'en': 'Diameter of the thumb.', 'pl': 'Średnica uchwytu.'])
+    property ThumbSize: Double get Self.FThumbSize set begin Self.FThumbSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Thumb color', 'pl': 'Kolor uchwytu'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property ThumbColor: Color get Self.FThumbColor set begin Self.FThumbColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Thumb frame color', 'pl': 'Kolor ramki uchwytu'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Outline of the thumb.', 'pl': 'Obrys uchwytu.'])
+    property ThumbFrameColor: Color get Self.FThumbFrameColor set begin Self.FThumbFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Thumb style', 'pl': 'Styl uchwytu'], Order := 77,
+      Editor := 'list', Options := 'round|square',
+      Description := #['default': 'en', 'en': 'Shape of the thumb.', 'pl': 'Kształt uchwytu.'])
+    property ThumbStyle: String get Self.FThumbStyle set begin Self.FThumbStyle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tick color', 'pl': 'Kolor znaczników'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property TickColor: Color get Self.FTickColor set begin Self.FTickColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tick length', 'pl': 'Długość znaczników'], Order := 79,
+      Description := #['default': 'en', 'en': 'Length of the tick marks.', 'pl': 'Długość kresek podziałki.'])
+    property TickLength: Double get Self.FTickLength set begin Self.FTickLength := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Show value', 'pl': 'Pokaż wartość'], Order := 80,
+      Description := #['default': 'en', 'en': 'Always writes the value at the far end.', 'pl': 'Stale wypisuje wartość na końcu toru.'])
+    property ShowValue: Boolean get Self.FShowValue set begin Self.FShowValue := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Value prefix', 'pl': 'Przedrostek wartości'], Order := 81,
+      Description := #['default': 'en', 'en': 'Written before the value.', 'pl': 'Tekst przed wartością.'])
+    property ValuePrefix: String get Self.FValuePrefix set begin Self.FValuePrefix := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Value suffix', 'pl': 'Przyrostek wartości'], Order := 82,
+      Description := #['default': 'en', 'en': 'Written after the value, for example %.', 'pl': 'Tekst po wartości, na przykład %.'])
+    property ValueSuffix: String get Self.FValueSuffix set begin Self.FValueSuffix := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Reversed', 'pl': 'Odwrócony'], Order := 83,
+      Description := #['default': 'en', 'en': 'The maximum is at the other end.', 'pl': 'Maksimum jest na przeciwnym końcu.'])
+    property Reversed: Boolean get Self.FReversed set begin Self.FReversed := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Large step', 'pl': 'Duży krok'], Order := 84,
+      Description := #['default': 'en', 'en': 'Step of the Page Up and Page Down keys.', 'pl': 'Krok klawiszy Page Up i Page Down.'])
+    property LargeStep: Double get Self.FLargeStep set begin Self.FLargeStep := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'], Order := 85,
+      Description := #['default': 'en', 'en': 'The user cannot move the thumb.', 'pl': 'Użytkownik nie może przesuwać uchwytu.'])
+    property ReadOnly: Boolean get Self.FReadOnly set begin Self.FReadOnly := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Ignore wheel', 'pl': 'Ignoruj kółko'], Order := 86,
+      Description := #['default': 'en', 'en': 'The mouse wheel does not change the value.', 'pl': 'Kółko myszy nie zmienia wartości.'])
+    property IgnoreWheel: Boolean get Self.FIgnoreWheel set begin Self.FIgnoreWheel := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Value', 'pl': 'Wartość'], Order := 3,
       Description := #['default': 'en', 'en': 'Current value.', 'pl': 'Bieżąca wartość.'])
@@ -120,7 +220,7 @@ type of
       Self.FValue := V;
       Self.Invalidate();
       if ARaise then begin
-        if Self.OnChange then Self.OnChange();
+        if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
       end;
     end;
 
@@ -131,11 +231,21 @@ type of
 
     private method TrackLength(): Double;
       if Self.FVertical then Result := Self.FHeight - 24
-      else Result := Self.FWidth - 24;
+      else Result := Self.FWidth - 24 - Self.ValueRoom();
+    end;
+
+    private method ValueRoom(): Double;
+      if Self.FShowValue and not Self.FVertical then Result := 56 else Result := 0;
+    end;
+
+    private method ValueText(): String;
+      Result := Self.FValuePrefix + String(Self.FValue) + Self.FValueSuffix;
     end;
 
     private method ThumbOffset(): Double;
-      Result := 12 + (Self.FValue - Self.FMin) / Self.Span() * Self.TrackLength();
+      var Fraction := (Self.FValue - Self.FMin) / Self.Span();
+      if Self.FReversed then Fraction := 1 - Fraction;
+      Result := 12 + Fraction * Self.TrackLength();
       if Self.FVertical then Result := Self.FHeight - Result;
     end;
 
@@ -147,6 +257,7 @@ type of
       var Fraction := (AAxis - 12) / Self.TrackLength();
       if Fraction < 0 then Fraction := 0;
       if Fraction > 1 then Fraction := 1;
+      if Self.FReversed then Fraction := 1 - Fraction;
       Self.SetValue(Self.FMin + Fraction * Self.Span(), True);
     end;
 
@@ -160,19 +271,28 @@ type of
       if not Self.FEnabled then begin
         Accent := Self.FTheme.DisabledText;
         Rail := Fade(Self.FTheme.DisabledText, 0.5);
+      end else begin
+        Accent := PickColor(Self.FProgressColor, Accent);
+        Rail := PickColor(Self.FTrackColor, Rail);
       end;
+      var Thick := Self.FTrackThickness;
+      var Ticks := PickColor(Self.FTickColor, Self.FTheme.SecondaryText);
+      var Long := Self.FTickLength;
       var Hover := Self.FHoverT.Value;
       var Press := Self.FPressT.Value;
       var Pos := Self.ThumbOffset();
       if Self.FVertical then begin
         var CX := W / 2;
-        ACanvas.FillRect(CX - 2, 12, 4, H - 24, Rail, 2);
-        ACanvas.FillRect(CX - 2, Pos, 4, H - 12 - Pos, Accent, 2);
+        ACanvas.FillRect(CX - Thick / 2, 12, Thick, H - 24, Rail, Thick / 2);
+        if not Self.FHideProgress then begin
+          if Self.FReversed then ACanvas.FillRect(CX - Thick / 2, 12, Thick, Pos - 12, Accent, Thick / 2)
+          else ACanvas.FillRect(CX - Thick / 2, Pos, Thick, H - 12 - Pos, Accent, Thick / 2);
+        end;
         if Self.FShowTicks and (Self.FTick > 0) then begin
           var V := Self.FMin;
           while V <= Self.FMax + 0.0001 do begin
             var TY := H - (12 + (V - Self.FMin) / Self.Span() * Self.TrackLength());
-            ACanvas.DrawLine(CX + 9, TY, CX + 14, TY, Self.FTheme.SecondaryText, 1);
+            ACanvas.DrawLine(CX + 9, TY, CX + 9 + Long, TY, Ticks, 1);
             V += Self.FTick;
           end;
         end;
@@ -180,13 +300,19 @@ type of
       end else begin
         var CY := H / 2;
         if Self.FShowTip and (H >= 40) then CY := H - 12;
-        ACanvas.FillRect(12, CY - 2, W - 24, 4, Rail, 2);
-        ACanvas.FillRect(12, CY - 2, Pos - 12, 4, Accent, 2);
+        var Run := Self.TrackLength();
+        ACanvas.FillRect(12, CY - Thick / 2, Run, Thick, Rail, Thick / 2);
+        if not Self.FHideProgress then begin
+          if Self.FReversed then ACanvas.FillRect(Pos, CY - Thick / 2, 12 + Run - Pos, Thick, Accent, Thick / 2)
+          else ACanvas.FillRect(12, CY - Thick / 2, Pos - 12, Thick, Accent, Thick / 2);
+        end;
+        if Self.FShowValue then
+          ACanvas.DrawText(Self.ValueText(), W - 56, CY - 10, 56, 20, Self.FTheme.Text, Self.FFont.Size, 'center', 'center', Self.FFont);
         if Self.FShowTicks and (Self.FTick > 0) then begin
           var V := Self.FMin;
           while V <= Self.FMax + 0.0001 do begin
             var TX := 12 + (V - Self.FMin) / Self.Span() * Self.TrackLength();
-            ACanvas.DrawLine(TX, CY + 9, TX, CY + 14, Self.FTheme.SecondaryText, 1);
+            ACanvas.DrawLine(TX, CY + 9, TX, CY + 9 + Long, Ticks, 1);
             V += Self.FTick;
           end;
         end;
@@ -196,14 +322,19 @@ type of
     end;
 
     private method DrawThumb(ACanvas: Canvas, (CX, CY): Double, AAccent: Color, (AHover, APress): Double);
+      var Half := Self.FThumbSize / 2;
+      var Round := Half;
+      if Self.FThumbStyle = 'square' then Round := 4;
       ACanvas.SetShadow($00000030, 4, 0, 1);
-      ACanvas.FillEllipse(CX - 10, CY - 10, 20, 20, Self.FTheme.Surface);
+      ACanvas.FillRect(CX - Half, CY - Half, Half * 2, Half * 2, PickColor(Self.FThumbColor, Self.FTheme.Surface), Round);
       ACanvas.ClearShadow();
-      ACanvas.StrokeEllipse(CX - 9.5, CY - 9.5, 19, 19, Self.FTheme.SurfaceBorder, 1);
-      var Inner := 6.0 + AHover * 1.0 - APress * 2.0;
-      ACanvas.FillEllipse(CX - Inner, CY - Inner, Inner * 2, Inner * 2, AAccent);
+      ACanvas.StrokeRect(CX - Half + 0.5, CY - Half + 0.5, Half * 2 - 1, Half * 2 - 1, PickColor(Self.FThumbFrameColor, Self.FTheme.SurfaceBorder), 1, Round);
+      var Inner := Half * 0.6 + AHover * 1.0 - APress * 2.0;
+      var Core := Inner;
+      if Self.FThumbStyle = 'square' then Core := 2;
+      ACanvas.FillRect(CX - Inner, CY - Inner, Inner * 2, Inner * 2, AAccent, Core);
       if Self.FDragging and Self.FShowTip then begin
-        var Text := String(Self.FValue);
+        var Text := Self.ValueText();
         var BW := 40.0;
         var BH := 20.0;
         var BX := CX - BW / 2;
@@ -221,7 +352,7 @@ type of
         ACanvas.FillRect(BX, BY, BW, BH, Self.FTheme.Surface, 4);
         ACanvas.ClearShadow();
         ACanvas.StrokeRect(BX + 0.5, BY + 0.5, BW - 1, BH - 1, Self.FTheme.SurfaceBorder, 1, 4);
-        ACanvas.DrawText(Text, BX, BY, BW, BH, Self.FTheme.Text, 12, 'center', 'center');
+        ACanvas.DrawText(Text, BX, BY, BW, BH, Self.FTheme.Text, Self.FFont.Size, 'center', 'center', Self.FFont);
       end;
     end;
 
@@ -241,7 +372,7 @@ type of
     end;
 
     public method MouseDown((X, Y, Buttons): Integer);
-      if not Self.FEnabled then exit;
+      if not Self.FEnabled or Self.FReadOnly then exit;
       Self.Root.Focus();
       Self.FDragging := True;
       Self.Animate(Self.FPressT, 1);
@@ -256,7 +387,7 @@ type of
     end;
 
     public method Wheel((DeltaX, DeltaY): Double);
-      if not Self.FEnabled then exit;
+      if not Self.FEnabled or Self.FReadOnly or Self.FIgnoreWheel then exit;
       var Step := Self.FStep;
       if Step <= 0 then Step := Self.Span() / 100;
       if DeltaY > 0 then Self.SetValue(Self.FValue + Step, True)
@@ -264,6 +395,9 @@ type of
     end;
 
     public method KeyDown(Key: Integer);
+      if Self.FReadOnly then exit;
+      if Key = 33 then Self.SetValue(Self.FValue + Self.FLargeStep, True);
+      if Key = 34 then Self.SetValue(Self.FValue - Self.FLargeStep, True);
       var Step := Self.FStep;
       if Step <= 0 then Step := Self.Span() / 100;
       if (Key = 39) or (Key = 38) then Self.SetValue(Self.FValue + Step, True)

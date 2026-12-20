@@ -1,0 +1,369 @@
+module Menus;
+
+{** The menus in the top row of the ribbon and the native menu bar, which carries the shortcuts. *}
+
+use Tvide.Util(Present);
+use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
+use Tvide.Env(ShortcutLabel);
+use Tvide.Prefs(T, Dark, Minimap, Animations, LangChoice, EditorOptionIds, EditorOption, EditorFontSize,
+  RecentFiles, ForgetRecentFiles);
+use Tvide.ComponentLibrary(InstalledPackages);
+use Tvide.Icons(HasCommandIcon, CommandIcon);
+use Tvide.Layout(W, R, ActionsChanged);
+use Tvide.Widgets(TabMenuRequested);
+use Tvide.Commands(Bind, CommandById, ChooseLanguage, RemovePackage, SetZoom, InsertSnippet);
+use Core.Text(FromCharCode);
+use Tvide.Editing(OpenPath);
+use Core.IO;
+use Tvide.Documents(DesignActive);
+use Core.OS;
+use Tvide.ProjectView(SelectedProject, ProjectMenuRequested);
+use Tvide.ProjectWork(RunProject, BuildProject, NewUnit, ProjectSettings, ActivateProject, CloseProject);
+
+function MenuEntry(AMenu: auto, ACaption: String, AShortcut: String, AAction: auto): RibbonItem;
+  Result := RibbonItem.NewStandardButton(ACaption);
+  Result.ShortcutText := AShortcut;
+  if AAction then Result.OnClick := AAction;
+  AMenu.AddItem(Result);
+end;
+
+{** A menu of command ids; '-' is a separator. *}
+function CommandMenu(AIds: array of String): auto;
+  Result := RibbonPopupWindow();
+  for var Id in AIds do begin
+    if Id = '-' then begin
+      Result.AddItem(RibbonItem.NewSeparator());
+      continue;
+    end;
+    var Def := CommandById(Id);
+    var Shortcut := ShortcutLabel(Def.Shortcut);
+    var Entry := MenuEntry(Result, Def.Caption(), Shortcut, Def.Action);
+    if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
+    Bind(Entry, Id);
+    if Id = 'dark' then Entry.Checked := Dark;
+    if Id = 'minimap' then Entry.Checked := Minimap;
+    if Id = 'animations' then Entry.Checked := Animations;
+    for var Option in EditorOptionIds do
+      if Id = Option then Entry.Checked := EditorOption(Option);
+  end;
+end;
+
+function LanguageAction(AChoice: String): auto;
+  Result := ^function();
+    ChooseLanguage(AChoice);
+  end;
+end;
+
+function RemoveAction(AName: String): auto;
+  Result := ^function();
+    RemovePackage(AName);
+  end;
+end;
+
+function AddLanguage(AMenu: auto, AChoice: String, ACaption: String);
+  MenuEntry(AMenu, ACaption, '', LanguageAction(AChoice)).Checked := LangChoice = AChoice;
+end;
+
+// Menus of the previous ribbon are closed one rebuild later, when none of them can still be running.
+var Current1: array of auto := [];
+var Retired: array of auto := [];
+
+{** To be called before the ribbon is rebuilt. *}
+function RetireMenus();
+  for var Menu in Retired do begin
+    try
+      Menu.Hide();
+    except of ERuntimeException:
+      continue; // The window was never created or is already gone.
+    end;
+  end;
+  Retired := Current1;
+  Current1 := [];
+end;
+
+{** Appends an entry that opens a further menu. *}
+function Nest(AMenu: auto, ACaption: String, AInner: auto): RibbonItem;
+  Current1.Add(AInner);
+  Result := RibbonItem.NewDropDown(ACaption);
+  Result.AttachPopup(AInner);
+  AMenu.AddItem(Result);
+end;
+
+function OpenAction(APath: String): auto;
+  Result := ^function();
+    OpenPath(APath);
+  end;
+end;
+
+function FillRecent(AMenu: auto);
+  AMenu.ClearItems();
+  var Files := RecentFiles();
+  if Files.Size() = 0 then MenuEntry(AMenu, T('tvide.menu.noRecent', 'No recent files'), '', nil).Enabled := False
+  else begin
+    for var Path in Files do
+      MenuEntry(AMenu, Core.IO.FileName(Path) + '  —  ' + Core.IO.FileName(Core.IO.DirName(Path)), '', OpenAction(Path));
+    AMenu.AddItem(RibbonItem.NewSeparator());
+    MenuEntry(AMenu, T('tvide.menu.clearRecent', 'Clear list'), '', ^function(); ForgetRecentFiles(); end);
+  end;
+end;
+
+{** The submenu is filled each time it opens, so it is never out of date. *}
+function AddRecent(AMenu: auto);
+  var Inner := RibbonPopupWindow();
+  FillRecent(Inner);
+  var Item := Nest(AMenu, T('tvide.menu.recent', 'Open recent'), Inner);
+  Item.OnPopup := ^function(); FillRecent(Inner); end;
+end;
+
+const ZoomSizes := [10, 12, 13, 14, 16, 18, 20, 24];
+
+{** A gallery inside a menu: each choice is drawn as a cell. *}
+function MenuGallery(AMenu: auto, ACaption: String, AOptions: array of String, (AColumns, ACellWidth, ACellHeight): Integer): RibbonItem;
+  Result := RibbonItem.NewGallery(ACaption);
+  Result.Options := AOptions;
+  Result.GalleryCellWidth := ACellWidth;
+  Result.GalleryCellHeight := ACellHeight;
+  Result.GalleryRows := (AOptions.Size() + AColumns - 1) div AColumns;
+  Result.GalleryWidth := AColumns * ACellWidth + 30;
+  Result.GalleryExpanded := True;
+  Result.GalleryFlat := True;
+  AMenu.AddItem(Result);
+end;
+
+function ZoomMenu(): auto;
+  var Menu := CommandMenu(['zoomIn', 'zoomOut', 'zoomReset', '-']);
+  var Names: array of String := [];
+  var Sizes: array of Double := [];
+  for var Size in ZoomSizes do begin
+    Names.Add(String(Size));
+    Sizes.Add(Size * 1.0);
+  end;
+  var Gallery := MenuGallery(Menu, T('tvide.menu.textSize', 'Text size'), Names, 4, 44, 40);
+  Gallery.GallerySamples := Names;
+  Gallery.GallerySampleSizes := Sizes;
+  Gallery.GalleryHideCaptions := True;
+  Gallery.OnChange := ^function();
+    var Chosen := Gallery.SelectedIndex;
+    if (Chosen >= 0) and (Chosen < ZoomSizes.Size()) then begin
+      Menu.HideChain();
+      SetZoom(ZoomSizes[Chosen]);
+    end;
+  end;
+  Result := [Menu, Gallery];
+end;
+
+{** The submenu marks the size in use each time it opens. *}
+function AddZoom(AMenu: auto);
+  var Parts := ZoomMenu();
+  var Gallery := Parts[1];
+  var Item := Nest(AMenu, T('tvide.menu.zoom', 'Zoom'), Parts[0]);
+  Item.OnPopup := ^function();
+    Gallery.SelectedIndex := -1;
+    var I := 0;
+    while I < ZoomSizes.Size() do begin
+      if ZoomSizes[I] = EditorFontSize() then Gallery.SelectedIndex := I;
+      I += 1;
+    end;
+  end;
+end;
+
+function TemplateMenu(): auto;
+  var NL := FromCharCode(10);
+  var Names := ['if', 'for', 'while', 'function', 'component', 'try'];
+  var Codes := [
+    'if True then begin' + NL + '  ' + NL + 'end;',
+    'for var I := 0..9 do begin' + NL + '  ' + NL + 'end;',
+    'while True do begin' + NL + '  ' + NL + 'end;',
+    'function Name();' + NL + '  ' + NL + 'end;',
+    'type Name = component' + NL + '  public var Value: Integer;' + NL + 'end;',
+    'try' + NL + '  ' + NL + 'except of ERuntimeException:' + NL + '  ' + NL + 'end;'];
+  var Menu := RibbonPopupWindow();
+  var Gallery := MenuGallery(Menu, T('tvide.menu.template', 'Insert template'), Names, 2, 104, 30);
+  Gallery.GalleryTips := Codes;
+  var Sizes: array of Double := [];
+  for var Name in Names do Sizes.Add(12.5);
+  Gallery.GallerySamples := Names;
+  Gallery.GallerySampleSizes := Sizes;
+  Gallery.GalleryHideCaptions := True;
+  Gallery.OnChange := ^function();
+    var Chosen := Gallery.SelectedIndex;
+    Gallery.SelectedIndex := -1;
+    if (Chosen >= 0) and (Chosen < Codes.Size()) then begin
+      Menu.HideChain();
+      InsertSnippet(Codes[Chosen]);
+    end;
+  end;
+  Result := Menu;
+end;
+
+function EditMenu(): auto;
+  var Menu := CommandMenu(['undo', 'redo', '-', 'cut', 'copy', 'paste', 'selectAll', '-']);
+  Nest(Menu, T('tvide.menu.find', 'Find'), CommandMenu(['find', 'replace', '-', 'findNext', 'findPrevious']));
+  Nest(Menu, T('tvide.menu.selection', 'Selection'), CommandMenu(['selectWord', 'selectLine', '-', 'upper', 'lower', 'title']));
+  Nest(Menu, T('tvide.menu.line', 'Lines'), CommandMenu(['duplicateLine', 'deleteLine', 'joinLines', '-', 'lineBelow', 'lineAbove', '-',
+    'moveUp', 'moveDown', '-', 'indent', 'outdent']));
+  var Arrange := CommandMenu(['sortAscending', 'sortDescending', 'reverseLines', 'uniqueLines', '-', 'trimTrailing']);
+  Nest(Menu, T('tvide.menu.text', 'Arrange'), Arrange);
+  Nest(Menu, T('tvide.menu.layout', 'Window layout'), CommandMenu(['alignLeft', 'alignRight', 'alignTop', 'alignBottom',
+    'centerHorizontal', 'centerVertical', '-', 'sameWidth', 'sameHeight', 'sameSize', '-', 'distributeHorizontal',
+    'distributeVertical', '-', 'bringToFront', 'sendToBack']));
+  Menu.AddItem(RibbonItem.NewSeparator());
+  Nest(Menu, T('tvide.menu.code', 'Code'), CommandMenu(['comment', 'format', '-', 'actions', 'rename']));
+  Nest(Menu, T('tvide.menu.goto', 'Go to'), CommandMenu(['gotoLine', 'declaration', 'usages', '-', 'nextError', 'previousError']));
+  Nest(Menu, T('tvide.menu.folding', 'Folding'), CommandMenu(['fold', 'unfold', '-', 'foldAll', 'unfoldAll']));
+  Nest(Menu, T('tvide.menu.template', 'Insert template'), TemplateMenu());
+  Menu.AddItem(RibbonItem.NewSeparator());
+  for var Id in ['duplicate', 'delete'] do begin
+    var Def := CommandById(Id);
+    var Entry := MenuEntry(Menu, Def.Caption(), '', Def.Action);
+    if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
+    Bind(Entry, Id);
+  end;
+  Result := Menu;
+end;
+
+{** Appends a drop-down menu to the top row. *}
+function AddTopMenu(ACaption: String, AMenu: auto): RibbonItem;
+  Current1.Add(AMenu);
+  Result := RibbonItem.NewDropDown(ACaption);
+  Result.AttachPopup(AMenu);
+  R.AddTopItem(Result);
+end;
+
+var TabMenu: auto := nil;
+
+// The menu of a right-clicked tab; the tab is shown first, so the commands mean that one.
+function ShowTabMenu(AAnchor: auto, (X, Y): Double);
+  if not Present(TabMenu) then
+    TabMenu := CommandMenu(['closeTab', 'closeOthers', 'closeAll', 'reopen', '-', 'save', 'saveAs', 'reload', '-', 'copyPath', 'reveal']);
+  ActionsChanged();
+  TabMenu.AdoptTheme(R.Theme);
+  TabMenu.ShowRelative(AAnchor, X, Y, X, Y);
+end;
+
+function ProjectEntry(AMenu: auto, ACaption: String, AAction: auto);
+  MenuEntry(AMenu, ACaption, '', AAction);
+end;
+
+var ExplorerMenu: auto := nil;
+
+// The menu of the project explorer, built for the row that was right-clicked.
+function ShowProjectMenu();
+  if ExplorerMenu then begin
+    try
+      ExplorerMenu.Hide();
+    except of ERuntimeException:
+      ExplorerMenu := nil;
+    end;
+  end;
+  var Menu := RibbonPopupWindow();
+  var Picked := SelectedProject();
+  if Present(Picked) then begin
+    ProjectEntry(Menu, T('tvide.cmd.run', 'Run'), ^function(); RunProject(Picked); end);
+    ProjectEntry(Menu, T('tvide.cmd.build', 'Build executable'), ^function(); BuildProject(Picked); end);
+    Menu.AddItem(RibbonItem.NewSeparator());
+    ProjectEntry(Menu, T('tvide.cmd.newUnit', 'New unit'), ^function(); NewUnit(Picked.Folder(), False); end);
+    ProjectEntry(Menu, T('tvide.cmd.projectOptions', 'Project options'), ^function(); ProjectSettings(Picked); end);
+    ProjectEntry(Menu, T('tvide.project.setActive', 'Set as active project'), ^function(); ActivateProject(Picked); end);
+    ProjectEntry(Menu, T('tvide.cmd.reveal', 'Show in file manager'), ^function(); Core.OS.Reveal(Picked.Path); end);
+    Menu.AddItem(RibbonItem.NewSeparator());
+    ProjectEntry(Menu, T('tvide.cmd.closeProject', 'Close project'), ^function(); CloseProject(Picked); end);
+    Menu.AddItem(RibbonItem.NewSeparator());
+  end;
+  for var Id in ['openProject', 'newConsole', 'newGui', 'newPackage'] do begin
+    var Def := CommandById(Id);
+    ProjectEntry(Menu, Def.Caption(), Def.Action);
+  end;
+  ExplorerMenu := Menu;
+  Menu.AdoptTheme(R.Theme);
+  Menu.ShowAtMouse();
+end;
+
+function BuildTopMenus();
+  ProjectMenuRequested := ^function(); ShowProjectMenu(); end;
+  TabMenu := nil;
+  TabMenuRequested := ^function((AAnchor, X, Y): auto); ShowTabMenu(AAnchor, X, Y); end;
+  var Files := CommandMenu(['newFile', 'newWindow', 'open']);
+  AddRecent(Files);
+  Files.AddItem(RibbonItem.NewSeparator());
+  for var Id in ['reopen', 'reload', '-', 'save', 'saveAs', 'saveAll', '-', 'copyPath', 'reveal', '-', 'closeTab',
+    'closeOthers', 'closeAll'] do begin
+    if Id = '-' then begin
+      Files.AddItem(RibbonItem.NewSeparator());
+      continue;
+    end;
+    var Def := CommandById(Id);
+    var Entry := MenuEntry(Files, Def.Caption(), ShortcutLabel(Def.Shortcut), Def.Action);
+    if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
+    Bind(Entry, Id);
+  end;
+  AddTopMenu(T('tvide.group.file', 'File'), Files);
+  AddTopMenu(T('tvide.group.edit', 'Edit'), EditMenu());
+
+  var Views := CommandMenu(['palette', '-', 'back', 'forward', 'nextTab', 'previousTab', '-', 'dark', 'animations', 'hideOutput', 'structure', '-', 'minimap', 'renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages',
+    'inlayHints', 'usageLens', 'ligatures', '-']);
+  AddZoom(Views);
+  var Languages := RibbonPopupWindow();
+  AddLanguage(Languages, 'auto', T('tvide.language.auto', 'Automatic'));
+  AddLanguage(Languages, 'en', 'English');
+  AddLanguage(Languages, 'pl', 'Polski');
+  Nest(Views, T('tvide.menu.language', 'Language'), Languages);
+  AddTopMenu(T('tvide.page.view', 'View'), Views);
+
+  var Projects := CommandMenu(['openProject', 'projects', '-']);
+  Nest(Projects, T('tvide.menu.newProject', 'New project'), CommandMenu(['newConsole', 'newGui', 'newPackage']));
+  for var Id in ['newUnit', '-', 'projectOptions', 'build', '-', 'closeProject'] do begin
+    if Id = '-' then begin
+      Projects.AddItem(RibbonItem.NewSeparator());
+      continue;
+    end;
+    var Def := CommandById(Id);
+    var Entry := MenuEntry(Projects, Def.Caption(), ShortcutLabel(Def.Shortcut), Def.Action);
+    if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
+    Bind(Entry, Id);
+  end;
+  AddTopMenu(T('tvide.group.project', 'Project'), Projects);
+  var Run := CommandMenu(['run', 'runFile', 'debug', 'step', 'breakpoint', '-', 'stop', 'check', 'build']);
+
+  var Packages := CommandMenu(['install']);
+  var Installed := InstalledPackages();
+  if Installed.Size() > 0 then Packages.AddItem(RibbonItem.NewSeparator());
+  for var Name in Installed do
+    MenuEntry(Packages, T('tvide.cmd.remove', 'Remove') + ' ' + Name, '', RemoveAction(Name));
+  Run.AddItem(RibbonItem.NewSeparator());
+  Nest(Run, T('tvide.group.components', 'Components'), Packages);
+  AddTopMenu(T('tvide.group.run', 'Run'), Run);
+end;
+
+function AddNativeItems(Parent: auto, AIds: array of String);
+  for var Id in AIds do begin
+    var Def := CommandById(Id);
+    var Keys := Def.Shortcut;
+    // In the window designer Ctrl+D is left to the window, where it duplicates.
+    if (Id = 'debug') and DesignActive() then Keys := '';
+    if Keys = '' then W.Menu.Add(Def.Caption(), Def.Action, Parent)
+    else W.Menu.Add(Def.Caption(), Def.Action, Parent, Keys);
+  end;
+end;
+
+function AddNativeMenu(ACaption: String, AIds: array of String): auto;
+  var Parent := W.Menu.Add(ACaption);
+  AddNativeItems(Parent, AIds);
+  Result := Parent;
+end;
+
+function BuildNativeMenu();
+  W.Menu.Clear();
+  AddNativeMenu(T('tvide.group.file', 'File'), ['newFile', 'newWindow', 'open', 'reopen', 'save', 'saveAs', 'copyPath', 'closeTab']);
+  var Edit := AddNativeMenu(T('tvide.group.edit', 'Edit'), ['comment', 'format']);
+  AddNativeItems(W.Menu.Add(T('tvide.menu.find', 'Find'), nil, Edit), ['find', 'replace', 'findNext', 'findPrevious']);
+  AddNativeItems(W.Menu.Add(T('tvide.menu.selection', 'Selection'), nil, Edit), ['selectWord', 'selectLine']);
+  AddNativeItems(W.Menu.Add(T('tvide.menu.line', 'Lines'), nil, Edit),
+    ['duplicateLine', 'deleteLine', 'joinLines', 'lineBelow', 'lineAbove', 'moveUp', 'moveDown', 'indent', 'outdent']);
+  AddNativeItems(W.Menu.Add(T('tvide.menu.goto', 'Go to'), nil, Edit), ['gotoLine', 'nextError', 'previousError']);
+  AddNativeItems(W.Menu.Add(T('tvide.menu.folding', 'Folding'), nil, Edit), ['fold', 'unfold', 'foldAll', 'unfoldAll']);
+  AddNativeMenu(T('tvide.group.project', 'Project'), ['newConsole', 'newGui', 'newPackage', 'openProject', 'newUnit',
+    'projectOptions', 'build', 'closeProject']);
+  AddNativeMenu(T('tvide.group.run', 'Run'), ['run', 'runFile', 'debug', 'step', 'breakpoint', 'stop']);
+  AddNativeMenu(T('tvide.page.view', 'View'), ['palette', 'back', 'forward', 'nextTab', 'previousTab', 'zoomIn', 'zoomOut', 'zoomReset']);
+end;

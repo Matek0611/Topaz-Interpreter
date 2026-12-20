@@ -1,0 +1,572 @@
+module Commands;
+
+{** Every command of tvide, defined once and shared by the ribbon, its menus and the menu bar. *}
+
+use Tvide.Util(Present);
+use Core.Dialogs;
+use Tvide.Prefs(T, FlipDark, FlipMinimap, FlipAnimations, Animations, SaveLanguageChoice, Minimap, EditorOptionIds, EditorOption, FlipEditorOption,
+  EditorFontSize, SaveEditorFontSize);
+use Tvide.Documents(Docs, HasDoc, Current, DesignActive, Active, RememberPlace);
+use Tvide.ComponentLibrary(Install, Uninstall);
+use Tvide.Layout(ToggleStructure, W, R, CloseBottom, Show, Say, ShowOutput, ActionsChanged, Inspector);
+use Tvide.Editing(NewFile, NewWindow, OpenPath, SaveDocument, ConfirmDiscard, CloseDocument, SetMode, EditHandler,
+  ApplyEditorOptions, SetRunRequested, StepDesign);
+use Tvide.History(CanUndoDesign, CanRedoDesign);
+use Tvide.Workbench(CloseOthers, CloseAll, CanReopen, ReopenClosed, StepTab, CopyPath, RevealFile, ReloadFromDisk,
+  CanGoBack, CanGoForward, GoBack, GoForward);
+use Tvide.Runner(RunActive, StopRun, IsBusy);
+use Tvide.Messages(CheckActive);
+use Tvide.Debugger(Paused);
+use Tvide.FindBar(OpenFind, FindAgain);
+use Tvide.ProjectView(CurrentProject);
+use Tvide.ProjectWork(DebugContext, NewProject, OpenProjectDialog, CloseProject, ProjectSettings, NewUnit, BuildExecutable, RunContext,
+  InstallRequested);
+use Tvide.Layout(ToggleProjects);
+
+// Set by the program that assembles tvide: rebuild the captions, or the colours.
+var Relabel: auto := nil;
+var Restyle: auto := nil;
+var RestartRequested := False;
+var OpenPalette: auto := nil;
+// Rebuilds the menu bar when the designer comes or goes; its shortcuts differ there.
+var ViewKindChanged: auto := nil;
+var ShownDesign := False;
+
+type of
+  Command = component
+    public var Id: String;
+    public var Key: String;
+    public var English: String;
+    public var Icon: String;
+    public var Shortcut: String;
+    public var Action: auto;
+
+    public method Caption(): String;
+      Result := T(Self.Key, Self.English);
+    end;
+  end;
+end;
+
+var All: array of auto := [];
+// The designer's arrange commands, which need a selection.
+const ArrangeIds := ['alignLeft', 'alignRight', 'alignTop', 'alignBottom', 'centerHorizontal', 'centerVertical',
+  'sameWidth', 'sameHeight', 'sameSize', 'distributeHorizontal', 'distributeVertical', 'bringToFront', 'sendToBack'];
+
+function CommandById(AId: String): auto;
+  Result := nil;
+  for var Item in All do
+    if Item.Id = AId then exit Item;
+end;
+
+// ---------------------------------------------------------------------------
+// What the commands do
+// ---------------------------------------------------------------------------
+
+function OpenDialog();
+  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': T('tvide.dialog.open', 'Open'),
+    'Filter': T('tvide.filter.open', 'Topaz files|*.tpz;*.tpzw;*.tform;*.tpk|All files|*.*')]);
+  if Picked['Accepted'] then OpenPath(Picked['Path']);
+end;
+
+function SaveActive();
+  if HasDoc() then SaveDocument(Current(), False);
+end;
+
+function SaveActiveAs();
+  if HasDoc() then SaveDocument(Current(), True);
+end;
+
+function SaveAll();
+  for var Doc in Docs do
+    if Doc.Modified then SaveDocument(Doc, False);
+end;
+
+function CloseActive();
+  if HasDoc() then CloseDocument(Active);
+end;
+
+function ToggleBreakpoint();
+  if HasDoc() and not DesignActive() then Current().Code.ToggleBreakpoint(Current().Code.CaretLine);
+end;
+
+function HideOutput();
+  CloseBottom();
+end;
+
+{** Runs an editor command on the code that is visible, if any. *}
+function EditorCommand(AName: String);
+  if not HasDoc() then exit;
+  if DesignActive() then begin
+    if (AName = 'undo') or (AName = 'redo') then StepDesign(AName = 'undo');
+    exit;
+  end;
+  var Editor := Current().Code;
+  if (AName = 'declaration') or (AName = 'usages') or (AName = 'gotoLine') or (AName = 'nextError') or
+    (AName = 'previousError') then RememberPlace();
+  if AName = 'undo' then Editor.Undo()
+  else if AName = 'redo' then Editor.Redo()
+  else if AName = 'comment' then Editor.ToggleComment()
+  else if AName = 'format' then Editor.FormatDocument()
+  else if AName = 'declaration' then Editor.GoToDefinition()
+  else if AName = 'usages' then Editor.FindUsages()
+  else if AName = 'rename' then Editor.BeginRename()
+  else if AName = 'actions' then Editor.ShowActions()
+  else if AName = 'cut' then Editor.CutSelection()
+  else if AName = 'copy' then Editor.CopySelection()
+  else if AName = 'paste' then Editor.PasteClipboard()
+  else if AName = 'selectAll' then Editor.SelectAll()
+  else if AName = 'duplicateLine' then Editor.DuplicateLine()
+  else if AName = 'deleteLine' then Editor.DeleteLine()
+  else if AName = 'moveUp' then Editor.MoveLines(-1)
+  else if AName = 'moveDown' then Editor.MoveLines(1)
+  else if AName = 'upper' then Editor.ChangeCase(True)
+  else if AName = 'lower' then Editor.ChangeCase(False)
+  else if AName = 'title' then Editor.TitleCase()
+  else if (AName = 'sortAscending') or (AName = 'sortDescending') or (AName = 'reverseLines') or (AName = 'uniqueLines') then begin
+    var How := AName;
+    if How = 'reverseLines' then How := 'reverse';
+    if How = 'uniqueLines' then How := 'unique';
+    Editor.ArrangeLines(How);
+  end else if AName = 'trimTrailing' then Editor.TrimTrailing()
+  else if AName = 'joinLines' then Editor.JoinSelectedLines()
+  else if AName = 'lineBelow' then Editor.OpenLine(True)
+  else if AName = 'lineAbove' then Editor.OpenLine(False)
+  else if AName = 'indent' then Editor.IndentSelection(False)
+  else if AName = 'outdent' then Editor.IndentSelection(True)
+  else if AName = 'selectLine' then Editor.SelectLine()
+  else if AName = 'selectWord' then Editor.SelectWord()
+  else if AName = 'fold' then Editor.Fold(Editor.CaretLine)
+  else if AName = 'unfold' then Editor.Unfold(Editor.CaretLine)
+  else if AName = 'foldAll' then Editor.FoldAll()
+  else if AName = 'unfoldAll' then Editor.UnfoldAll()
+  else if AName = 'nextError' then Editor.GotoDiagnostic(1)
+  else if AName = 'previousError' then Editor.GotoDiagnostic(-1);
+  Editor.Root.Focus();
+end;
+
+function DesignerCommand(AName: String);
+  if not DesignActive() then begin
+    Say(T('tvide.status.needWindow', 'Open a window in design view first.'));
+    exit;
+  end;
+  var Designer := Current().Designer;
+  if AName = 'delete' then Designer.DeleteSelected()
+  else if AName = 'duplicate' then Designer.DuplicateSelected()
+  else if AName = 'copy' then Designer.CopySelected()
+  else if AName = 'paste' then Designer.PasteClipboard()
+  else if AName = 'cut' then Designer.CutSelected()
+  else if AName = 'selectAll' then Designer.SelectAll()
+  else if AName = 'preview' then Designer.TestWindow();
+end;
+
+{** Arms the designer with a component of the palette. *}
+function Place(AKind: String);
+  if not HasDoc() then NewWindow();
+  if not Current().IsWindow() then begin
+    Say(T('tvide.status.needWindow', 'Open a window in design view first.'));
+    exit;
+  end;
+  if Current().Mode <> 'design' then SetMode('design');
+  Current().Designer.Arm(AKind);
+  Say(T('tvide.status.place', 'Click or drag on the window to place: ') + AKind);
+end;
+
+{** Adds the click handler of the selected control, or the show handler of the window. *}
+function AddDefaultHandler();
+  if not DesignActive() then exit;
+  var Doc := Current();
+  var Target := Doc.Designer.Selection()[0];
+  if Target = Doc.Designer.DesignedWindow then EditHandler(Doc, Target, 'OnShow')
+  else EditHandler(Doc, Target, 'OnClick');
+end;
+
+// ---------------------------------------------------------------------------
+// Appearance
+// ---------------------------------------------------------------------------
+
+function ChooseLanguage(AChoice: String);
+  SaveLanguageChoice(AChoice);
+  Relabel();
+end;
+
+function ToggleDark();
+  FlipDark();
+  Restyle();
+end;
+
+function ToggleAnimations();
+  FlipAnimations();
+  Inspector.Animated := Animations;
+  Restyle();
+end;
+
+function ToggleEditorOption(AId: String);
+  FlipEditorOption(AId);
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+  Relabel();
+end;
+
+function OptionAction(AId: String): auto;
+  Result := ^function();
+    ToggleEditorOption(AId);
+  end;
+end;
+
+function ToggleMinimap();
+  FlipMinimap();
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+  Relabel();
+end;
+
+function SetZoom(ASize: Integer);
+  SaveEditorFontSize(ASize);
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+end;
+
+function InsertSnippet(ASnippet: String);
+  if not HasDoc() or DesignActive() then exit;
+  Current().Code.InsertTemplate(ASnippet);
+end;
+
+function Zoom(ADelta: Integer);
+  if ADelta = 0 then SaveEditorFontSize(13)
+  else SaveEditorFontSize(EditorFontSize() + ADelta);
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
+end;
+
+// ---------------------------------------------------------------------------
+// Component packages
+// ---------------------------------------------------------------------------
+
+{** Closes the window so that tvide can be built again with the current packages. *}
+function OfferRestart();
+  var Answer := Core.Dialogs.&Task(#['Owner': W, 'Title': 'Topaz Visual IDE',
+    'Text': T('tvide.dialog.restart', 'Restart Topaz Visual IDE now to apply the change to its components?'),
+    'Buttons': [T('tvide.button.restart', 'Restart'), T('tvide.button.later', 'Later')], 'DefaultButton': 0, 'CancelButton': 1]);
+  if Answer['Button'] <> 0 then exit;
+  for var Doc in Docs do
+    if not ConfirmDiscard(Doc) then exit;
+  for var Doc in Docs do Doc.Modified := False;
+  RestartRequested := True;
+  W.Close();
+end;
+
+function InstallPackage(AManifest: String);
+  var Outcome := Install(AManifest);
+  if Outcome.Status = 'badManifest' then Say(T('tvide.status.badPackage', 'This is not a usable package manifest.'))
+  else if Outcome.Status = 'noComponents' then Say(T('tvide.status.noComponents', 'The package has no designable components.'))
+  else if Outcome.Status = 'failed' then begin
+    ShowOutput(Outcome.Output);
+    Say(T('tvide.status.packageFailed', 'The package was not installed; see the output.'));
+  end else begin
+    Relabel();
+    Say(T('tvide.status.installed', 'Installed package: ') + Outcome.Name);
+    OfferRestart();
+  end;
+end;
+
+function PickPackage();
+  var Picked := Core.Dialogs.OpenFile(#['Owner': W, 'Title': T('tvide.cmd.install', 'Install package'),
+    'Filter': T('tvide.filter.package', 'Topaz package|*.tpk')]);
+  if Picked['Accepted'] then InstallPackage(Picked['Path']);
+end;
+
+function RemovePackage(AName: String);
+  var Answer := Core.Dialogs.&Task(#['Owner': W, 'Title': 'Topaz Visual IDE',
+    'Text': T('tvide.dialog.remove', 'Remove the installed package ') + AName + '?',
+    'Buttons': [T('tvide.button.remove', 'Remove'), T('tvide.button.cancel', 'Cancel')], 'DefaultButton': 1, 'CancelButton': 1]);
+  if Answer['Button'] <> 0 then exit;
+  Uninstall(AName);
+  Relabel();
+  OfferRestart();
+end;
+
+// ---------------------------------------------------------------------------
+// The registry
+// ---------------------------------------------------------------------------
+
+function AddCommand(AId: String, AKey: String, AEnglish: String, AIcon: String, AShortcut: String, AAction: auto);
+  var Item := Command();
+  Item.Id := AId;
+  Item.Key := AKey;
+  Item.English := AEnglish;
+  Item.Icon := AIcon;
+  Item.Shortcut := AShortcut;
+  Item.Action := Guarded(AId, AAction);
+  All.Add(Item);
+end;
+
+function EditorAction(AName: String): auto;
+  Result := ^function();
+    EditorCommand(AName);
+  end;
+end;
+
+{** Copy and paste act on the selected controls in design view, and on text otherwise. *}
+function ClipboardAction(AName: String): auto;
+  Result := ^function();
+    if DesignActive() then DesignerCommand(AName) else EditorCommand(AName);
+  end;
+end;
+
+function ArrangeAction(AOperation: String): auto;
+  Result := ^function();
+    if DesignActive() then Current().Designer.Arrange(AOperation);
+  end;
+end;
+
+function DesignerAction(AName: String): auto;
+  Result := ^function();
+    DesignerCommand(AName);
+  end;
+end;
+
+{** Whether the command makes sense right now. *}
+function CanRun(AId: String): Boolean;
+  Result := True;
+  if (AId = 'newFile') or (AId = 'newWindow') or (AId = 'open') or (AId = 'dark') or (AId = 'minimap') or (AId = 'animations') or
+    (AId = 'install') or (AId = 'hideOutput') or (AId = 'palette') or (AId = 'structure') or (AId = 'zoomIn') or (AId = 'zoomOut') or (AId = 'zoomReset') then exit;
+  for var Option in EditorOptionIds do
+    if AId = Option then exit;
+  if AId = 'stop' then exit IsBusy();
+  if (AId = 'newConsole') or (AId = 'newGui') or (AId = 'newPackage') or (AId = 'openProject') or (AId = 'projects') then exit;
+  if (AId = 'closeProject') or (AId = 'projectOptions') or (AId = 'newUnit') then exit Present(CurrentProject());
+  if AId = 'build' then exit (not IsBusy()) and (HasDoc() or Present(CurrentProject()));
+  if (AId = 'run') and not HasDoc() then exit (not IsBusy()) and Present(CurrentProject());
+  if AId = 'reopen' then exit CanReopen();
+  if AId = 'back' then exit CanGoBack();
+  if AId = 'forward' then exit CanGoForward();
+  if AId = 'continue' then exit Paused;
+  if AId = 'saveAll' then begin
+    Result := False;
+    for var Doc in Docs do
+      if Doc.Modified then Result := True;
+    exit;
+  end;
+  if not HasDoc() then exit False;
+  var Doc := Current();
+  var Design := DesignActive();
+  if (AId = 'closeAll') then exit;
+  if (AId = 'closeOthers') or (AId = 'nextTab') or (AId = 'previousTab') then exit Docs.Size() > 1;
+  if (AId = 'reload') or (AId = 'copyPath') or (AId = 'reveal') then exit Doc.Path <> '';
+  for var Operation in ArrangeIds do
+    if AId = Operation then begin
+      if not Design then exit False;
+      var Count := Doc.Designer.SelectedControls().Size();
+      if (AId = 'bringToFront') or (AId = 'sendToBack') then exit Count > 0;
+      if (AId = 'distributeHorizontal') or (AId = 'distributeVertical') then exit Count > 2;
+      exit Count > 1;
+    end;
+  if (AId = 'save') then exit Doc.Modified or (Doc.Path = '');
+  if (AId = 'saveAs') or (AId = 'closeTab') then exit;
+  if (AId = 'run') or (AId = 'runFile') then exit not IsBusy();
+  // A package or project page has no code to edit while its design view is up.
+  if (not Doc.IsWindow()) and (Doc.Kind <> 'code') and (Doc.Mode = 'design') then exit False;
+  if (AId = 'run') or (AId = 'check') then exit not IsBusy();
+  if (AId = 'debug') or (AId = 'step') then exit Paused or not IsBusy();
+  if (AId = 'addHandler') or (AId = 'preview') or (AId = 'cursor') then exit Design;
+  if AId = 'paste' then begin
+    if Design then exit Doc.Designer.CanPaste();
+    exit True;
+  end;
+  if AId = 'copy' then begin
+    if Design then exit Doc.Designer.SelectedControls().Size() > 0;
+    exit Doc.Code.HasSelectedText();
+  end;
+  if AId = 'cut' then begin
+    if Design then exit Doc.Designer.SelectedControls().Size() > 0;
+    exit Doc.Code.HasSelectedText();
+  end;
+  if (AId = 'selectAll') and Design then exit Doc.Designer.ControlCount > 0;
+  if (AId = 'upper') or (AId = 'lower') or (AId = 'title') then exit (not Design) and Doc.Code.HasSelectedText();
+  if (AId = 'duplicate') or (AId = 'delete') then
+    exit Design and (Doc.Designer.SelectedControls().Size() > 0);
+  if Design and (AId = 'undo') then exit CanUndoDesign(Doc);
+  if Design and (AId = 'redo') then exit CanRedoDesign(Doc);
+  // What is left edits code.
+  if Design then exit False;
+  if AId = 'undo' then exit Doc.Code.CanUndo();
+  if AId = 'redo' then exit Doc.Code.CanRedo();
+end;
+
+{** A button or menu entry that is greyed while its command cannot run. *}
+type of
+  Binding = component
+    public var Item: auto;
+    public var Id: String;
+  end;
+end;
+
+var Bindings: array of auto := [];
+
+function ClearBindings();
+  Bindings := [];
+end;
+
+function Bind(AItem: auto, AId: String);
+  var Link := Binding();
+  Link.Item := AItem;
+  Link.Id := AId;
+  AItem.Enabled := CanRun(AId);
+  Bindings.Add(Link);
+end;
+
+function RefreshActions();
+  if DesignActive() <> ShownDesign then begin
+    ShownDesign := DesignActive();
+    if ViewKindChanged then ViewKindChanged();
+  end;
+  var Changed := False;
+  for var Link in Bindings do begin
+    var Possible := CanRun(Link.Id);
+    if Link.Item.Enabled <> Possible then begin
+      Link.Item.Enabled := Possible;
+      Changed := True;
+    end;
+  end;
+  if Changed then R.Invalidate();
+end;
+
+{** Shortcuts and the native menu go through the same test as the buttons. *}
+function Guarded(AId: String, AAction: auto): auto;
+  Result := ^function();
+    if not CanRun(AId) then exit;
+    R.CloseMenus();
+    AAction();
+    RefreshActions();
+  end;
+end;
+
+function DefineCommands();
+  AddCommand('newFile', 'tvide.cmd.newFile', 'New file', 'new-file', 'Ctrl+N', ^function(); NewFile(); end);
+  AddCommand('newWindow', 'tvide.cmd.newWindow', 'New window', 'new-window', 'Ctrl+Shift+N', ^function(); NewWindow(); end);
+  AddCommand('open', 'tvide.cmd.open', 'Open', 'open', 'Ctrl+O', ^function(); OpenDialog(); end);
+  AddCommand('save', 'tvide.cmd.save', 'Save', 'save', 'Ctrl+S', ^function(); SaveActive(); end);
+  AddCommand('saveAs', 'tvide.cmd.saveAs', 'Save as', 'save-as', 'Ctrl+Shift+S', ^function(); SaveActiveAs(); end);
+  AddCommand('saveAll', 'tvide.cmd.saveAll', 'Save all', 'save-all', '', ^function(); SaveAll(); end);
+  AddCommand('closeTab', 'tvide.cmd.closeTab', 'Close tab', 'close-tab', 'Ctrl+W', ^function(); CloseActive(); end);
+
+  AddCommand('undo', 'tvide.cmd.undo', 'Undo', 'undo', 'Ctrl+Z', EditorAction('undo'));
+  AddCommand('redo', 'tvide.cmd.redo', 'Redo', 'redo', 'Ctrl+Shift+Z', EditorAction('redo'));
+  AddCommand('comment', 'tvide.cmd.comment', 'Comment', 'comment', 'Ctrl+/', EditorAction('comment'));
+  AddCommand('format', 'tvide.cmd.format', 'Format', 'format', 'Ctrl+Alt+L', EditorAction('format'));
+  AddCommand('declaration', 'tvide.cmd.declaration', 'Declaration', 'declaration', 'F12', EditorAction('declaration'));
+  AddCommand('usages', 'tvide.cmd.usages', 'Usages', 'usages', 'Alt+F7', EditorAction('usages'));
+  AddCommand('rename', 'tvide.cmd.rename', 'Rename', 'rename', 'Shift+F6', EditorAction('rename'));
+  AddCommand('actions', 'tvide.cmd.actions', 'Actions', 'actions', 'Alt+Enter', EditorAction('actions'));
+
+  AddCommand('run', 'tvide.cmd.run', 'Run', 'run', 'Ctrl+R', ^function(); RunContext(); end);
+  AddCommand('runFile', 'tvide.cmd.runFile', 'Run current file', '', 'Ctrl+Shift+R', ^function(); RunActive(); end);
+  AddCommand('build', 'tvide.cmd.build', 'Build executable', 'build', 'Ctrl+B', ^function(); BuildExecutable(); end);
+  AddCommand('newConsole', 'tvide.cmd.newConsole', 'Console application…', 'new-project', '', ^function(); NewProject('console'); end);
+  AddCommand('newGui', 'tvide.cmd.newGui', 'GUI application…', 'new-project', '', ^function(); NewProject('gui'); end);
+  AddCommand('newPackage', 'tvide.cmd.newPackage', 'Package…', 'install', '', ^function(); NewProject('package'); end);
+  AddCommand('openProject', 'tvide.cmd.openProject', 'Open project', 'project', 'Ctrl+Shift+O', ^function(); OpenProjectDialog(); end);
+  AddCommand('closeProject', 'tvide.cmd.closeProject', 'Close project', '', '', ^function(); CloseProject(CurrentProject()); end);
+  AddCommand('projectOptions', 'tvide.cmd.projectOptions', 'Project options', 'options', '', ^function(); ProjectSettings(CurrentProject()); end);
+  AddCommand('newUnit', 'tvide.cmd.newUnit', 'New unit', 'new-file', '', ^function();
+    var Found := CurrentProject();
+    if Present(Found) then NewUnit(Found.Folder(), False);
+  end);
+  AddCommand('projects', 'tvide.cmd.projects', 'Project explorer', 'project', '', ^function(); ToggleProjects(); end);
+  AddCommand('stop', 'tvide.cmd.stop', 'Stop', 'stop', '', ^function(); StopRun(); end);
+  AddCommand('debug', 'tvide.cmd.debug', 'Debug', 'debug', 'Ctrl+D', ^function(); DebugContext(False); end);
+  AddCommand('continue', 'tvide.cmd.continue', 'Resume', 'continue', '', ^function(); DebugContext(False); end);
+  AddCommand('step', 'tvide.cmd.step', 'Step', 'step', 'Ctrl+Shift+I', ^function(); DebugContext(True); end);
+  AddCommand('breakpoint', 'tvide.cmd.breakpoint', 'Breakpoint', 'breakpoint', 'F9', ^function(); ToggleBreakpoint(); end);
+  AddCommand('check', 'tvide.cmd.check', 'Check', 'check', '', ^function(); CheckActive(); end);
+  AddCommand('structure', 'tvide.cmd.structure', 'Structure', 'structure', '', ^function(); ToggleStructure(); end);
+  AddCommand('hideOutput', 'tvide.cmd.hideOutput', 'Hide panel', 'output', '', ^function(); HideOutput(); end);
+
+  AddCommand('addHandler', 'tvide.cmd.addHandler', 'Add handler', 'event', '', ^function(); AddDefaultHandler(); end);
+  AddCommand('cursor', 'tvide.cmd.cursor', 'Select', 'cursor', '', ^function();
+    if DesignActive() then Current().Designer.Arm('');
+  end);
+  AddCommand('preview', 'tvide.cmd.preview', 'Preview', 'preview', '', DesignerAction('preview'));
+  AddCommand('cut', 'tvide.cmd.cut', 'Cut', 'cut', 'Ctrl+X', ClipboardAction('cut'));
+  AddCommand('copy', 'tvide.cmd.copy', 'Copy', 'copy', 'Ctrl+C', ClipboardAction('copy'));
+  AddCommand('paste', 'tvide.cmd.paste', 'Paste', 'paste', 'Ctrl+V', ClipboardAction('paste'));
+  AddCommand('selectAll', 'tvide.cmd.selectAll', 'Select all', '', 'Ctrl+A', ClipboardAction('selectAll'));
+  AddCommand('duplicateLine', 'tvide.cmd.duplicateLine', 'Duplicate line', 'duplicate', 'Ctrl+Shift+D', EditorAction('duplicateLine'));
+  AddCommand('deleteLine', 'tvide.cmd.deleteLine', 'Delete line', 'delete', 'Ctrl+Shift+K', EditorAction('deleteLine'));
+  AddCommand('moveUp', 'tvide.cmd.moveUp', 'Move line up', '', 'Alt+Shift+Up', EditorAction('moveUp'));
+  AddCommand('moveDown', 'tvide.cmd.moveDown', 'Move line down', '', 'Alt+Shift+Down', EditorAction('moveDown'));
+  AddCommand('upper', 'tvide.cmd.upper', 'To uppercase', '', '', EditorAction('upper'));
+  AddCommand('lower', 'tvide.cmd.lower', 'To lowercase', '', '', EditorAction('lower'));
+  AddCommand('title', 'tvide.cmd.title', 'To title case', '', '', EditorAction('title'));
+  AddCommand('find', 'tvide.cmd.find', 'Find', 'usages', 'Ctrl+F', ^function(); OpenFind('find'); end);
+  AddCommand('replace', 'tvide.cmd.replace', 'Replace', '', 'Ctrl+Alt+F', ^function(); OpenFind('replace'); end);
+  AddCommand('findNext', 'tvide.cmd.findNext', 'Find next', '', 'F3', ^function(); FindAgain(False); end);
+  AddCommand('findPrevious', 'tvide.cmd.findPrevious', 'Find previous', '', 'Shift+F3', ^function(); FindAgain(True); end);
+  AddCommand('gotoLine', 'tvide.cmd.gotoLine', 'Line…', '', 'Ctrl+L', ^function(); OpenFind('goto'); end);
+  AddCommand('nextError', 'tvide.cmd.nextError', 'Next problem', '', 'F2', EditorAction('nextError'));
+  AddCommand('previousError', 'tvide.cmd.previousError', 'Previous problem', '', 'Shift+F2', EditorAction('previousError'));
+  AddCommand('selectWord', 'tvide.cmd.selectWord', 'Select word', '', 'Ctrl+Shift+W', EditorAction('selectWord'));
+  AddCommand('selectLine', 'tvide.cmd.selectLine', 'Select line', '', 'Ctrl+Shift+L', EditorAction('selectLine'));
+  AddCommand('lineBelow', 'tvide.cmd.lineBelow', 'Insert line below', '', 'Ctrl+Enter', EditorAction('lineBelow'));
+  AddCommand('lineAbove', 'tvide.cmd.lineAbove', 'Insert line above', '', 'Ctrl+Alt+Enter', EditorAction('lineAbove'));
+  AddCommand('joinLines', 'tvide.cmd.joinLines', 'Join lines', '', 'Ctrl+Shift+J', EditorAction('joinLines'));
+  AddCommand('sortAscending', 'tvide.cmd.sortAscending', 'Sort lines ascending', '', '', EditorAction('sortAscending'));
+  AddCommand('sortDescending', 'tvide.cmd.sortDescending', 'Sort lines descending', '', '', EditorAction('sortDescending'));
+  AddCommand('reverseLines', 'tvide.cmd.reverseLines', 'Reverse lines', '', '', EditorAction('reverseLines'));
+  AddCommand('uniqueLines', 'tvide.cmd.uniqueLines', 'Remove duplicate lines', '', '', EditorAction('uniqueLines'));
+  AddCommand('trimTrailing', 'tvide.cmd.trimTrailing', 'Trim trailing spaces', '', '', EditorAction('trimTrailing'));
+  AddCommand('indent', 'tvide.cmd.indent', 'Indent', '', 'Ctrl+]', EditorAction('indent'));
+  AddCommand('outdent', 'tvide.cmd.outdent', 'Outdent', '', 'Ctrl+[', EditorAction('outdent'));
+  AddCommand('fold', 'tvide.cmd.fold', 'Fold', '', 'Ctrl+Alt+[', EditorAction('fold'));
+  AddCommand('unfold', 'tvide.cmd.unfold', 'Unfold', '', 'Ctrl+Alt+]', EditorAction('unfold'));
+  AddCommand('foldAll', 'tvide.cmd.foldAll', 'Fold all', '', 'Ctrl+Shift+[', EditorAction('foldAll'));
+  AddCommand('unfoldAll', 'tvide.cmd.unfoldAll', 'Unfold all', '', 'Ctrl+Shift+]', EditorAction('unfoldAll'));
+  AddCommand('zoomIn', 'tvide.cmd.zoomIn', 'Zoom in', '', 'Ctrl+=', ^function(); Zoom(1); end);
+  AddCommand('zoomOut', 'tvide.cmd.zoomOut', 'Zoom out', '', 'Ctrl+-', ^function(); Zoom(-1); end);
+  AddCommand('zoomReset', 'tvide.cmd.zoomReset', 'Reset zoom', '', 'Ctrl+0', ^function(); Zoom(0); end);
+  AddCommand('duplicate', 'tvide.cmd.duplicate', 'Duplicate', 'duplicate', '', DesignerAction('duplicate'));
+  AddCommand('delete', 'tvide.cmd.delete', 'Delete', 'delete', '', DesignerAction('delete'));
+  AddCommand('closeOthers', 'tvide.cmd.closeOthers', 'Close other tabs', '', '', ^function(); CloseOthers(); end);
+  AddCommand('closeAll', 'tvide.cmd.closeAll', 'Close all tabs', '', '', ^function(); CloseAll(); end);
+  AddCommand('reopen', 'tvide.cmd.reopen', 'Reopen closed tab', '', 'Ctrl+Shift+T', ^function(); ReopenClosed(); end);
+  AddCommand('nextTab', 'tvide.cmd.nextTab', 'Next tab', '', 'Ctrl+Alt+Right', ^function(); StepTab(1); end);
+  AddCommand('previousTab', 'tvide.cmd.previousTab', 'Previous tab', '', 'Ctrl+Alt+Left', ^function(); StepTab(-1); end);
+  AddCommand('back', 'tvide.cmd.back', 'Back', '', 'Ctrl+Alt+-', ^function(); GoBack(); end);
+  AddCommand('forward', 'tvide.cmd.forward', 'Forward', '', 'Ctrl+Alt+=', ^function(); GoForward(); end);
+  AddCommand('reload', 'tvide.cmd.reload', 'Reload from disk', '', '', ^function(); ReloadFromDisk(); end);
+  AddCommand('copyPath', 'tvide.cmd.copyPath', 'Copy file path', '', 'Ctrl+Alt+C', ^function(); CopyPath(); end);
+  AddCommand('reveal', 'tvide.cmd.reveal', 'Show in file manager', '', '', ^function(); RevealFile(); end);
+  AddCommand('alignLeft', 'tvide.cmd.alignLeft', 'Align left edges', '', '', ArrangeAction('alignLeft'));
+  AddCommand('alignRight', 'tvide.cmd.alignRight', 'Align right edges', '', '', ArrangeAction('alignRight'));
+  AddCommand('alignTop', 'tvide.cmd.alignTop', 'Align top edges', '', '', ArrangeAction('alignTop'));
+  AddCommand('alignBottom', 'tvide.cmd.alignBottom', 'Align bottom edges', '', '', ArrangeAction('alignBottom'));
+  AddCommand('centerHorizontal', 'tvide.cmd.centerHorizontal', 'Align centers horizontally', '', '', ArrangeAction('centerHorizontal'));
+  AddCommand('centerVertical', 'tvide.cmd.centerVertical', 'Align centers vertically', '', '', ArrangeAction('centerVertical'));
+  AddCommand('sameWidth', 'tvide.cmd.sameWidth', 'Same width', '', '', ArrangeAction('sameWidth'));
+  AddCommand('sameHeight', 'tvide.cmd.sameHeight', 'Same height', '', '', ArrangeAction('sameHeight'));
+  AddCommand('sameSize', 'tvide.cmd.sameSize', 'Same size', '', '', ArrangeAction('sameSize'));
+  AddCommand('distributeHorizontal', 'tvide.cmd.distributeHorizontal', 'Space evenly horizontally', '', '', ArrangeAction('distributeHorizontal'));
+  AddCommand('distributeVertical', 'tvide.cmd.distributeVertical', 'Space evenly vertically', '', '', ArrangeAction('distributeVertical'));
+  AddCommand('bringToFront', 'tvide.cmd.bringToFront', 'Bring to front', '', '', ArrangeAction('bringToFront'));
+  AddCommand('sendToBack', 'tvide.cmd.sendToBack', 'Send to back', '', '', ArrangeAction('sendToBack'));
+
+  AddCommand('dark', 'tvide.cmd.dark', 'Dark theme', 'dark', '', ^function(); ToggleDark(); end);
+  AddCommand('animations', 'tvide.cmd.animations', 'Animations', '', '', ^function(); ToggleAnimations(); end);
+  AddCommand('minimap', 'tvide.cmd.minimap', 'Minimap', 'minimap', '', ^function(); ToggleMinimap(); end);
+  AddCommand('renderDocs', 'tvide.cmd.renderDocs', 'Rendered docs', '', '', OptionAction('renderDocs'));
+  AddCommand('stickyScroll', 'tvide.cmd.stickyScroll', 'Sticky scroll', '', '', OptionAction('stickyScroll'));
+  AddCommand('breadcrumbs', 'tvide.cmd.breadcrumbs', 'Breadcrumbs', '', '', OptionAction('breadcrumbs'));
+  AddCommand('inlayMessages', 'tvide.cmd.inlayMessages', 'Inline errors', '', '', OptionAction('inlayMessages'));
+  AddCommand('inlayHints', 'tvide.cmd.inlayHints', 'Parameter hints', '', '', OptionAction('inlayHints'));
+  AddCommand('usageLens', 'tvide.cmd.usageLens', 'Usage lens', '', '', OptionAction('usageLens'));
+  AddCommand('ligatures', 'tvide.cmd.ligatures', 'Ligatures', '', '', OptionAction('ligatures'));
+  AddCommand('palette', 'tvide.cmd.palette', 'Command palette', '', 'Ctrl+Shift+P', ^function(); OpenPalette(); end);
+  AddCommand('install', 'tvide.cmd.install', 'Install package', 'install', '', ^function(); PickPackage(); end);
+end;
+
+DefineCommands();
+InstallRequested := ^function((AManifest): auto); InstallPackage(AManifest); end;
+
+SetRunRequested(^function();
+  var Run := CommandById('run');
+  var Start := Run.Action;
+  Start();
+end);
+
+ActionsChanged := ^function(); RefreshActions(); end;

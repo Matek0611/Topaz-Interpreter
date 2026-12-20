@@ -86,8 +86,8 @@ end;
 
 function NetResultArray(AVM: TTopazVirtualMachineBase; AJob: TNetJob): TTopazXObject;
 begin
-  Result := SysStringArray(AVM, [UnicodeString(IntToStr(AJob.Status)), UTF8Decode(AJob.ResponseBody),
-    UTF8Decode(AJob.ResponseHeaders)]);
+  Result := SysStringArray(AVM, [UnicodeString(IntToStr(AJob.Status)), TopazUTF8Decode(AJob.ResponseBody),
+    TopazUTF8Decode(AJob.ResponseHeaders)]);
 end;
 
 procedure NetWaitJob(AVM: TTopazVirtualMachineBase; AJob: TNetJob);
@@ -492,9 +492,9 @@ begin
     if AHost.Pend.Count > 0 then begin
       Pending := THttpPending(AHost.Pend[0]);
       AHost.Pend.Delete(0);
-      Result := SysStringArray(AVM, [UnicodeString(IntToStr(Pending.Id)), UTF8Decode(Pending.Method),
-        UTF8Decode(Pending.Path), UTF8Decode(Pending.Query), UTF8Decode(String(Pending.Body)),
-        UTF8Decode(Pending.RequestHeaders)]);
+      Result := SysStringArray(AVM, [UnicodeString(IntToStr(Pending.Id)), TopazUTF8Decode(Pending.Method),
+        TopazUTF8Decode(Pending.Path), TopazUTF8Decode(Pending.Query), TopazUTF8Decode(String(Pending.Body)),
+        TopazUTF8Decode(Pending.RequestHeaders)]);
     end;
   finally
     AHost.Lock.Leave;

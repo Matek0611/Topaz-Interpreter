@@ -62,7 +62,7 @@ function TopazShowDialog(AKind: TTopazDialogKind;
 implementation
 
 uses
-  {$if defined(Windows)}
+  Topaz.NativesAPI, {$if defined(Windows)}
   Windows, ActiveX, ShlObj, CommDlg, CommCtrl
   {$elseif defined(Darwin)}
   CocoaAll, MacOSAll

@@ -52,7 +52,7 @@ begin
   except
     on E: Exception do
       if IsTopazApplicationInitialized then
-        TopazApplication^.ReportError(UTF8Decode(E.Message), 'Tray icon', 'Exception');
+        TopazApplication^.ReportError(TopazUTF8Decode(E.Message), 'Tray icon', 'Exception');
   end;
 end;
 

@@ -1,0 +1,85 @@
+module Structure;
+
+{** The structure of the code of the visible document, as a tree on the left. *}
+
+use Core.GUI(Panel, Canvas, CustomControl);
+use Core.Language;
+use Core.Text(Length);
+use Tvide.Prefs(T);
+use Tvide.Documents(HasDoc, Current, DesignActive);
+use Tvide.Layout(StructureHead, StructureView, StructureWanted, StructureDirty, StructureDirtyAt, OnStructureShown, Root);
+use Tvide.Editing(ShowLine);
+use Tvide.Util(SplitText);
+
+var Shown: auto := nil;
+var ShownCount := -1;
+
+function Refresh();
+  StructureHead.Glyph := 'structure';
+  StructureHead.Title := T('tvide.panel.structure', 'Structure');
+  StructureView.Clear();
+  var Count := 0;
+  if HasDoc() then begin
+    Shown := Current();
+    var Parent: auto := nil;
+    var HasParent := False;
+    for var Entry in Core.Language.Outline(Shown.Code.Text) do begin
+      var Parts := SplitText(Entry, '|');
+      if Parts.Size() < 4 then continue;
+      var Name := Parts[3];
+      var Node: auto := nil;
+      if (Parts[0] = '1') and HasParent then Node := StructureView.AddTo(Parent, Name)
+      else begin
+        Node := StructureView.Add(Name);
+        Parent := Node;
+        HasParent := True;
+      end;
+      Node.Expanded := True;
+      Node.Data := Integer(Parts[1]);
+      Count += 1;
+    end;
+  end;
+  StructureHead.Summary := '';
+  StructureHead.Invalidate();
+  StructureView.Invalidate();
+  StructureDirty := False;
+end;
+
+StructureView.OnClick := ^function();
+  var Sel := StructureView.Selected();
+  if Sel.Size() = 0 then exit;
+  ShowLine(Sel[0].Data);
+end;
+
+type of
+  Watcher = component(CustomControl)
+    public var Root: Panel;
+
+    constructor();
+      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+    end;
+
+    public method AnimationFrame();
+      if not StructureWanted then exit;
+      var Current1: auto := nil;
+      if HasDoc() then Current1 := Current();
+      if (Current1 <> Shown) or (StructureDirty and (Integer(System.Ticks()) - StructureDirtyAt > 600)) then Refresh();
+      Self.Root.RequestAnimationFrame();
+    end;
+  end;
+end;
+
+var Watch := Watcher();
+Root.AddChild(Watch.Root);
+
+OnStructureShown := ^function();
+  if StructureWanted then begin
+    Shown := nil;
+    Refresh();
+    Watch.Root.RequestAnimationFrame();
+  end;
+end;

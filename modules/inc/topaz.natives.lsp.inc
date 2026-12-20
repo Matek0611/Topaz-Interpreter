@@ -742,13 +742,13 @@ begin
   Request := TResourceJsonDocumentData(AArguments[1].TypData);
   if Request.Root = nil then
     RaiseAssertionFailure(AVM, 'Lsp.Server.Handle requires an initialized Json.Document.');
-  Response := LSPServerOf(AVM, AArguments[0]).ProcessMessage(UTF8Decode(Request.Root.AsJSON));
+  Response := LSPServerOf(AVM, AArguments[0]).ProcessMessage(TopazUTF8Decode(Request.Root.AsJSON));
   AResult := TTopazXObject.New(VM, VM.Modules[Hash('CORE.JSON')].Types[Hash('DOCUMENT')]);
   Reply := TResourceJsonDocumentData(AResult.TypData);
   if Response = '' then
     Reply.Root := TJSONNull.Create
   else
-    Reply.Root := GetJSON(UTF8Encode(Response));
+    Reply.Root := TopazGetJSON(UTF8Encode(Response));
   Result := True;
 end;
 

@@ -2,8 +2,8 @@ module Documents;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font, GetClipboardText, SetClipboardText, GetClipboardRtf, SetClipboardRich, OpenUrl, KeyPressed);
 use Core.Text(*);
-use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.RichText(*);
 use Crystal.RichLayout(*);
@@ -15,8 +15,9 @@ const RICH_RULER := 22.0;
 
 type of
 
-  RichTextBox = component(CustomControl, Designable, ElementProps, EventSource)
+  RichTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -84,9 +85,15 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Boolean(Self.Root.Retrieve('enabled')) set Self.Root.Update(#['Enabled': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FDeskColor, FPageColor, FInkColor, FLinkColor, FSelectionColor, FCaretColor, FFrameColor: Color;
+    private var FCaretWidth, FFrameWidth: Double;
+    private var FHideCaret, FHidePageShadow: Boolean;
+    private var FPlaceholder: String;
+    private var FUndoDepth: Integer;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -112,6 +119,9 @@ type of
       Self.FTyping := RichRun.New('');
       Self.FCaretCell := -1;
       Self.FPageMode := True;
+      Self.FCaretWidth := 1.5;
+      Self.FFrameWidth := 1;
+      Self.FUndoDepth := 100;
       Self.FRulers := True;
       Self.FLayoutDirty := True;
       Self.FWidth := 600;
@@ -127,6 +137,7 @@ type of
         Result := False;
       end;
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -142,10 +153,78 @@ type of
       Description := #['default': 'en', 'en': 'Text displayed or edited by the control.', 'pl': 'Tekst wyświetlany lub edytowany przez kontrolkę.'])
     property Text: String get Self.GetText() set Self.SetText(value);
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Desk color', 'pl': 'Kolor tła wokół stron'], Order := 70,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Area around the pages in page view.', 'pl': 'Obszar wokół stron w widoku stron.'])
+    property DeskColor: Color get Self.FDeskColor set begin Self.FDeskColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Page color', 'pl': 'Kolor strony'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property PageColor: Color get Self.FPageColor set begin Self.FPageColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Text color', 'pl': 'Kolor tekstu dokumentu'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Text without a color of its own.', 'pl': 'Tekst bez własnego koloru.'])
+    property InkColor: Color get Self.FInkColor set begin Self.FInkColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Link color', 'pl': 'Kolor łączy'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property LinkColor: Color get Self.FLinkColor set begin Self.FLinkColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Selection color', 'pl': 'Kolor zaznaczenia'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property SelectionColor: Color get Self.FSelectionColor set begin Self.FSelectionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caret color', 'pl': 'Kolor kursora'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaretColor: Color get Self.FCaretColor set begin Self.FCaretColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caret width', 'pl': 'Szerokość kursora'], Order := 76,
+      Description := #['default': 'en', 'en': 'Thickness of the caret.', 'pl': 'Grubość kursora tekstowego.'])
+    property CaretWidth: Double get Self.FCaretWidth set begin Self.FCaretWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hide caret', 'pl': 'Ukryj kursor'], Order := 77,
+      Description := #['default': 'en', 'en': 'Draws no caret.', 'pl': 'Nie rysuje kursora tekstowego.'])
+    property HideCaret: Boolean get Self.FHideCaret set begin Self.FHideCaret := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'No page shadow', 'pl': 'Bez cienia stron'], Order := 78,
+      Description := #['default': 'en', 'en': 'Pages are drawn flat.', 'pl': 'Strony rysowane są płasko.'])
+    property HidePageShadow: Boolean get Self.FHidePageShadow set begin Self.FHidePageShadow := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki edytora'], Order := 79,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means no frame.', 'pl': 'Przezroczysty oznacza brak ramki.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki edytora'], Order := 80,
+      Description := #['default': 'en', 'en': 'Thickness of the frame.', 'pl': 'Grubość ramki.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placeholder', 'pl': 'Tekst zastępczy'], Order := 81,
+      Description := #['default': 'en', 'en': 'Shown while the document is empty.', 'pl': 'Pokazywany, gdy dokument jest pusty.'])
+    property Placeholder: String get Self.FPlaceholder set begin Self.FPlaceholder := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Undo depth', 'pl': 'Liczba cofnięć'], Order := 82,
+      Description := #['default': 'en', 'en': 'How many changes can be undone.', 'pl': 'Ile zmian można cofnąć.'])
+    property UndoDepth: Integer get Self.FUndoDepth set begin Self.FUndoDepth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Default font', 'pl': 'Domyślna czcionka'],
+      Description := #['default': 'en', 'en': 'Font of text without one of its own.', 'pl': 'Czcionka tekstu bez własnej czcionki.'])
     property DefaultFont: String get Self.FDefaultFont set begin Self.FDefaultFont := value; Self.Relayout(); end;
 
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Page margins', 'pl': 'Marginesy strony'],
+      Description := #['default': 'en', 'en': 'Margins of the page in page view.', 'pl': 'Marginesy strony w widoku strony.'])
     property PageMargins: Double get Self.PageMargin() set begin
       Self.FMargin := value;
       if Self.FMargin < 0 then Self.FMargin := -1;
@@ -333,7 +412,7 @@ type of
     public method Snapshot(AKind: String);
       var Now := Integer(System.Ticks());
       if (AKind = Self.FUndoKind) and (Self.FCaretBlock = Self.FUndoBlock) and ((AKind = 'type') or (AKind = 'del')) and
-        (Now - Self.FUndoTick < 1200) then begin
+        (Now - Self.FUndoTick >= 0) and (Now - Self.FUndoTick < 1200) then begin
         Self.FUndoTick := Now;
         exit;
       end;
@@ -349,7 +428,7 @@ type of
         Self.FUndo.Add(Self.CaptureLocal(Lo, 3));
       end else
         Self.FUndo.Add(Self.Capture());
-      if Self.FUndo.Size() > 100 then Self.FUndo.Remove(0);
+      while Self.FUndo.Size() > Self.FUndoDepth do Self.FUndo.Remove(0);
       Self.FRedo := [];
     end;
 
@@ -394,7 +473,7 @@ type of
       Self.Invalidate();
       Self.FBlink := Integer(System.Ticks());
       Self.FCaretOn := True;
-      if Self.OnChange then Self.OnChange();
+      if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
     end;
 
     public method GetText(): String;
@@ -1601,9 +1680,9 @@ type of
       var SX := Self.ScrollX();
       var SY := Self.ScrollY();
       if Self.FPageMode then
-        ACanvas.FillRect(0, 0, W, H, Self.FTheme.Selected)
+        ACanvas.FillRect(0, 0, W, H, PickColor(Self.FDeskColor, Self.FTheme.Selected))
       else
-        ACanvas.FillRect(0, 0, W, H, Self.FTheme.Surface);
+        ACanvas.FillRect(0, 0, W, H, PickColor(Self.FPageColor, Self.FTheme.Surface));
       var R := Self.RulerSize();
       ACanvas.Save();
       ACanvas.ClipRect(R, R, W - R, H - R);
@@ -1612,8 +1691,8 @@ type of
         while (Self.PageTop(Page) - SY < H) and (Self.PageTop(Page) < Self.FContentHeight) do begin
           var Top := Self.PageTop(Page) - SY;
           if Top + RICH_PAGE_HEIGHT > 0 then begin
-            ACanvas.FillRect(Self.PageLeft() - SX + 2, Top + 3, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, $00000018, 2);
-            ACanvas.FillRect(Self.PageLeft() - SX, Top, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, Self.FTheme.Surface, 2);
+            if not Self.FHidePageShadow then ACanvas.FillRect(Self.PageLeft() - SX + 2, Top + 3, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, $00000018, 2);
+            ACanvas.FillRect(Self.PageLeft() - SX, Top, RICH_PAGE_WIDTH, RICH_PAGE_HEIGHT, PickColor(Self.FPageColor, Self.FTheme.Surface), 2);
           end;
           Page += 1;
         end;
@@ -1623,9 +1702,9 @@ type of
       var SelFirst := Self.SelStartBlock();
       var SelLast := Self.SelEndBlock();
       var Origin := Self.OriginX() - SX;
-      var TextInk := Self.FTheme.Text;
-      var LinkInk := Self.FTheme.Accent;
-      var SelInk := Fade(Self.FTheme.Accent, 0.28);
+      var TextInk := PickColor(Self.FInkColor, Self.FTheme.Text);
+      var LinkInk := PickColor(Self.FLinkColor, Self.FTheme.Accent);
+      var SelInk := PickColor(Self.FSelectionColor, Fade(Self.FTheme.Accent, 0.28));
       var Number := 0;
       var B := 0;
       while B < Count do begin
@@ -1661,12 +1740,17 @@ type of
         Self.FSmoothX := Self.FCaretX;
         Self.FSmoothY := Self.FCaretY;
       end;
-      if Self.FFocused and (Self.FCaretX >= 0) and not Self.HasSelection() then
-        ACanvas.FillRect(Self.FSmoothX - SX, Self.FSmoothY - SY + 3, 1.5, Self.FCaretH - 6,
-          Fade(Self.FTheme.Text, Self.FCaretAlpha));
+      if not Self.FHideCaret and Self.FFocused and (Self.FCaretX >= 0) and not Self.HasSelection() then
+        ACanvas.FillRect(Self.FSmoothX - SX, Self.FSmoothY - SY + 3, Self.FCaretWidth, Self.FCaretH - 6,
+          Fade(PickColor(Self.FCaretColor, Self.FTheme.Text), Self.FCaretAlpha));
+      if (Self.FPlaceholder <> '') and (Count = 1) and (Self.FBlocks[0].Length() = 0) then
+        ACanvas.DrawText(Self.FPlaceholder, Self.FBlockLeft[0] - SX, Self.FBlockTop[0] - SY, Self.FBlockWidth[0], 24, Self.FTheme.SecondaryText, 13, 'start', 'center');
       ACanvas.Restore();
       if Self.FRulers then Self.DrawRulers(ACanvas, SX, SY);
       if Self.FFindOpen then Self.DrawFindBar(ACanvas);
+      var Edge: LongInteger := Self.FFrameColor;
+      if (Edge mod 256 > 0) and (Self.FFrameWidth > 0) then
+        ACanvas.StrokeRect(Self.FFrameWidth / 2, Self.FFrameWidth / 2, W - Self.FFrameWidth, H - Self.FFrameWidth, Self.FFrameColor, Self.FFrameWidth, 0);
     end;
 
     public method AnimationFrame();
@@ -2037,6 +2121,8 @@ type of
 
     property ReplaceText: String get Self.FReplText set begin Self.FReplText := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Match case', 'pl': 'Uwzględniaj wielkość liter'],
+      Description := #['default': 'en', 'en': 'Search and replace respect letter case.', 'pl': 'Wyszukiwanie i zamiana rozróżniają wielkość liter.'])
     property MatchCase: Boolean get Self.FMatchCase set begin Self.FMatchCase := value; Self.Invalidate(); end;
 
     private method FoldCase(AText: String): String;

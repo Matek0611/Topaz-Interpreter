@@ -151,7 +151,7 @@ function TuiColor(AObject: TTopazXObject): TTUIColor;
 var
   Value: TTopazUIColor;
 begin
-  Value := TTopazUIColor(TextInt([AObject], 0));
+  Value := TTopazUIColor(Int64(AObject.Data^));
 
   if Value and $FF = 0 then
     exit(tclNone);

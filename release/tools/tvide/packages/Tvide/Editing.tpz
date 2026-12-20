@@ -1,0 +1,676 @@
+module Editing;
+
+{** What happens to documents: creating, opening, showing, saving, closing and event handlers. *}
+
+use Tvide.ProjectOptions(ProjectInfo, SetCategoryCaptions);
+use Crystal.Views(PropertyGrid);
+use Tvide.Documents(PackageDesign);
+use Tvide.PackageView(PackageEditor, PackageInfo);
+use Tvide.Icons(ComponentIcon);
+use Tvide.Links(LinkTarget);
+use Tvide.Kinds(KindName);
+use Core.GUI(Panel, Application as App);
+use Core.Text(Lower, Copy, Find, Length);
+use Core.IO;
+use Core.Language;
+use Core.Dialogs;
+use Crystal.Editor(CodeEditor);
+use Crystal.Views(WindowDesigner);
+use Tvide.Env(NL, WindowExt, OldWindowExt);
+use Tvide.Util(SplitText, EndsWithText);
+use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, RememberFile);
+use Tvide.Documents(Document, Docs, Active, NextUntitled, HasDoc, Current, DesignActive, FindOpen, ProgramPath, DesignName, ClosedPaths, RememberPlace);
+use Tvide.WindowFile(WindowText, LoadWindow, AddBinding, TargetName, PrettyEventName, IsWindowText);
+use Tvide.History(StartHistory, RecordHistory, UndoDesign, RedoDesign);
+use Tvide.CodeGen(SyncCode, WriteDesign, ModuleText);
+use Tvide.Widgets(TabSelected, TabCloseRequested, Waker);
+use Tvide.Layout(StructureDirty, StructureDirtyAt, Bar, W, ActionsChanged, ContextChanged, ShowArmed, DocumentCard, Welcome, Side, Inspector, Tabs, ModeBar, Show, Say, SetInspectorAvailable, CloseEditors);
+
+var Wake: auto := nil;
+var Waking := False;
+
+// Set by the program: opens a project, and carries out a package editor's button.
+var ProjectRequested: auto := nil;
+var PackageActionRequested: auto := nil;
+
+// Set by the commands: runs the active program.
+var RunRequested: auto := nil;
+var RunReady: Boolean := False;
+
+var ContextHandler: auto := nil;
+var ContextReady: Boolean := False;
+
+function SetContextHandler(AHandler: auto);
+  ContextHandler := AHandler;
+  ContextReady := True;
+end;
+
+function SetRunRequested(AHandler: auto);
+  RunRequested := AHandler;
+  RunReady := True;
+end;
+
+{** Updates what depends on the active document: tabs and window title. *}
+function RefreshChrome();
+  Tabs.Invalidate();
+  if HasDoc() then W.Title := Current().Title() + ' — Topaz Visual IDE' else W.Title := 'Topaz Visual IDE';
+  Bar.Title := W.Title;
+  ActionsChanged();
+end;
+
+
+function ApplyEditorOptions(AEditor: auto);
+  AEditor.ShowMinimap := Minimap;
+  AEditor.RenderDocs := EditorOption('renderDocs');
+  AEditor.StickyScroll := EditorOption('stickyScroll');
+  AEditor.Breadcrumbs := EditorOption('breadcrumbs');
+  AEditor.InlayMessages := EditorOption('inlayMessages');
+  AEditor.InlayHints := EditorOption('inlayHints');
+  AEditor.UsageLens := EditorOption('usageLens');
+  AEditor.Ligatures := EditorOption('ligatures');
+  AEditor.FontSize := EditorFontSize();
+end;
+
+function LineOf(AText: String, ANeedle: String): Integer;
+  Result := -1;
+  var Lines := SplitText(AText, NL);
+  for var I := 0..Lines.Size() - 1 do
+    if (Result < 0) and (Find(Lines[I], ANeedle, 0) >= 0) then Result := I;
+end;
+
+// The design module of a window lives only in memory until the window is saved, so the checker is
+// given the current one; a window that was never saved is checked as if it sat in the last folder.
+function DesignFile(ADoc: auto, ATarget: String): String;
+  Result := Core.IO.Join(Core.IO.DirName(ATarget), DesignName(ADoc) + '.tpz');
+end;
+
+function CheckCode(ADoc: auto);
+  var Target: String := ADoc.Code.FileName;
+  if ADoc.IsWindow() then begin
+    if ADoc.Path <> '' then Target := ProgramPath(ADoc.Path)
+    else Target := Core.IO.Join(LastFolder(), DesignName(ADoc) + 'Program.tpz');
+    if not ADoc.DesignFresh then begin
+      ADoc.DesignSource := ModuleText(ADoc);
+      ADoc.DesignFresh := True;
+    end;
+    Core.Language.Provide(DesignFile(ADoc, Target), ADoc.DesignSource);
+  end;
+  ADoc.Code.FileName := Target;
+  ADoc.Code.Root.RequestAnimationFrame();
+end;
+
+{** The status bar's resting text: the active document. *}
+function SayDocument();
+  var Note := T('tvide.status.ready', 'Ready');
+  if HasDoc() then begin
+    Note := Current().Path;
+    if Note = '' then Note := Current().Title();
+  end;
+  Say(Note);
+end;
+
+function ShowActive();
+  var I := 0;
+  while I < Docs.Size() do begin
+    var Doc := Docs[I];
+    var Shown := I = Active;
+    Show(Doc.Host, Shown);
+    if Doc.Kind <> 'code' then begin
+      Show(Doc.Designer.Root, Shown and (Doc.Mode = 'design'));
+      Show(Doc.Code.Root, Shown and (Doc.Mode = 'code'));
+    end;
+    I += 1;
+  end;
+  var Form := False;
+  if HasDoc() then Form := Current().Kind <> 'code';
+  Show(Welcome.Root, not HasDoc());
+  if not HasDoc() then Welcome.Refresh();
+  Show(ModeBar.Root, Form);
+  ModeBar.Chosen := 0;
+  if Form then
+    if Current().Mode = 'code' then ModeBar.Chosen := 1;
+  ModeBar.Invalidate();
+  SetInspectorAvailable(DesignActive() or PackageDesign());
+  if HasDoc() then
+    if (Current().Kind = 'project') and (Current().Mode = 'design') then begin
+      Current().Info.Text := Current().Code.Text;
+      Current().Designer.SetTarget(Current().Info);
+    end;
+  if PackageDesign() then begin
+    var Doc := Current();
+    var Editor := Doc.Designer;
+    Editor.Info.Text := Doc.Code.Text;
+    var Folder := '';
+    if Doc.Path <> '' then Folder := Core.IO.DirName(Doc.Path);
+    Editor.Refresh(Folder, ManifestPackage(Doc.Code.Text));
+    Inspector.SetTarget(Editor.Info);
+  end;
+  if DesignActive() then begin
+    if Current().Mode = 'design' then begin
+      var Selection := Current().Designer.Selection();
+      Inspector.SetTarget(Selection[0]);
+      Current().Designer.Refresh();
+    end;
+  end;
+  SayDocument();
+  RefreshChrome();
+  if HasDoc() then
+    if Current().Mode = 'code' then CheckCode(Current());
+end;
+
+function Activate(AIndex: Integer);
+  if (AIndex <> Active) and (Active >= 0) then RememberPlace();
+  if AIndex <> Active then CloseEditors();
+  Active := AIndex;
+  ShowActive();
+  ContextChanged();
+end;
+
+function SetMode(AMode: String);
+  if not HasDoc() then exit;
+  var Doc := Current();
+  if Doc.Kind = 'code' then exit;
+  CloseEditors();
+  if (AMode = 'code') and Doc.IsWindow() then
+    if not Doc.DesignFresh then Regenerate(Doc);
+  Doc.Mode := AMode;
+  Activate(Active);
+end;
+
+function MarkModified(ADoc: auto);
+  if ADoc.Loading then exit;
+  if not ADoc.Modified then begin
+    ADoc.Modified := True;
+    Tabs.Invalidate();
+  end;
+end;
+
+// Opens the source a name comes from; False leaves the jump to the editor.
+function FollowLink(ADoc: auto, (ALine, ACol, ADeclLine): Integer, AOpen: Boolean): Boolean;
+  var Target := LinkTarget(ADoc.Code.Text, ADoc.Path, ALine, ACol, ADeclLine);
+  if Target.Size() < 2 then exit False;
+  var File := String(Target[0]);
+  if AOpen then RememberPlace();
+  if File = '' then begin
+    var Note := String(Target[1]) + T('tvide.status.builtin', ' is built in and has no source file.');
+    if ADoc.IsWindow() and (String(Target[1]) = DesignName(ADoc)) then
+      Note := T('tvide.status.saveForDesign', 'Save the window to open its design module.');
+    if AOpen then Say(Note);
+    exit AOpen;
+  end;
+  if AOpen then begin
+    OpenPath(File);
+    ShowLine(Integer(Target[1]));
+  end;
+  Result := True;
+end;
+
+function NewEditor(ADoc: auto): auto;
+  var Editor := CodeEditor();
+  Editor.UseLinks(^function((ALine, ACol, ADeclLine): Integer, AOpen: Boolean): Boolean;
+    Result := FollowLink(ADoc, ALine, ACol, ADeclLine, AOpen);
+  end);
+  Editor.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
+  ApplyEditorOptions(Editor);
+  Editor.Borderless := True;
+  Editor.OnChange := ^function();
+    StructureDirty := True;
+    StructureDirtyAt := Integer(System.Ticks());
+    MarkModified(ADoc);
+    ActionsChanged();
+    // An old message no longer describes text that has since changed.
+    if HasDoc() and (Current() = ADoc) then SayDocument();
+  end;
+  Editor.UseContext(^function((X, Y): Integer);
+    if ContextReady then ContextHandler(X, Y);
+  end);
+  Editor.OnRun := ^function();
+    if RunReady then RunRequested();
+  end;
+  Editor.OnBreakpoint := ^function();
+    Say(T('tvide.status.breakpoints', 'Breakpoints: ') + String(Editor.Breakpoints().Size()));
+  end;
+  Result := Editor;
+end;
+
+function AddDocument(ADoc: auto);
+  var Host := Panel();
+  Host.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0, 'Overflow': 'hidden']);
+  ADoc.Host := Host;
+  if ADoc.Kind <> 'code' then Host.AddChild(ADoc.Designer.Root);
+  Host.AddChild(ADoc.Code.Root);
+  DocumentCard.AddChild(Host);
+  Docs.Add(ADoc);
+  if not Waking then begin
+    Waking := True;
+    Wake := Waker();
+    DocumentCard.AddChild(Wake.Root);
+  end;
+  Wake.Add(ADoc.Code);
+end;
+
+{** Adds the bar with the Design and Code switch below the document hosts. *}
+function RaiseModeBar();
+  DocumentCard.RemoveChild(ModeBar.Root);
+  DocumentCard.AddChild(ModeBar.Root);
+end;
+
+function LanguageOf(APath: String): String;
+  var Extension := Lower(Core.IO.Extension(APath));
+  if (Extension = '.pas') or (Extension = '.inc') or (Extension = '.pp') or (Extension = '.lpr') then exit 'pascal';
+  if Extension = '.py' then exit 'python';
+  if (Extension = '.js') or (Extension = '.ts') or (Extension = '.c') or (Extension = '.h') then exit 'c';
+  if (Extension = '.cpp') or (Extension = '.hpp') then exit 'cpp';
+  if (Extension = '.tpz') or (Extension = '.tpk') or (Extension = '') then exit 'topaz';
+  Result := 'text';
+end;
+
+function SetSource(ADoc: auto, APath: String, AText: String);
+  var Editor := ADoc.Code;
+  var Language := 'topaz';
+  if APath <> '' then Language := LanguageOf(APath);
+  ADoc.Loading := True;
+  if EndsWithText(APath, '.tpzproj') then Language := 'text';
+  Editor.Language := Language;
+  Editor.LanguageService := (Language = 'topaz') and not EndsWithText(APath, '.tpk');
+  Editor.FileName := APath;
+  Editor.Text := AText;
+  // The marker in the gutter of the first line runs the program.
+  var Runnable: array of Integer := [];
+  if (Language = 'topaz') and not EndsWithText(APath, '.tpk') then Runnable.Add(0);
+  Editor.SetRunLines(Runnable);
+  ADoc.Loading := False;
+end;
+
+function NewCodeDocument(APath: String, AText: String): auto;
+  var Doc := Document();
+  Doc.Kind := 'code';
+  Doc.Mode := 'code';
+  Doc.Path := APath;
+  if APath = '' then begin
+    Doc.Untitled := NextUntitled;
+    NextUntitled += 1;
+  end;
+  Doc.Code := NewEditor(Doc);
+  AddDocument(Doc);
+  SetSource(Doc, APath, AText);
+  RaiseModeBar();
+  Activate(Docs.Size() - 1);
+  Result := Doc;
+end;
+
+{** Brings the code of a window up to date with its design. *}
+function Regenerate(ADoc: auto): Boolean;
+  Result := SyncCode(ADoc);
+end;
+
+{** Records a handler for an event, writes its stub and moves the caret into it. *}
+function EditHandler(ADoc: auto, ATarget: auto, AEvent: String);
+  var Name := TargetName(ADoc, ATarget);
+  if Name = '' then exit;
+  var Handler := '';
+  for var Binding in ADoc.Bindings do
+    if (Binding.Target = ATarget) and (Lower(Binding.EventName) = Lower(AEvent)) then Handler := Binding.Handler;
+  if Handler = '' then begin
+    var Prefix := Name;
+    if Name = '@form' then Prefix := 'Window';
+    var Pretty := PrettyEventName(AEvent);
+    Handler := Prefix + Copy(Pretty, 2, Length(Pretty));
+    AddBinding(ADoc, ATarget, Pretty, Handler);
+    RecordHistory(ADoc);
+    MarkModified(ADoc);
+  end;
+  if not Regenerate(ADoc) then exit;
+  var Head := 'function ' + Handler + '(';
+  ADoc.Mode := 'code';
+  Activate(Active);
+  var Line := LineOf(ADoc.Code.Text, Head);
+  if Line >= 0 then begin
+    ADoc.Code.GotoLine(Line + 2);
+    ADoc.Code.SetCaret(Line + 1, 2);
+  end;
+  ADoc.Code.Root.Focus();
+  Say(PrettyEventName(AEvent) + ' → ' + Handler + '()');
+end;
+
+{** Steps the active window back or forward through its history. *}
+function StepDesign(ABack: Boolean);
+  if not DesignActive() then exit;
+  var Doc := Current();
+  if ABack then UndoDesign(Doc) else RedoDesign(Doc);
+  Doc.Designer.Refresh();
+  Inspector.SetTarget(Doc.Designer.Selection()[0]);
+  Tabs.Invalidate();
+  ActionsChanged();
+  SayDocument();
+end;
+
+function NewWindowDocument(APath: String, AWindowText: String, ACode: String): auto;
+  var Doc := Document();
+  Doc.Kind := 'form';
+  Doc.Mode := 'design';
+  Doc.Path := APath;
+  if APath = '' then begin
+    Doc.Untitled := NextUntitled;
+    NextUntitled += 1;
+  end;
+  Doc.Loading := True;
+  var Designer := WindowDesigner();
+  Designer.UsePictures(ComponentIcon);
+  Designer.CornerRadius := 8;
+  Designer.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+  Doc.Designer := Designer;
+  Doc.Code := NewEditor(Doc);
+  AddDocument(Doc);
+  Designer.OnSelectionChanged := ^function();
+    if DesignActive() and (Current() = Doc) then Inspector.SetTarget(Designer.Selection()[0]);
+    ActionsChanged();
+  end;
+  Designer.OnHistory := ^function((ABack): auto);
+    if Current() = Doc then StepDesign(ABack);
+  end;
+  Designer.OnArmChanged := ^function();
+    ShowArmed();
+    if (Designer.Armed() = '') and DesignActive() and (Current() = Doc) then SayDocument();
+  end;
+  Designer.OnChange := ^function();
+    if Doc.Loading then exit;
+    RecordHistory(Doc);
+    MarkModified(Doc);
+    ActionsChanged();
+    if DesignActive() and (Current() = Doc) then begin
+      Inspector.Reload();
+      if Designer.Armed() = '' then SayDocument();
+    end;
+  end;
+  var Loaded := True;
+  if AWindowText <> '' then Loaded := LoadWindow(Doc, AWindowText)
+  else Designer.DesignedWindow.Title := Core.IO.ChangeExt(Doc.Title(), '');
+  Designer.Rebase();
+  Designer.Refresh();
+  var ProgramFile := '';
+  if APath <> '' then ProgramFile := ProgramPath(APath);
+  SetSource(Doc, ProgramFile, ACode);
+  Doc.Loading := False;
+  StartHistory(Doc);
+  if not Loaded then Say(T('tvide.status.badWindow', 'This is not a Topaz Visual IDE window file.'));
+  RaiseModeBar();
+  Activate(Docs.Size() - 1);
+  Result := Doc;
+end;
+
+{** Puts the caret on a 0-based line of the active program. *}
+function ShowLine(ALine: Integer);
+  if not HasDoc() then exit;
+  if DesignActive() then SetMode('code');
+  var Editor := Current().Code;
+  Editor.GotoLine(ALine);
+  Editor.Root.Focus();
+end;
+
+function ManifestPackage(AText: String): String;
+  var At := Find(AText, 'package ', 0);
+  Result := '';
+  if At < 0 then exit;
+  var Rest := Copy(AText, At + 8, 200);
+  var Stop := Find(Rest, ';', 0);
+  if Stop > 0 then Result := Copy(Rest, 0, Stop);
+end;
+
+{** A "package.tpk" opens as the package editor, with its text in the Code view. *}
+function NewPackageDocument(APath: String, AText: String): auto;
+  var Doc := Document();
+  Doc.Kind := 'package';
+  Doc.Mode := 'design';
+  Doc.Path := APath;
+  var Editor := PackageEditor();
+  Editor.Setup();
+  Editor.Info := PackageInfo();
+  Editor.OnAction := ^function(AAction: String);
+    PackageActionRequested(Core.IO.DirName(Doc.Path), AAction, Editor.SelectedUnit());
+    if PackageDesign() and (Current() = Doc) then Editor.Refresh(Core.IO.DirName(Doc.Path), ManifestPackage(Doc.Code.Text));
+  end;
+  Editor.OnOpenUnit := ^function((AUnit): auto); OpenPath(AUnit); end;
+  Doc.Designer := Editor;
+  Doc.Code := NewEditor(Doc);
+  AddDocument(Doc);
+  SetSource(Doc, APath, AText);
+  RaiseModeBar();
+  Activate(Docs.Size() - 1);
+  Result := Doc;
+end;
+
+{** The options of a project; the text of its file is in the Code view. *}
+function OpenProjectOptions(APath: String);
+  var Known := FindOpen(APath);
+  if Known >= 0 then begin
+    Activate(Known);
+    exit;
+  end;
+  if not Core.IO.Exists(APath) then exit;
+  var Doc := Document();
+  Doc.Kind := 'project';
+  Doc.Mode := 'design';
+  Doc.Path := APath;
+  var Grid := PropertyGrid();
+  Grid.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
+  Grid.Borderless := True;
+  Grid.ShowEvents := False;
+  Grid.Language := App.Language;
+  SetCategoryCaptions(Grid);
+  var Info := ProjectInfo.New();
+  Grid.UseTypeCaptions(^function((ATarget): auto): String;
+    Result := T('tvide.group.project', 'Project');
+  end);
+  Grid.OnPropertyChanged := ^function();
+    Doc.Code.Text := Info.Text;
+    MarkModified(Doc);
+  end;
+  Doc.Designer := Grid;
+  Doc.Info := Info;
+  Doc.Code := NewEditor(Doc);
+  AddDocument(Doc);
+  SetSource(Doc, APath, Core.IO.ReadText(APath));
+  RaiseModeBar();
+  Activate(Docs.Size() - 1);
+end;
+
+{** Opens a file in the plain editor, whatever its kind. *}
+function OpenAsText(APath: String);
+  var Known := FindOpen(APath);
+  if Known >= 0 then Activate(Known)
+  else NewCodeDocument(APath, Core.IO.ReadText(APath));
+end;
+
+function NewFile();
+  NewCodeDocument('', '');
+end;
+
+function NewWindow();
+  NewWindowDocument('', '', '');
+end;
+
+function OpenPath(APath: String);
+  var Path := Core.IO.Absolute(APath);
+  // A program with a window file next to it opens as that window.
+  if EndsWithText(Path, '.tpz') then begin
+    if Core.IO.Exists(Core.IO.ChangeExt(Path, WindowExt)) then Path := Core.IO.ChangeExt(Path, WindowExt)
+    else if Core.IO.Exists(Core.IO.ChangeExt(Path, OldWindowExt)) then Path := Core.IO.ChangeExt(Path, OldWindowExt);
+  end;
+  var Known := FindOpen(Path);
+  if Known >= 0 then begin
+    Activate(Known);
+    exit;
+  end;
+  if not Core.IO.Exists(Path) then begin
+    Say(T('tvide.status.missing', 'File not found: ') + Path);
+    exit;
+  end;
+  if EndsWithText(Path, '.tpzproj') then begin
+    ProjectRequested(Path);
+    exit;
+  end;
+  try
+    if Lower(Core.IO.FileName(Path)) = 'package.tpk' then
+      NewPackageDocument(Path, Core.IO.ReadText(Path))
+    else if EndsWithText(Path, WindowExt) or EndsWithText(Path, OldWindowExt) then begin
+      var Source := '';
+      if Core.IO.Exists(ProgramPath(Path)) then Source := Core.IO.ReadText(ProgramPath(Path));
+      var WindowSource := Core.IO.ReadText(Path);
+      if not IsWindowText(WindowSource) then begin
+        Say(T('tvide.status.badWindow', 'This is not a Topaz Visual IDE window file.'));
+        exit;
+      end;
+      NewWindowDocument(Path, WindowSource, Source);
+    end else
+      NewCodeDocument(Path, Core.IO.ReadText(Path));
+    RememberFile(Path);
+    Say(Path);
+  except of ERuntimeException:
+    Say(T('tvide.status.openFailed', 'Could not open ') + Path);
+  end;
+end;
+
+function WriteFile(APath: String, AText: String): Boolean;
+  Result := False;
+  try
+    Result := Core.IO.WriteText(APath, AText);
+  except of ERuntimeException:
+    Result := False;
+  end;
+  if not Result then Say(T('tvide.status.saveFailed', 'Could not save ') + APath);
+end;
+
+function AskSavePath(ADoc: auto): String;
+  Result := '';
+  var Extension := '.tpz';
+  var Filter := T('tvide.filter.source', 'Topaz source|*.tpz|All files|*.*');
+  if ADoc.IsWindow() then begin
+    Extension := WindowExt;
+    Filter := T('tvide.filter.window', 'Topaz window|*.tpzw');
+  end;
+  var Picked := Core.Dialogs.SaveFile(#['Owner': W, 'Title': T('tvide.dialog.saveAs', 'Save as'), 'Filter': Filter,
+    'Path': Core.IO.Join(LastFolder(), ADoc.Title()),
+    'DefaultExtension': Extension]);
+  if Picked['Accepted'] then Result := Picked['Path'];
+end;
+
+function SaveDocument(ADoc: auto, AAskName: Boolean): Boolean;
+  Result := False;
+  var Path: String := ADoc.Path;
+  if (Path = '') or AAskName then begin
+    Path := AskSavePath(ADoc);
+    if Path = '' then exit;
+    var Extension := '.tpz';
+    if ADoc.IsWindow() then Extension := WindowExt;
+    if Core.IO.Extension(Path) = '' then Path := Path + Extension;
+  end;
+  if ADoc.IsWindow() then begin
+    var Previous: String := ADoc.Path;
+    ADoc.Path := Path;
+    if not Regenerate(ADoc) then begin
+      ADoc.Path := Previous;
+      exit;
+    end;
+    if not WriteDesign(ADoc, Core.IO.DirName(Path)) then begin
+      Say(T('tvide.status.designTaken', 'Not saved: a file of your own has the name of the design module, ') + DesignName(ADoc) + '.tpz');
+      ADoc.Path := Previous;
+      exit;
+    end;
+    if not WriteFile(Path, WindowText(ADoc)) then exit;
+    if not WriteFile(ProgramPath(Path), ADoc.Code.Text) then exit;
+    ADoc.Code.FileName := ProgramPath(Path);
+  end else begin
+    if not WriteFile(Path, ADoc.Code.Text) then exit;
+    ADoc.Path := Path;
+    ADoc.Code.FileName := Path;
+  end;
+  ADoc.Modified := False;
+  if ADoc.IsWindow() then ADoc.SavedDesign := WindowText(ADoc);
+  ActionsChanged();
+  RememberFolder(Core.IO.DirName(Path));
+  Tabs.Invalidate();
+  RememberFile(Path);
+  Say(T('tvide.status.saved', 'Saved ') + Path);
+  Result := True;
+end;
+
+{** Asks about unsaved changes. False means that the caller must keep the document. *}
+function ConfirmDiscard(ADoc: auto): Boolean;
+  Result := True;
+  if not ADoc.Modified then exit;
+  var Answer := Core.Dialogs.&Task(#['Owner': W, 'Title': 'Topaz Visual IDE',
+    'Text': T('tvide.dialog.unsaved', 'Save changes to ') + ADoc.Title() + '?',
+    'Buttons': [T('tvide.button.save', 'Save'), T('tvide.button.discard', "Don't save"), T('tvide.button.cancel', 'Cancel')],
+    'DefaultButton': 0, 'CancelButton': 2]);
+  if Answer['Button'] = 0 then Result := SaveDocument(ADoc, False)
+  else Result := Answer['Button'] = 1;
+end;
+
+{** Asks about every unsaved document first, so that Cancel leaves all of them open. *}
+function ConfirmClosing(ADocs: array of auto): Boolean;
+  Result := False;
+  for var Doc in ADocs do
+    if not ConfirmDiscard(Doc) then exit;
+  for var Doc in ADocs do Doc.Modified := False;
+  Result := True;
+end;
+
+function CloseDocument(AIndex: Integer);
+  CloseEditors();
+  var Doc := Docs[AIndex];
+  if not ConfirmDiscard(Doc) then exit;
+  if Doc.Path <> '' then ClosedPaths.Add(Doc.Path);
+  if Doc.IsWindow() then Core.Language.Provide(DesignFile(Doc, Doc.Code.FileName), '');
+  DocumentCard.RemoveChild(Doc.Host);
+  Docs.Remove(AIndex);
+  var Next := Active;
+  if (AIndex < Active) or (Next >= Docs.Size()) then Next -= 1;
+  Active := -1;
+  Activate(Next);
+end;
+
+TabSelected := ^function(AIndex: Integer); Activate(AIndex); end;
+TabCloseRequested := ^function(AIndex: Integer); CloseDocument(AIndex); end;
+// The name shown above the properties of whatever is selected in the designer.
+function SelectedKindName(ATarget: auto): String;
+  Result := '';
+  if not HasDoc() or not Current().IsWindow() then exit;
+  var Designer := Current().Designer;
+  if ATarget = Designer.DesignedWindow then exit T('tvide.group.window', 'Window');
+  for var I := 0..Designer.ControlCount - 1 do
+    if Designer.ControlAt(I) = ATarget then exit KindName(Designer.KindAt(I));
+  for var I := 0..Designer.TrayCount() - 1 do
+    if Designer.TrayItemAt(I) = ATarget then exit KindName(Designer.TrayItemAt(I).KindId);
+end;
+
+Inspector.UseTypeCaptions(^function((ATarget): auto): String;
+  if PackageDesign() then Result := T('tvide.package.title', 'Package') else Result := SelectedKindName(ATarget);
+end);
+
+ModeBar.OnChoose := ^function(AIndex: Integer);
+  if AIndex = 0 then SetMode('design') else SetMode('code');
+end;
+
+Inspector.ShowEvents := False;
+Inspector.OnCustomEdit := ^function((ATarget, AName): auto): Boolean;
+  Result := False;
+  if DesignActive() then Result := Current().Designer.EditProperty(ATarget, AName);
+end;
+
+Inspector.OnPropertyChanged := ^function();
+  if PackageDesign() then begin
+    var Doc := Current();
+    Doc.Code.Text := Doc.Designer.Info.Text;
+    MarkModified(Doc);
+  end;
+  if DesignActive() then begin
+    Current().Designer.ApplyTitleBarChoice();
+    Current().Designer.Refresh();
+    RecordHistory(Current());
+    MarkModified(Current());
+  end;
+end;
+Inspector.OnEventActivated := ^function();
+  if DesignActive() then EditHandler(Current(), Current().Designer.Selection()[0], Inspector.LastEvent);
+end;

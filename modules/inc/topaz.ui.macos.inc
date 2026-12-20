@@ -30,6 +30,10 @@ const
   NSWindowStyleMaskNonactivatingPanel = 128;
 
   NSVisualEffectMaterialSidebar = 7;
+  NSVisualEffectMaterialDefault = 0;
+  NSVisualEffectMaterialMenuLook = 5;
+  NSVisualEffectFollowsWindow = 0;
+  NSVisualEffectAlwaysActive = 1;
 
   TOPAZ_WND_BORDER_STYLES: array[TTopazUIWindowBorderStyle] of NSUInteger = (
     NSWindowStyleMaskTitled or NSWindowStyleMaskClosable,
@@ -223,6 +227,8 @@ type
     function applicationShouldTerminateAfterLastWindowClosed(sender: NSApplication):
       Boolean; message 'applicationShouldTerminateAfterLastWindowClosed:';
     function applicationDockMenu(sender: NSApplication): NSMenu; message 'applicationDockMenu:';
+    function applicationShouldTerminate(sender: NSApplication): NSApplicationTerminateReply;
+      message 'applicationShouldTerminate:';
   end;
 
   { TTopazAppDelegate }
@@ -305,6 +311,7 @@ type
   public
     ScrollbarAnimationPending: Boolean;
     AnimationFramePending: Boolean;
+    AnimationFrameStart: Double;
     ScrollbarOverlay: NSView;
     procedure animateScrollbars; message 'topazAnimateScrollbars';
     procedure animationFrame; message 'topazAnimationFrame';
@@ -363,6 +370,8 @@ type
     procedure windowDidMove(notification: NSNotification); message 'windowDidMove:';
     procedure windowDidBecomeKey(notification: NSNotification); message 'windowDidBecomeKey:';
     procedure windowDidResignKey(notification: NSNotification); message 'windowDidResignKey:';
+    function windowShouldPopUpDocumentPathMenu(window: NSWindow; menu: NSMenu): ObjCBOOL;
+      message 'window:shouldPopUpDocumentPathMenu:';
   end;
 
   { TTopazCocoaViewHelper }
@@ -486,6 +495,7 @@ var
   Wnd: PTopazUIWindow;
 begin
   AnimationFramePending := False;
+  AnimationFrameStart := NSProcessInfo.processInfo.systemUptime;
   if window = nil then
     exit;
   Wnd := TTopazCocoaWindowHelper.GetTopazWindow(window);
@@ -687,7 +697,9 @@ var
 begin
   WndPtr := TTopazCocoaWindowHelper.getTopazWindow(window);
 
-  if not Assigned(WndPtr) or not CocoaRouteKey(WndPtr, theEvent, uieKeyDown) then
+  if Assigned(WndPtr) then
+    CocoaRouteKey(WndPtr, theEvent, uieKeyDown)
+  else
     inherited keyDown(theEvent);
 end;
 
@@ -787,6 +799,34 @@ begin
   WndPtr^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, WndPtr, @should));
 end;
 
+function TTopazAppDelegate.applicationShouldTerminate(sender: NSApplication):
+  NSApplicationTerminateReply;
+var
+  Open: NSArray;
+  Window: NSWindow;
+  WndPtr: PTopazUIWindow;
+  Allowed: ObjCBOOL;
+  I: NSUInteger;
+begin
+  Result := NSTerminateNow;
+  Open := NSArray.arrayWithArray(sender.windows);
+  if Open.count = 0 then
+    exit;
+
+  for I := 0 to Open.count - 1 do begin
+    Window := NSWindow(Open.objectAtIndex(I));
+    if not Window.isVisible then
+      continue;
+    WndPtr := TTopazCocoaWindowHelper.getTopazWindow(Window);
+    if not Assigned(WndPtr) then
+      continue;
+    Allowed := True;
+    WndPtr^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, WndPtr, @Allowed));
+    if not Boolean(Allowed) then
+      exit(NSTerminateCancel);
+  end;
+end;
+
 procedure TTopazCocoaWindowDelegate.windowWillClose(notification: NSNotification
   );
 var
@@ -821,6 +861,143 @@ begin
   WndPtr^.DoneElements;
 end;
 
+type
+  NSWindowTopazToolbar = objccategory external (NSWindow)
+    procedure topazSetToolbarStyle(style: NSInteger); message 'setToolbarStyle:';
+  end;
+
+  TCocoaTitlebarMetrics = record
+    Ready: Boolean;
+    Height, ButtonX, ButtonStep, TitleX, TitleSize: Double;
+  end;
+
+var
+  CocoaTitlebars: array[Boolean] of TCocoaTitlebarMetrics;
+
+function CocoaFindTitleField(AView: NSView): NSTextField;
+var
+  I: NSUInteger;
+  Children: NSArray;
+begin
+  if AView.isKindOfClass(NSTextField) then
+    exit(NSTextField(AView));
+  Result := nil;
+  Children := AView.subviews;
+  if Children.count = 0 then
+    exit;
+  for I := 0 to Children.count - 1 do begin
+    Result := CocoaFindTitleField(NSView(Children.objectAtIndex(I)));
+    if Assigned(Result) then
+      exit;
+  end;
+end;
+
+function CocoaNativeTitlebar(ACompact: Boolean): TCocoaTitlebarMetrics;
+var
+  Sample: NSWindow;
+  Toolbar: NSToolbar;
+  First, Second: NSButton;
+  Field: NSTextField;
+begin
+  if CocoaTitlebars[ACompact].Ready then
+    exit(CocoaTitlebars[ACompact]);
+  Result.Ready := True;
+  Result.Height := 28;
+  Result.ButtonX := 7;
+  Result.ButtonStep := 20;
+  Result.TitleX := 70;
+  Result.TitleSize := 13;
+  Sample := NSWindow.alloc.initWithContentRect_styleMask_backing_defer(
+    NSMakeRect(0, 0, 600, 300), 15, NSBackingStoreBuffered, False);
+  Sample.setReleasedWhenClosed(False);
+  Sample.setTitle(NSSTR('Title'));
+  if ACompact and Sample.respondsToSelector(objcselector('setToolbarStyle:')) then begin
+    Toolbar := NSToolbar.alloc.initWithIdentifier(NSSTR('topaz'));
+    Sample.setToolbar(Toolbar);
+    Sample.topazSetToolbarStyle(4);
+    Toolbar.release;
+  end;
+  Sample.layoutIfNeeded;
+  Sample.display;
+  Result.Height := Sample.frame.size.height - Sample.contentLayoutRect.size.height;
+  First := Sample.standardWindowButton(NSWindowCloseButton);
+  Second := Sample.standardWindowButton(NSWindowMiniaturizeButton);
+  if Assigned(First) and Assigned(Second) then begin
+    Result.ButtonX := First.convertRect_toView(First.bounds, nil).origin.x;
+    Result.ButtonStep := Second.convertRect_toView(Second.bounds, nil).origin.x - Result.ButtonX;
+  end;
+  Field := CocoaFindTitleField(Sample.contentView.superview);
+  if Assigned(Field) then begin
+    Result.TitleX := Field.convertRect_toView(Field.bounds, nil).origin.x;
+    Result.TitleSize := Field.font.pointSize;
+  end;
+  Sample.release;
+  CocoaTitlebars[ACompact] := Result;
+end;
+
+procedure CocoaPlaceCaption(AWindow: PTopazUIWindow; ABar: NSView);
+var
+  Field: NSTextField;
+  Icon: NSButton;
+  Frame: NSRect;
+begin
+  Field := CocoaFindTitleField(ABar);
+  if not Assigned(Field) then
+    exit;
+  Frame := Field.frame;
+  Frame.origin.y := Round((AWindow^.TitlebarSpan - Frame.size.height) / 2);
+  if (AWindow^.TitlebarRight > 0) and (Frame.origin.x + Frame.size.width > AWindow^.TitlebarRight) then
+    Frame.size.width := Max(0, AWindow^.TitlebarRight - Frame.origin.x);
+  Field.setFrame(Frame);
+  Icon := NSWindow(AWindow^.Base.Handle).standardWindowButton(4);
+  if Assigned(Icon) then begin
+    Frame := Icon.frame;
+    Frame.origin.y := Round((AWindow^.TitlebarSpan - Frame.size.height) / 2);
+    Icon.setFrame(Frame);
+  end;
+end;
+
+procedure CocoaApplyTitlebarSpan(AWindow: PTopazUIWindow);
+var
+  Wnd: NSWindow;
+  Button: NSButton;
+  Container: NSView;
+  Frame: NSRect;
+  Kind, I: Integer;
+  Native: TCocoaTitlebarMetrics;
+begin
+  if not Assigned(AWindow) or (AWindow^.TitlebarSpan < 28) or not AWindow^.Base.Initialized then
+    exit;
+  Wnd := NSWindow(AWindow^.Base.Handle);
+  if (Wnd.styleMask and NSFullScreenWindowMask) <> 0 then
+    exit;
+  Button := Wnd.standardWindowButton(NSWindowCloseButton);
+  if not Assigned(Button) or not Assigned(Button.superview) or not Assigned(Button.superview.superview) then
+    exit;
+  Container := Button.superview.superview;
+  Frame := Container.frame;
+  Frame.size.height := AWindow^.TitlebarSpan;
+  Frame.origin.y := Wnd.frame.size.height - AWindow^.TitlebarSpan;
+  Container.setFrame(Frame);
+  Native := CocoaNativeTitlebar(True);
+  if AWindow^.TitlebarSpan < Native.Height then
+    Native := CocoaNativeTitlebar(False);
+  Button.superview.setFrame(NSMakeRect(0, 0, Frame.size.width, Frame.size.height));
+  for I := 0 to 2 do begin
+    case I of
+      0: Kind := Ord(NSWindowCloseButton);
+      1: Kind := Ord(NSWindowMiniaturizeButton);
+    else
+      Kind := Ord(NSWindowZoomButton);
+    end;
+    Button := Wnd.standardWindowButton(Kind);
+    if Assigned(Button) then
+      Button.setFrameOrigin(NSMakePoint(Native.ButtonX + I * Native.ButtonStep,
+        Round((AWindow^.TitlebarSpan - Button.frame.size.height) / 2)));
+  end;
+  CocoaPlaceCaption(AWindow, Button.superview);
+end;
+
 procedure TTopazCocoaWindowDelegate.windowDidResize(notification: NSNotification
   );
 var
@@ -841,6 +1018,7 @@ begin
   EventEx.Dimensions := TPoint.Create(WndPtr^.Base.Box.Width, WndPtr^.Base.Box.Height);
   WndPtr^.Base.SendEvent(EventEx);
 
+  CocoaApplyTitlebarSpan(WndPtr);
   WndPtr^.LayoutElements(True);
 end;
 
@@ -868,8 +1046,24 @@ begin
 end;
 
 procedure TTopazCocoaWindowDelegate.windowDidBecomeKey(notification: NSNotification);
+var
+  Wnd: PTopazUIWindow;
+  Host: NSWindow;
 begin
-  CocoaApplyMainMenu(TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_)));
+  Host := NSWindow(notification.object_);
+  while Assigned(Host.parentWindow) do
+    Host := Host.parentWindow;
+  CocoaApplyMainMenu(TTopazCocoaWindowHelper.getTopazWindow(Host));
+  Wnd := TTopazCocoaWindowHelper.getTopazWindow(NSWindow(notification.object_));
+  if Assigned(Wnd) and (Wnd^.TitlebarSpan > 0) then begin
+    CocoaApplyTitlebarSpan(Wnd);
+    Wnd^.LayoutElements(True);
+  end;
+end;
+
+function TTopazCocoaWindowDelegate.windowShouldPopUpDocumentPathMenu(window: NSWindow; menu: NSMenu): ObjCBOOL;
+begin
+  Result := False;
 end;
 
 procedure TTopazCocoaWindowDelegate.windowDidResignKey(notification: NSNotification);
@@ -880,6 +1074,10 @@ begin
   if Assigned(Wnd) and not (Assigned(Wnd^.Base.Metadata) and
     PTopazCocoaWindowMetadata(Wnd^.Base.Metadata)^.PopupMode) then
     Wnd^.Base.SendEvent(TTopazUIEvent.Create(uieBlur, Wnd));
+  if Assigned(Wnd) and (Wnd^.TitlebarSpan > 0) then begin
+    CocoaApplyTitlebarSpan(Wnd);
+    Wnd^.LayoutElements(True);
+  end;
 end;
 
 { TTopazCocoaViewHelper }
@@ -890,23 +1088,11 @@ begin
 end;
 
 procedure DetachCocoaWindowIcon(AWindow: PTopazUIWindow);
-var
-  Controllers: NSArray;
-  I: NSUInteger;
 begin
   if not Assigned(AWindow) or (AWindow^.IconHandle = nil) then
     exit;
-
-  if (AWindow^.Base.Handle <> 0) and
-    ((NSWindow(AWindow^.Base.Handle).styleMask and NSWindowStyleMaskTitled) <> 0) then begin
-    Controllers := NSWindow(AWindow^.Base.Handle).titlebarAccessoryViewControllers;
-    if Controllers.count > 0 then
-      for I := 0 to Controllers.count - 1 do
-        if Controllers.objectAtIndex(I) = id(AWindow^.IconHandle) then begin
-          NSWindow(AWindow^.Base.Handle).removeTitlebarAccessoryViewControllerAtIndex(I);
-          break;
-        end;
-  end;
+  if AWindow^.Base.Handle <> 0 then
+    NSWindow(AWindow^.Base.Handle).setRepresentedURL(nil);
   NSObject(AWindow^.IconHandle).release;
   AWindow^.IconHandle := nil;
 end;
@@ -1035,12 +1221,16 @@ begin
   Titlebar.Buttons := [wtbMinimize, wtbZoom, wtbClose];
   Titlebar.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Titlebar.Visible := true;
+  TitlebarSpan := 0;
+  TitlebarCaption := False;
+  TitlebarRight := 0;
 
   Border.Style := wbsNormal;
   Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Border.Visible := true;
 
   Resizeable := true;
+  Topmost := False;
   Focusable := True;
   PassivePopup := False;
   PassiveClickable := False;
@@ -1081,6 +1271,8 @@ begin
   Base.Handle := 0;
   WindowObject.close;
 end;
+
+procedure CocoaUpdatePopupCorners(AWindow: PTopazUIWindow); forward;
 
 procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
 
@@ -1149,12 +1341,13 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
   procedure UpdateTitle; inline;
   begin
     NSWindow(Base.Handle).setTitle(UnicodeStringToNSString(Titlebar.Title));
+    CocoaApplyTitlebarSpan(@Self);
   end;
 
   procedure UpdateTitlebar; inline;
   begin
-    NSWindow(Base.Handle).setTitlebarAppearsTransparent(true);
-    NSWindow(Base.Handle).setTitleVisibility(Ord(not Titlebar.Visible));
+    NSWindow(Base.Handle).setTitlebarAppearsTransparent(not Titlebar.Visible or not Titlebar.Color.IsTransparent);
+    NSWindow(Base.Handle).setTitleVisibility(Ord(not (Titlebar.Visible or TitlebarCaption)));
   end;
 
   procedure UpdateColor; inline;
@@ -1195,11 +1388,21 @@ procedure TTopazUIWindow.Update(AParts: TTopazUIWindowUpdateParts);
           effectview.setFrame(NSWindow(Base.Handle).contentView.frame);
           effectview.setAutoresizingMask(NSViewWidthSizable or NSViewHeightSizable);
         end;
+        if weBackdrop in Effects then begin
+          effectview.setMaterial(NSVisualEffectMaterialMenuLook);
+          effectview.setState(NSVisualEffectAlwaysActive);
+        end else begin
+          effectview.setMaterial(NSVisualEffectMaterialDefault);
+          effectview.setState(NSVisualEffectFollowsWindow);
+        end;
       end else if effectadded then
         effectview.removeFromSuperview;
     end;
 
+    NSWindow(Base.Handle).setHasShadow(False);
     NSWindow(Base.Handle).setHasShadow((weShadow in Effects) or (Border.Style <> wbsPlain));
+    NSWindow(Base.Handle).display;
+    NSWindow(Base.Handle).invalidateShadow;
   end;
 
   procedure UpdateOpacity; inline;
@@ -1233,8 +1436,11 @@ begin
   if wupTitle in AParts then
     UpdateTitle;
 
-  if wupEffects in AParts then
+  if wupEffects in AParts then begin
     UpdateEffects;
+    if Assigned(Base.Metadata) then
+      CocoaUpdatePopupCorners(@Self);
+  end;
 
   if [wupTitlebarColor, wupTitlebarVisibility] * AParts <> [] then
     UpdateTitlebar;
@@ -1244,6 +1450,14 @@ begin
 
   if wupOpacity in AParts then
     UpdateOpacity;
+
+  if wupTopmost in AParts then
+    if Topmost then
+      NSWindow(Base.Handle).setLevel(NSFloatingWindowLevel)
+    else if NSWindow(Base.Handle).level = NSFloatingWindowLevel then
+      NSWindow(Base.Handle).setLevel(NSNormalWindowLevel);
+
+  CocoaApplyTitlebarSpan(@Self);
 end;
 
 procedure TTopazUIWindow.Center(ARelativeToParent: Boolean);
@@ -1282,7 +1496,8 @@ var
 begin
   Radius := 0;
   if (AWindow^.Border.Style = wbsPlain) and
-    PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.PopupMode then
+    (PTopazCocoaWindowMetadata(AWindow^.Base.Metadata)^.PopupMode or
+    (weBackdrop in AWindow^.Effects)) then
     Radius := 8;
 
   View := NSWindow(AWindow^.Base.Handle).contentView;
@@ -1397,6 +1612,74 @@ begin
   Show;
 end;
 
+type
+  NSWindowTopazMove = objccategory external (NSWindow)
+    procedure topazPerformDrag(event: NSEvent); message 'performWindowDragWithEvent:';
+  end;
+
+procedure TTopazUIWindow.BeginMove;
+var
+  Event: NSEvent;
+begin
+  if (pthread_main_np = 0) or not Base.Initialized then
+    exit;
+  Event := NSApp.currentEvent;
+  if Assigned(Event) then
+    NSWindow(Base.Handle).topazPerformDrag(Event);
+end;
+
+procedure TTopazUIWindow.Minimize;
+begin
+  if (pthread_main_np <> 0) and Base.Initialized then
+    NSWindow(Base.Handle).miniaturize(nil);
+end;
+
+procedure TTopazUIWindow.ToggleZoom;
+begin
+  if (pthread_main_np <> 0) and Base.Initialized and Resizeable then
+    NSWindow(Base.Handle).zoom(nil);
+end;
+
+procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
+begin
+  if pthread_main_np = 0 then
+    exit;
+  TitlebarSpan := AHeight;
+  CocoaApplyTitlebarSpan(@Self);
+end;
+
+procedure TTopazUIWindow.SetTitlebarCaption(AShow: Boolean; ARight: Integer);
+begin
+  if (pthread_main_np = 0) or not Base.Initialized then
+    exit;
+  TitlebarRight := ARight;
+  TitlebarCaption := AShow;
+  NSWindow(Base.Handle).setTitleVisibility(Ord(not AShow));
+  CocoaApplyTitlebarSpan(@Self);
+end;
+
+function TTopazUIWindow.TitlebarMetrics(ACompact: Boolean): UnicodeString;
+var
+  Native: TCocoaTitlebarMetrics;
+begin
+  Result := '';
+  if pthread_main_np = 0 then
+    exit;
+  Native := CocoaNativeTitlebar(ACompact);
+  Result := UnicodeString(Format('%d,%d,%d,%d,%d', [Round(Native.Height), Round(Native.ButtonX),
+    Round(Native.ButtonStep), Round(Native.TitleX), Round(Native.TitleSize)]));
+end;
+
+function TTopazUIWindow.IsZoomed: Boolean;
+begin
+  Result := (pthread_main_np <> 0) and Base.Initialized and NSWindow(Base.Handle).isZoomed;
+end;
+
+function TTopazUIWindow.IsActive: Boolean;
+begin
+  Result := (pthread_main_np <> 0) and Base.Initialized and NSWindow(Base.Handle).isKeyWindow;
+end;
+
 procedure TTopazUIWindow.Hide;
 begin
   if pthread_main_np = 0 then begin
@@ -1431,6 +1714,7 @@ end;
 procedure TTopazUIWindow.RequestAnimationFrame;
 var
   View: TTopazCocoaWindowContentView;
+  Delay: Double;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccWindowRequestAnimationFrame, nil, @Self);
@@ -1442,8 +1726,13 @@ begin
   if View.AnimationFramePending then
     exit;
   View.AnimationFramePending := True;
+  Delay := View.AnimationFrameStart + 1 / 60 - NSProcessInfo.processInfo.systemUptime;
+  if Delay > 1 / 60 then
+    Delay := 1 / 60;
+  if Delay < 0.001 then
+    Delay := 0.001;
   View.performSelector_withObject_afterDelay_inModes(
-    objcselector('topazAnimationFrame'), nil, 1 / 60,
+    objcselector('topazAnimationFrame'), nil, Delay,
     NSArray.arrayWithObject(NSRunLoopCommonModes));
 end;
 
@@ -1654,7 +1943,7 @@ begin
   FTranslations := nil;
   FLanguageWarning := '';
   FProcessLanguage := '';
-  FOriginalLocale := UTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
+  FOriginalLocale := TopazUTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
   FOriginalLanguageDefaults := NSUserDefaults.standardUserDefaults.
     volatileDomainForName(NSArgumentDomain).copy;
   MainMenu.Init(nil);
@@ -1735,18 +2024,18 @@ begin
     Domain.setObject_forKey(NSArray.arrayWithObject(
       UnicodeStringToNSString(FLanguage)), NSStr('AppleLanguages'));
     Parts := string(UTF8Encode(FLanguage)).Split(['-']);
-    LocaleName := UTF8Decode(Parts[0]);
+    LocaleName := TopazUTF8Decode(Parts[0]);
 
     for I := 1 to High(Parts) do begin
       if Length(Parts[I]) = 2 then
         Parts[I] := UpperCase(Parts[I])
       else if Length(Parts[I]) = 4 then
         Parts[I][1] := UpCase(Parts[I][1]);
-      LocaleName := LocaleName + '_' + UTF8Decode(Parts[I]);
+      LocaleName := LocaleName + '_' + TopazUTF8Decode(Parts[I]);
     end;
 
     BaseLanguage := Copy(FLanguage, 1, Pos('-', FLanguage + '-') - 1);
-    PreviousLocale := UTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
+    PreviousLocale := TopazUTF8Decode(TopazSetLocale(TOPAZ_LC_ALL, nil));
     Candidates := TStringList.Create;
     try
       Candidates.Add(UTF8Encode(LocaleName + '.UTF-8'));
@@ -1770,7 +2059,7 @@ begin
       Applied := False;
       for I := 0 to Candidates.Count - 1 do
         if TopazSetLocale(TOPAZ_LC_ALL, PAnsiChar(Candidates[I])) <> nil then begin
-          LocaleName := UTF8Decode(Copy(Candidates[I], 1,
+          LocaleName := TopazUTF8Decode(Copy(Candidates[I], 1,
             Pos('.', Candidates[I]) - 1));
           Applied := True;
           break;
@@ -1852,15 +2141,15 @@ end;
 
 procedure TTopazUIWindow.SetIconImage(AImage: TTopazUIGraphic);
 var
-  Accessory: NSTitlebarAccessoryViewController;
-  ImageView: NSImageView;
+  Picture: NSImage;
+  Button: NSButton;
 begin
   if pthread_main_np = 0 then begin
     RunCocoaCall(uccWindowSetIconImage, nil, @Self, nil, [], False, '', AImage);
     exit;
   end;
 
-  Accessory := nil;
+  Picture := nil;
 
   if AImage <> nil then
     AImage.AddReference;
@@ -1868,19 +2157,18 @@ begin
   DetachCocoaWindowIcon(@Self);
   if (AImage <> nil) and (Base.Handle <> 0) and
     ((NSWindow(Base.Handle).styleMask and NSWindowStyleMaskTitled) <> 0) then begin
-    Accessory := NSTitlebarAccessoryViewController.alloc.init;
-    ImageView := NSImageView.alloc.initWithFrame(NSMakeRect(0, 0, 24, 22));
-    ImageView.setImage(CocoaNSImage(AImage.Handle));
-    ImageView.setImageScaling(NSImageScaleProportionallyDown);
-    Accessory.setView(ImageView);
-    Accessory.setLayoutAttribute(NSLayoutAttributeLeft);
-    ImageView.release;
-    NSWindow(Base.Handle).addTitlebarAccessoryViewController(Accessory);
+    NSWindow(Base.Handle).setRepresentedURL(NSURL.fileURLWithPath(NSSTR('/')));
+    Button := NSWindow(Base.Handle).standardWindowButton(4);
+    if Assigned(Button) then begin
+      Picture := CocoaNSImage(AImage.Handle).copy;
+      Picture.setSize(NSMakeSize(16, 16));
+      Button.setImage(Picture);
+    end;
   end;
   if IconImage <> nil then
     IconImage.ReleaseReference;
 
-  IconHandle := Accessory;
+  IconHandle := Picture;
   IconImage := AImage;
 end;
 
@@ -2042,7 +2330,20 @@ end;
 function CGEventSourceKeyState(AState: LongInt; AKey: Word): ByteBool; cdecl;
   external 'CoreGraphics' name 'CGEventSourceKeyState';
 
+function CGEventSourceFlagsState(AState: LongInt): UInt64; cdecl;
+  external 'CoreGraphics' name 'CGEventSourceFlagsState';
+
 function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
+
+  function Flag(AMask: UInt64): Boolean;
+  var
+    Flags: UInt64;
+  begin
+    Flags := CGEventSourceFlagsState(0);
+    if Assigned(NSApp) and Assigned(NSApp.currentEvent) then
+      Flags := Flags or UInt64(NSApp.currentEvent.modifierFlags);
+    Result := (Flags and AMask) <> 0;
+  end;
 
   function Down(AMacKey: Word): Boolean;
   begin
@@ -2053,10 +2354,10 @@ var
   I: Integer;
 begin
   case AVirtualKey of
-    16: exit(Down(56) or Down(60));
-    17: exit(Down(55) or Down(54) or Down(59) or Down(62));
-    18: exit(Down(58) or Down(61));
-    91, 92: exit(Down(55) or Down(54));
+    16: exit(Flag($20000));
+    17: exit(Flag($40000 or $100000));
+    18: exit(Flag($80000));
+    91, 92: exit(Flag($100000));
   end;
   Result := False;
   for I := 0 to High(COCOA_VK_TABLE) do

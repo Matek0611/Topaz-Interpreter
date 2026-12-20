@@ -9059,6 +9059,18 @@ begin
     Win32RequestScrollFrame(AWindow);
 end;
 
+function Win32WheelStep(ASetting: UINT): Double;
+var
+  Count: UINT;
+begin
+  Count := 3;
+  if not SystemParametersInfoW(ASetting, 0, @Count, 0) then
+    Count := 3;
+  if Count > 10 then
+    Count := 10;
+  Result := Count * 40;
+end;
+
 function Win32SignedWord(AValue: Word): Integer; inline;
 begin
   Result := Integer(AValue);
@@ -9083,7 +9095,7 @@ var
   WRect: TRect;
   WPoint: TPoint;
   EventEx: TTopazUIEvent;
-  FullExit: Boolean = False;
+  CanClose: Boolean;
   CompositionNeeded: Boolean;
   FadeElapsed: QWord;
   Damage: TRect;
@@ -9196,13 +9208,15 @@ begin
       exit(0);
     end;
     WM_CLOSE: begin
+      CanClose := True;
+      Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @CanClose));
+      if not CanClose then
+        exit(0);
+
       ShowWindow(AHandle, SW_HIDE);
 
       if Assigned(Self^.Application) and not Self^.PassivePopup then
         InterlockedDecrement(Self^.Application^.VisibleWindows);
-
-      if Self^.Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, Self, @FullExit)) and FullExit then
-        DestroyWindow(Self^.Base.Handle);
 
       exit(0);
     end;
@@ -9270,15 +9284,15 @@ begin
             PTopazWin32WindowMetadata(Self^.Base.Metadata)^.TaskIDs[i]);
         except
           on E: Exception do
-            if not Self^.Application^.ReportError(UTF8Decode(E.Message),
-              'Application task', UTF8Decode(E.ClassName)) then
-              MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+            if not Self^.Application^.ReportError(TopazUTF8Decode(E.Message),
+              'Application task', TopazUTF8Decode(E.ClassName)) then
+              MessageBoxW(AHandle, PWideChar(TopazUTF8Decode(E.Message)),
                 'Topaz application task', MB_OK or MB_ICONERROR);
         end;
         exit(0);
       end;
     end;
-    WM_HSCROLL: if Assigned(Self) then begin
+    WM_HSCROLL, WM_VSCROLL: if Assigned(Self) then begin
       Win32ElementScroll(Self, ALParam);
       exit(0);
     end;
@@ -9350,10 +9364,10 @@ begin
 
       if AMessage = WM_MOUSEWHEEL then
         Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y, 0,
-          Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40)
+          Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * Win32WheelStep($68))
       else
         Win32RouteMouse(Self, uieMouseWheel, 0, 0, WPoint.X, WPoint.Y,
-          -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * 40), 0);
+          -(Win32SignedWord((AWParam shr 16) and $FFFF) / 120 * Win32WheelStep($6C)), 0);
     end;
     WM_PAINT: if Assigned(Self) then begin
       if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress then
@@ -9807,9 +9821,9 @@ begin
         App^.ExecuteTask(AWParam);
       except
         on E: Exception do
-          if not App^.ReportError(UTF8Decode(E.Message),
-            'Application task', UTF8Decode(E.ClassName)) then
-            MessageBoxW(AHandle, PWideChar(UTF8Decode(E.Message)),
+          if not App^.ReportError(TopazUTF8Decode(E.Message),
+            'Application task', TopazUTF8Decode(E.ClassName)) then
+            MessageBoxW(AHandle, PWideChar(TopazUTF8Decode(E.Message)),
               'Topaz application task', MB_OK or MB_ICONERROR);
       end;
     exit(0);
@@ -9830,7 +9844,7 @@ begin
     (ID = 0) or (ID > High(PtrUInt)) then
       raise EArgumentException.Create(TopazMessage(tmInvalidTopazApplicationTaskCommand));
 
-  Target := FindWindowW(TOPAZ_TASK_WINDOW_CLASS, PWideChar(UTF8Decode(ParamStr(2))));
+  Target := FindWindowW(TOPAZ_TASK_WINDOW_CLASS, PWideChar(TopazUTF8Decode(ParamStr(2))));
   if Target = 0 then
     raise EInvalidOperation.Create(TopazMessage(tmTheTopazApplicationIsNoLongerRunning));
   if not PostMessageW(Target, TOPAZ_TASK_MESSAGE, WPARAM(ID), 0) then
@@ -9848,7 +9862,7 @@ begin
       if AMessage = WM_PAINT then
         ValidateRect(AHandle, nil);
       if Assigned(TopazApplication) then
-        TopazApplication^.ReportError(UTF8Decode(E.Message), 'Window', UTF8Decode(E.ClassName));
+        TopazApplication^.ReportError(TopazUTF8Decode(E.Message), 'Window', TopazUTF8Decode(E.ClassName));
     end;
   end;
 end;
@@ -10258,15 +10272,17 @@ var
     if not Assigned(DwmSetWindowAttribute) then
       exit;
 
-    if (weBlur in Effects) or (weBackdrop in Effects) or (weDark in Effects) then
+    if (weBlur in Effects) or (weBackdrop in Effects) or (weDark in Effects) or Titlebar.Color.IsTransparent then
       TbColor := $FFFFFFFF
     else
       TbColor := TopazToColorRef(Titlebar.Color);
 
     DwmSetWindowAttribute(Base.Handle, DWMWA_CAPTION_COLOR, @TbColor, SizeOf(TbColor));
 
-    if not (Border.Visible) or (Border.Color.IsTransparent) then
+    if not Border.Visible then
       TbColor := $FFFFFFFE
+    else if Border.Color.IsTransparent then
+      TbColor := $FFFFFFFF
     else
       TbColor := TopazToColorRef(Border.Color);
 
@@ -10724,6 +10740,54 @@ begin
   Show;
 end;
 
+procedure TTopazUIWindow.BeginMove;
+begin
+  if not Base.Initialized then
+    exit;
+  ReleaseCapture;
+  SendMessageW(Base.Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+end;
+
+procedure TTopazUIWindow.Minimize;
+begin
+  if Base.Initialized then
+    ShowWindow(Base.Handle, SW_MINIMIZE);
+end;
+
+procedure TTopazUIWindow.ToggleZoom;
+begin
+  if not Base.Initialized or not Resizeable then
+    exit;
+  if IsWindowMaximized(Base.Handle) then
+    ShowWindow(Base.Handle, SW_RESTORE)
+  else
+    ShowWindow(Base.Handle, SW_MAXIMIZE);
+end;
+
+procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
+begin
+  TitlebarSpan := AHeight;
+end;
+
+procedure TTopazUIWindow.SetTitlebarCaption(AShow: Boolean; ARight: Integer);
+begin
+end;
+
+function TTopazUIWindow.TitlebarMetrics(ACompact: Boolean): UnicodeString;
+begin
+  Result := '';
+end;
+
+function TTopazUIWindow.IsZoomed: Boolean;
+begin
+  Result := Base.Initialized and IsWindowMaximized(Base.Handle);
+end;
+
+function TTopazUIWindow.IsActive: Boolean;
+begin
+  Result := Base.Initialized and (GetForegroundWindow = Base.Handle);
+end;
+
 procedure TTopazUIWindow.Hide;
 var
   WasPassive: Boolean;
@@ -10794,7 +10858,7 @@ procedure TTopazUIWindow.FadeIn(ADuration: Integer);
 var
   Meta: PTopazWin32WindowMetadata;
   Bounds: TRect;
-  OpacityAnimation, OffsetAnimation: IDCompositionAnimation;
+  OpacityAnimation: IDCompositionAnimation;
   Seconds: Double;
 begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
@@ -10813,16 +10877,12 @@ begin
   end;
   Seconds := ADuration / 1000;
   Win32SetFadeOpacity(@Self, 0);
-  if Win32CubicAnimation(0, 1, Seconds, OpacityAnimation) then begin
+  if not Meta^.PopupMode and Win32CubicAnimation(0, 1, Seconds, OpacityAnimation) then begin
     if Assigned(Meta^.FadeVisual) then
       OleCheck(Meta^.FadeVisual.SetOpacityAnimation(OpacityAnimation))
     else
       OleCheck(Meta^.FadeEffect.SetOpacityAnimation(OpacityAnimation));
-    if Meta^.PopupMode and Win32CubicAnimation(
-      Meta^.PopupSlideDirection * ScaleValue(8), 0, Seconds, OffsetAnimation) then
-      OleCheck(Meta^.DXContext.DCompVisual.SetOffsetY(OffsetAnimation))
-    else
-      Win32ResetFadeOffset(@Self);
+    Win32ResetFadeOffset(@Self);
     if not Assigned(ActiveCompositionPainter) then
       OleCheck(GlobalDCompositionDevice.Commit);
     exit;

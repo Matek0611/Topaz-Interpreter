@@ -1,0 +1,483 @@
+module ProjectOptions;
+
+{** The properties of a ".tpzproj", edited in a property grid. The text of the file is the only store, so the
+    Code view and the grid always agree. *}
+
+use Core.Text(Find, Copy, Trim, Lower);
+use Crystal.Attributes(Inspectable);
+use Tvide.Env(NL, CR);
+use Tvide.Util(SplitText, ReplaceText);
+
+function IsKey((ALine, AKey): String): Boolean;
+  var Cut := Find(ALine, '=', 0);
+  Result := (Cut > 0) and (Lower(Trim(Copy(ALine, 0, Cut))) = AKey);
+end;
+
+{** The value of a key; the values of a key written on several lines are separated by ", ". *}
+function OptionValue((AText, AKey): String): String;
+  Result := '';
+  for var Line in SplitText(ReplaceText(AText, CR, ''), NL) do
+    if IsKey(Line, AKey) then begin
+      var Value := Trim(Copy(Line, Find(Line, '=', 0) + 1, 4096));
+      if Value = '' then continue;
+      if Result <> '' then Result := Result + ', ';
+      Result := Result + Value;
+    end;
+end;
+
+{** The value of a key, or ADefault when the project does not say. *}
+function ValueOr((AText, AKey, ADefault): String): String;
+  Result := OptionValue(AText, AKey);
+  if Result = '' then Result := ADefault;
+end;
+
+{** AValue, or nothing when it is the default. *}
+function Unless((AValue, ADefault): String): String;
+  Result := AValue;
+  if AValue = ADefault then Result := '';
+end;
+
+{** The value written for a switch; an off switch is not written at all. *}
+function BoolText(AValue: Boolean): String;
+  Result := '';
+  if AValue then Result := 'true';
+end;
+
+{** The value written for a switch that is on unless the project says otherwise. *}
+function OffText(AValue: Boolean): String;
+  Result := '';
+  if not AValue then Result := 'false';
+end;
+
+{** The bundle identifier the build gives a project without one. *}
+function DefaultIdentifier(AText: String): String;
+  Result := 'dev.topaz.app.' + ReplaceText(OptionValue(AText, 'name'), ' ', '-');
+end;
+
+{** Translates the category titles of the project grid and shows its sections open. *}
+function SetCategoryCaptions(AGrid: auto);
+  AGrid.SetText('All systems', 'pl', 'Wszystkie systemy');
+  AGrid.OrderedCategories := True;
+  AGrid.GroupsExpanded := True;
+end;
+
+{** The text with the key set; AList writes one line for every comma separated value. *}
+function WithOption((AText, AKey, AValue): String, AList: Boolean): String;
+  var Fresh: array of String := [];
+  if AList then begin
+    for var Item in SplitText(AValue, ',') do
+      if Trim(Item) <> '' then Fresh.Add(AKey + '=' + Trim(Item));
+  end else if Trim(AValue) <> '' then
+    Fresh.Add(AKey + '=' + Trim(AValue));
+  var Out: array of String := [];
+  var Placed := False;
+  for var Line in SplitText(ReplaceText(AText, CR, ''), NL) do begin
+    if IsKey(Line, AKey) then begin
+      if not Placed then
+        for var Item in Fresh do Out.Add(Item);
+      Placed := True;
+      continue;
+    end;
+    Out.Add(Line);
+  end;
+  while (Out.Size() > 0) and (Trim(Out[Out.Size() - 1]) = '') do Out.Remove(Out.Size() - 1);
+  if not Placed then
+    for var Item in Fresh do Out.Add(Item);
+  Result := '';
+  for var Line in Out do Result := Result + Line + NL;
+end;
+
+type of
+  {** The text of the project file, shared by every section of the grid. *}
+  ProjectFile = component
+    public var Text: String;
+  end;
+
+  SharedGeneralOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Name', 'pl': 'Nazwa'], Order := 101,
+      Description := #['default': 'en', 'en': 'Name of the project and of the executable.', 'pl': 'Nazwa projektu i pliku wykonywalnego.'])
+    property Name: String get OptionValue(Self.FFile.Text, 'name') set Self.FFile.Text := WithOption(Self.FFile.Text, 'name', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Application type', 'pl': 'Typ aplikacji'], Order := 102,
+      Editor := 'enum', Options := 'console|gui|package',
+      Description := #['default': 'en', 'en': 'A console program, a windowed program or a package.', 'pl': 'Program konsolowy, okienkowy albo pakiet.'])
+    property ApplicationType: String get OptionValue(Self.FFile.Text, 'kind') set Self.FFile.Text := WithOption(Self.FFile.Text, 'kind', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Main file', 'pl': 'Plik główny'], Order := 103,
+      Description := #['default': 'en', 'en': 'The file that is run and built, relative to the project.', 'pl': 'Uruchamiany i budowany plik, względem projektu.'])
+    property MainFile: String get OptionValue(Self.FFile.Text, 'main') set Self.FFile.Text := WithOption(Self.FFile.Text, 'main', value, False);
+  end;
+
+  SharedBuildOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Output file', 'pl': 'Plik wynikowy'], Order := 201,
+      Description := #['default': 'en', 'en': 'Where the executable is written.', 'pl': 'Gdzie zapisywany jest plik wykonywalny.'])
+    property OutputFile: String get OptionValue(Self.FFile.Text, 'output') set Self.FFile.Text := WithOption(Self.FFile.Text, 'output', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Target system', 'pl': 'System docelowy'], Order := 202,
+      Editor := 'enum', Options := 'current|windows|linux|macos',
+      Description := #['default': 'en', 'en': 'Another system needs its interpreter in the "stubs" folder.', 'pl': 'Inny system wymaga jego interpretera w folderze "stubs".'])
+    property Target: String get ValueOr(Self.FFile.Text, 'target', 'current') set Self.FFile.Text := WithOption(Self.FFile.Text, 'target', Unless(value, 'current'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Optimization level', 'pl': 'Poziom optymalizacji'], Order := 203,
+      Editor := 'enum', Options := '0|1|2|3|4',
+      Description := #['default': 'en', 'en': 'Used when the project is run and by the built executable.', 'pl': 'Używany przy uruchamianiu i przez zbudowany program.'])
+    property Optimization: String get ValueOr(Self.FFile.Text, 'optimization', '1') set Self.FFile.Text := WithOption(Self.FFile.Text, 'optimization', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Extra files and folders', 'pl': 'Dodatkowe pliki i foldery'], Order := 204,
+      Description := #['default': 'en', 'en': 'Packed into the executable; separate with commas.', 'pl': 'Pakowane do programu; rozdziel przecinkami.'])
+    property Includes: String get OptionValue(Self.FFile.Text, 'include') set Self.FFile.Text := WithOption(Self.FFile.Text, 'include', value, True);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Files copied next to the result', 'pl': 'Pliki kopiowane obok wyniku'], Order := 205,
+      Description := #['default': 'en', 'en': 'Files and folders copied beside the built program; separate with commas.', 'pl': 'Pliki i foldery kopiowane obok zbudowanego programu; rozdziel przecinkami.'])
+    property Copies: String get OptionValue(Self.FFile.Text, 'copy') set Self.FFile.Text := WithOption(Self.FFile.Text, 'copy', value, True);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Extra packages', 'pl': 'Dodatkowe pakiety'], Order := 206,
+      Description := #['default': 'en', 'en': 'Packages loaded only at run time; separate with commas.', 'pl': 'Pakiety ładowane dopiero w czasie działania; rozdziel przecinkami.'])
+    property Packages: String get OptionValue(Self.FFile.Text, 'package') set Self.FFile.Text := WithOption(Self.FFile.Text, 'package', value, True);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Command before build', 'pl': 'Polecenie przed budowaniem'], Order := 207,
+      Description := #['default': 'en', 'en': 'Run in the project folder before packing.', 'pl': 'Uruchamiane w folderze projektu przed pakowaniem.'])
+    property PreBuildCommand: String get OptionValue(Self.FFile.Text, 'prebuild-command') set Self.FFile.Text := WithOption(Self.FFile.Text, 'prebuild-command', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Command after build', 'pl': 'Polecenie po budowaniu'], Order := 208,
+      Description := #['default': 'en', 'en': 'Run after every build; {file} is the result.', 'pl': 'Uruchamiane po każdym budowaniu; {file} to wynik.'])
+    property SignCommand: String get OptionValue(Self.FFile.Text, 'sign-command') set Self.FFile.Text := WithOption(Self.FFile.Text, 'sign-command', value, False);
+  end;
+
+  SharedRunOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Program arguments', 'pl': 'Argumenty programu'], Order := 301,
+      Description := #['default': 'en', 'en': 'Passed to the program when it is run from the IDE.', 'pl': 'Przekazywane programowi uruchamianemu z IDE.'])
+    property Arguments: String get OptionValue(Self.FFile.Text, 'arguments') set Self.FFile.Text := WithOption(Self.FFile.Text, 'arguments', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Working folder', 'pl': 'Folder roboczy'], Order := 302,
+      Description := #['default': 'en', 'en': 'Relative to the project; empty means the project folder.', 'pl': 'Względem projektu; puste oznacza folder projektu.'])
+    property WorkingFolder: String get OptionValue(Self.FFile.Text, 'directory') set Self.FFile.Text := WithOption(Self.FFile.Text, 'directory', value, False);
+  end;
+
+  SharedApplicationOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Version', 'pl': 'Wersja'], Order := 401,
+      Description := #['default': 'en', 'en': 'For example 1.2.0.', 'pl': 'Na przykład 1.2.0.'])
+    property Version: String get ValueOr(Self.FFile.Text, 'version', '1.0.0') set Self.FFile.Text := WithOption(Self.FFile.Text, 'version', Unless(value, '1.0.0'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Build number', 'pl': 'Numer kompilacji'], Order := 402,
+      Description := #['default': 'en', 'en': 'Distinguishes builds of the same version.', 'pl': 'Odróżnia kompilacje tej samej wersji.'])
+    property BuildNumber: String get ValueOr(Self.FFile.Text, 'build-number', '1') set Self.FFile.Text := WithOption(Self.FFile.Text, 'build-number', Unless(value, '1'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Company or author', 'pl': 'Firma lub autor'], Order := 403,
+      Description := #['default': 'en', 'en': 'Shown in the properties of the Windows executable.', 'pl': 'Widoczne we właściwościach programu w Windows.'])
+    property Company: String get OptionValue(Self.FFile.Text, 'company') set Self.FFile.Text := WithOption(Self.FFile.Text, 'company', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Description', 'pl': 'Opis'], Order := 404,
+      Description := #['default': 'en', 'en': 'A short sentence about the program, used by all three systems.', 'pl': 'Krótkie zdanie o programie, używane przez wszystkie trzy systemy.'])
+    property ProgramDescription: String get OptionValue(Self.FFile.Text, 'description') set Self.FFile.Text := WithOption(Self.FFile.Text, 'description', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Copyright', 'pl': 'Prawa autorskie'], Order := 405,
+      Description := #['default': 'en', 'en': 'Windows and macOS.', 'pl': 'Windows i macOS.'])
+    property Copyright: String get OptionValue(Self.FFile.Text, 'copyright') set Self.FFile.Text := WithOption(Self.FFile.Text, 'copyright', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Icon', 'pl': 'Ikona'], Order := 406,
+      Description := #['default': 'en', 'en': 'A square PNG, ICO or ICNS picture.', 'pl': 'Kwadratowy obraz PNG, ICO lub ICNS.'])
+    property Icon: String get OptionValue(Self.FFile.Text, 'icon') set Self.FFile.Text := WithOption(Self.FFile.Text, 'icon', value, False);
+  end;
+
+  WindowsVersionInformationOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Product name', 'pl': 'Nazwa produktu'], Order := 501,
+      Description := #['default': 'en', 'en': 'The project name unless changed.', 'pl': 'Domyślnie nazwa projektu.'])
+    property ProductName: String get ValueOr(Self.FFile.Text, 'win-product-name', OptionValue(Self.FFile.Text, 'name')) set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-product-name', Unless(value, OptionValue(Self.FFile.Text, 'name')), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'File version', 'pl': 'Wersja pliku'], Order := 502,
+      Description := #['default': 'en', 'en': 'Four numbers; by default the version and the build number.', 'pl': 'Cztery liczby; domyślnie wersja i numer kompilacji.'])
+    property FileVersion: String get ValueOr(Self.FFile.Text, 'win-file-version', ValueOr(Self.FFile.Text, 'version', '1.0.0') + '.' + ValueOr(Self.FFile.Text, 'build-number', '1')) set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-file-version', Unless(value, ValueOr(Self.FFile.Text, 'version', '1.0.0') + '.' + ValueOr(Self.FFile.Text, 'build-number', '1')), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Trademarks', 'pl': 'Znaki towarowe'], Order := 503,
+      Description := #['default': 'en', 'en': 'Part of the version information.', 'pl': 'Część informacji o wersji.'])
+    property Trademarks: String get OptionValue(Self.FFile.Text, 'win-trademarks') set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-trademarks', value, False);
+  end;
+
+  WindowsProgramOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Keep the console window', 'pl': 'Zostaw okno konsoli'], Order := 601,
+      Description := #['default': 'en', 'en': 'A windowed program also opens a console, for diagnostics.', 'pl': 'Program okienkowy otwiera też konsolę, do diagnostyki.'])
+    property ShowConsole: Boolean get OptionValue(Self.FFile.Text, 'win-console') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-console', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Required rights', 'pl': 'Wymagane uprawnienia'], Order := 602,
+      Editor := 'enum', Options := 'asInvoker|highestAvailable|requireAdministrator',
+      Description := #['default': 'en', 'en': 'Whether Windows asks for administrator rights.', 'pl': 'Czy Windows ma prosić o uprawnienia administratora.'])
+    property ExecutionLevel: String get ValueOr(Self.FFile.Text, 'win-execution-level', 'asInvoker') set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-execution-level', Unless(value, 'asInvoker'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'DPI awareness', 'pl': 'Obsługa DPI'], Order := 603,
+      Editor := 'enum', Options := 'permonitor|system|off',
+      Description := #['default': 'en', 'en': 'How the program scales on high resolution screens.', 'pl': 'Jak program skaluje się na ekranach o dużej gęstości.'])
+    property DpiAwareness: String get ValueOr(Self.FFile.Text, 'win-dpi', 'permonitor') set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-dpi', Unless(value, 'permonitor'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Long paths', 'pl': 'Długie ścieżki'], Order := 604,
+      Description := #['default': 'en', 'en': 'Allows paths longer than 260 characters.', 'pl': 'Zezwala na ścieżki dłuższe niż 260 znaków.'])
+    property LongPaths: Boolean get OptionValue(Self.FFile.Text, 'win-long-paths') <> 'false' set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-long-paths', OffText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'UTF-8 code page', 'pl': 'Strona kodowa UTF-8'], Order := 605,
+      Description := #['default': 'en', 'en': 'The system functions use UTF-8.', 'pl': 'Funkcje systemowe używają UTF-8.'])
+    property Utf8CodePage: Boolean get OptionValue(Self.FFile.Text, 'win-utf8') <> 'false' set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-utf8', OffText(value), False);
+  end;
+
+  WindowsSigningOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Signing command', 'pl': 'Polecenie podpisujące'], Order := 701,
+      Description := #['default': 'en', 'en': 'Run for a Windows result only, e.g. signtool sign /a {file}', 'pl': 'Tylko dla wyniku dla Windows, np. signtool sign /a {file}'])
+    property WindowsSignCommand: String get OptionValue(Self.FFile.Text, 'win-sign-command') set Self.FFile.Text := WithOption(Self.FFile.Text, 'win-sign-command', value, False);
+  end;
+
+  MacApplicationBundleOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Bundle identifier', 'pl': 'Identyfikator pakietu'], Order := 801,
+      Description := #['default': 'en', 'en': 'For example com.example.app.', 'pl': 'Na przykład com.example.app.'])
+    property Identifier: String get ValueOr(Self.FFile.Text, 'identifier', DefaultIdentifier(Self.FFile.Text)) set Self.FFile.Text := WithOption(Self.FFile.Text, 'identifier', Unless(value, DefaultIdentifier(Self.FFile.Text)), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Display name', 'pl': 'Nazwa wyświetlana'], Order := 802,
+      Description := #['default': 'en', 'en': 'Shown in Finder and in the Dock.', 'pl': 'Widoczna w Finderze i w Docku.'])
+    property DisplayName: String get ValueOr(Self.FFile.Text, 'mac-display-name', OptionValue(Self.FFile.Text, 'name')) set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-display-name', Unless(value, OptionValue(Self.FFile.Text, 'name')), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Category', 'pl': 'Kategoria'], Order := 803,
+      Description := #['default': 'en', 'en': 'For example public.app-category.developer-tools.', 'pl': 'Na przykład public.app-category.developer-tools.'])
+    property AppCategory: String get ValueOr(Self.FFile.Text, 'mac-category', 'public.app-category.utilities') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-category', Unless(value, 'public.app-category.utilities'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Minimum system version', 'pl': 'Minimalna wersja systemu'], Order := 804,
+      Description := #['default': 'en', 'en': 'For example 12.0.', 'pl': 'Na przykład 12.0.'])
+    property MinimumSystem: String get OptionValue(Self.FFile.Text, 'mac-minimum-system') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-minimum-system', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'No Dock icon', 'pl': 'Bez ikony w Docku'], Order := 805,
+      Description := #['default': 'en', 'en': 'A program that lives in the menu bar.', 'pl': 'Program działający na pasku menu.'])
+    property MenuBarOnly: Boolean get OptionValue(Self.FFile.Text, 'mac-agent') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-agent', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Single instance', 'pl': 'Jedna instancja'], Order := 806,
+      Description := #['default': 'en', 'en': 'The system does not start a second copy.', 'pl': 'System nie uruchamia drugiej kopii.'])
+    property SingleInstance: Boolean get OptionValue(Self.FFile.Text, 'mac-single-instance') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-single-instance', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Always light appearance', 'pl': 'Zawsze jasny wygląd'], Order := 807,
+      Description := #['default': 'en', 'en': 'Ignores the dark mode of the system.', 'pl': 'Ignoruje tryb ciemny systemu.'])
+    property LightOnly: Boolean get OptionValue(Self.FFile.Text, 'mac-light-only') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-light-only', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Low resolution mode', 'pl': 'Tryb niskiej rozdzielczości'], Order := 808,
+      Description := #['default': 'en', 'en': 'Do not render at the Retina resolution.', 'pl': 'Bez renderowania w rozdzielczości Retina.'])
+    property LowResolution: Boolean get OptionValue(Self.FFile.Text, 'mac-low-resolution') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-low-resolution', BoolText(value), False);
+  end;
+
+  MacSystemIntegrationOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'URL scheme', 'pl': 'Schemat adresu URL'], Order := 901,
+      Description := #['default': 'en', 'en': 'For example myapp, for myapp:// links.', 'pl': 'Na przykład myapp, dla odnośników myapp://'])
+    property UrlScheme: String get OptionValue(Self.FFile.Text, 'mac-url-scheme') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-url-scheme', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Document extensions', 'pl': 'Rozszerzenia dokumentów'], Order := 902,
+      Description := #['default': 'en', 'en': 'Files the program opens; separate with commas.', 'pl': 'Pliki otwierane przez program; rozdziel przecinkami.'])
+    property DocumentExtensions: String get OptionValue(Self.FFile.Text, 'mac-document-extensions') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-document-extensions', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Why the camera is used', 'pl': 'Do czego służy kamera'], Order := 903,
+      Description := #['default': 'en', 'en': 'Required by the system before using the camera.', 'pl': 'Wymagane przez system przed użyciem kamery.'])
+    property CameraUsage: String get OptionValue(Self.FFile.Text, 'mac-camera-usage') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-camera-usage', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Why the microphone is used', 'pl': 'Do czego służy mikrofon'], Order := 904,
+      Description := #['default': 'en', 'en': 'Required by the system before using the microphone.', 'pl': 'Wymagane przez system przed użyciem mikrofonu.'])
+    property MicrophoneUsage: String get OptionValue(Self.FFile.Text, 'mac-microphone-usage') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-microphone-usage', value, False);
+  end;
+
+  MacSigningOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Signing identity', 'pl': 'Tożsamość podpisu'], Order := 1001,
+      Description := #['default': 'en', 'en': 'Signs the .app; empty signs it for local use only. Needs a Mac.', 'pl': 'Podpisuje .app; puste oznacza podpis lokalny. Wymaga Maca.'])
+    property Sign: String get OptionValue(Self.FFile.Text, 'sign') set Self.FFile.Text := WithOption(Self.FFile.Text, 'sign', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Hardened runtime', 'pl': 'Wzmocnione środowisko'], Order := 1002,
+      Description := #['default': 'en', 'en': 'Required for notarization.', 'pl': 'Wymagane do notaryzacji.'])
+    property HardenedRuntime: Boolean get OptionValue(Self.FFile.Text, 'mac-hardened-runtime') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-hardened-runtime', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Entitlements file', 'pl': 'Plik uprawnień (entitlements)'], Order := 1003,
+      Description := #['default': 'en', 'en': 'A .plist file, relative to the project.', 'pl': 'Plik .plist, względem projektu.'])
+    property Entitlements: String get OptionValue(Self.FFile.Text, 'mac-entitlements') set Self.FFile.Text := WithOption(Self.FFile.Text, 'mac-entitlements', value, False);
+  end;
+
+  LinuxApplicationMenuOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Generic name', 'pl': 'Nazwa ogólna'], Order := 1101,
+      Description := #['default': 'en', 'en': 'For example Text editor.', 'pl': 'Na przykład Edytor tekstu.'])
+    property GenericName: String get OptionValue(Self.FFile.Text, 'linux-generic-name') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-generic-name', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Menu categories', 'pl': 'Kategorie menu'], Order := 1102,
+      Description := #['default': 'en', 'en': 'For example Development;Utility;', 'pl': 'Na przykład Development;Utility;'])
+    property MenuCategories: String get ValueOr(Self.FFile.Text, 'linux-categories', 'Utility;') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-categories', Unless(value, 'Utility;'), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Keywords', 'pl': 'Słowa kluczowe'], Order := 1103,
+      Description := #['default': 'en', 'en': 'Used by search; separate with semicolons.', 'pl': 'Używane przez wyszukiwarkę; rozdziel średnikami.'])
+    property Keywords: String get OptionValue(Self.FFile.Text, 'linux-keywords') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-keywords', value, False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'File types (MIME)', 'pl': 'Typy plików (MIME)'], Order := 1104,
+      Description := #['default': 'en', 'en': 'For example text/plain;', 'pl': 'Na przykład text/plain;'])
+    property MimeTypes: String get OptionValue(Self.FFile.Text, 'linux-mime-types') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-mime-types', value, False);
+  end;
+
+  LinuxBehaviourOptions = component
+    private var FFile: ProjectFile;
+
+    constructor New(AFile: ProjectFile);
+      Self.FFile := AFile;
+    end;
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Run in a terminal', 'pl': 'Uruchamiaj w terminalu'], Order := 1201,
+      Description := #['default': 'en', 'en': 'The menu entry opens a terminal.', 'pl': 'Wpis w menu otwiera terminal.'])
+    property RunInTerminal: Boolean get OptionValue(Self.FFile.Text, 'linux-terminal') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-terminal', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Startup feedback', 'pl': 'Sygnalizacja uruchamiania'], Order := 1202,
+      Description := #['default': 'en', 'en': 'The system shows a busy pointer while starting.', 'pl': 'System pokazuje wskaźnik zajętości przy starcie.'])
+    property StartupNotify: Boolean get OptionValue(Self.FFile.Text, 'linux-startup-notify') <> 'false' set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-startup-notify', OffText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Start with the session', 'pl': 'Uruchamiaj z sesją'], Order := 1203,
+      Description := #['default': 'en', 'en': 'The install script adds it to autostart.', 'pl': 'Skrypt instalacyjny dodaje program do autostartu.'])
+    property Autostart: Boolean get OptionValue(Self.FFile.Text, 'linux-autostart') = 'true' set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-autostart', BoolText(value), False);
+
+    @Inspectable(DisplayName := #['default': 'en', 'en': 'Window class', 'pl': 'Klasa okna'], Order := 1204,
+      Description := #['default': 'en', 'en': 'Lets the dock match the window with the entry.', 'pl': 'Pozwala dokowi powiązać okno z wpisem.'])
+    property WindowClass: String get OptionValue(Self.FFile.Text, 'linux-wm-class') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-wm-class', value, False);
+  end;
+
+  ProjectInfo = component
+    private var FFile: ProjectFile;
+    private var FSharedGeneral: SharedGeneralOptions;
+    private var FSharedBuild: SharedBuildOptions;
+    private var FSharedRun: SharedRunOptions;
+    private var FSharedApplication: SharedApplicationOptions;
+    private var FWindowsVersionInformation: WindowsVersionInformationOptions;
+    private var FWindowsProgram: WindowsProgramOptions;
+    private var FWindowsSigning: WindowsSigningOptions;
+    private var FMacApplicationBundle: MacApplicationBundleOptions;
+    private var FMacSystemIntegration: MacSystemIntegrationOptions;
+    private var FMacSigning: MacSigningOptions;
+    private var FLinuxApplicationMenu: LinuxApplicationMenuOptions;
+    private var FLinuxBehaviour: LinuxBehaviourOptions;
+
+    constructor New();
+      Self.FFile := ProjectFile();
+      Self.FSharedGeneral := SharedGeneralOptions.New(Self.FFile);
+      Self.FSharedBuild := SharedBuildOptions.New(Self.FFile);
+      Self.FSharedRun := SharedRunOptions.New(Self.FFile);
+      Self.FSharedApplication := SharedApplicationOptions.New(Self.FFile);
+      Self.FWindowsVersionInformation := WindowsVersionInformationOptions.New(Self.FFile);
+      Self.FWindowsProgram := WindowsProgramOptions.New(Self.FFile);
+      Self.FWindowsSigning := WindowsSigningOptions.New(Self.FFile);
+      Self.FMacApplicationBundle := MacApplicationBundleOptions.New(Self.FFile);
+      Self.FMacSystemIntegration := MacSystemIntegrationOptions.New(Self.FFile);
+      Self.FMacSigning := MacSigningOptions.New(Self.FFile);
+      Self.FLinuxApplicationMenu := LinuxApplicationMenuOptions.New(Self.FFile);
+      Self.FLinuxBehaviour := LinuxBehaviourOptions.New(Self.FFile);
+    end;
+
+    property Text: String get Self.FFile.Text set Self.FFile.Text := value;
+    property Name: String get OptionValue(Self.FFile.Text, 'name');
+
+    @Inspectable(Category := 'All systems', Group := True, Order := 101,
+      DisplayName := #['default': 'en', 'en': 'General', 'pl': 'Ogólne'])
+    property SharedGeneral: SharedGeneralOptions get Self.FSharedGeneral;
+
+    @Inspectable(Category := 'All systems', Group := True, Order := 201,
+      DisplayName := #['default': 'en', 'en': 'Build', 'pl': 'Kompilacja'])
+    property SharedBuild: SharedBuildOptions get Self.FSharedBuild;
+
+    @Inspectable(Category := 'All systems', Group := True, Order := 301,
+      DisplayName := #['default': 'en', 'en': 'Run', 'pl': 'Uruchamianie'])
+    property SharedRun: SharedRunOptions get Self.FSharedRun;
+
+    @Inspectable(Category := 'All systems', Group := True, Order := 401,
+      DisplayName := #['default': 'en', 'en': 'Application', 'pl': 'Informacje o aplikacji'])
+    property SharedApplication: SharedApplicationOptions get Self.FSharedApplication;
+
+    @Inspectable(Category := 'Windows', Group := True, Order := 501,
+      DisplayName := #['default': 'en', 'en': 'Version information', 'pl': 'Informacje o wersji'])
+    property WindowsVersionInformation: WindowsVersionInformationOptions get Self.FWindowsVersionInformation;
+
+    @Inspectable(Category := 'Windows', Group := True, Order := 601,
+      DisplayName := #['default': 'en', 'en': 'Program', 'pl': 'Program'])
+    property WindowsProgram: WindowsProgramOptions get Self.FWindowsProgram;
+
+    @Inspectable(Category := 'Windows', Group := True, Order := 701,
+      DisplayName := #['default': 'en', 'en': 'Signing', 'pl': 'Podpisywanie'])
+    property WindowsSigning: WindowsSigningOptions get Self.FWindowsSigning;
+
+    @Inspectable(Category := 'macOS', Group := True, Order := 801,
+      DisplayName := #['default': 'en', 'en': 'Application bundle', 'pl': 'Pakiet aplikacji'])
+    property MacApplicationBundle: MacApplicationBundleOptions get Self.FMacApplicationBundle;
+
+    @Inspectable(Category := 'macOS', Group := True, Order := 901,
+      DisplayName := #['default': 'en', 'en': 'System integration', 'pl': 'Integracja z systemem'])
+    property MacSystemIntegration: MacSystemIntegrationOptions get Self.FMacSystemIntegration;
+
+    @Inspectable(Category := 'macOS', Group := True, Order := 1001,
+      DisplayName := #['default': 'en', 'en': 'Signing', 'pl': 'Podpisywanie'])
+    property MacSigning: MacSigningOptions get Self.FMacSigning;
+
+    @Inspectable(Category := 'Linux', Group := True, Order := 1101,
+      DisplayName := #['default': 'en', 'en': 'Application menu', 'pl': 'Menu aplikacji'])
+    property LinuxApplicationMenu: LinuxApplicationMenuOptions get Self.FLinuxApplicationMenu;
+
+    @Inspectable(Category := 'Linux', Group := True, Order := 1201,
+      DisplayName := #['default': 'en', 'en': 'Behaviour', 'pl': 'Działanie'])
+    property LinuxBehaviour: LinuxBehaviourOptions get Self.FLinuxBehaviour;
+  end;
+end;

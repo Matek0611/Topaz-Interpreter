@@ -17,7 +17,7 @@ interface
 
 uses
   {$ifdef Windows}Windows,{$else}BaseUnix, Unix, ctypes,{$endif}
-  Classes, SysUtils, Character, FileUtil, Math,
+  Classes, SysUtils, Character, FileUtil, Math, fpjson, jsonparser,
   Topaz.SourceUtils;
 
 type
@@ -148,7 +148,10 @@ const
   function KeyboardInterrupted: Boolean; inline;
   procedure CancelKeyboardInterrupt;
 
-  function ConsoleReadChar: UnicodeChar;
+  function TopazGetJSON(const AText: String): TJSONData;
+function TopazUTF8Decode(const AText: RawByteString): UnicodeString;
+
+function ConsoleReadChar: UnicodeChar;
   function ConsoleReadLine: UnicodeString;
   function ConsoleRead: UnicodeString;
   function ConsoleReadRawLine: UnicodeString;
@@ -180,25 +183,24 @@ const
 
   function SystemConsoleColorLevel: TTopazConsoleColorLevel; inline;
 
+function TopazProgramFile(const APath: UnicodeString): UnicodeString;
+
 implementation
 
 uses Topaz.ErrorCodes;
 
 {$ifndef Windows}
-function getwchar: WideChar; cdecl; external 'libc';
 procedure setlocale(cat: integer; p: pchar); cdecl; external 'libc';
 
 const
-  WEOF = WideChar($FFFF);
   LC_ALL = 6;
 {$endif}
 
 var
   KeyboardInterrupt: Boolean = false;
   ConsoleReadPendingBytes: RawByteString = '';
-  {$ifdef Windows}
   ConsoleRedirectedInputText: UnicodeString = '';
-  {$endif}
+  ConsolePushedByte: Integer = -1;
 
 { TTopazConsoleTableCell }
 
@@ -519,14 +521,35 @@ var
 begin
   Result := GetConsoleMode(AHandle, Mode);
 end;
+{$endif}
 
-function ReadRedirectedInputChar(out AChar: UnicodeChar): Boolean;
+function ReadStdInByte(out AByte: Byte): Boolean;
+{$ifdef Windows}
 var
-  Bytes: RawByteString;
-  ByteValue: Byte;
-  ReadCount: DWORD;
-  SequenceLength: SizeInt;
-  Decoded: UnicodeString;
+  ReadCount: DWORD = 0;
+{$endif}
+begin
+  if ConsolePushedByte >= 0 then begin
+    AByte := ConsolePushedByte;
+    ConsolePushedByte := -1;
+    exit(True);
+  end;
+
+  AByte := 0;
+  {$ifdef Windows}
+  Result := ReadFile(GetStdHandle(STD_INPUT_HANDLE), AByte, 1, ReadCount, nil) and (ReadCount = 1);
+  {$else}
+  Result := fpRead(StdInputHandle, AByte, 1) = 1;
+  {$endif}
+end;
+
+function ReadStdInChar(out AChar: UnicodeChar): Boolean;
+const
+  Replacement = UnicodeChar($FFFD);
+var
+  Lead, Next, Low, High: Byte;
+  CodePoint: Cardinal;
+  Remaining: Integer;
 begin
   if ConsoleRedirectedInputText <> '' then begin
     AChar := ConsoleRedirectedInputText[1];
@@ -534,39 +557,67 @@ begin
     exit(True);
   end;
 
-  Result := False;
   AChar := #0;
-  Bytes := '';
-  if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteValue, 1,
-    ReadCount, nil) or (ReadCount = 0) then
-    exit;
-  Bytes += AnsiChar(ByteValue);
-  if ByteValue < $80 then
-    SequenceLength := 1
-  else if (ByteValue >= $C2) and (ByteValue <= $DF) then
-    SequenceLength := 2
-  else if (ByteValue >= $E0) and (ByteValue <= $EF) then
-    SequenceLength := 3
-  else if (ByteValue >= $F0) and (ByteValue <= $F4) then
-    SequenceLength := 4
-  else
-    SequenceLength := 1;
-
-  while Length(Bytes) < SequenceLength do begin
-    if not ReadFile(GetStdHandle(STD_INPUT_HANDLE), ByteValue, 1,
-      ReadCount, nil) or (ReadCount = 0) then
-      break;
-    Bytes += AnsiChar(ByteValue);
-  end;
-  Decoded := UTF8Decode(Bytes);
-  if Decoded = '' then
-    exit;
-  AChar := Decoded[1];
-  if Length(Decoded) > 1 then
-    ConsoleRedirectedInputText := Copy(Decoded, 2, MaxInt);
+  if not ReadStdInByte(Lead) then
+    exit(False);
   Result := True;
+
+  Low := $80;
+  High := $BF;
+  case Lead of
+    $00..$7F: begin
+      AChar := UnicodeChar(Lead);
+      exit;
+    end;
+    $C2..$DF: begin
+      Remaining := 1;
+      CodePoint := Lead and $1F;
+    end;
+    $E0..$EF: begin
+      Remaining := 2;
+      CodePoint := Lead and $0F;
+      if Lead = $E0 then
+        Low := $A0;
+      if Lead = $ED then
+        High := $9F;
+    end;
+    $F0..$F4: begin
+      Remaining := 3;
+      CodePoint := Lead and $07;
+      if Lead = $F0 then
+        Low := $90;
+      if Lead = $F4 then
+        High := $8F;
+    end;
+  else
+    AChar := Replacement;
+    exit;
+  end;
+
+  while Remaining > 0 do begin
+    if not ReadStdInByte(Next) then begin
+      AChar := Replacement;
+      exit;
+    end;
+    if (Next < Low) or (Next > High) then begin
+      ConsolePushedByte := Next;
+      AChar := Replacement;
+      exit;
+    end;
+    CodePoint := (CodePoint shl 6) or (Next and $3F);
+    Low := $80;
+    High := $BF;
+    Dec(Remaining);
+  end;
+
+  if CodePoint < $10000 then
+    AChar := UnicodeChar(CodePoint)
+  else begin
+    Dec(CodePoint, $10000);
+    AChar := UnicodeChar($D800 or (CodePoint shr 10));
+    ConsoleRedirectedInputText := UnicodeChar($DC00 or (CodePoint and $3FF));
+  end;
 end;
-{$endif}
 
 function ConsoleReadChar: UnicodeChar;
 {$ifdef Windows}
@@ -583,15 +634,13 @@ begin
   try
   {$ifdef Windows}
     if not IsConsoleHandle(GetStdHandle(STD_INPUT_HANDLE)) then begin
-      if not ReadRedirectedInputChar(Result) then
+      if not ReadStdInChar(Result) then
         raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
       exit;
     end;
     ReadConsoleW(GetStdHandle(STD_INPUT_HANDLE), @Result, 1, nread, nil);
   {$else}
-    Result := getwchar;
-
-    if Result = WEOF then
+    if not ReadStdInChar(Result) then
       raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
   {$endif}
   except
@@ -631,7 +680,7 @@ begin
   try
   {$ifdef Windows}
     if not IsConsoleHandle(GetStdHandle(STD_INPUT_HANDLE)) then begin
-      while ReadRedirectedInputChar(c) do begin
+      while ReadStdInChar(c) do begin
         if c in [#0..#6, #10] then
           break;
         if c = #13 then
@@ -653,10 +702,11 @@ begin
     end;
   {$else}
     while True do begin
-      c := getwchar;
-
-      if c = WEOF then
-        raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+      if not ReadStdInChar(c) then begin
+        if Result = '' then
+          raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+        break;
+      end;
 
       if c in [#0..#6, #10, #13] then
         break;
@@ -732,10 +782,11 @@ begin
     end;
   {$else}
     while True do begin
-      c := getwchar;
-
-      if c = WEOF then
-        raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+      if not ReadStdInChar(c) then begin
+        if Result = '' then
+          raise ETopazRuntimeError.Create(recKeyboardInterrupt, []);
+        break;
+      end;
 
       if (c in [#0..#6, #10, #13]) or TCharacter.IsWhiteSpace(c) then
         break;
@@ -791,7 +842,7 @@ begin
     S += AnsiChar(B);
   end;
 
-  Result := UTF8Decode(S);
+  Result := TopazUTF8Decode(S);
 end;
 
 function ConsoleReadBuffer(var ABuffer: array of UnicodeChar): Boolean;
@@ -1013,7 +1064,7 @@ end;
 
 function ConsoleReadBlock(const ASize: SizeInt): UnicodeString;
 begin
-  Result := UTF8Decode(ConsoleReadBlockRaw(ASize));
+  Result := TopazUTF8Decode(ConsoleReadBlockRaw(ASize));
 end;
 
 procedure ConsoleWrite(AText: UnicodeString; AStyle: UnicodeString);
@@ -1068,7 +1119,7 @@ begin
     exit;
 
   if Assigned(TopazConsoleWriteHandler) then begin
-    TopazConsoleWriteHandler(UTF8Decode(AText));
+    TopazConsoleWriteHandler(TopazUTF8Decode(AText));
     exit(Length(AText));
   end;
 
@@ -1570,11 +1621,19 @@ begin
   {$endif}
 end;
 
+function TopazProgramFile(const APath: UnicodeString): UnicodeString;
+begin
+  Result := APath;
+  if (APath <> '') and DirectoryExists(UTF8Encode(APath)) then
+    Result := UnicodeString(IncludeTrailingPathDelimiter(AnsiString(UTF8Encode(APath)))) + 'main.tpz';
+end;
+
 procedure SetupArguments;
 var
   i, j: SizeInt;
-  p, OptionName: AnsiString;
+  p, OptionName, Module: AnsiString;
 begin
+  Module := '';
   SetLength(TopazArguments, 1);
   TopazArguments[0] := '';
 
@@ -1590,23 +1649,45 @@ begin
         OptionName := LowerCase(Copy(p, 3, MaxInt));
         if Pos('=', OptionName) > 0 then
           Delete(OptionName, Pos('=', OptionName), MaxInt);
+        if OptionName = 'module' then begin
+          if Pos('=', p) > 0 then Module := Copy(p, Pos('=', p) + 1, MaxInt)
+          else Module := {%H-}ParamStr(i + 1);
+        end;
         if (Pos('=', p) = 0) and
           ((OptionName = 'verbosity') or (OptionName = 'packages') or
            (OptionName = 'package-set') or
            (OptionName = 'language') or (OptionName = 'code') or
-           (OptionName = 'disassemble') or (OptionName = 'module')) then
+           (OptionName = 'disassemble') or (OptionName = 'module') or
+           (OptionName = 'optimization-level')) then
           Inc(i);
-      end else if LowerCase(p[2]) in ['v', 'p', 'l', 'c', 'd', 'm'] then
+      end else if (LowerCase(p[2]) in ['v', 'p', 'l', 'c', 'd', 'm']) or
+        ((Length(p) = 2) and (LowerCase(p[2]) = 'o')) then begin
+        if LowerCase(p[2]) = 'm' then Module := {%H-}ParamStr(i + 1);
         Inc(i);
+      end;
 
     Inc(i);
   end;
 
-  if i > ParamCount then exit;
+  if (i = ParamCount) and (LowerCase(Copy(ParamStr(i), 1, 9)) = '--module=') then begin
+    Module := Copy(ParamStr(i), 10, MaxInt);
+    Inc(i);
+  end;
 
-  SetLength(TopazArguments, ParamCount - i + 1);
-  for j := i to ParamCount do
-    TopazArguments[j - i] := {%H-}ParamStr(j);
+  if i <= ParamCount then begin
+    SetLength(TopazArguments, ParamCount - i + 1);
+    for j := i to ParamCount do
+      TopazArguments[j - i] := {%H-}ParamStr(j);
+  end;
+
+  if Module <> '' then begin
+    if (Length(TopazArguments) = 1) and (TopazArguments[0] = '') then
+      TopazArguments[0] := {%H-}Module
+    else
+      Insert(UnicodeString(Module), TopazArguments, 0);
+  end;
+
+  TopazArguments[0] := TopazProgramFile(TopazArguments[0]);
 end;
 
 {$ifndef Unix}
@@ -1634,11 +1715,128 @@ begin
 end;
 {$endif}
 
+function TopazUTF8Decode(const AText: RawByteString): UnicodeString;
+var
+  I, Start: SizeInt;
+  Found: Boolean;
+begin
+  Result := '';
+  Found := False;
+  Start := 1;
+  I := 1;
+  while I <= Length(AText) - 2 do begin
+    if (Ord(AText[I]) = $EF) and (Ord(AText[I + 1]) = $BF) and (Ord(AText[I + 2]) in [$BE, $BF]) then begin
+      Result := Result + System.UTF8Decode(Copy(AText, Start, I - Start)) +
+        UnicodeChar($FF40 + Ord(AText[I + 2]));
+      Found := True;
+      Inc(I, 3);
+      Start := I;
+    end else
+      Inc(I);
+  end;
+  if Found then
+    Result := Result + System.UTF8Decode(Copy(AText, Start, Length(AText)))
+  else
+    Result := System.UTF8Decode(AText);
+end;
+
+function ReadUnicodeEscape(const AText: String; AIndex: SizeInt; out AValue: Cardinal): Boolean;
+var
+  I: SizeInt;
+  Digit: Cardinal;
+begin
+  Result := False;
+  AValue := 0;
+  if (AIndex + 5 > Length(AText)) or (AText[AIndex] <> '\') or (AText[AIndex + 1] <> 'u') then
+    exit;
+  for I := AIndex + 2 to AIndex + 5 do begin
+    case AText[I] of
+      '0'..'9': Digit := Ord(AText[I]) - Ord('0');
+      'a'..'f': Digit := Ord(AText[I]) - Ord('a') + 10;
+      'A'..'F': Digit := Ord(AText[I]) - Ord('A') + 10;
+    else
+      exit;
+    end;
+    AValue := AValue * 16 + Digit;
+  end;
+  Result := True;
+end;
+
+function DecodeUnicodeEscapes(const AText: String): String;
+var
+  I, O: SizeInt;
+  Value, LowValue: Cardinal;
+
+  procedure Put(AByte: Cardinal); inline;
+  begin
+    Inc(O);
+    Result[O] := AnsiChar(AByte);
+  end;
+
+begin
+  SetLength(Result, Length(AText));
+  I := 1;
+  O := 0;
+  while I <= Length(AText) do begin
+    if (AText[I] <> '\') or (I = Length(AText)) then begin
+      Put(Ord(AText[I]));
+      Inc(I);
+      continue;
+    end;
+
+    if (not ReadUnicodeEscape(AText, I, Value)) or (Value < $80) then begin
+      Put(Ord(AText[I]));
+      Put(Ord(AText[I + 1]));
+      Inc(I, 2);
+      continue;
+    end;
+
+    Inc(I, 6);
+    if (Value >= $DC00) and (Value <= $DFFF) then
+      raise EJSON.Create('Unpaired low surrogate in JSON string.');
+    if (Value >= $D800) and (Value <= $DBFF) then begin
+      if (not ReadUnicodeEscape(AText, I, LowValue)) or (LowValue < $DC00) or (LowValue > $DFFF) then
+        raise EJSON.Create('Unpaired high surrogate in JSON string.');
+      Value := $10000 + ((Value - $D800) shl 10) + (LowValue - $DC00);
+      Inc(I, 6);
+    end;
+
+    if Value < $800 then
+      Put($C0 or (Value shr 6))
+    else begin
+      if Value < $10000 then
+        Put($E0 or (Value shr 12))
+      else begin
+        Put($F0 or (Value shr 18));
+        Put($80 or ((Value shr 12) and $3F));
+      end;
+      Put($80 or ((Value shr 6) and $3F));
+    end;
+    Put($80 or (Value and $3F));
+  end;
+  SetLength(Result, O);
+  SetCodePage(RawByteString(Result), StringCodePage(AText), False);
+end;
+
+function TopazGetJSON(const AText: String): TJSONData;
+begin
+  if Pos('\u', AText) = 0 then
+    Result := GetJSON(AText)
+  else
+    Result := GetJSON(DecodeUnicodeEscapes(AText));
+end;
+
 initialization
   {$ifdef Windows}
   SysSetCtrlBreakHandler(@TopazBreakHandler);
   {$else}
   setlocale(LC_ALL, PChar(''));
+  SetMultiByteConversionCodePage(CP_UTF8);
+  SetMultiByteRTLFileSystemCodePage(CP_UTF8);
+  SetTextCodePage(Output, CP_UTF8);
+  SetTextCodePage(ErrOutput, CP_UTF8);
+  SetTextCodePage(StdOut, CP_UTF8);
+  SetTextCodePage(StdErr, CP_UTF8);
   FpSignal(SIGINT, @TopazBreakHandler);
   {$endif}
 

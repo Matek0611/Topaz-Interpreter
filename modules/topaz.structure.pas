@@ -321,7 +321,7 @@ begin
   if not URIToFilename(P, R) then
     exit(AURI);
 
-  Result := UTF8Decode(R);
+  Result := TopazUTF8Decode(R);
 end;
 
 { TTopazASTPosition }

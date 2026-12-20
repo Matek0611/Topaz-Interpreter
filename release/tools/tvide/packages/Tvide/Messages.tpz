@@ -1,0 +1,198 @@
+module Messages;
+
+{** The messages window: problems found by the syntax checker and errors of a run. Clicking one
+    opens the place it names. *}
+
+use Core.Text(Copy, Find, Length, Trim);
+use Core.GUI(Canvas, SetClipboardText);
+use Crystal.Themes(SharedTheme);
+use Core.IO;
+use Core.Language;
+use Tvide.Env(NL, CR);
+use Tvide.Prefs(T);
+use Tvide.Util(SplitText, ReplaceText);
+use Tvide.Documents(Docs, HasDoc, Current);
+use Tvide.Layout(MessageList, PanelHead, BottomBar, Console, OnBottomShown, ShowBottom, Say);
+use Tvide.Editing(OpenPath, ShowLine);
+
+type of
+  Report = component
+    public var Text: String;
+    public var Path: String;
+    {** 0-based, or -1 when the message names no line. *}
+    public var Line: Integer;
+    {** 0 error, 1 warning, 2 information. *}
+    public var Kind: Integer;
+  end;
+end;
+
+var Items: array of auto := [];
+var Shown: array of auto := [];
+var KindOn: array of Boolean := [True, True, True];
+var KindInks: array of Color := [$E5484DFF, $E8A317FF, $3574F0FF];
+
+function KindOf(ASeverity: String): Integer;
+  Result := 2;
+  if ASeverity = 'error' then Result := 0
+  else if ASeverity = 'warning' then Result := 1;
+end;
+
+function CountOf(AKind: Integer): Integer;
+  Result := 0;
+  for var Item in Items do
+    if Item.Kind = AKind then Result += 1;
+end;
+
+function RefreshHeader();
+  PanelHead.Chips := [];
+  PanelHead.ChipInks := [];
+  PanelHead.ChipOn := [];
+  PanelHead.Actions := [];
+  PanelHead.Summary := '';
+  if BottomBar.Chosen = 1 then begin
+    PanelHead.Glyph := 'messages';
+    PanelHead.Title := T('tvide.panel.messages', 'Messages');
+    var Names := [T('tvide.messages.errors', 'Errors'), T('tvide.messages.warnings', 'Warnings'), T('tvide.messages.info', 'Info')];
+    for var K := 0..2 do begin
+      PanelHead.Chips.Add(Names[K] + ' ' + String(CountOf(K)));
+      PanelHead.ChipInks.Add(KindInks[K]);
+      PanelHead.ChipOn.Add(KindOn[K]);
+    end;
+    PanelHead.Actions := [T('tvide.messages.clear', 'Clear')];
+  end else if BottomBar.Chosen = 0 then begin
+    PanelHead.Glyph := 'output';
+    PanelHead.Title := T('tvide.panel.output', 'Output');
+    PanelHead.Actions := [T('tvide.messages.copy', 'Copy'), T('tvide.messages.clear', 'Clear')];
+  end else begin
+    PanelHead.Glyph := 'variables';
+    PanelHead.Title := T('tvide.panel.variables', 'Variables');
+  end;
+  PanelHead.Invalidate();
+end;
+
+function Render();
+  MessageList.Clear();
+  Shown := [];
+  for var I := 0..Items.Size() - 1 do begin
+    var Item := Items[I];
+    if not KindOn[Item.Kind] then continue;
+    var Row := MessageList.Add(Item.Text);
+    var Where := '';
+    var Number := '';
+    if Item.Line >= 0 then begin
+      Where := Core.IO.FileName(Item.Path);
+      Number := String(Item.Line + 1);
+    end;
+    Row.SubItems := [Where, Number];
+    Row.Data := I;
+    Shown.Add(Item);
+  end;
+  MessageList.Invalidate();
+  RefreshHeader();
+end;
+
+function ClearMessages();
+  Items := [];
+  Render();
+end;
+
+function AddReport(ASeverity: String, AText: String, APath: String, ALine: Integer);
+  var Item := Report();
+  Item.Text := AText;
+  Item.Path := APath;
+  Item.Line := ALine;
+  Item.Kind := KindOf(ASeverity);
+  Items.Add(Item);
+  Render();
+end;
+
+function AddMessage(AText: String, APath: String, ALine: Integer);
+  AddReport('error', AText, APath, ALine);
+end;
+
+{** Lists what the syntax checker finds in a program. Returns the number of errors. *}
+function CheckSource(ASource: String, APath: String): Integer;
+  Result := 0;
+  for var Found in Core.Language.Diagnostics(ASource, APath) do begin
+    var Fields := SplitText(Found, '|');
+    if Fields.Size() < 5 then continue;
+    if Fields[3] = 'error' then Result += 1;
+    AddReport(Fields[3], Fields[4], APath, Integer(Fields[0]));
+  end;
+end;
+
+{** Picks the errors out of the output of a run. AShown is the file that ran, AReal the one to open. *}
+function CollectErrors(AOutput: String, AShown: String, AReal: String);
+  var Problem := '';
+  var Last := '';
+  for var Line in SplitText(ReplaceText(AOutput, CR, ''), NL) do begin
+    var Text := Trim(Line);
+    if Text = '' then continue;
+    if Find(Text, '--> ', 0) = 0 then Problem := Last;
+    if Find(Text, '--> ', 0) <> 0 then Last := Text;
+    if (Problem <> '') and (Find(Text, '--> ', 0) = 0) then begin
+      var Parts := SplitText(Copy(Text, 4, Length(Text)), ':');
+      if Parts.Size() >= 3 then begin
+        var Path := Parts[Parts.Size() - 3];
+        if Core.IO.FileName(Path) = Core.IO.FileName(AShown) then Path := AReal;
+        AddMessage(Problem, Path, Integer(Parts[Parts.Size() - 2]) - 1);
+      end;
+      Problem := '';
+    end;
+  end;
+end;
+
+{** Checks the visible program and shows the result. *}
+function CheckActive();
+  if not HasDoc() then exit;
+  var Doc := Current();
+  ClearMessages();
+  var Path: String := Doc.Code.FileName;
+  if Path = '' then Path := Doc.Title();
+  var Count := CheckSource(Doc.Code.Text, Path);
+  ShowBottom(1);
+  if Items.Size() = 0 then Say(T('tvide.status.noProblems', 'No problems found.'))
+  else Say(T('tvide.status.problems', 'Errors found: ') + String(Count));
+end;
+
+MessageList.OnDrawCell := ^function(ACanvas: Canvas, AIndex: Integer, (X, Y, W, H): Double): Boolean;
+  Result := False;
+  var Row := Integer(AIndex / 1000);
+  var Column := AIndex - Row * 1000;
+  if (Row >= Shown.Size()) or (Column <> 0) then exit;
+  var Look := SharedTheme();
+  var Kind := Shown[Row].Kind;
+  var Ink := KindInks[Kind];
+  ACanvas.FillEllipse(X + 12, Y + H / 2 - 4, 8, 8, Ink);
+  ACanvas.DrawText(Shown[Row].Text, X + 28, Y, W - 34, H, Look.Text, 13, 'start', 'center');
+  Result := True;
+end;
+
+PanelHead.OnChip := ^function(AIndex: Integer);
+  KindOn[AIndex] := not KindOn[AIndex];
+  Render();
+end;
+
+PanelHead.OnAction := ^function(AIndex: Integer);
+  if BottomBar.Chosen = 1 then ClearMessages()
+  else if BottomBar.Chosen = 0 then begin
+    if AIndex = 0 then SetClipboardText(Console.PlainText())
+    else begin
+      Console.Clear();
+      Say(T('tvide.status.outputCleared', 'Output cleared.'));
+    end;
+  end;
+end;
+
+OnBottomShown := ^function(AIndex: Integer);
+  RefreshHeader();
+end;
+
+MessageList.OnClick := ^function();
+  var Sel := MessageList.Selected();
+  if Sel.Size() = 0 then exit;
+  var Item := Items[Sel[0].Data];
+  if Item.Line < 0 then exit;
+  if Core.IO.Exists(Item.Path) then OpenPath(Item.Path);
+  ShowLine(Item.Line);
+end;

@@ -1,0 +1,314 @@
+module StartPage;
+
+{** What tvide shows while no document is open: ways to start and the files used last. *}
+
+use Core.GUI(Panel, Canvas, CustomControl, Font, Graphic);
+use Core.IO;
+use Core.Text(Copy, Length);
+use Core.OS;
+use Crystal.Themes(SharedTheme, Fade);
+use Tvide.Env(Accent, AppDir);
+use Tvide.Prefs(T, RecentFiles, ForgetRecentFiles);
+
+const ACTION_HEIGHT := 56;
+const RECENT_HEIGHT := 40;
+const PAGE_WIDTH := 860;
+
+type of
+  {** One way to start, filled in by the program that assembles tvide. *}
+  StartAction = component
+    public var Caption, Hint, Shortcut: String;
+    public var Icon: auto;
+    public var HasIcon: Boolean;
+    public var Run: auto;
+  end;
+
+  StartPage = component(CustomControl)
+    public var Root: Panel;
+    public var Actions: array of auto;
+    public var OpenFile: auto;
+    private var FFont, FBold, FTitle: Font;
+    private var FRecent: array of String;
+    // What can be clicked, rebuilt by every paint: the box, then what it stands for.
+    private var FBoxX, FBoxY, FBoxW, FBoxH: array of Double;
+    private var FKinds: array of String;
+    private var FIndexes: array of Integer;
+    private var FHover: Integer;
+    private var FLogo: auto;
+    private var FHasLogo: Boolean;
+    private var FScroll, FMaxScroll: Double;
+    // The scrollbar, measured by every paint, and how far below its top the thumb was grabbed.
+    private var FThumbTop, FThumbSize, FViewHeight, FViewWidth, FGrab: Double;
+    private var FDragging, FBarHot: Boolean;
+    private var FShownRecent: String;
+
+    constructor();
+      Self.FFont.Size := 13;
+      Self.FBold.Size := 13;
+      Self.FBold.Weight := 600;
+      Self.FTitle.Size := 28;
+      Self.FTitle.Weight := 700;
+      Self.Actions := [];
+      var Path := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), 'topaz.png');
+      Self.FHasLogo := Core.IO.Exists(Path);
+      if Self.FHasLogo then begin
+        var Logo := Graphic();
+        Logo.Load(Path);
+        Self.FLogo := Logo;
+      end;
+      Self.FHover := -1;
+      Self.FScroll := 0.0;
+      Self.FMaxScroll := 0.0;
+      Self.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0,
+        'CustomPaint': True, 'Background': $00000000]);
+      Self.Initialize();
+    end;
+
+    {** Reads the list of recent files again. The page is asked to do so often, so where it was
+        scrolled to and what is under the pointer only change when the list itself does. *}
+    public method Refresh();
+      Self.FRecent := RecentFiles();
+      var Listed := '';
+      for var Path in Self.FRecent do Listed := Listed + Path + '|';
+      if Listed <> Self.FShownRecent then begin
+        Self.FShownRecent := Listed;
+        Self.FHover := -1;
+      end;
+      Self.Invalidate();
+    end;
+
+    private method Hit(AKind: String, AIndex: Integer, (AX, AY, AWidth, AHeight): Double): Boolean;
+      Self.FBoxX.Add(AX);
+      Self.FBoxY.Add(AY);
+      Self.FBoxW.Add(AWidth);
+      Self.FBoxH.Add(AHeight);
+      Self.FKinds.Add(AKind);
+      Self.FIndexes.Add(AIndex);
+      Result := Self.FHover = Self.FKinds.Size() - 1;
+    end;
+
+    // The end of a long path says more than its beginning.
+    private method Shortened(ACanvas: Canvas, AText: String, AWidth: Double): String;
+      Result := AText;
+      var Drop := 1;
+      while (ACanvas.MeasureTextSize(Result, Self.FFont)[0] > AWidth) and (Drop < Length(AText)) do begin
+        Drop += 2;
+        Result := '…' + Copy(AText, Drop, Length(AText) - Drop);
+      end;
+    end;
+
+    // The Topaz logo on a white tile, which its colours need in either theme.
+    private method Mark(ACanvas: Canvas, (X, Y): Double);
+      var Look := SharedTheme();
+      ACanvas.FillRect(X, Y, 56, 56, $FFFFFFFF, 14);
+      ACanvas.StrokeRect(X + 0.5, Y + 0.5, 55, 55, Fade(Look.Text, 0.14), 1, 14);
+      if Self.FHasLogo then ACanvas.DrawImage(Self.FLogo, X + 8, Y + 8, 40, 40, 1);
+    end;
+
+    private method DrawAction(ACanvas: Canvas, AIndex: Integer, (X, Y, AWidth): Double);
+      var Look := SharedTheme();
+      var Item := Self.Actions[AIndex];
+      var Hot := Self.Hit('action', AIndex, X, Y, AWidth, ACTION_HEIGHT - 8);
+      var Back := Fade(Look.Text, 0.04);
+      if Hot then Back := Fade(Accent, 0.16);
+      ACanvas.FillRect(X, Y, AWidth, ACTION_HEIGHT - 8, Back, 9);
+      if Hot then ACanvas.StrokeRect(X + 0.5, Y + 0.5, AWidth - 1, ACTION_HEIGHT - 9, Fade(Accent, 0.55), 1, 9);
+      if Item.HasIcon then ACanvas.DrawImage(Item.Icon, X + 14, Y + 14, 20, 20, 1);
+      var Room := AWidth - 130;
+      ACanvas.DrawText(Item.Caption, X + 48, Y + 7, Room, 18, Look.Text, 13, 'start', 'center', Self.FBold);
+      ACanvas.DrawText(Item.Hint, X + 48, Y + 25, Room, 17, Look.SecondaryText, 12, 'start', 'center', Self.FFont);
+      ACanvas.DrawText(Item.Shortcut, X + AWidth - 86, Y, 74, ACTION_HEIGHT - 8, Look.SecondaryText, 12, 'end', 'center', Self.FFont);
+    end;
+
+    private method DrawRecent(ACanvas: Canvas, AIndex: Integer, (X, Y, AWidth): Double);
+      var Look := SharedTheme();
+      var Path := Self.FRecent[AIndex];
+      if Self.Hit('recent', AIndex, X, Y, AWidth, RECENT_HEIGHT - 2) then
+        ACanvas.FillRect(X, Y, AWidth, RECENT_HEIGHT - 2, Fade(Accent, 0.16), 7);
+      var Sort := $E8A33DFF;
+      if Core.IO.Extension(Path) = '.tpz' then Sort := Accent;
+      ACanvas.FillRect(X + 10, Y + 15, 8, 8, Sort, 2);
+      var Folder := Core.IO.DirName(Path);
+      var Home := Core.OS.HomeDir();
+      if (Home <> '') and (Copy(Folder, 0, Length(Home)) = Home) then
+        Folder := '~' + Copy(Folder, Length(Home), Length(Folder) - Length(Home));
+      ACanvas.DrawText(Core.IO.FileName(Path), X + 28, Y + 3, AWidth - 36, 17, Look.Text, 13, 'start', 'center', Self.FBold);
+      ACanvas.DrawText(Self.Shortened(ACanvas, Folder, AWidth - 40), X + 28, Y + 20, AWidth - 36, 15, Look.SecondaryText, 12,
+        'start', 'center', Self.FFont);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      Self.FBoxX := [];
+      Self.FBoxY := [];
+      Self.FBoxW := [];
+      Self.FBoxH := [];
+      Self.FKinds := [];
+      Self.FIndexes := [];
+      var Width: Double := ACanvas.Width - 64;
+      if Width > PAGE_WIDTH then Width := PAGE_WIDTH;
+      var Left: Double := (ACanvas.Width - Width) / 2;
+      var Wide := Width >= 640;
+      var Column: Double := Width;
+      if Wide then Column := (Width - 40) / 2;
+      var ActionsHeight: Double := 30 + Self.Actions.Size() * ACTION_HEIGHT;
+      var RecentHeight: Double := 30 + Self.FRecent.Size() * RECENT_HEIGHT;
+      if Self.FRecent.Size() = 0 then RecentHeight := 74;
+      var Body: Double := ActionsHeight + 20 + RecentHeight;
+      if Wide then begin
+        Body := ActionsHeight;
+        if RecentHeight > Body then Body := RecentHeight;
+      end;
+      var Total: Double := 104 + Body;
+      Self.FMaxScroll := Total + 48 - ACanvas.Height;
+      if Self.FMaxScroll < 0 then Self.FMaxScroll := 0.0;
+      if Self.FScroll > Self.FMaxScroll then Self.FScroll := Self.FMaxScroll;
+      var Top: Double := (ACanvas.Height - Total) / 2.5;
+      if Top < 24 then Top := 24;
+      Top -= Self.FScroll;
+
+      Self.Mark(ACanvas, Left, Top);
+      ACanvas.DrawText('Topaz Visual IDE', Left + 74, Top - 2, Width - 74, 36, Look.Text, 28, 'start', 'center', Self.FTitle);
+      ACanvas.DrawText(T('tvide.start.tagline', 'Integrated development environment for cross-platform Topaz applications'), Left + 74, Top + 34,
+        Width - 74, 20, Look.SecondaryText, 14, 'start', 'center', Self.FFont);
+
+      var Y: Double := Top + 104;
+      ACanvas.DrawText(T('tvide.start.start', 'Start'), Left, Y, Column, 20, Look.SecondaryText, 13, 'start', 'center', Self.FBold);
+      for var I := 0..Self.Actions.Size() - 1 do Self.DrawAction(ACanvas, I, Left, Y + 30 + I * ACTION_HEIGHT, Column);
+
+      var X: Double := Left;
+      if Wide then X := Left + Column + 40
+      else Y += ActionsHeight + 20;
+      ACanvas.DrawText(T('tvide.start.recent', 'Recent files'), X, Y, Column - 90, 20, Look.SecondaryText, 13, 'start', 'center',
+        Self.FBold);
+      if Self.FRecent.Size() = 0 then begin
+        ACanvas.StrokeRect(X + 0.5, Y + 30.5, Column - 1, 43, Fade(Look.Text, 0.12), 1, 9);
+        ACanvas.DrawText(T('tvide.start.noRecent', 'Files you open appear here.'), X + 14, Y + 30, Column - 28, 44,
+          Look.SecondaryText, 13, 'start', 'center', Self.FFont);
+      end else begin
+        var Ink := Look.SecondaryText;
+        if Self.Hit('clear', 0, X + Column - 90, Y, 90, 20) then Ink := Accent;
+        ACanvas.DrawText(T('tvide.menu.clearRecent', 'Clear list'), X + Column - 90, Y, 84, 20, Ink, 12, 'end', 'center', Self.FFont);
+        for var I := 0..Self.FRecent.Size() - 1 do Self.DrawRecent(ACanvas, I, X, Y + 30 + I * RECENT_HEIGHT, Column);
+      end;
+      Self.DrawScrollbar(ACanvas, Total + 48);
+    end;
+
+    private method DrawScrollbar(ACanvas: Canvas, AContent: Double);
+      Self.FViewHeight := ACanvas.Height;
+      Self.FViewWidth := ACanvas.Width;
+      Self.FThumbSize := 0.0;
+      if Self.FMaxScroll <= 0 then exit;
+      var Look := SharedTheme();
+      var Track: Double := Self.FViewHeight - 8;
+      Self.FThumbSize := Track * Self.FViewHeight / AContent;
+      if Self.FThumbSize < 32 then Self.FThumbSize := 32.0;
+      Self.FThumbTop := 4 + (Track - Self.FThumbSize) * Self.FScroll / Self.FMaxScroll;
+      var Thick := 6.0;
+      var Strength := 0.28;
+      if Self.FBarHot or Self.FDragging then begin
+        Thick := 9.0;
+        Strength := 0.45;
+        ACanvas.FillRect(Self.FViewWidth - 13, 4, 11, Track, Fade(Look.Text, 0.06), 5);
+      end;
+      ACanvas.FillRect(Self.FViewWidth - Thick - 3, Self.FThumbTop, Thick, Self.FThumbSize, Fade(Look.Text, Strength), Thick / 2);
+    end;
+
+    private method ScrollTo(AOffset: Double);
+      var Wanted: Double := AOffset;
+      if Wanted > Self.FMaxScroll then Wanted := Self.FMaxScroll;
+      if Wanted < 0 then Wanted := 0.0;
+      if Wanted = Self.FScroll then exit;
+      Self.FScroll := Wanted;
+      Self.Invalidate();
+    end;
+
+    private method ThumbTo(AY: Double);
+      var Room: Double := Self.FViewHeight - 8 - Self.FThumbSize;
+      if Room <= 0 then exit;
+      Self.ScrollTo((AY - Self.FGrab - 4) / Room * Self.FMaxScroll);
+    end;
+
+    private method OverBar(AX: Double): Boolean;
+      Result := (Self.FMaxScroll > 0) and (AX >= Self.FViewWidth - 14);
+    end;
+
+    private method BoxAt((X, Y): Double): Integer;
+      Result := -1;
+      for var I := 0..Self.FKinds.Size() - 1 do
+        if (X >= Self.FBoxX[I]) and (X < Self.FBoxX[I] + Self.FBoxW[I]) and
+          (Y >= Self.FBoxY[I]) and (Y < Self.FBoxY[I] + Self.FBoxH[I]) then Result := I;
+    end;
+
+    private method Point(AHover: Integer);
+      if AHover = Self.FHover then exit;
+      Self.FHover := AHover;
+      var Shape := 'arrow';
+      if AHover >= 0 then Shape := 'hand';
+      Self.Root.Update(#['Cursor': Shape]);
+      Self.Invalidate();
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if Self.FDragging then begin
+        Self.ThumbTo(Y);
+        exit;
+      end;
+      var Hot := Self.OverBar(X);
+      if Hot <> Self.FBarHot then begin
+        Self.FBarHot := Hot;
+        Self.Invalidate();
+      end;
+      if Hot then Self.Point(-1) else Self.Point(Self.BoxAt(X, Y));
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      if not Self.FDragging then exit;
+      Self.FDragging := False;
+      Self.Invalidate();
+    end;
+
+    public method MouseLeave();
+      if Self.FBarHot then begin
+        Self.FBarHot := False;
+        Self.Invalidate();
+      end;
+      Self.Point(-1);
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Result := Self.FMaxScroll > 0;
+      if not Result then exit;
+      Self.FHover := -1;
+      Self.ScrollTo(Self.FScroll - DeltaY);
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      if Self.OverBar(X) then begin
+        if (Y >= Self.FThumbTop) and (Y < Self.FThumbTop + Self.FThumbSize) then
+          Self.FGrab := Y - Self.FThumbTop
+        else
+          Self.FGrab := Self.FThumbSize / 2;
+        Self.FDragging := True;
+        Self.ThumbTo(Y);
+        Self.Invalidate();
+        exit;
+      end;
+      var Box := Self.BoxAt(X, Y);
+      if (Box < 0) or (Buttons = 2) then exit;
+      var Kind := Self.FKinds[Box];
+      var Index := Self.FIndexes[Box];
+      Self.Point(-1);
+      if Kind = 'action' then begin
+        var Run: auto := Self.Actions[Index].Run;
+        Run();
+      end else if Kind = 'recent' then begin
+        var Open: auto := Self.OpenFile;
+        if Open then Open(Self.FRecent[Index]);
+      end else begin
+        ForgetRecentFiles();
+        Self.Refresh();
+      end;
+    end;
+  end;
+end;

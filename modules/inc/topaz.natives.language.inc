@@ -66,7 +66,7 @@ begin
     Start := 0;
     Kind := 'c';
     for L := 0 to Lines.Count - 1 do begin
-      Line := UTF8Decode(Lines[L]);
+      Line := TopazUTF8Decode(Lines[L]);
       I := 1;
       if Open then begin
         Start := Pos('}', Line);
@@ -2348,7 +2348,7 @@ begin
   try
     Lines.Text := UTF8Encode(StringReplace(AText, #13, '', [rfReplaceAll]));
     if (ALine >= 0) and (ALine < Lines.Count) then
-      Result := UTF8Decode(Lines[ALine])
+      Result := TopazUTF8Decode(Lines[ALine])
     else
       Result := '';
   finally
@@ -2474,7 +2474,7 @@ begin
   if (T <> nil) and (T.Bases <> '') then begin
     Bases := SplitString(String(UTF8Encode(T.Bases)), ',');
     for Base in Bases do
-      LangCollectMembers(ASyms, UTF8Decode(Trim(Base)), AOut, ADepth + 1);
+      LangCollectMembers(ASyms, TopazUTF8Decode(Trim(Base)), AOut, ADepth + 1);
   end;
 end;
 
@@ -2526,11 +2526,121 @@ begin
     UnicodeString(IntToStr(ALength)) + '|' + ASeverity + '|' + LangClean(AMessage);
 end;
 
+var
+  LangVirtualNames: array of String;
+  LangVirtualTexts: array of UnicodeString;
+  LangVirtualAges: array of Int64;
+  LangVirtualStamp: Int64 = 1;
+  LangVirtualLock: TRTLCriticalSection;
+  LangVirtualReady: Boolean = False;
+
+procedure ReleaseLangVirtual;
+begin
+  if not LangVirtualReady then
+    exit;
+  LangVirtualReady := False;
+  DoneCriticalSection(LangVirtualLock);
+end;
+
+procedure PrepareLangVirtual;
+begin
+  if LangVirtualReady then
+    exit;
+  InitCriticalSection(LangVirtualLock);
+  LangVirtualReady := True;
+  AddExitProc(@ReleaseLangVirtual);
+end;
+
+function LangVirtualIndex(const AFileName: String): SizeInt;
+var
+  I: SizeInt;
+  Full: String;
+begin
+  Result := -1;
+  if Length(LangVirtualNames) = 0 then
+    exit;
+  Full := ExpandFileName(AFileName);
+  for I := 0 to High(LangVirtualNames) do
+    if SameFileName(LangVirtualNames[I], Full) then
+      exit(I);
+end;
+
+function LangVirtualFind(const AFileName: String; out AText: UnicodeString; out AAge: Int64): Boolean;
+var
+  I: SizeInt;
+begin
+  Result := False;
+  AText := '';
+  AAge := 0;
+  if not LangVirtualReady then
+    exit;
+  EnterCriticalSection(LangVirtualLock);
+  try
+    I := LangVirtualIndex(AFileName);
+    Result := I >= 0;
+    if Result then begin
+      AText := LangVirtualTexts[I];
+      UniqueString(AText);
+      AAge := LangVirtualAges[I];
+    end;
+  finally
+    LeaveCriticalSection(LangVirtualLock);
+  end;
+end;
+
+procedure LangVirtualStore(const AFileName: String; const AText: UnicodeString);
+var
+  I, Last: SizeInt;
+begin
+  PrepareLangVirtual;
+  EnterCriticalSection(LangVirtualLock);
+  try
+    I := LangVirtualIndex(AFileName);
+    if AText = '' then begin
+      if I < 0 then
+        exit;
+      Last := High(LangVirtualNames);
+      LangVirtualNames[I] := LangVirtualNames[Last];
+      LangVirtualTexts[I] := LangVirtualTexts[Last];
+      LangVirtualAges[I] := LangVirtualAges[Last];
+      SetLength(LangVirtualNames, Last);
+      SetLength(LangVirtualTexts, Last);
+      SetLength(LangVirtualAges, Last);
+      exit;
+    end;
+    if I < 0 then begin
+      I := Length(LangVirtualNames);
+      SetLength(LangVirtualNames, I + 1);
+      SetLength(LangVirtualTexts, I + 1);
+      SetLength(LangVirtualAges, I + 1);
+      LangVirtualNames[I] := ExpandFileName(AFileName);
+    end else if LangVirtualTexts[I] = AText then
+      exit;
+    LangVirtualTexts[I] := AText;
+    UniqueString(LangVirtualTexts[I]);
+    Inc(LangVirtualStamp);
+    LangVirtualAges[I] := -1 - LangVirtualStamp;
+  finally
+    LeaveCriticalSection(LangVirtualLock);
+  end;
+end;
+
+function LangSourceAge(const AFileName: String): Int64;
+var
+  Text: UnicodeString;
+begin
+  if not LangVirtualFind(AFileName, Text, Result) then
+    Result := SysUtils.FileAge(AFileName);
+end;
+
 function LangReadSource(const AFileName: String): UnicodeString;
 var
   Stream: TFileStream;
   Raw: RawByteString;
+  Age: Int64;
 begin
+  if LangVirtualFind(AFileName, Result, Age) then
+    exit;
   Result := '';
   Stream := TFileStream.Create(AFileName, fmOpenRead or fmShareDenyNone);
   try
@@ -2541,7 +2651,7 @@ begin
     if Copy(Raw, 1, 3) = #$EF#$BB#$BF then
       Delete(Raw, 1, 3);
     SetCodePage(Raw, CP_UTF8, False);
-    Result := UTF8Decode(Raw);
+    Result := TopazUTF8Decode(Raw);
   finally
     Stream.Free;
   end;
@@ -2652,7 +2762,7 @@ var
     Candidate := Name;
     if ADir <> '' then
       Candidate := IncludeTrailingPathDelimiter(ADir) + Name;
-    Result := FileExists(Candidate);
+    Result := FileExists(Candidate) or (LangSourceAge(Candidate) < -1);
     if Result then
       AFileName := Candidate;
   end;
@@ -2936,7 +3046,7 @@ var
 begin
   if LangFileCache = nil then
     LangFileCache := TStringList.Create;
-  Age := SysUtils.FileAge(AFileName);
+  Age := LangSourceAge(AFileName);
   K := LangFileCache.IndexOf(AFileName);
   if K < 0 then
     K := LangFileCache.AddObject(AFileName, TLangFile.Create);
@@ -3122,7 +3232,7 @@ var
         continue;
       Fields := SplitString(Line, '|');
       if Length(Fields) >= 5 then begin
-        Result := UTF8Decode(Fields[4]);
+        Result := TopazUTF8Decode(Fields[4]);
         if Result = 'Integer' then
           Result := 'LongInteger';
         exit(LangTypeLabel(Result));
@@ -3389,7 +3499,7 @@ var
       if not V.IsType or (V.Bases = '') then
         continue;
       for Base in SplitString(String(UTF8Encode(V.Bases)), ',') do begin
-        Result := MemberOf(UTF8Decode(Trim(Base)), AName, ADepth + 1);
+        Result := MemberOf(TopazUTF8Decode(Trim(Base)), AName, ADepth + 1);
         if Result <> nil then
           exit;
       end;
@@ -3754,7 +3864,7 @@ var
 begin
   Parts := SplitString(ALine, '|');
   if AIndex < Length(Parts) then
-    Result := UTF8Decode(Parts[AIndex])
+    Result := TopazUTF8Decode(Parts[AIndex])
   else
     Result := '';
 end;
@@ -4053,7 +4163,7 @@ var
   begin
     Result := False;
     for K := 0 to Wild.Count - 1 do begin
-      Module := AVM.Modules.Find(Hash(TopazUpperCase(UTF8Decode(Wild[K]))));
+      Module := AVM.Modules.Find(Hash(TopazUpperCase(TopazUTF8Decode(Wild[K]))));
       if Module = nil then
         continue;
       if Module.Types.Find(Hash(TopazUpperCase(AName))) <> nil then
@@ -4515,7 +4625,7 @@ begin
     DeclareTokens;
     Blind := False;
     for I := 0 to Wild.Count - 1 do
-      if AVM.Modules.Find(Hash(TopazUpperCase(UTF8Decode(Wild[I])))) = nil then
+      if AVM.Modules.Find(Hash(TopazUpperCase(TopazUTF8Decode(Wild[I])))) = nil then
         Blind := True;
     if not Blind then begin
       J := -1;
@@ -4619,7 +4729,7 @@ var
   begin
     Result := False;
     for K := 0 to Texts.Count - 1 do
-      if Pos(AName, UTF8Decode(Texts[K])) > 0 then
+      if Pos(AName, TopazUTF8Decode(Texts[K])) > 0 then
         exit(True);
   end;
 
@@ -4873,7 +4983,7 @@ begin
   try
     Lines.Text := UTF8Encode(AClean);
     for I := 0 to Lines.Count - 1 do begin
-      Line := UTF8Decode(Lines[I]);
+      Line := TopazUTF8Decode(Lines[I]);
       if LowerCase(Copy(TrimLeft(Line), 1, 4)) <> 'use ' then
         continue;
       From := Pos(UnicodeString('use '), LowerCase(Line)) + 4;
@@ -5096,7 +5206,7 @@ begin
     Count := ALimit;
   SetLength(Items, Count);
   for I := 0 to Count - 1 do
-    Items[I] := UTF8Decode(AFound[I]);
+    Items[I] := TopazUTF8Decode(AFound[I]);
   Result := SysStringArray(AVM, Items);
 end;
 
@@ -5147,6 +5257,20 @@ begin
   finally
     Found.Free;
   end;
+end;
+
+function LangProvide(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Path: String;
+begin
+  Result := True;
+  Path := UTF8Encode(TextArg(AArguments, 0));
+  if Path <> '' then begin
+    LangVirtualStore(Path, TextArg(AArguments, 1));
+    ReleaseLangFiles;
+  end;
+  AResult := SysStringArray(AVM, []);
 end;
 
 function LangDiagnosticsAsync(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -5252,8 +5376,8 @@ begin
     if AMembers and (UpperCase(Fields[0]) = UTF8Encode(AModuleUpper)) then
       if (APrefix = '') or (Copy(LowerCase(UnicodeString(Fields[1])), 1,
         Length(APrefix)) = LowerCase(APrefix)) then
-        AOut.Add(UTF8Encode(LangItem('function', UTF8Decode(Fields[1]), UTF8Decode(Fields[2]), '',
-          UTF8Decode(Fields[1]) + '(')));
+        AOut.Add(UTF8Encode(LangItem('function', TopazUTF8Decode(Fields[1]), TopazUTF8Decode(Fields[2]), '',
+          TopazUTF8Decode(Fields[1]) + '(')));
   end;
 end;
 
@@ -5567,8 +5691,8 @@ begin
         Head := Trim(Copy(Head, Idx + 1, Length(Head)));
       if Head = '' then begin
         for Word in SplitString(UTF8Encode(TopazAsmMnemonics), ' ') do
-          LangAsmAdd(Out_, 'keyword', UTF8Decode(Word), UTF8Decode(Word) + ' ' + TopazAsmForm(UTF8Decode(Word), Kinds),
-            LangAsmDescribe(UTF8Decode(Word)), Prefix);
+          LangAsmAdd(Out_, 'keyword', TopazUTF8Decode(Word), TopazUTF8Decode(Word) + ' ' + TopazAsmForm(TopazUTF8Decode(Word), Kinds),
+            LangAsmDescribe(TopazUTF8Decode(Word)), Prefix);
       end else if J > 0 then begin
         if K = 0 then begin
           Owner := LangInnermost(Syms, Line, True);
@@ -5613,7 +5737,7 @@ begin
           'T': begin
             for Word in SplitString(UTF8Encode(' Integer LongInteger Natural LongNatural Single Double Boolean Char String '), ' ') do
               if Word <> '' then
-                LangAsmAdd(Out_, 'type', UTF8Decode(Word), LangText('editor.asm.typeKind'), '', Prefix);
+                LangAsmAdd(Out_, 'type', TopazUTF8Decode(Word), LangText('editor.asm.typeKind'), '', Prefix);
             for I := 0 to Syms.Count - 1 do
               if TLSym(Syms[I]).IsType then
                 LangAsmAdd(Out_, 'type', TLSym(Syms[I]).Name, LangText('editor.asm.typeKind'), '', Prefix);
@@ -5629,7 +5753,7 @@ begin
       end;
       SetLength(Items, Out_.Count);
       for I := 0 to Out_.Count - 1 do
-        Items[I] := UTF8Decode(Out_[I]);
+        Items[I] := TopazUTF8Decode(Out_[I]);
       AResult := SysStringArray(AVM, Items);
       exit;
     end;
@@ -5642,17 +5766,17 @@ begin
           try
             for I := 0 to Modules.Count - 1 do begin
               Word := Copy(Modules[I], 6, MaxInt);
-              if Matches(LangPretty(UTF8Decode(Word))) then
-                Out_.Add(UTF8Encode(LangItem('module', LangPretty(UTF8Decode(Word)), 'Core.' +
-                  LangPretty(UTF8Decode(Word)), '', LangPretty(UTF8Decode(Word)))));
+              if Matches(LangPretty(TopazUTF8Decode(Word))) then
+                Out_.Add(UTF8Encode(LangItem('module', LangPretty(TopazUTF8Decode(Word)), 'Core.' +
+                  LangPretty(TopazUTF8Decode(Word)), '', LangPretty(TopazUTF8Decode(Word)))));
             end;
           finally
             Modules.Free;
           end;
         end else if (Word = 'core') and (Length(Chain) = 2) then begin
-          LangAddNatives('CORE.' + UpperCase(UTF8Decode(Chain[1])), Prefix, Out_, True);
+          LangAddNatives('CORE.' + UpperCase(TopazUTF8Decode(Chain[1])), Prefix, Out_, True);
           LangAddNativeTypes(TTopazXVirtualMachine(AVM),
-            'Core.' + LangPretty(UTF8Decode(Chain[1])), Prefix, Out_);
+            'Core.' + LangPretty(TopazUTF8Decode(Chain[1])), Prefix, Out_);
         end
         else begin
           TypeName := '';
@@ -5670,7 +5794,7 @@ begin
                 end;
               end;
             end else begin
-              Sym := LangResolve(Syms, UTF8Decode(Chain[0]), Line);
+              Sym := LangResolve(Syms, TopazUTF8Decode(Chain[0]), Line);
               if Sym <> nil then begin
                 if Sym.IsType then
                   TypeName := Sym.Name
@@ -5688,7 +5812,7 @@ begin
               LangCollectMembers(Syms, TypeName, Members, 0);
               TypeName := '';
               for I := 0 to Members.Count - 1 do
-                if LowerCase(TLSym(Members[I]).Name) = LowerCase(UTF8Decode(Chain[J])) then begin
+                if LowerCase(TLSym(Members[I]).Name) = LowerCase(TopazUTF8Decode(Chain[J])) then begin
                   TypeName := TLSym(Members[I]).TypeName;
                   break;
                 end;
@@ -5726,10 +5850,10 @@ begin
         AddSym(Sym);
       end;
       for Word in SplitString(UTF8Encode(LangKeywordList), ' ') do
-        if Matches(UTF8Decode(Word)) and (Seen.IndexOf('kw' + LowerCase(Word)) < 0) then begin
+        if Matches(TopazUTF8Decode(Word)) and (Seen.IndexOf('kw' + LowerCase(Word)) < 0) then begin
           Seen.Add('kw' + LowerCase(Word));
-          Out_.Add(UTF8Encode(LangItem('keyword', UTF8Decode(Word), LangText('editor.detail.keyword'), '',
-            UTF8Decode(Word))));
+          Out_.Add(UTF8Encode(LangItem('keyword', TopazUTF8Decode(Word), LangText('editor.detail.keyword'), '',
+            TopazUTF8Decode(Word))));
         end;
       if Matches('Core') then
         Out_.Add(UTF8Encode(LangItem('module', 'Core', LangText('editor.detail.namespace'), '', 'Core')));
@@ -5738,7 +5862,7 @@ begin
     end;
     SetLength(Items, Out_.Count);
     for I := 0 to Out_.Count - 1 do
-      Items[I] := UTF8Decode(Out_[I]);
+      Items[I] := TopazUTF8Decode(Out_[I]);
     AResult := SysStringArray(AVM, Items);
   finally
     LangFreeSyms(Syms);
@@ -5942,7 +6066,7 @@ begin
     Pkg := nil;
     if FileExists(IncludeTrailingPathDelimiter(Dir) + 'package.tpk') then
       try
-        if not TTopazPackage.Load(UTF8Decode(IncludeTrailingPathDelimiter(Dir) + 'package.tpk'),
+        if not TTopazPackage.Load(TopazUTF8Decode(IncludeTrailingPathDelimiter(Dir) + 'package.tpk'),
           LangReadSource(IncludeTrailingPathDelimiter(Dir) + 'package.tpk'), Pkg) then
           Pkg := nil;
       except
@@ -5987,7 +6111,7 @@ begin
       for I := 0 to Modules.Count - 1 do begin
         if List <> '' then
           List := List + ', ';
-        List := List + UTF8Decode(Modules[I]);
+        List := List + TopazUTF8Decode(Modules[I]);
       end;
       if List <> '' then
         Doc := Doc + #10#10 + LangTextArgs('editor.doc.packageModules', [List]);
@@ -6012,7 +6136,7 @@ begin
   if not LangModuleFile(TTopazXVirtualMachine(AVM), AModule, FileName) then
     exit(SysStringArray(AVM, ['module', 'module ' + AModule, '', '']));
   if AStandalone then
-    Doc := LangTextArgs('editor.doc.standaloneModule', [UTF8Decode(ExtractFileName(FileName))])
+    Doc := LangTextArgs('editor.doc.standaloneModule', [TopazUTF8Decode(ExtractFileName(FileName))])
   else
     Doc := LangTextArgs('editor.doc.moduleOfPackage', [Copy(AModule, 1, Pos('.', AModule) - 1)]);
   Toks := LangLexFile(FileName);
@@ -6171,7 +6295,7 @@ begin
           if (Length(Fields) >= 5) and (UpperCase(Fields[0]) = UpperCase(UTF8Encode(AModule))) and
              (LowerCase(Fields[1]) = LowerCase(UTF8Encode(AReal))) then begin
             Kind := 'function';
-            Sig := UTF8Decode(Fields[2]);
+            Sig := TopazUTF8Decode(Fields[2]);
             break;
           end;
         end;
@@ -6295,7 +6419,7 @@ begin
     else
       Doc := UTF8Encode(LangText('editor.doc.builtinType'));
   end;
-  AResult := SysStringArray(AVM, ['type', 'type ' + UTF8Decode(Display), UTF8Decode(Doc),
+  AResult := SysStringArray(AVM, ['type', 'type ' + TopazUTF8Decode(Display), TopazUTF8Decode(Doc),
     LangText('editor.footer.builtinType')]);
   Result := True;
 end;
@@ -6409,7 +6533,7 @@ begin
   ANative := nil;
   if Length(AChain) = 0 then
     exit;
-  Head := UTF8Decode(AChain[0]);
+  Head := TopazUTF8Decode(AChain[0]);
   if SameText(Head, 'self') then begin
     Sym := LangInnermost(ASyms, ALine, False);
     if (Sym <> nil) and not Sym.IsType then
@@ -6445,7 +6569,7 @@ begin
     try
       LangCollectMembers(ASyms, LangUnalias(ASyms, Result, ALine), Members, 0);
       for J := 0 to Members.Count - 1 do
-        if SameText(TLSym(Members[J]).Name, UTF8Decode(AChain[I])) then
+        if SameText(TLSym(Members[J]).Name, TopazUTF8Decode(AChain[I])) then
           Next := TLSym(Members[J]).TypeName;
     finally
       Members.Free;
@@ -6660,7 +6784,7 @@ var
     At := TypeSym(AType);
     if (At >= 0) and (TLSym(ASyms[At]).Bases <> '') and (ALevel < 6) then
       for Base in SplitString(String(UTF8Encode(TLSym(ASyms[At]).Bases)), ',') do begin
-        Found := MemberOf(UTF8Decode(Trim(Base)), ALow, ALevel + 1);
+        Found := MemberOf(TopazUTF8Decode(Trim(Base)), ALow, ALevel + 1);
         if Found >= 0 then
           exit(Found);
       end;
@@ -6956,10 +7080,10 @@ var
       Chain := ChainBefore(AToken);
       Receiver := '';
       Native := nil;
-      if (Length(Chain) = 1) and (TypeSym(UTF8Decode(Chain[0])) >= 0) then
-        Receiver := UTF8Decode(Chain[0])
+      if (Length(Chain) = 1) and (TypeSym(TopazUTF8Decode(Chain[0])) >= 0) then
+        Receiver := TopazUTF8Decode(Chain[0])
       else if Length(Chain) > 0 then begin
-        Head := LowerCase(UTF8Decode(Chain[0]));
+        Head := LowerCase(TopazUTF8Decode(Chain[0]));
         Fn := LangInnermost(ASyms, Line, True);
         CacheKey := IntToStr(PtrUInt(Fn));
         for Q := 0 to High(Chain) do
@@ -7135,7 +7259,7 @@ begin
     Chains.Sorted := True;
     Single := '';
     if AWanted.Count = 1 then
-      Single := UTF8Decode(AWanted[0]);
+      Single := TopazUTF8Decode(AWanted[0]);
     Depth := 0;
     for I := 0 to ASyms.Count - 1 do begin
       S := TLSym(ASyms[I]);
@@ -7165,7 +7289,7 @@ begin
       if (S.Kind <> 'type') or (S.Bases = '') then
         continue;
       for Part in SplitString(String(UTF8Encode(S.Bases)), ',') do begin
-        N := TypeSym(UTF8Decode(Trim(Part)));
+        N := TypeSym(TopazUTF8Decode(Trim(Part)));
         if N >= 0 then
           Group[Root(N)] := Root(I);
       end;
@@ -7271,7 +7395,7 @@ begin
     if Holder.Bases <> '' then begin
       Bases := SplitString(String(UTF8Encode(Holder.Bases)), ',');
       for Base in Bases do
-        if LangTypeMember(AVM, AToks, ASyms, UTF8Decode(Trim(Base)), AName, ADepth + 1, AResult) then
+        if LangTypeMember(AVM, AToks, ASyms, TopazUTF8Decode(Trim(Base)), AName, ADepth + 1, AResult) then
           exit(True);
     end;
     exit;
@@ -7308,13 +7432,13 @@ begin
   VM := TTopazXVirtualMachine(AVM);
   Head := '';
   if Length(AChain) > 0 then
-    Head := UTF8Decode(AChain[0]);
+    Head := TopazUTF8Decode(AChain[0]);
   if SameText(Head, 'core') then begin
     if Length(AChain) = 1 then
       AResult := SysStringArray(AVM, ['module', 'module Core.' + AName,
         LangTextArgs('editor.doc.builtinModule', ['Core.' + AName]), ''])
     else
-      AResult := LangImportCard(AVM, 'Core.' + UTF8Decode(AChain[1]), AName, AName);
+      AResult := LangImportCard(AVM, 'Core.' + TopazUTF8Decode(AChain[1]), AName, AName);
     exit;
   end;
   if SameText(Head, 'system') and (Length(AChain) = 1) then begin
@@ -7332,7 +7456,7 @@ begin
       Only := nil;
       for Decl := 0 to ASyms.Count - 1 do
         if SameText(TLSym(ASyms[Decl]).Parent, TypeName) and SameText(TLSym(ASyms[Decl]).Name,
-          UTF8Decode(AChain[I])) then
+          TopazUTF8Decode(AChain[I])) then
           Only := TLSym(ASyms[Decl]);
       if Only <> nil then
         TypeName := Only.TypeName
@@ -7711,10 +7835,10 @@ begin
           for I := 0 to LangNatives.Count - 1 do begin
             Fields := SplitString(LangNatives[I], '|');
             if (Length(Fields) >= 5) and (UpperCase(Fields[0]) = 'CORE.' +
-              UpperCase(UTF8Encode(UTF8Decode(Chain[1])))) and (LowerCase(Fields[1]) = LowerCase(
+              UpperCase(UTF8Encode(TopazUTF8Decode(Chain[1])))) and (LowerCase(Fields[1]) = LowerCase(
               UTF8Encode(Name))) then begin
-              AResult := SysStringArray(AVM, ['function', UTF8Decode(Fields[2]),
-                LangTextArgs('editor.doc.nativeFunction', ['Core.' + LangPretty(UTF8Decode(Chain[1]))])]);
+              AResult := SysStringArray(AVM, ['function', TopazUTF8Decode(Fields[2]),
+                LangTextArgs('editor.doc.nativeFunction', ['Core.' + LangPretty(TopazUTF8Decode(Chain[1]))])]);
               Found := True;
               break;
             end;
@@ -7731,7 +7855,7 @@ begin
             if Sym <> nil then
               TypeName := Sym.Name;
           end else begin
-            Sym := LangResolve(Syms, UTF8Decode(Chain[0]), Line);
+            Sym := LangResolve(Syms, TopazUTF8Decode(Chain[0]), Line);
             if Sym <> nil then
               TypeName := Sym.TypeName;
           end;
@@ -7881,7 +8005,7 @@ begin
       Items[0] := Trim(Sig);
       Items[1] := UnicodeString(IntToStr(Active));
       for I := 0 to High(Fields) do
-        Items[2 + I] := UTF8Decode(Trim(Fields[I]));
+        Items[2 + I] := TopazUTF8Decode(Trim(Fields[I]));
       if Trim(Copy(Sig, Pos(' ', Sig) + 1, Length(Sig))) = '' then
         SetLength(Items, 2);
       if TopazAsmWordClass(Copy(Sig, 1, Pos(' ', Sig) - 1)) = 'm' then begin
@@ -7925,15 +8049,15 @@ begin
             Fields := SplitString(LangNatives[I], '|');
             if (Length(Fields) >= 5) and (UpperCase(Fields[0]) = 'CORE.' + UpperCase(Chain[1])) and
                (LowerCase(Fields[1]) = LowerCase(Chain[2])) then begin
-              Sig := UTF8Decode(Fields[2]);
-              Params := UTF8Decode(Fields[3]);
+              Sig := TopazUTF8Decode(Fields[2]);
+              Params := TopazUTF8Decode(Fields[3]);
               break;
             end;
           end;
         end else begin
           Sym := nil;
           if Length(Chain) = 1 then
-            Sym := LangResolve(Syms, UTF8Decode(Chain[0]), Line)
+            Sym := LangResolve(Syms, TopazUTF8Decode(Chain[0]), Line)
           else begin
             TypeName := '';
             if LowerCase(Chain[0]) = 'self' then begin
@@ -7943,7 +8067,7 @@ begin
               if Sym <> nil then
                 TypeName := Sym.Name;
             end else begin
-              Sym := LangResolve(Syms, UTF8Decode(Chain[0]), Line);
+              Sym := LangResolve(Syms, TopazUTF8Decode(Chain[0]), Line);
               if Sym <> nil then
                 if Sym.IsType then
                   TypeName := Sym.Name
@@ -7954,7 +8078,7 @@ begin
             if TypeName <> '' then begin
               LangCollectMembers(Syms, TypeName, Members, 0);
               for I := 0 to Members.Count - 1 do
-                if LowerCase(TLSym(Members[I]).Name) = LowerCase(UTF8Decode(Chain[High(Chain)])) then begin
+                if LowerCase(TLSym(Members[I]).Name) = LowerCase(TopazUTF8Decode(Chain[High(Chain)])) then begin
                   Sym := TLSym(Members[I]);
                   break;
                 end;
@@ -7964,7 +8088,7 @@ begin
           if (Sym <> nil) and (Sym.Kind = 'module') then
             Sym := nil;
           if (Sym = nil) and (Length(Chain) = 1) and
-            LangPackageImport(TTopazXVirtualMachine(AVM), LangLex(Text), UTF8Decode(Chain[0]), Module, Sym,
+            LangPackageImport(TTopazXVirtualMachine(AVM), LangLex(Text), TopazUTF8Decode(Chain[0]), Module, Sym,
             Other) then
             Source := Other;
           if (Sym = nil) and (Length(Chain) = 2) and (TypeName <> '') and
@@ -7973,7 +8097,7 @@ begin
             Members.Clear;
             LangCollectMembers(Other, Holder.Name, Members, 0);
             for I := 0 to Members.Count - 1 do
-              if SameText(TLSym(Members[I]).Name, UTF8Decode(Chain[1])) then begin
+              if SameText(TLSym(Members[I]).Name, TopazUTF8Decode(Chain[1])) then begin
                 Sym := TLSym(Members[I]);
                 Source := Other;
                 break;
@@ -8000,7 +8124,7 @@ begin
         if (Sig = '') and (Length(Chain) > 1) then begin
           NativeType := LangNativeResolveType(TTopazXVirtualMachine(AVM),
             Text, LangNativeChain(Chain, Length(Chain) - 1), Syms, Line);
-          LangNativeMember(NativeType, UTF8Decode(Chain[High(Chain)]),
+          LangNativeMember(NativeType, TopazUTF8Decode(Chain[High(Chain)]),
             NativeKind, Sig, Params, NativeReturn);
         end;
         if Sig <> '' then begin
@@ -8012,7 +8136,7 @@ begin
             if Params = '' then
               Items[2 + I] := ''
             else
-              Items[2 + I] := UTF8Decode(Trim(Pieces[I]));
+              Items[2 + I] := TopazUTF8Decode(Trim(Pieces[I]));
           if Params = '' then
             SetLength(Items, 2);
           Found := True;
@@ -9085,7 +9209,7 @@ begin
   Words := SplitString(UTF8Encode(LangKeywordList), ' ');
   SetLength(Items, Length(Words));
   for I := 0 to High(Words) do
-    Items[I] := UTF8Decode(Words[I]);
+    Items[I] := TopazUTF8Decode(Words[I]);
   AResult := SysStringArray(AVM, Items);
 end;
 
@@ -9636,7 +9760,7 @@ begin
       Key := Found[T];
       P := StrToIntDef(Copy(Key, 1, 7), -1) - From;
       if (P >= 0) and (P < Length(Items)) then begin
-        Name := UTF8Decode(Copy(Key, 15, MaxInt));
+        Name := TopazUTF8Decode(Copy(Key, 15, MaxInt));
         if Items[P] <> '' then
           Items[P] := Items[P] + #1;
         Items[P] := Items[P] + Name;
@@ -9829,7 +9953,7 @@ begin
     LangFoldRanges(Toks, Syms, Lines, Out_);
     SetLength(Items, Out_.Count);
     for I := 0 to Out_.Count - 1 do
-      Items[I] := UTF8Decode(Out_[I]);
+      Items[I] := TopazUTF8Decode(Out_[I]);
     AResult := SysStringArray(AVM, Items);
   finally
     Out_.Free;
@@ -9860,7 +9984,7 @@ var
     if not Result then
       exit;
     SetLength(AResult, 3);
-    AResult[0] := UTF8Decode(ExpandFileName(FileName));
+    AResult[0] := TopazUTF8Decode(ExpandFileName(FileName));
     AResult[1] := '0';
     AResult[2] := '0';
     if AName = '' then
@@ -9937,7 +10061,7 @@ begin
     if not LangModuleFile(LangHostVM, Module, FileName) then
       exit;
     SetLength(Result, 3);
-    Result[0] := UTF8Decode(ExpandFileName(FileName));
+    Result[0] := TopazUTF8Decode(ExpandFileName(FileName));
     Result[1] := UnicodeString(IntToStr(Sym.Line));
     Result[2] := UnicodeString(IntToStr(LangNameCol(LangLexFile(FileName), Sym)));
   end;
@@ -10035,6 +10159,8 @@ begin
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'DIAGNOSTICS', @LangDiagnostics, ['TEXT', 'PATH'], [S, S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'DIAGNOSTICSASYNC', @LangDiagnosticsAsync, ['TEXT'], [S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'DIAGNOSTICSASYNC', @LangDiagnosticsAsync, ['TEXT', 'PATH'], [S, S], SA);
+  PrepareLangVirtual;
+  SysAddFunc(AVM, 'CORE.LANGUAGE', 'PROVIDE', @LangProvide, ['PATH', 'TEXT'], [S, S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'SYMBOLS', @LangSymbolsNative, ['TEXT'], [S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'COMPLETE', @LangComplete, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'HOVER', @LangHover, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);

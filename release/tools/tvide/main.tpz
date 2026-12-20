@@ -1,0 +1,233 @@
+use Core.GUI(Application as App);
+use Core.Text(Lower);
+use Core.IO;
+use Core.OS;
+
+{** tvide - Topaz Visual IDE: tabbed source editor, ribbon and window designer.
+
+    Run: topaz release/tools/tvide [files]
+
+    The IDE is the Tvide package in "packages"; this program puts its modules together. *}
+
+// A package folder is found from the current folder, so go to ours while loading it.
+var Home := Core.OS.Cwd();
+Core.OS.SetCwd(Core.IO.DirName(Core.IO.Absolute(Core.OS.ScriptPath())));
+use package Tvide in 'packages';
+Core.OS.SetCwd(Home);
+
+use Crystal.Themes(SharedTheme);
+use Tvide.Env(Interpreter, PackagesDir, RegistrationDir);
+use Tvide.Prefs(T);
+use Tvide.Documents(Docs);
+use Tvide.Messages(RefreshHeader);
+use Tvide.Structure;
+use Tvide.Projects(RestoreProjects, OpenProjects);
+use Tvide.ProjectView;
+use Tvide.ProjectWork(OpenProjectFile, PackageAction);
+use Tvide.Editing(ProjectRequested, PackageActionRequested);
+use Tvide.Layout(ProjectsChanged, ShowProjects);
+use Tvide.Layout(StructureBar, MessageList, DebugView, Root, W, Welcome, Inspector, ModeBar, BottomBar, Say, ApplyLook, ShowBottom, Show, CloseBottom, SideBar, ContextChanged, Bar);
+use Tvide.Editing(OpenPath, ConfirmDiscard, RefreshChrome, ShowActive, SetContextHandler, SayDocument);
+use Tvide.Runner(StopRun);
+use Tvide.Commands(RefreshActions, ViewKindChanged, CommandById, Relabel, Restyle, RestartRequested, OpenPalette);
+use Tvide.Palette(CommandPalette, SearchBox);
+use Tvide.StartPage(StartAction);
+use Tvide.Icons(HasCommandIcon, CommandIcon);
+use Tvide.Env(ShortcutLabel);
+use Tvide.Menus(BuildNativeMenu, CommandMenu);
+use Tvide.QuickAccess(QuickAccessChanged);
+use Tvide.RibbonBar(BuildRibbon, UpdateContext);
+
+{** Files named on the command line. *}
+function CommandLineFiles(): array of String;
+  Result := [];
+  for var Argument in Core.OS.Arguments() do
+    if Core.IO.Exists(Argument) and not Core.IO.IsDir(Argument) and (Core.IO.FileName(Argument) <> 'topaz') and
+      (Lower(Core.IO.Absolute(Argument)) <> Lower(Core.IO.Absolute(Core.OS.ScriptPath()))) then
+      Result.Add(Core.IO.Absolute(Argument));
+end;
+
+App.Events['error'] := ^@VarArgs function(): Boolean;
+  var Details := VarArgs[1];
+  PrintLine('Topaz Visual IDE error (', Details['Source'], '): ', Details['Message']);
+  Result := false;
+end;
+
+{** A row of the start page that runs a command. *}
+function StartEntry(ACommand: String, AKey: String, AHint: String): auto;
+  var Def := CommandById(ACommand);
+  var Item := StartAction();
+  Item.Caption := Def.Caption();
+  Item.Hint := T(AKey, AHint);
+  Item.Shortcut := ShortcutLabel(Def.Shortcut);
+  var Picture := Def.Icon;
+  if ACommand = 'palette' then Picture := 'actions';
+  if HasCommandIcon(Picture) then begin
+    Item.Icon := CommandIcon(Picture, 20);
+    Item.HasIcon := True;
+  end;
+  Item.Run := Def.Action;
+  Result := Item;
+end;
+
+ViewKindChanged := ^function(); BuildNativeMenu(); end;
+
+Relabel := ^function();
+  BuildRibbon();
+  BuildNativeMenu();
+  ModeBar.Captions := [T('tvide.mode.design', 'Design'), T('tvide.mode.code', 'Code')];
+  ModeBar.Glyphs := ['design', 'code'];
+  ModeBar.Invalidate();
+  StructureBar.Captions := [T('tvide.panel.project', 'Project'), T('tvide.panel.structure', 'Structure')];
+  StructureBar.Glyphs := ['project', 'structure'];
+  StructureBar.Invalidate();
+  SideBar.Captions := [T('tvide.panel.inspector', 'Properties')];
+  SideBar.Glyphs := ['properties'];
+  BottomBar.Captions := [T('tvide.panel.output', 'Output'), T('tvide.panel.messages', 'Messages'),
+    T('tvide.panel.variables', 'Variables')];
+  BottomBar.Glyphs := ['output', 'messages', 'variables'];
+  BottomBar.Invalidate();
+  RefreshHeader();
+  MessageList.SetColumnCaption(0, T('tvide.column.message', 'Message'));
+  MessageList.SetColumnCaption(1, T('tvide.column.file', 'File'));
+  MessageList.SetColumnCaption(2, T('tvide.column.line', 'Line'));
+  DebugView.SetColumnCaption(0, T('tvide.column.name', 'Name'));
+  DebugView.SetColumnCaption(1, T('tvide.column.value', 'Value'));
+  Welcome.Actions := [
+    StartEntry('newFile', 'tvide.start.newFile', 'Start an empty program'),
+    StartEntry('newWindow', 'tvide.start.newWindow', 'Design a window and write its events'),
+    StartEntry('newGui', 'tvide.start.newProject', 'A windowed program you can build and ship'),
+    StartEntry('openProject', 'tvide.start.openProject', 'Work on several projects side by side'),
+    StartEntry('open', 'tvide.start.open', 'Continue with a program or a window'),
+    StartEntry('palette', 'tvide.start.palette', 'Find any action by its name'),
+    StartEntry('install', 'tvide.start.install', 'Add components made by others')];
+  Welcome.OpenFile := ^function((APath): auto); OpenPath(APath); end;
+  Welcome.Refresh();
+  Inspector.Language := App.Language;
+  // Restarting the language service retranslates the editors' own messages.
+  for var Doc in Docs do
+    if Doc.Code.LanguageService then begin
+      Doc.Code.LanguageService := False;
+      Doc.Code.LanguageService := True;
+    end;
+  SayDocument();
+  RefreshChrome();
+end;
+
+Restyle := ^function();
+  ApplyLook();
+  BuildRibbon();
+end;
+
+ContextChanged := ^function();
+  UpdateContext();
+  ProjectsChanged();
+  RefreshActions();
+end;
+
+ProjectRequested := ^function((APath): auto); OpenProjectFile(APath); end;
+PackageActionRequested := ^function((AFolder, AAction, AUnit): auto); PackageAction(AFolder, AAction, AUnit); end;
+
+QuickAccessChanged := ^function();
+  BuildRibbon();
+end;
+
+W.Events['closequery'] := ^@VarArgs function(): Boolean;
+  Result := True;
+  for var Doc in Docs do
+    if Result then Result := ConfirmDiscard(Doc);
+  if Result then StopRun();
+end;
+
+// Components installed from within tvide.
+var ComponentsFailed := False;
+if Core.IO.Exists(RegistrationDir) then begin
+  try
+    Core.OS.SetCwd(Core.IO.DirName(RegistrationDir));
+    use package TvideInstalled in './';
+    Core.OS.SetCwd(Home);
+    use TvideInstalled.Registry(RegisterInstalled);
+    RegisterInstalled();
+  except of ERuntimeException:
+    ComponentsFailed := True;
+  end;
+  Core.OS.SetCwd(Home);
+end;
+
+// The interpreter polls system events between instructions until App.Run has started, which makes
+// heavy work such as loading a window very slow. So it is done from the first frame of the window.
+type of
+  Startup = component(CustomControl)
+    public var Root: Panel;
+    private var FDone: Boolean;
+
+    constructor();
+      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+    end;
+
+    public method AnimationFrame();
+      if Self.FDone then exit;
+      Self.FDone := True;
+      Start();
+    end;
+  end;
+end;
+
+{** Opens what was asked for. *}
+function Start();
+  Restyle();
+  Relabel();
+  ShowActive();
+  ShowBottom(0);
+  CloseBottom();
+  RestoreProjects();
+  if OpenProjects.Size() > 0 then ShowProjects();
+  for var Path in CommandLineFiles() do OpenPath(Path);
+  if ComponentsFailed then
+    Say(T('tvide.status.buildFailed', 'Installed components could not be loaded; running without them.'));
+end;
+
+var EditorMenu: auto := nil;
+SetContextHandler(^function((X, Y): Integer);
+  if EditorMenu then begin
+    try
+      EditorMenu.Hide();
+    except of ERuntimeException:
+      EditorMenu := nil;
+    end;
+  end;
+  EditorMenu := CommandMenu(['undo', 'redo', '-', 'cut', 'copy', 'paste', 'selectAll', '-', 'declaration', 'usages', 'rename', 'actions', '-',
+    'comment', 'format', 'duplicateLine', 'deleteLine', 'moveUp', 'moveDown', '-', 'breakpoint', 'run']);
+  EditorMenu.Theme := SharedTheme();
+  EditorMenu.ShowAtMouse();
+end);
+
+var Search := SearchBox();
+var Commander := CommandPalette();
+OpenPalette := ^function();
+  Commander.Open(Root.Retrieve('width'));
+end;
+Search.OnOpen := ^function(); OpenPalette(); end;
+Bar.AddControl(Search);
+Bar.Window := W;
+
+var Starter := Startup();
+Root.AddChild(Starter.Root);
+Root.AddChild(Commander.Root);
+
+App.Name := 'Topaz Visual IDE';
+W.Show();
+Starter.Root.RequestAnimationFrame();
+App.Run();
+
+if RestartRequested then begin
+  var Arguments: array of String := ['-p', PackagesDir, Core.OS.ScriptPath()];
+  for var Doc in Docs do
+    if Doc.Path <> '' then Arguments.Add(Doc.Path);
+  var Outcome := Core.OS.Execute(Interpreter, Arguments, Home);
+  if Outcome[0] <> '0' then PrintLine(Outcome[1]);
+end;

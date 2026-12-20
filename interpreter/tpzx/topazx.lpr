@@ -26,7 +26,8 @@ uses
   {$endif}
   Classes, SysUtils, CustApp, Math, SyncObjs, IniFiles,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.TUI, Topaz.UI,
-  Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types, Topaz.ErrorMessages, Topaz.Translations;
+  Topaz.ByteCode.Interpreter, Topaz.ByteCode.Types, Topaz.ErrorMessages, Topaz.Translations,
+  Topaz.Standalone;
 
 {$R *.res}
 
@@ -399,7 +400,7 @@ begin
       if HasOption('c', 'code') then
         Txt := {%H-}GetOptionValue('c', 'code')
       else if HasOption('m', 'module') then
-        Txt := Trim(GetOptionValue('m', 'module')).DeQuotedString
+        Txt := TopazProgramFile(Trim(GetOptionValue('m', 'module')).DeQuotedString)
       else begin
         Txt := TopazArguments[0];
 
@@ -643,7 +644,7 @@ begin
     try
       if ModulePath = '' then
         raise Exception.Create(TopazMessage(tmAModuleFilePathIsRequired));
-      ModulePath := ExpandFileName(ModulePath);
+      ModulePath := ExpandFileName(TopazProgramFile(ModulePath));
       if not FileExists(ModulePath) then
         raise Exception.Create(TopazMessage(tmFileNotFound, [ModulePath]));
       NewEditor := Editor.ActiveEditor;
@@ -2086,6 +2087,98 @@ const
 procedure setlocale(cat: integer; p: PAnsiChar); cdecl; external clib;
 {$endif}
 
+function RunStandalone: Boolean;
+var
+  MainFile, PackagesDir, Optimization: String;
+  AppVM: TTopazXVirtualMachine;
+  I: SizeInt;
+begin
+  Result := False;
+  try
+    if not TopazStandaloneUnpack(MainFile, PackagesDir, Optimization) then
+      exit;
+    Result := True;
+
+    SetLength(TopazArguments, ParamCount + 1);
+    TopazArguments[0] := UnicodeString(MainFile);
+    for I := 1 to ParamCount do
+      TopazArguments[I] := {%H-}ParamStr(I);
+
+    TranslateErrorsRes('auto');
+    AppVM := TTopazXVirtualMachine.Create;
+    try
+      AppVM.OnWarning := @VMWarningEvent;
+      AppVM.Packages.Path := TTopazSourceString(PackagesDir);
+      AppVM.Packages.UpdatePackages;
+      case Optimization of
+        '0': AppVM.OptimizationLevel := tlO0;
+        '1': AppVM.OptimizationLevel := tlO1;
+        '2': AppVM.OptimizationLevel := tlO2;
+        '3': AppVM.OptimizationLevel := tlO3;
+        '4': AppVM.OptimizationLevel := tlO4;
+      end;
+      AppVM.RunFromFile(UnicodeString(MainFile));
+      if AppVM.LastError.Occured then begin
+        if AppVM.LastError.Kind = ETopazExit then
+          ExitCode := AppVM.LastError.Code
+        else begin
+          ConsoleErrorLine(AppVM.LastError.Message, '');
+          ExitCode := 1;
+        end;
+      end;
+    finally
+      AppVM.Free;
+    end;
+  except
+    on E: Exception do begin
+      Result := True;
+      ConsoleErrorLine(UnicodeString(E.Message), '');
+      ExitCode := 1;
+    end;
+  end;
+end;
+
+function BuildStandalone: Boolean;
+var
+  Input, Output, PackagesDir, Stub, Target, Argument: String;
+  I: SizeInt;
+
+  function ValueOf(const AName: String; var AValue: String): Boolean;
+  begin
+    Result := SameText(Copy(Argument, 1, Length(AName) + 3), '--' + AName + '=');
+    if Result then
+      AValue := Copy(Argument, Length(AName) + 4, MaxInt);
+  end;
+
+begin
+  Input := '';
+  Output := '';
+  Stub := '';
+  Target := '';
+  PackagesDir := '';
+  for I := 1 to ParamCount do begin
+    Argument := ParamStr(I);
+    if (Argument = '-p') or SameText(Argument, '--packages') then
+      PackagesDir := ParamStr(I + 1)
+    else if not ValueOf('build', Input) and not ValueOf('build-output', Output) and
+      not ValueOf('build-stub', Stub) and not ValueOf('build-target', Target) then
+        ValueOf('packages', PackagesDir);
+  end;
+  Result := Input <> '';
+  if not Result then
+    exit;
+  if PackagesDir = '' then
+    PackagesDir := ExpandFileName(TOPAZ_DEFAULT_PACKAGES_PATH);
+  try
+    ConsoleWriteLine(UnicodeString(TopazStandaloneBuild(Input, Output, PackagesDir, Stub, Target)));
+  except
+    on E: Exception do begin
+      ConsoleErrorLine(UnicodeString(E.Message), '');
+      ExitCode := 1;
+    end;
+  end;
+end;
+
 begin
   {$ifdef Windows}
   try
@@ -2093,7 +2186,7 @@ begin
       Halt(0);
   except
     on E: Exception do begin
-      MessageBoxW(0, PWideChar(UTF8Decode(E.Message)),
+      MessageBoxW(0, PWideChar(TopazUTF8Decode(E.Message)),
         'Topaz application task', MB_OK or MB_ICONERROR);
       Halt(1);
     end;
@@ -2106,6 +2199,9 @@ begin
   {$ifdef Unix}
   setlocale(LC_ALL, '');
   {$endif}
+
+  if RunStandalone or BuildStandalone then
+    exit;
 
   TUIActions := TTUIActions.Create;
 

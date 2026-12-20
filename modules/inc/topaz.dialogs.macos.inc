@@ -228,7 +228,7 @@ end;
 function TopazDialogString(AString: NSString): UnicodeString;
 begin
   if Assigned(AString) and Assigned(AString.UTF8String) then
-    Result := UTF8Decode(AString.UTF8String)
+    Result := TopazUTF8Decode(AString.UTF8String)
   else
     Result := '';
 end;

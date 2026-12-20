@@ -539,6 +539,7 @@ type
     FReferences: LongInt;
     FHandle: Pointer;
     FFileName: UnicodeString;
+    FVector: TObject;
     procedure ReplaceHandle(AHandle: Pointer);
   public
     constructor Create; overload;
@@ -555,6 +556,8 @@ type
     procedure AddReference;
     procedure ReleaseReference;
     function GetCanvas: PTopazUIElementCanvas;
+    procedure DrawOn(ACanvas: PTopazUIElementCanvas; const ARect: TTopazUIRect; AOpacity: Double;
+      AGray: Boolean = False);
     property Handle: Pointer read FHandle;
     property FileName: UnicodeString read FFileName;
   end;
@@ -649,6 +652,8 @@ type
     ZIndex: Integer;
     Opacity: Double;
     Shape: TTopazUIElementShape;
+    ShadowColor: TTopazUIColor;
+    ShadowBlur, ShadowX, ShadowY: Single;
   public
     procedure Init;
   end;
@@ -707,6 +712,20 @@ type
     procedure Changed;
   end;
 
+  TTopazUINativeOptions = packed record
+    Active: Boolean;
+    Hint, TextAlign, CharCase, ImagePosition: UnicodeString;
+    ReadOnly, DigitsOnly, IconOnly, Indeterminate, Vertical, Inverted, SnapToTicks,
+    TextOnLeft, ShowGrid, HideHeader, WrapValue: Boolean;
+    MaxLength, TickCount, RowHeight, Decimals: Integer;
+    LineStyle, ImageFit, OnText, OffText, VerticalAlign: UnicodeString;
+    RoundedEnds, SquareShape, Underline, Strikethrough: Boolean;
+    EdgeTop, EdgeRight, EdgeBottom, EdgeLeft, InnerFrameWidth, InnerFrameInset,
+    DashLength, GapLength, InsetStart, InsetEnd, TrackWidth, TrackHeight: Double;
+    EdgeColor, InnerFrameColor, OnColor, OffColor, ThumbColor, OffThumbColor,
+    TrackFrameColor: TTopazUIColor;
+  end;
+
   { TTopazUIElementProperties }
 
   TTopazUIElementProperties = packed record
@@ -715,6 +734,7 @@ type
     Enabled: Boolean;
     Focusable: Boolean;
     HitTransparent: Boolean;
+    ColorScheme: ShortInt;
     Hovered, Pressed, Focused: Boolean;
     CustomPaint: Boolean;
     NativeBorder: Boolean;
@@ -751,6 +771,7 @@ type
     Model: TTopazUIControlModel;
     Step: Double;
     OwnerDraw: Boolean;
+    Options: TTopazUINativeOptions;
     ContextMenu: Pointer;
     Draggable: Boolean;
     DragData: UnicodeString;
@@ -995,6 +1016,9 @@ type
     Elements: TTopazUIElements;
     PPI: UInt16;
     Titlebar: TTopazUIWindowTitlebar;
+    TitlebarSpan: Integer;
+    TitlebarRight: Integer;
+    TitlebarCaption: Boolean;
     Resizeable: Boolean;
     Focusable: Boolean;
     PassivePopup: Boolean;
@@ -1034,6 +1058,14 @@ type
     procedure FadeIn(ADuration: Integer);
     procedure SetAnimationOpacity(AOpacity: Byte);
     procedure Hide;
+    procedure BeginMove;
+    procedure Minimize;
+    procedure ToggleZoom;
+    procedure SetTitlebarHeight(AHeight: Integer);
+    function TitlebarMetrics(ACompact: Boolean): UnicodeString;
+    procedure SetTitlebarCaption(AShow: Boolean; ARight: Integer);
+    function IsZoomed: Boolean;
+    function IsActive: Boolean;
     procedure RequestAnimationFrame;
     procedure RequestDelayedFrame(ADelay: Integer);
     procedure DispatchAnimationFrame;
@@ -1394,6 +1426,8 @@ type
   procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
   procedure TopazUIFreeImage(AImage: Pointer);
   function TopazUIImageSize(AImage: Pointer): TPointF;
+  procedure TopazUIApplyDecorations(AElement: PTopazUIElement);
+  procedure TopazUIForceDrawn(AElement: PTopazUIElement);
   {$ifdef Unix}
   function TopazUIKeyDown(AVirtualKey: Integer): Boolean;
   function TopazUIGetClipboard: UnicodeString;
@@ -1420,7 +1454,7 @@ const
   TOPAZ_WINDOW_WIDTH_DEF = 350;
   TOPAZ_WINDOW_HEIGHT_DEF = 200;
   TOPAZ_WINDOW_COLOR = $F7F8FAFF;
-  TOPAZ_WINDOW_TITLEBAR_COLOR = $185ABDFF;
+  TOPAZ_WINDOW_TITLEBAR_COLOR = $00000000;
   TOPAZ_WINDOW_TITLE = 'Window';
 
   wupAll = [Low(TTopazUIWindowUpdatePart)..High(TTopazUIWindowUpdatePart)];
@@ -1431,7 +1465,7 @@ implementation
 
 {$define IMPLEMENTATION_SECTION}
 
-uses fgl, Topaz.SourceUtils, Topaz.ErrorCodes{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
+uses Topaz.NativesAPI, fgl, Topaz.SourceUtils, Topaz.ErrorCodes{$if defined(Unix) and not defined(Darwin)}, Topaz.Gtk, CTypes, Process{$endif};
 
 procedure InitializeUI; forward;
 procedure FinalizeUI; forward;

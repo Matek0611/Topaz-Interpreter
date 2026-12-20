@@ -163,6 +163,21 @@ function InspectLeaves(ATarget: auto, ALanguage: String): InspectedProperties;
     if not Prop.IsGroup then Result.Add(Prop);
 end;
 
+var LeafKeys: array of String := [];
+var LeafSets: array of auto := [];
+
+function CachedLeaves(ATarget: auto): InspectedProperties;
+  var Key := TypeName(ATarget);
+  var I := 0;
+  while I < LeafKeys.Size() do begin
+    if LeafKeys[I] = Key then exit LeafSets[I];
+    I += 1;
+  end;
+  Result := InspectLeaves(ATarget, 'en');
+  LeafKeys.Add(Key);
+  LeafSets.Add(Result);
+end;
+
 function InspectProperties(ATarget: auto, ALanguage: String): InspectedProperties;
   Result := [];
   var Names := GetPropertyNames(ATarget);

@@ -1,14 +1,16 @@
 module Buttons;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
-use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, LayoutHost, ApplyPanelLayout);
+use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, BottomEdge, NamedTheme, ThemeNameOf);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
+use Core.Text(Upper);
 
 type of
 
-  CrystalButton = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalButton = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -31,9 +33,14 @@ type of
       Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
     property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FSubCaption, FContentAlign, FIconPlacement, FBadge: String;
+    private var FCaptionColor, FFaceColor, FHoverColor, FPressedColor, FFrameColor, FBadgeColor: Color;
+    private var FFrameWidth, FRounding, FContentPadding, FIconSize, FIconGap: Double;
+    private var FUppercase, FUnderline, FFlat, FHideFocus: Boolean;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -42,6 +49,7 @@ type of
       end);
       Self.Setup('Button');
       Self.WireEvents();
+      Self.WireMoreEvents();
     end;
 
     constructor New(ACaption: String);
@@ -55,6 +63,13 @@ type of
       Self.FWidth := 120;
       Self.FHeight := 32;
       Self.FFont.Size := 13;
+      Self.FFrameWidth := 1;
+      Self.FRounding := 5;
+      Self.FContentAlign := 'center';
+      Self.FContentPadding := 8;
+      Self.FIconSize := 16;
+      Self.FIconPlacement := 'left';
+      Self.FIconGap := 6;
       Self.FHoverT.Duration := 140;
       Self.FPressT.Duration := 90;
       Self.Root.Update(#['Width': 120, 'Height': 32, 'FlexShrink': 0, 'CustomPaint': True]);
@@ -74,7 +89,7 @@ type of
       Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
     property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Invalidate(); end;
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Toggle', 'pl': 'Przełącznik'],
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Toggle', 'pl': 'Przełączanie'],
       Description := #['default': 'en', 'en': 'Sets the toggle setting.', 'pl': 'Ustawia opcję „Przełącznik”.'])
     property Toggle: Boolean get Self.FToggle set Self.FToggle := value;
 
@@ -92,6 +107,102 @@ type of
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'],
       Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
     property Height: Double get Self.FHeight set begin Self.FHeight := value; Self.Root.Update(#['Height': value]); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Second line', 'pl': 'Drugi wiersz'], Order := 70,
+      Description := #['default': 'en', 'en': 'Smaller text under the caption.', 'pl': 'Mniejszy tekst pod napisem.'])
+    property SubCaption: String get Self.FSubCaption set begin Self.FSubCaption := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption color', 'pl': 'Kolor napisu'], Order := 71,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaptionColor: Color get Self.FCaptionColor set begin Self.FCaptionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Face color', 'pl': 'Kolor przycisku'], Order := 72,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FaceColor: Color get Self.FFaceColor set begin Self.FFaceColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hover color', 'pl': 'Kolor po najechaniu'], Order := 73,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Face color under the pointer.', 'pl': 'Kolor przycisku pod kursorem.'])
+    property HoverColor: Color get Self.FHoverColor set begin Self.FHoverColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Pressed color', 'pl': 'Kolor po naciśnięciu'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Face color while pressed.', 'pl': 'Kolor przycisku podczas naciskania.'])
+    property PressedColor: Color get Self.FPressedColor set begin Self.FPressedColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame color', 'pl': 'Kolor ramki przycisku'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property FrameColor: Color get Self.FFrameColor set begin Self.FFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Frame width', 'pl': 'Grubość ramki przycisku'], Order := 76,
+      Description := #['default': 'en', 'en': 'Zero hides the frame.', 'pl': 'Zero ukrywa ramkę.'])
+    property FrameWidth: Double get Self.FFrameWidth set begin Self.FFrameWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Face rounding', 'pl': 'Zaokrąglenie przycisku'], Order := 77,
+      Description := #['default': 'en', 'en': 'Radius of the button face corners.', 'pl': 'Promień rogów przycisku.'])
+    property Rounding: Double get Self.FRounding set begin Self.FRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Content alignment', 'pl': 'Wyrównanie zawartości'], Order := 78,
+      Editor := 'list', Options := 'left|center|right',
+      Description := #['default': 'en', 'en': 'Where the icon and caption stand.', 'pl': 'Położenie ikony i napisu.'])
+    property ContentAlign: String get Self.FContentAlign set begin Self.FContentAlign := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Content padding', 'pl': 'Margines zawartości'], Order := 79,
+      Description := #['default': 'en', 'en': 'Space between the edge and the content.', 'pl': 'Odstęp zawartości od krawędzi.'])
+    property ContentPadding: Double get Self.FContentPadding set begin Self.FContentPadding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Icon size', 'pl': 'Rozmiar ikony'], Order := 80,
+      Description := #['default': 'en', 'en': 'Size of the icon in pixels.', 'pl': 'Rozmiar ikony w pikselach.'])
+    property IconSize: Double get Self.FIconSize set begin Self.FIconSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Icon placement', 'pl': 'Położenie ikony'], Order := 81,
+      Editor := 'list', Options := 'left|right|top',
+      Description := #['default': 'en', 'en': 'Side of the caption the icon is on.', 'pl': 'Po której stronie napisu jest ikona.'])
+    property IconPlacement: String get Self.FIconPlacement set begin Self.FIconPlacement := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Icon gap', 'pl': 'Odstęp ikony'], Order := 82,
+      Description := #['default': 'en', 'en': 'Space between the icon and the caption.', 'pl': 'Odstęp między ikoną a napisem.'])
+    property IconGap: Double get Self.FIconGap set begin Self.FIconGap := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Uppercase', 'pl': 'Wielkie litery'], Order := 83,
+      Description := #['default': 'en', 'en': 'Shows the caption in capital letters.', 'pl': 'Pokazuje napis wielkimi literami.'])
+    property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Underline', 'pl': 'Podkreślenie'], Order := 84,
+      Description := #['default': 'en', 'en': 'Underlines the caption.', 'pl': 'Podkreśla napis.'])
+    property Underline: Boolean get Self.FUnderline set begin Self.FUnderline := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Flat', 'pl': 'Płaski'], Order := 85,
+      Description := #['default': 'en', 'en': 'No bottom edge under the face.', 'pl': 'Bez dolnej krawędzi przycisku.'])
+    property Flat: Boolean get Self.FFlat set begin Self.FFlat := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Badge', 'pl': 'Plakietka'], Order := 86,
+      Description := #['default': 'en', 'en': 'Short text in a badge at the top right.', 'pl': 'Krótki tekst w plakietce w prawym górnym rogu.'])
+    property Badge: String get Self.FBadge set begin Self.FBadge := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Badge color', 'pl': 'Kolor plakietki'], Order := 87,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the accent color.', 'pl': 'Przezroczysty oznacza kolor akcentu.'])
+    property BadgeColor: Color get Self.FBadgeColor set begin Self.FBadgeColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Hide focus ring', 'pl': 'Ukryj obwódkę fokusu'], Order := 88,
+      Description := #['default': 'en', 'en': 'Does not outline the focused button.', 'pl': 'Nie obrysowuje przycisku z fokusem.'])
+    property HideFocus: Boolean get Self.FHideFocus set begin Self.FHideFocus := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
 
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
@@ -146,30 +257,81 @@ type of
           Border := Self.FTheme.Selected;
         end;
       end;
+      Fill := PickColor(Self.FFaceColor, Fill);
+      if Hover > 0 then Fill := MixColor(Fill, PickColor(Self.FHoverColor, Fill), Hover);
+      if Press > 0 then Fill := MixColor(Fill, PickColor(Self.FPressedColor, Fill), Press);
+      Border := PickColor(Self.FFrameColor, Border);
+      if Self.FEnabled then TextColor := PickColor(Self.FCaptionColor, TextColor);
+      var Round := Self.FRounding;
       var Inset := 0.5 + Press * 0.8;
-      ACanvas.FillRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Fill, 5);
-      if Border <> $00000000 then
-        ACanvas.StrokeRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Border, 1, 5);
+      ACanvas.FillRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Fill, Round);
+      if (Border <> $00000000) and (Self.FFrameWidth > 0) then
+        ACanvas.StrokeRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Border, Self.FFrameWidth, Round);
       if (Check > 0) and not Accent then
-        ACanvas.StrokeRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Fade(Self.FTheme.Accent, Check), 1, 5);
-      if not Accent and (Self.FKind <> 'subtle') then
-        ACanvas.DrawLine(5, H - Inset - 0.5, W - 5, H - Inset - 0.5, Fade(Self.FTheme.SecondaryText, 0.35 * (1 - Press)), 1);
-      if Self.FFocusT.Value > 0 then
-        ACanvas.StrokeRect(2.5, 2.5, W - 5, H - 5, Fade(Self.FTheme.Accent, Self.FFocusT.Value), 1, 4);
-      var Shift := Press * 0.6;
-      if Self.FGraphic.Size() > 0 then begin
-        var IconSize := 16.0;
-        if Self.FCaption = '' then begin
-          ACanvas.DrawImage(Self.FGraphic[0], (W - IconSize) / 2, (H - IconSize) / 2 + Shift, IconSize, IconSize, 1);
-          exit;
-        end;
-        var TextSize := ACanvas.MeasureTextSize(Self.FCaption, Self.FFont);
-        var X := (W - IconSize - 6 - TextSize[0]) / 2;
-        ACanvas.DrawImage(Self.FGraphic[0], X, (H - IconSize) / 2 + Shift, IconSize, IconSize, 1);
-        ACanvas.DrawText(Self.FCaption, X + IconSize + 6, Shift, TextSize[0] + 2, H, TextColor, 13, 'start', 'center');
-        exit;
+        ACanvas.StrokeRect(Inset, Inset, W - Inset * 2, H - Inset * 2, Fade(Self.FTheme.Accent, Check), 1, Round);
+      if not Self.FFlat and not Accent and (Self.FKind <> 'subtle') then
+        BottomEdge(ACanvas, Inset, Inset, W - Inset * 2, H - Inset * 2, Fade(Self.FTheme.SecondaryText, 0.35 * (1 - Press)), Integer(Round));
+      if not Self.FHideFocus and (Self.FFocusT.Value > 0) then
+        ACanvas.StrokeRect(2.5, 2.5, W - 5, H - 5, Fade(Self.FTheme.Accent, Self.FFocusT.Value), 1, Round);
+      Self.PaintContent(ACanvas, TextColor, Press * 0.6);
+      if Self.FBadge <> '' then begin
+        var Wide := ACanvas.MeasureTextSize(Self.FBadge, Self.FFont)[0] + 8;
+        if Wide < 16 then Wide := 16;
+        ACanvas.FillRect(W - Wide - 2, 2, Wide, 15, PickColor(Self.FBadgeColor, Self.FTheme.Accent), 7);
+        ACanvas.DrawText(Self.FBadge, W - Wide - 2, 2, Wide, 15, $FFFFFFFF, 10, 'center', 'center');
       end;
-      ACanvas.DrawText(Self.FCaption, 8, Shift, W - 16, H, TextColor, 13, 'center', 'center');
+    end;
+
+    private method PaintContent(ACanvas: Canvas, ATextColor: Color, AShift: Double);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Text := Self.FCaption;
+      if Self.FUppercase then Text := Upper(Text);
+      var TextW := 0.0;
+      if Text <> '' then TextW := ACanvas.MeasureTextSize(Text, Self.FFont)[0];
+      var IconW := 0.0;
+      if Self.FGraphic.Size() > 0 then IconW := Self.FIconSize;
+      var Stacked := Self.FIconPlacement = 'top';
+      var Gap := 0.0;
+      if (IconW > 0) and (Text <> '') then Gap := Self.FIconGap;
+      var BlockW := TextW + IconW + Gap;
+      if Stacked then BlockW := W - Self.FContentPadding * 2;
+      var X := (W - BlockW) / 2;
+      if Self.FContentAlign = 'left' then X := Self.FContentPadding;
+      if Self.FContentAlign = 'right' then X := W - Self.FContentPadding - BlockW;
+      var TextX := X;
+      var IconX := X;
+      var IconY := (H - IconW) / 2;
+      var Top := 0.0;
+      var Tall := H;
+      if Stacked then begin
+        IconX := (W - IconW) / 2;
+        IconY := (H - IconW - Gap - Self.FFont.Size - 4) / 2;
+        TextX := Self.FContentPadding;
+        TextW := BlockW;
+        if IconW > 0 then begin
+          Top := IconY + IconW + Gap;
+          Tall := Self.FFont.Size + 4;
+        end;
+      end else if Self.FIconPlacement = 'right' then
+        IconX := X + TextW + Gap
+      else
+        TextX := X + IconW + Gap;
+      if IconW > 0 then begin
+        if Self.FEnabled then ACanvas.DrawImage(Self.FGraphic[0], IconX, IconY + AShift, IconW, IconW, 1)
+        else ACanvas.DrawGrayImage(Self.FGraphic[0], IconX, IconY + AShift, IconW, IconW, 0.45);
+      end;
+      if Text = '' then exit;
+      var Align := 'start';
+      if Stacked then Align := 'center';
+      if Self.FSubCaption <> '' then begin
+        Tall := Tall / 2;
+        var SubY := Top + Tall;
+        ACanvas.DrawText(Self.FSubCaption, TextX, SubY + AShift - 2, TextW + 80, Tall, Fade(ATextColor, 0.65), Self.FFont.Size - 2, Align, 'center', Self.FFont);
+        Top := Top + 2;
+      end;
+      ACanvas.DrawText(Text, TextX, Top + AShift, TextW + 2, Tall, ATextColor, Self.FFont.Size, Align, 'center', Self.FFont);
+      if Self.FUnderline then ACanvas.FillRect(TextX, Top + Tall / 2 + Self.FFont.Size / 2 + 1 + AShift, TextW, 1, ATextColor);
     end;
 
     public method MouseMove((X, Y, Buttons): Integer);
@@ -229,12 +391,13 @@ type of
       if not Self.FEnabled then exit;
       if Self.FToggle then Self.Checked := not Self.FChecked;
       Self.Invalidate();
-      if Self.OnClick then Self.OnClick();
+      if Self.OnClick then Self.OnClick(Signal(Self, 'click'));
     end;
   end;
 
-  CrystalCheckBox = component(CustomControl, Designable, ElementProps, EventSource)
+  CrystalCheckBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -248,6 +411,7 @@ type of
     private var FChecked, FEnabled, FRadio, FHover: Boolean;
     private var FTheme: RibbonTheme;
     private var FCheckT, FHoverT, FFocusT, FPressT: Tween;
+    private var FFont: Font;
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
       Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
@@ -261,9 +425,14 @@ type of
       Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
     property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
 
-    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Zatrzymanie tabulatora'], Order := 24,
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
       Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
     property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+
+    private var FBoxSize, FBoxRounding, FCaptionGap, FMarkWidth: Double;
+    private var FBoxPlacement, FMarkStyle, FCheckedCaption: String;
+    private var FCaptionColor, FCheckColor, FMarkColor, FBoxColor, FBoxFrameColor: Color;
+    private var FStrikeWhenChecked, FReadOnly, FHideFocus: Boolean;
 
     constructor();
       Self.FTheme := SharedTheme();
@@ -272,6 +441,7 @@ type of
       end);
       Self.Setup('CheckBox');
       Self.WireEvents();
+      Self.WireMoreEvents();
       Self.WireClick();
     end;
 
@@ -281,6 +451,13 @@ type of
 
     private method Setup(ACaption: String);
       Self.FCaption := ACaption;
+      Self.FFont.Size := 13;
+      Self.FBoxSize := 18;
+      Self.FBoxRounding := 4;
+      Self.FBoxPlacement := 'left';
+      Self.FCaptionGap := 8;
+      Self.FMarkStyle := 'check';
+      Self.FMarkWidth := 1.6;
       Self.FEnabled := True;
       Self.FCheckT.Duration := 220;
       Self.FPressT.Duration := 90;
@@ -307,6 +484,85 @@ type of
       Description := #['default': 'en', 'en': 'Sets the radio button setting.', 'pl': 'Ustawia opcję „Przycisk opcji”.'])
     property Radio: Boolean get Self.FRadio set begin Self.FRadio := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box size', 'pl': 'Rozmiar pola'], Order := 70,
+      Description := #['default': 'en', 'en': 'Size of the check box in pixels.', 'pl': 'Rozmiar pola wyboru w pikselach.'])
+    property BoxSize: Double get Self.FBoxSize set begin Self.FBoxSize := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box rounding', 'pl': 'Zaokrąglenie pola'], Order := 71,
+      Description := #['default': 'en', 'en': 'Radius of the box corners.', 'pl': 'Promień rogów pola.'])
+    property BoxRounding: Double get Self.FBoxRounding set begin Self.FBoxRounding := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box placement', 'pl': 'Położenie pola'], Order := 72,
+      Editor := 'list', Options := 'left|right',
+      Description := #['default': 'en', 'en': 'Side of the caption the box is on.', 'pl': 'Po której stronie napisu jest pole.'])
+    property BoxPlacement: String get Self.FBoxPlacement set begin Self.FBoxPlacement := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption gap', 'pl': 'Odstęp napisu'], Order := 73,
+      Description := #['default': 'en', 'en': 'Space between the box and the caption.', 'pl': 'Odstęp między polem a napisem.'])
+    property CaptionGap: Double get Self.FCaptionGap set begin Self.FCaptionGap := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption color', 'pl': 'Kolor napisu'], Order := 74,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Transparent means the theme color.', 'pl': 'Przezroczysty oznacza kolor motywu.'])
+    property CaptionColor: Color get Self.FCaptionColor set begin Self.FCaptionColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Checked color', 'pl': 'Kolor zaznaczenia'], Order := 75,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Fill of a checked box.', 'pl': 'Wypełnienie zaznaczonego pola.'])
+    property CheckColor: Color get Self.FCheckColor set begin Self.FCheckColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Mark color', 'pl': 'Kolor znacznika'], Order := 76,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the mark inside the box.', 'pl': 'Kolor znacznika w polu.'])
+    property MarkColor: Color get Self.FMarkColor set begin Self.FMarkColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box color', 'pl': 'Kolor pola'], Order := 77,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Fill of an unchecked box.', 'pl': 'Wypełnienie niezaznaczonego pola.'])
+    property BoxColor: Color get Self.FBoxColor set begin Self.FBoxColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box frame color', 'pl': 'Kolor ramki pola'], Order := 78,
+      Editor := 'color',
+      Description := #['default': 'en', 'en': 'Frame of an unchecked box.', 'pl': 'Ramka niezaznaczonego pola.'])
+    property BoxFrameColor: Color get Self.FBoxFrameColor set begin Self.FBoxFrameColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Mark style', 'pl': 'Styl znacznika'], Order := 79,
+      Editor := 'list', Options := 'check|cross|square',
+      Description := #['default': 'en', 'en': 'Shape drawn when checked.', 'pl': 'Kształt rysowany po zaznaczeniu.'])
+    property MarkStyle: String get Self.FMarkStyle set begin Self.FMarkStyle := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Mark width', 'pl': 'Grubość znacznika'], Order := 80,
+      Description := #['default': 'en', 'en': 'Thickness of the mark lines.', 'pl': 'Grubość linii znacznika.'])
+    property MarkWidth: Double get Self.FMarkWidth set begin Self.FMarkWidth := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Checked caption', 'pl': 'Napis po zaznaczeniu'], Order := 81,
+      Description := #['default': 'en', 'en': 'Replaces the caption while checked.', 'pl': 'Zastępuje napis, gdy pole jest zaznaczone.'])
+    property CheckedCaption: String get Self.FCheckedCaption set begin Self.FCheckedCaption := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Strike when checked', 'pl': 'Przekreśl po zaznaczeniu'], Order := 82,
+      Description := #['default': 'en', 'en': 'Strikes the caption through, as in a task list.', 'pl': 'Przekreśla napis, jak na liście zadań.'])
+    property StrikeWhenChecked: Boolean get Self.FStrikeWhenChecked set begin Self.FStrikeWhenChecked := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Read only', 'pl': 'Tylko do odczytu'], Order := 83,
+      Description := #['default': 'en', 'en': 'The user cannot change the value.', 'pl': 'Użytkownik nie może zmienić wartości.'])
+    property ReadOnly: Boolean get Self.FReadOnly set begin Self.FReadOnly := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Hide focus ring', 'pl': 'Ukryj obwódkę fokusu'], Order := 84,
+      Description := #['default': 'en', 'en': 'Does not outline the focused box.', 'pl': 'Nie obrysowuje pola z fokusem.'])
+    property HideFocus: Boolean get Self.FHideFocus set begin Self.FHideFocus := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colours of the control: those of the application or theme manager, or always light or dark.', 'pl': 'Kolory kontrolki: aplikacji lub menedżera motywów albo zawsze jasne lub ciemne.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
     property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
 
     private method Animate(ATween: Tween, ATarget: Double);
@@ -325,29 +581,34 @@ type of
 
     public method Paint(ACanvas: Canvas);
       var H := ACanvas.Height;
-      var Box := 18.0 - Self.FPressT.Value * 2;
-      var Left := 1 + (18 - Box) / 2;
+      var Full := Self.FBoxSize;
+      var Box := Full - Self.FPressT.Value * 2;
+      var Left := 1 + (Full - Box) / 2;
+      if Self.FBoxPlacement = 'right' then Left := ACanvas.Width - Full - 1 + (Full - Box) / 2;
       var Top := (H - Box) / 2;
       var Check := Self.FCheckT.Value;
       var Accent := Self.FTheme.Accent;
-      var TextColor := Self.FTheme.Text;
+      var TextColor := PickColor(Self.FCaptionColor, Self.FTheme.Text);
+      Accent := PickColor(Self.FCheckColor, Accent);
+      var Mark := PickColor(Self.FMarkColor, $FFFFFFFF);
       if not Self.FEnabled then begin
         Accent := Self.FTheme.DisabledText;
         TextColor := Self.FTheme.DisabledText;
       end;
-      var Empty := MixColor(Self.FTheme.Surface, Self.FTheme.Hover, Self.FHoverT.Value);
+      var Empty := MixColor(PickColor(Self.FBoxColor, Self.FTheme.Surface), Self.FTheme.Hover, Self.FHoverT.Value);
+      var Frame := PickColor(Self.FBoxFrameColor, Self.FTheme.SecondaryText);
       if Self.FRadio then begin
         ACanvas.FillEllipse(Left, Top, Box, Box, Empty);
         ACanvas.StrokeEllipse(Left + 0.5, Top + 0.5, Box - 1, Box - 1,
-          MixColor(Self.FTheme.SecondaryText, Accent, Check), 1);
+          MixColor(Frame, Accent, Check), 1);
         if Check > 0 then begin
           var Dot := (Box - 8) * Check;
           ACanvas.FillEllipse(Left + (Box - Dot) / 2, Top + (Box - Dot) / 2, Dot, Dot, Accent);
         end;
       end else begin
-        ACanvas.FillRect(Left, Top, Box, Box, MixColor(Empty, Accent, Check), 4);
+        ACanvas.FillRect(Left, Top, Box, Box, MixColor(Empty, Accent, Check), Self.FBoxRounding);
         if Check < 1 then
-          ACanvas.StrokeRect(Left + 0.5, Top + 0.5, Box - 1, Box - 1, Fade(Self.FTheme.SecondaryText, 1 - Check), 1, 4);
+          ACanvas.StrokeRect(Left + 0.5, Top + 0.5, Box - 1, Box - 1, Fade(Frame, 1 - Check), 1, Self.FBoxRounding);
         if Check > 0 then begin
           var S := Box / 18;
           var X1 := Left + 4 * S;
@@ -356,18 +617,32 @@ type of
           var Y2 := Top + 12.5 * S;
           var X3 := Left + 14 * S;
           var Y3 := Top + 5.5 * S;
-          var First := Check * 2;
-          if First > 1 then First := 1;
-          ACanvas.DrawLine(X1, Y1, X1 + (X2 - X1) * First, Y1 + (Y2 - Y1) * First, $FFFFFFFF, 1.6);
-          if Check > 0.5 then begin
-            var Second := (Check - 0.5) * 2;
-            ACanvas.DrawLine(X2, Y2, X2 + (X3 - X2) * Second, Y2 + (Y3 - Y2) * Second, $FFFFFFFF, 1.6);
+          var Ink := Fade(Mark, Check);
+          if Self.FMarkStyle = 'cross' then begin
+            ACanvas.DrawLine(Left + 5 * S, Top + 5 * S, Left + 13 * S, Top + 13 * S, Ink, Self.FMarkWidth);
+            ACanvas.DrawLine(Left + 13 * S, Top + 5 * S, Left + 5 * S, Top + 13 * S, Ink, Self.FMarkWidth);
+          end else if Self.FMarkStyle = 'square' then
+            ACanvas.FillRect(Left + 5 * S, Top + 5 * S, 8 * S, 8 * S, Ink, 1.5)
+          else begin
+            var First := Check * 2;
+            if First > 1 then First := 1;
+            ACanvas.DrawLine(X1, Y1, X1 + (X2 - X1) * First, Y1 + (Y2 - Y1) * First, Mark, Self.FMarkWidth);
+            if Check > 0.5 then begin
+              var Second := (Check - 0.5) * 2;
+              ACanvas.DrawLine(X2, Y2, X2 + (X3 - X2) * Second, Y2 + (Y3 - Y2) * Second, Mark, Self.FMarkWidth);
+            end;
           end;
         end;
       end;
-      if Self.FFocusT.Value > 0 then
-        ACanvas.StrokeRect(0.5, (H - 22) / 2, 22, 22, Fade(Self.FTheme.Accent, Self.FFocusT.Value), 1, 5);
-      ACanvas.DrawText(Self.FCaption, 27, 0, ACanvas.Width - 28, H, TextColor, 13, 'start', 'center');
+      if not Self.FHideFocus and (Self.FFocusT.Value > 0) then
+        ACanvas.StrokeRect(Left - 1.5, Top - 1.5, Box + 3, Box + 3, Fade(Accent, Self.FFocusT.Value), 1, Self.FBoxRounding + 1);
+      var Text := Self.FCaption;
+      if Self.FChecked and (Self.FCheckedCaption <> '') then Text := Self.FCheckedCaption;
+      var TextX := Full + 1 + Self.FCaptionGap;
+      if Self.FBoxPlacement = 'right' then TextX := 1;
+      ACanvas.DrawText(Text, TextX, 0, ACanvas.Width - Full - 2 - Self.FCaptionGap, H, TextColor, Self.FFont.Size, 'start', 'center', Self.FFont);
+      if Self.FStrikeWhenChecked and Self.FChecked then
+        ACanvas.FillRect(TextX, H / 2, ACanvas.MeasureTextSize(Text, Self.FFont)[0], 1, TextColor);
     end;
 
     public method MouseMove((X, Y, Buttons): Integer);
@@ -409,10 +684,10 @@ type of
     end;
 
     public method Activate();
-      if not Self.FEnabled then exit;
+      if not Self.FEnabled or Self.FReadOnly then exit;
       if Self.FRadio then Self.Checked := True
       else Self.Checked := not Self.FChecked;
-      if Self.OnChange then Self.OnChange();
+      if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
     end;
   end;
 

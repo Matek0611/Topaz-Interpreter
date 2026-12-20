@@ -164,7 +164,7 @@ function TopazRequirementText(ARequirement: TTopazPackageRequirement): UnicodeSt
 
 implementation
 
-uses Zipper, Topaz.ErrorCodes, Topaz.Lexer, Topaz.NativesAPI;
+uses {$ifdef UNIX}BaseUnix, {$endif}Zipper, Topaz.ErrorCodes, Topaz.Lexer, Topaz.NativesAPI;
 
 function TopazRequirementText(ARequirement: TTopazPackageRequirement): UnicodeString;
 begin
@@ -195,6 +195,19 @@ begin
   Result := True;
 end;
 
+{$ifdef UNIX}
+procedure EnsureReadable(const APath: String);
+var
+  Info: Stat;
+begin
+  if (FpStat(APath, Info) = 0) and ((Info.st_mode and &600) <> &600) then
+    if FpS_ISDIR(Info.st_mode) then
+      FpChmod(APath, (Info.st_mode and &777) or &755)
+    else
+      FpChmod(APath, (Info.st_mode and &777) or &644);
+end;
+{$endif}
+
 function TopazUnpackArchive(const AArchive, ADirectory: String;
   out ABadEntry: String): TTopazArchiveResult;
 var
@@ -216,6 +229,11 @@ begin
         end;
       ForceDirectories(ADirectory);
       Zip.UnZipAllFiles;
+      {$ifdef UNIX}
+      for I := 0 to Zip.Entries.Count - 1 do
+        EnsureReadable(IncludeTrailingPathDelimiter(ADirectory) +
+          Zip.Entries[I].ArchiveFileName);
+      {$endif}
       Result := arOk;
     except
       Result := arUnreadable;

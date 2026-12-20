@@ -1,0 +1,155 @@
+module Projects;
+
+{** The open projects. A project is a ".tpzproj" file of "key=value" lines beside its sources; the same file
+    is read by "topaz --build". Every file that belongs to no open project is a standalone file. *}
+
+use Tvide.Util(Present);
+use Core.IO;
+use Core.Text(Find, Copy, Trim, Lower);
+use AppKit.Settings(GetText, SetText);
+use Tvide.Env(NL, CR);
+use Tvide.Util(SplitText, ReplaceText, EndsWithText);
+
+var ProjectExt := '.tpzproj';
+
+type of
+  Project = component
+    public var Path: String;
+    public var Name: String;
+    {** 'console', 'gui' or 'package'. *}
+    public var Kind: String;
+    public var Main: String;
+    public var Output: String;
+    public var Includes: array of String;
+    public var Arguments: String;
+    public var Directory: String;
+    public var Optimization: String;
+
+    public method Folder(): String;
+      Result := Core.IO.DirName(Self.Path);
+    end;
+
+    public method MainFile(): String;
+      Result := '';
+      if Self.Main <> '' then Result := Core.IO.Join(Self.Folder(), Self.Main);
+    end;
+  end;
+end;
+
+var OpenProjects: array of auto := [];
+var ActivePath := '';
+
+function LoadProject(APath: String): auto;
+  Result := nil;
+  if not Core.IO.Exists(APath) then exit;
+  var Found := Project();
+  Found.Path := Core.IO.Absolute(APath);
+  Found.Name := Core.IO.ChangeExt(Core.IO.FileName(APath), '');
+  Found.Kind := 'console';
+  Found.Includes := [];
+  for var Line in SplitText(ReplaceText(Core.IO.ReadText(Found.Path), CR, ''), NL) do begin
+    var Cut := Find(Line, '=', 0);
+    if (Cut < 1) or (Copy(Trim(Line), 0, 1) = '#') then continue;
+    var Key := Lower(Trim(Copy(Line, 0, Cut)));
+    var Value := Trim(Copy(Line, Cut + 1, 4096));
+    if Key = 'name' then Found.Name := Value
+    else if Key = 'kind' then Found.Kind := Lower(Value)
+    else if Key = 'main' then Found.Main := Value
+    else if Key = 'output' then Found.Output := Value
+    else if Key = 'include' then Found.Includes.Add(Value)
+    else if Key = 'arguments' then Found.Arguments := Value
+    else if Key = 'directory' then Found.Directory := Value
+    else if Key = 'optimization' then Found.Optimization := Value;
+  end;
+  Result := Found;
+end;
+
+function ProjectText((AName, AKind, AMain): String): String;
+  Result := 'name=' + AName + NL + 'kind=' + AKind + NL + 'main=' + AMain + NL;
+  if AKind <> 'package' then Result := Result + 'output=build/' + AName + NL;
+end;
+
+function RememberProjects();
+  var Paths := '';
+  for var Item in OpenProjects do Paths := Paths + Item.Path + NL;
+  SetText('workspace.projects', Paths);
+  SetText('workspace.active', ActivePath);
+end;
+
+function ProjectIndex(APath: String): Integer;
+  Result := -1;
+  for var I := 0..OpenProjects.Size() - 1 do
+    if OpenProjects[I].Path = APath then Result := I;
+end;
+
+{** Adds the project to the workspace, or finds it there, and makes it the active one. *}
+function AddProject(APath: String): auto;
+  Result := LoadProject(APath);
+  if not Present(Result) then exit;
+  var Known := ProjectIndex(Result.Path);
+  if Known >= 0 then OpenProjects[Known] := Result else OpenProjects.Add(Result);
+  ActivePath := Result.Path;
+  RememberProjects();
+end;
+
+function RemoveProject(AProject: auto);
+  var Known := ProjectIndex(AProject.Path);
+  if Known < 0 then exit;
+  OpenProjects.Remove(Known);
+  if ActivePath = AProject.Path then begin
+    ActivePath := '';
+    if OpenProjects.Size() > 0 then ActivePath := OpenProjects[0].Path;
+  end;
+  RememberProjects();
+end;
+
+function SetActiveProject(AProject: auto);
+  ActivePath := AProject.Path;
+  RememberProjects();
+end;
+
+function ActiveProject(): auto;
+  Result := nil;
+  var Known := ProjectIndex(ActivePath);
+  if Known >= 0 then Result := OpenProjects[Known];
+end;
+
+{** Reads the project files again, as they may have been edited. *}
+function ReloadProjects();
+  var I := OpenProjects.Size() - 1;
+  while I >= 0 do begin
+    var Fresh := LoadProject(OpenProjects[I].Path);
+    if Present(Fresh) then OpenProjects[I] := Fresh else OpenProjects.Remove(I);
+    I -= 1;
+  end;
+end;
+
+function RestoreProjects();
+  var Wanted := GetText('workspace.active', '');
+  for var Path in SplitText(GetText('workspace.projects', ''), NL) do
+    if Path <> '' then AddProject(Path);
+  if ProjectIndex(Wanted) >= 0 then ActivePath := Wanted;
+  RememberProjects();
+end;
+
+function IsInside((AFile, AFolder): String): Boolean;
+  Result := False;
+  if (AFile = '') or (AFolder = '') then exit;
+  var Rel := Core.IO.Relative(AFile, AFolder);
+  Result := (Rel <> '') and (Copy(Rel, 0, 2) <> '..') and (Core.IO.Absolute(Rel) <> Rel);
+end;
+
+{** The open project a file belongs to, the innermost one, or nil for a standalone file. *}
+function ProjectOf(AFile: String): auto;
+  Result := nil;
+  var Depth := -1;
+  for var Item in OpenProjects do
+    if IsInside(AFile, Item.Folder()) then begin
+      var Rest := Core.IO.Relative(AFile, Item.Folder());
+      var Levels := SplitText(ReplaceText(Rest, '\', '/'), '/').Size();
+      if (Depth < 0) or (Levels < Depth) then begin
+        Depth := Levels;
+        Result := Item;
+      end;
+    end;
+end;

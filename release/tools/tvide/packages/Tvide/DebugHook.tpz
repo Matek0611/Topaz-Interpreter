@@ -1,0 +1,98 @@
+module DebugHook;
+
+{** Runs inside the program being debugged. tvide adds a call of TvBreak in front of statements;
+    the call waits while the program is paused. Both sides talk through files in one folder:
+    "breakpoints" (line numbers), "paused" (written here) and "command" (written by tvide). *}
+
+use Core.IO;
+use Core.OS;
+use Core.Text(FromCharCode, Find, Copy, Length, SplitLines);
+
+var Folder := '';
+var Stepping := False;
+var NL := FromCharCode(10);
+var Tab := FromCharCode(9);
+// How deep arrays and maps are opened, and how many of their elements are listed.
+const DEPTH := 3;
+const ELEMENTS := 50;
+var Marked: String := ',';
+
+{** tvide names its folder, and asks for a stop at the first line, in the program's arguments. *}
+function ReadArguments();
+  for var Argument in Core.OS.Arguments() do begin
+    if Find(Argument, 'tvide-debug=', 0) = 0 then Folder := Copy(Argument, 12, Length(Argument));
+    if Argument = 'tvide-step' then Stepping := True;
+  end;
+end;
+
+function LoadBreakpoints();
+  var Path := Core.IO.Join(Folder, 'breakpoints');
+  Marked := ',';
+  if Core.IO.Exists(Path) then Marked := ',' + Core.IO.ReadText(Path) + ',';
+end;
+
+{** One row of the report: depth, name and value, on one line. *}
+function Row(ADepth: Integer, (AName, AValue): String): String;
+  var Value := '';
+  for var Line in SplitLines(AValue) do begin
+    if Value <> '' then Value := Value + ' ';
+    Value := Value + Line;
+  end;
+  if Length(Value) > 200 then Value := Copy(Value, 0, 200) + '…';
+  Result := String(ADepth) + Tab + AName + Tab + Value + NL;
+end;
+
+{** The row of a value, followed by the rows of what it holds. *}
+function Describe(AName: String, AValue: auto, ADepth: Integer): String;
+  try
+    exit Row(ADepth, AName, String(AValue));
+  except of ERuntimeException:
+    Result := ''; // Not a simple value: an array, a map or an object.
+  end;
+  try
+    var Count := Integer(AValue.Size());
+    Result := Row(ADepth, AName, 'array (' + String(Count) + ')');
+    var I := 0;
+    while (ADepth < DEPTH) and (I < Count) and (I < ELEMENTS) do begin
+      Result := Result + Describe('[' + String(I) + ']', AValue[I], ADepth + 1);
+      I += 1;
+    end;
+    exit;
+  except of ERuntimeException:
+    Result := '';
+  end;
+  try
+    var Inner := '';
+    var Count := 0;
+    for var Key in AValue do begin
+      if (ADepth < DEPTH) and (Count < ELEMENTS) then Inner := Inner + Describe(String(Key), AValue[Key], ADepth + 1);
+      Count += 1;
+    end;
+    Result := Row(ADepth, AName, 'map (' + String(Count) + ')') + Inner;
+  except of ERuntimeException:
+    Result := Row(ADepth, AName, 'object');
+  end;
+end;
+
+{** ALine is 0-based; AValues holds name, value, name, value... *}
+function TvBreak(ALine: Integer, AValues: array of auto);
+  if Folder = '' then exit;
+  if not Stepping and (Find(Marked, ',' + String(ALine) + ',', 0) < 0) then exit;
+
+  var State := String(ALine) + NL;
+  var I := 0;
+  while I + 1 < AValues.Size() do begin
+    State := State + Describe(String(AValues[I]), AValues[I + 1], 0);
+    I += 2;
+  end;
+  Core.IO.WriteText(Core.IO.Join(Folder, 'paused'), State + '@end');
+
+  var Command := Core.IO.Join(Folder, 'command');
+  while not Core.IO.Exists(Command) do System.Sleep(40);
+  Stepping := Core.IO.ReadText(Command) = 'step';
+  Core.IO.Remove(Command);
+  LoadBreakpoints();
+end;
+
+ReadArguments();
+LoadBreakpoints();

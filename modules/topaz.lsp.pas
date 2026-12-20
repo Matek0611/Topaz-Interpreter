@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, fpjson, jsonparser,
-  Topaz.Structure, Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.ErrorMessages;
+  Topaz.Structure, Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.ErrorMessages, Topaz.NativesAPI;
 
 type
 
@@ -171,7 +171,7 @@ begin
     else Response.Add('id', TJSONNull.Create);
     Response.Add('error', TJSONObject.Create([
       'code', ACode, 'message', AMessage]));
-    Result := UTF8Decode(Response.AsJSON);
+    Result := TopazUTF8Decode(Response.AsJSON);
   finally
     Response.Free;
   end;
@@ -498,7 +498,7 @@ begin
     DefLine := StrToIntDef(UTF8Encode(Raw[1]), 0);
     DefColumn := StrToIntDef(UTF8Encode(Raw[2]), 0);
     AResponse.Add('result', TJSONObject.Create([
-      'uri', UTF8Decode(FilenameToURI(UTF8Encode(Raw[0]))),
+      'uri', TopazUTF8Decode(FilenameToURI(UTF8Encode(Raw[0]))),
       'range', MakeRange(DefLine, DefColumn, DefLine, DefColumn)]));
     exit;
   end;
@@ -1330,7 +1330,7 @@ begin
       if IsNotification then exit;
       Response.Add('jsonrpc', '2.0');
       Response.Add('id', ID.Clone);
-      Result := UTF8Decode(Response.AsJSON);
+      Result := TopazUTF8Decode(Response.AsJSON);
     except
       on E: ETopazLSPRequestError do begin
         if IsNotification then LogError(E.Message)
@@ -1354,7 +1354,7 @@ begin
   Data := nil;
   try
     try
-      Data := GetJSON(UTF8Encode(AData));
+      Data := TopazGetJSON(UTF8Encode(AData));
     except
       on E: EJSONParser do
         exit(ErrorResponse(nil, ParseError, TopazMessage(tmInvalidJSON, [E.Message])));

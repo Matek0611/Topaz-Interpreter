@@ -1,0 +1,190 @@
+module Debugger;
+
+{** Debugging: the program runs from an instrumented copy, pauses at breakpoints or after a step,
+    and shows the variables visible there. *}
+
+use Core.Text(FromCharCode, Find, Length);
+use Core.IO;
+use Core.OS;
+use Tvide.Env(NL, AppDir);
+use Tvide.Prefs(T);
+use Tvide.Util(SplitText, ReplaceText, EndsWithText);
+use Tvide.Documents(HasDoc, Current);
+use Tvide.Layout(DebugView, ShowBottom, Say, Debugging, ContextChanged, ActionsChanged);
+use Tvide.Editing(ShowLine, Activate);
+use Tvide.Documents(Docs);
+use Tvide.Instrumenter(Instrument);
+use Tvide.Messages(ClearMessages, AddMessage);
+use Tvide.CodeGen(WriteDesign);
+use Tvide.Runner(PrepareRun, StartProgram, IsProgramRunning, StartProgramWith, RunnerTick, RunnerExited);
+
+var Folder := Core.IO.Join(Core.OS.TempDir(), 'tvide-debug');
+var Paused := False;
+var DebugDoc: auto := nil;
+
+function File(AName: String): String;
+  Result := Core.IO.Join(Folder, AName);
+end;
+
+function Discard(AName: String);
+  if Core.IO.Exists(File(AName)) then Core.IO.Remove(File(AName));
+end;
+
+{** Tells the program where to stop: each breakpoint moves to the next line that can stop. *}
+function WriteBreakpoints(ADoc: auto, ALines: array of Integer);
+  var List := '';
+  for var Wanted in ADoc.Code.Breakpoints() do
+    for var Line in ALines do
+      if Line >= Wanted then begin
+        if List <> '' then List := List + ',';
+        List := List + String(Line);
+        break;
+      end;
+  Core.IO.WriteText(File('breakpoints'), List);
+end;
+
+{** The copy runs from another folder, so the modules it uses have to be there too. *}
+function CopyModules((ASource, ATarget): String, ADepth: Integer);
+  for var Name in Core.IO.ListFiles(ASource) do
+    if EndsWithText(Name, '.tpz') then begin
+      var Leaf := Core.IO.FileName(Name);
+      Core.IO.WriteText(Core.IO.Join(ATarget, Leaf), Core.IO.ReadText(Core.IO.Join(ASource, Leaf)));
+    end;
+  if ADepth <= 0 then exit;
+  for var Name in Core.IO.ListDirs(ASource) do begin
+    var Leaf := Core.IO.FileName(Name);
+    var Inner := Core.IO.Join(ATarget, Leaf);
+    if Find(Leaf, '.', 0) = 0 then continue;
+    Core.IO.CreateDir(Inner);
+    CopyModules(Core.IO.Join(ASource, Leaf), Inner, ADepth - 1);
+  end;
+end;
+
+var HookedLines: array of Integer := [];
+
+{** How a project wants its program started; empty for a standalone file. *}
+var LaunchOptions: array of String := [];
+var LaunchFolder := '';
+var LaunchArguments: array of String := [];
+
+function StartDebugging(AStepping: Boolean);
+  if not HasDoc() or IsProgramRunning() then exit;
+  var Doc := Current();
+  var Path := PrepareRun(Doc);
+  if Path = '' then exit;
+
+  Core.IO.CreateDir(Folder);
+  Discard('paused');
+  Discard('command');
+
+  var Q := FromCharCode(39);
+  var Packages := Core.IO.Join(AppDir, 'packages');
+  var Header := 'use package Tvide in ' + Q + ReplaceText(Packages, Q, Q + Q) + Q + '; use Tvide.DebugHook(TvBreak); ';
+  var Built := Instrument(Doc.Code.Text, Path, Header);
+  if Built.Lines.Size() = 0 then begin
+    Say(T('tvide.status.noStops', 'There is no line where this program can stop.'));
+    exit;
+  end;
+  if Doc.Path <> '' then CopyModules(Core.IO.DirName(Path), Folder, 2);
+  if Doc.IsWindow() then
+    if not WriteDesign(Doc, Folder) then exit;
+  var Copy1 := File(Core.IO.FileName(Path));
+  Core.IO.WriteText(Copy1, Built.Source);
+  HookedLines := Built.Lines;
+  WriteBreakpoints(Doc, HookedLines);
+
+  DebugDoc := Doc;
+  Debugging := True;
+  Paused := False;
+  DebugView.Clear();
+  var Extra: array of String := [];
+  for var Item in LaunchArguments do Extra.Add(Item);
+  Extra.Add('tvide-debug=' + Folder);
+  if AStepping then Extra.Add('tvide-step');
+  var RunIn: String := LaunchFolder;
+  if RunIn = '' then RunIn := Core.IO.DirName(Path);
+  StartProgramWith(LaunchOptions, Copy1, RunIn, Path, Extra);
+  ContextChanged();
+end;
+
+function Resume(ACommand: String);
+  if not Paused then exit;
+  Paused := False;
+  Discard('paused');
+  WriteBreakpoints(DebugDoc, HookedLines);
+  Core.IO.WriteText(File('command'), ACommand);
+  DebugView.Clear();
+  Say(T('tvide.status.continued', 'Continuing'));
+  ActionsChanged();
+end;
+
+function Debug();
+  if Paused then Resume('continue') else StartDebugging(False);
+end;
+
+function DebugStep();
+  if Paused then Resume('step') else if not Debugging then StartDebugging(True);
+end;
+
+// The names of the variables that were left open, so that stepping does not close them.
+var Opened: array of String := [];
+
+function WasOpened(AName: String): Boolean;
+  Result := False;
+  for var Name in Opened do
+    if Name = AName then Result := True;
+end;
+
+{** Fills the tree from the rows "depth, name, value" of a report; its first line is the line number. *}
+function ShowVariables(AState: array of String);
+  if DebugView.Items.Size() > 0 then begin
+    Opened := [];
+    for var Item in DebugView.Items do
+      if Item.Expanded then Opened.Add(Item.Text);
+  end;
+  DebugView.Clear();
+  var Parents: array of auto := [nil, nil, nil, nil, nil];
+  var I := 1;
+  while I < AState.Size() - 1 do begin
+    var Parts := SplitText(AState[I], FromCharCode(9));
+    I += 1;
+    if Parts.Size() < 2 then continue;
+    var Depth := Integer(Parts[0]);
+    var Node: auto := nil;
+    if Depth = 0 then Node := DebugView.Add(Parts[1])
+    else Node := DebugView.AddTo(Parents[Depth - 1], Parts[1]);
+    if Parts.Size() > 2 then Node.SubItems.Add(Parts[2]);
+    if (Depth = 0) and WasOpened(Parts[1]) then Node.Expanded := True;
+    Parents[Depth] := Node;
+  end;
+  if DebugView.Items.Size() = 0 then DebugView.Add(T('tvide.debug.noVariables', 'No variables here.'));
+  DebugView.Invalidate();
+end;
+
+{** Shows the line and the variables once the program reports that it waits. *}
+function Poll();
+  if not Debugging or Paused or not Core.IO.Exists(File('paused')) then exit;
+  var State := SplitText(Core.IO.ReadText(File('paused')), NL);
+  // The last line marks a completely written report.
+  if State[State.Size() - 1] <> '@end' then exit;
+  Paused := True;
+  var Line := Integer(State[0]);
+  ShowVariables(State);
+  for var I := 0..Docs.Size() - 1 do
+    if Docs[I] = DebugDoc then begin
+      Activate(I);
+      ShowLine(Line);
+    end;
+  ShowBottom(2);
+  Say(T('tvide.status.paused', 'Paused at line ') + String(Line + 1));
+  ActionsChanged();
+end;
+
+RunnerTick := ^function(); Poll(); end;
+RunnerExited := ^function();
+  Paused := False;
+  if Debugging then begin
+    Debugging := False;
+    ContextChanged();
+  end;
+end;

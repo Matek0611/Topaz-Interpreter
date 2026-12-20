@@ -6050,6 +6050,15 @@ begin
       AState.AddVirtualCode(St.Code[I]);
   end;
 
+  if High(AState.Code) = SizePos then begin
+    VirtualCode.Reset;
+    if Assigned(Proto.ReturnXType) then
+      VirtualCode.Instruction := viReturn
+    else
+      VirtualCode.Instruction := viExit;
+    AState.AddVirtualCode(VirtualCode);
+  end;
+
   AState.Code[SizePos].Source.Immediate := High(AState.Code) - SizePos;
 
   Result.Value := EventReg;
@@ -7593,9 +7602,9 @@ var
         okWideString:
           Result := Copy(WideString(ObjData), 1);
         okAnsiString:
-          Result := UTF8ToString(Copy(AnsiString(ObjData), 1));
+          Result := TopazUTF8Decode(Copy(AnsiString(ObjData), 1));
         okRawByteString:
-          Result := UTF8ToString(Copy(RawByteString(ObjData), 1));
+          Result := TopazUTF8Decode(Copy(RawByteString(ObjData), 1));
         okChar:
           Result := WideChar(Char(ObjData^));
         okWideChar:

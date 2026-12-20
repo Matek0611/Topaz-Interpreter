@@ -25,7 +25,10 @@ begin
     Result := StrToFloatDef(ADefault, 0);
 end;
 
-function TopazUISvgColor(const AValue, ADefault: String): TTopazUIColor;
+var
+  TopazUISvgGray: Boolean = False;
+
+function TopazUISvgParseColor(const AValue, ADefault: String): TTopazUIColor;
 var
   S: String;
   N: QWord;
@@ -46,13 +49,25 @@ begin
       6: S += 'FF';
       8: ;
     else
-      exit(TopazUISvgColor(ADefault, ''));
+      exit(TopazUISvgParseColor(ADefault, ''));
     end;
     Val('$' + S, N, Result);
     if Result = 0 then
       exit(TTopazUIColor(N));
   end;
-  Result := TopazUISvgColor(ADefault, '#000000');
+  Result := TopazUISvgParseColor(ADefault, '#000000');
+end;
+
+function TopazUISvgColor(const AValue, ADefault: String): TTopazUIColor;
+var
+  Level: LongWord;
+begin
+  Result := TopazUISvgParseColor(AValue, ADefault);
+  if TopazUISvgGray and (Result <> 0) then begin
+    Level := (((Result shr 24) and $FF) * 3 + ((Result shr 16) and $FF) * 6 +
+      ((Result shr 8) and $FF)) div 10;
+    Result := (Level shl 24) or (Level shl 16) or (Level shl 8) or (Result and $FF);
+  end;
 end;
 
 procedure TopazUISvgStyle(ANode: TDOMElement; AName: String;
@@ -1093,68 +1108,85 @@ begin
   ACanvas.Restore;
 end;
 
+procedure TopazUISvgMeasure(ARoot: TDOMElement; out W, H, ViewX, ViewY, ViewW,
+  ViewH, RootFontSize: Double);
+var
+  Root: TDOMElement;
+  ViewBox: String;
+  Parts: TStringList;
+begin
+  Root := ARoot;
+  if not Assigned(Root) or (LowerCase(String(Root.TagName)) <> 'svg') then
+    raise EReadError.Create(TopazMessage(tmTheSVGDocumentHasNoRootSvg));
+
+  RootFontSize := TopazUISvgLength(
+    TopazUISvgInheritedValue(Root, 'font-size', '12'), 12, 12);
+  W := TopazUISvgLength(String(Root.getAttribute('width')), 0, RootFontSize);
+  H := TopazUISvgLength(String(Root.getAttribute('height')), 0, RootFontSize);
+  ViewBox := String(Root.getAttribute('viewBox'));
+  ViewX := 0;
+  ViewY := 0;
+  ViewW := W;
+  ViewH := H;
+
+  if ViewBox <> '' then begin
+    Parts := TStringList.Create;
+    try
+      Parts.Delimiter := ' ';
+      Parts.DelimitedText := StringReplace(ViewBox, ',', ' ', [rfReplaceAll]);
+
+      if Parts.Count >= 4 then begin
+        ViewX := TopazUISvgNumber(Parts[0], '0');
+        ViewY := TopazUISvgNumber(Parts[1], '0');
+        ViewW := TopazUISvgNumber(Parts[2], '0');
+        ViewH := TopazUISvgNumber(Parts[3], '0');
+        if W <= 0 then
+          W := ViewW;
+        if H <= 0 then
+          H := ViewH;
+      end;
+    finally
+      Parts.Free;
+    end;
+  end;
+
+  if (W <= 0) or (H <= 0) then
+    raise EReadError.Create(TopazMessage(tmTheSVGDocumentMustProvideWidthAnd));
+
+end;
+
+procedure TopazUIPaintSvg(var ACanvas: TTopazUIElementCanvas; ARoot: TDOMElement;
+  AOpacity: Double);
+var
+  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
+begin
+  TopazUISvgMeasure(ARoot, W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize);
+  if (ViewW > 0) and (ViewH > 0) then begin
+    ACanvas.ScaleBy(W / ViewW, H / ViewH);
+    ACanvas.Translate(-ViewX, -ViewY);
+  end;
+  TopazUIDrawSvgNode(ACanvas, ARoot, ARoot,
+    String(ARoot.getAttribute('fill')), String(ARoot.getAttribute('stroke')),
+    TopazUISvgStyleValue(ARoot, 'font-family', 'default'),
+    TopazUISvgInheritedValue(ARoot, 'color', '#000000'), 1, AOpacity, W, H,
+    RootFontSize);
+end;
+
 function TopazUILoadSvg(const AFileName: UnicodeString): Pointer;
 var
   Document: TXMLDocument;
-  Root: TDOMElement;
   W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
-  ViewBox: String;
-  Parts: TStringList;
 begin
   Document := nil;
   try
     ReadXMLFile(Document, String(AFileName));
-    Root := Document.DocumentElement;
-
-    if not Assigned(Root) or (LowerCase(String(Root.TagName)) <> 'svg') then
-      raise EReadError.Create(TopazMessage(tmTheSVGDocumentHasNoRootSvg));
-
-    RootFontSize := TopazUISvgLength(
-      TopazUISvgInheritedValue(Root, 'font-size', '12'), 12, 12);
-    W := TopazUISvgLength(String(Root.getAttribute('width')), 0, RootFontSize);
-    H := TopazUISvgLength(String(Root.getAttribute('height')), 0, RootFontSize);
-    ViewBox := String(Root.getAttribute('viewBox'));
-    ViewX := 0;
-    ViewY := 0;
-    ViewW := W;
-    ViewH := H;
-
-    if ViewBox <> '' then begin
-      Parts := TStringList.Create;
-      try
-        Parts.Delimiter := ' ';
-        Parts.DelimitedText := StringReplace(ViewBox, ',', ' ', [rfReplaceAll]);
-
-        if Parts.Count >= 4 then begin
-          ViewX := TopazUISvgNumber(Parts[0], '0');
-          ViewY := TopazUISvgNumber(Parts[1], '0');
-          ViewW := TopazUISvgNumber(Parts[2], '0');
-          ViewH := TopazUISvgNumber(Parts[3], '0');
-          if W <= 0 then
-            W := ViewW;
-          if H <= 0 then
-            H := ViewH;
-        end;
-      finally
-        Parts.Free;
-      end;
-    end;
-
-    if (W <= 0) or (H <= 0) then
-      raise EReadError.Create(TopazMessage(tmTheSVGDocumentMustProvideWidthAnd));
+    TopazUISvgMeasure(Document.DocumentElement, W, H, ViewX, ViewY, ViewW, ViewH,
+      RootFontSize);
 
     Result := TopazUICreateImage(Ceil(W), Ceil(H));
     try
       TopazUIImageCanvas(Result)^.Save;
-      if (ViewW > 0) and (ViewH > 0) then begin
-        TopazUIImageCanvas(Result)^.ScaleBy(W / ViewW, H / ViewH);
-        TopazUIImageCanvas(Result)^.Translate(-ViewX, -ViewY);
-      end;
-      TopazUIDrawSvgNode(TopazUIImageCanvas(Result)^, Root, Root,
-        String(Root.getAttribute('fill')), String(Root.getAttribute('stroke')),
-        TopazUISvgStyleValue(Root, 'font-family', 'default'),
-        TopazUISvgInheritedValue(Root, 'color', '#000000'), 1, 1, W, H,
-        RootFontSize);
+      TopazUIPaintSvg(TopazUIImageCanvas(Result)^, Document.DocumentElement, 1);
       TopazUIImageCanvas(Result)^.Restore;
     except
       TopazUIFreeImage(Result);
@@ -1194,6 +1226,7 @@ end;
 destructor TTopazUIGraphic.Destroy;
 begin
   TopazUIFreeImage(FHandle);
+  FVector.Free;
 
   inherited Destroy;
 end;
@@ -1208,13 +1241,22 @@ begin
   if FHandle = AHandle then
     exit;
   TopazUIFreeImage(FHandle);
+  FreeAndNil(FVector);
   FHandle := AHandle;
 end;
 
 procedure TTopazUIGraphic.LoadFromFile(const AFileName: UnicodeString);
+var
+  Document: TXMLDocument;
 begin
   ReplaceHandle(TopazUILoadImage(AFileName));
   FFileName := ExpandFileName(AFileName);
+
+  if LowerCase(ExtractFileExt(String(AFileName))) = '.svg' then begin
+    FreeAndNil(FVector);
+    ReadXMLFile(Document, String(AFileName));
+    FVector := Document;
+  end;
 end;
 
 procedure TTopazUIGraphic.LoadFromText(const AText: UnicodeString);
@@ -1346,7 +1388,37 @@ begin
   if FHandle = nil then
     raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
+  FreeAndNil(FVector);
   Result := TopazUIImageCanvas(FHandle);
+end;
+
+procedure TTopazUIGraphic.DrawOn(ACanvas: PTopazUIElementCanvas; const ARect: TTopazUIRect;
+  AOpacity: Double; AGray: Boolean);
+var
+  Root: TDOMElement;
+  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
+begin
+  if not Assigned(FVector) then begin
+    ACanvas^.DrawImage(FHandle, ARect, AOpacity);
+    exit;
+  end;
+
+  if (ARect.Width <= 0) or (ARect.Height <= 0) then
+    exit;
+
+  Root := TXMLDocument(FVector).DocumentElement;
+  TopazUISvgMeasure(Root, W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize);
+  ACanvas^.Save;
+  TopazUISvgGray := AGray;
+  try
+    ACanvas^.ClipRect(ARect);
+    ACanvas^.Translate(ARect.Left, ARect.Top);
+    ACanvas^.ScaleBy(ARect.Width / W, ARect.Height / H);
+    TopazUIPaintSvg(ACanvas^, Root, AOpacity);
+  finally
+    TopazUISvgGray := False;
+    ACanvas^.Restore;
+  end;
 end;
 
 { TTopazUIWindow }
@@ -1414,6 +1486,63 @@ end;
 procedure TTopazUIControlModel.Changed;
 begin
   Inc(Revision);
+end;
+
+function TopazUIFilterText(AElement: PTopazUIElement; const AText: UnicodeString): UnicodeString;
+var
+  I: SizeInt;
+  C: UnicodeChar;
+  HasSeparator: Boolean;
+begin
+  Result := AText;
+  with AElement^.Properties.Options do begin
+    if not Active then
+      exit;
+    if DigitsOnly then begin
+      Result := '';
+      HasSeparator := False;
+      for I := 1 to Length(AText) do begin
+        C := AText[I];
+        if (C >= '0') and (C <= '9') then
+          Result := Result + C
+        else if (C = '-') and (Result = '') then
+          Result := Result + C
+        else if ((C = '.') or (C = ',')) and not HasSeparator then begin
+          Result := Result + C;
+          HasSeparator := True;
+        end;
+      end;
+    end;
+    if CharCase = 'upper' then
+      Result := UnicodeUpperCase(Result)
+    else if CharCase = 'lower' then
+      Result := UnicodeLowerCase(Result);
+    if (MaxLength > 0) and (Length(Result) > MaxLength) then begin
+      SetLength(Result, MaxLength);
+      if (Ord(Result[MaxLength]) >= $D800) and (Ord(Result[MaxLength]) <= $DBFF) then
+        SetLength(Result, MaxLength - 1);
+    end;
+  end;
+end;
+
+function TopazUISliderFlip(AElement: PTopazUIElement; AValue: Double; AFlip: Boolean): Double;
+begin
+  if AFlip then
+    Result := AElement^.Properties.Min + AElement^.Properties.Max - AValue
+  else
+    Result := AValue;
+end;
+
+function TopazUISliderSnap(AElement: PTopazUIElement; AValue: Double): Double;
+var
+  Part: Double;
+begin
+  Result := AValue;
+  with AElement^.Properties do
+    if Options.Active and Options.SnapToTicks and (Options.TickCount >= 2) and (Max > Min) then begin
+      Part := (Max - Min) / (Options.TickCount - 1);
+      Result := Min + Round((AValue - Min) / Part) * Part;
+    end;
 end;
 
 procedure NativeCreate(AElement: PTopazUIElement); forward;
@@ -1710,6 +1839,10 @@ begin
   Shape.BorderColor := TOPAZ_COLOR_BORDER;
   Shape.BorderWidth := 0;
   Shape.Radius := 0;
+  ShadowColor := 0;
+  ShadowBlur := 0;
+  ShadowX := 0;
+  ShadowY := 0;
 end;
 
 { TTopazUIElementProperties }
@@ -1720,6 +1853,7 @@ begin
   Enabled := True;
   Focusable := False;
   HitTransparent := False;
+  ColorScheme := 0;
   Hovered := False;
   Pressed := False;
   Focused := False;
@@ -1744,6 +1878,8 @@ begin
   Items := nil;
   SelectedIndex := -1;
   Placeholder := '';
+  Options := Default(TTopazUINativeOptions);
+  Options.Decimals := -1;
   Multiline := False;
   Password := False;
   Group := '';
@@ -1807,6 +1943,7 @@ begin
   ActionData := nil;
   ActionRelease := nil;
   Items := nil;
+  Options := Default(TTopazUINativeOptions);
   Other := nil;
   Style.GridColumns := nil;
   Style.GridRows := nil;
@@ -3016,6 +3153,9 @@ begin
     Items[N].P := P;
     Items[N].Grow := P^.Properties.Style.FlexGrow;
     Items[N].Shrink := P^.Properties.Style.FlexShrink;
+    if (not IsRow) and (P^.Properties.Control in [ckLabel, ckCheckbox, ckRadio]) and
+      (P^.Properties.Style.MinHeight.Kind = lkAuto) then
+      Items[N].Shrink := 0;
 
     if P^.Properties.Style.AlignSelf <> alAuto then
       Items[N].Align := P^.Properties.Style.AlignSelf
@@ -3650,6 +3790,235 @@ begin
   Result := (ABrush.Kind = bkSolid) and ABrush.Color.IsTransparent;
 end;
 
+procedure PaintElementShadow(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas);
+var
+  Caster: TTopazUIElementShapeBrush;
+begin
+  with AElement^.Properties.Style do begin
+    Caster := Shape.Fill;
+    if IsTransparentBrush(Caster) then
+      Caster.SetSolid($FFFFFFFF);
+    ACanvas.Save;
+    ACanvas.SetShadow(ShadowColor, ShadowBlur, ShadowX, ShadowY);
+    ACanvas.FillRoundRect(TTopazUIRect.Bounds(0, 0, AElement^.Base.Box.Width,
+      AElement^.Base.Box.Height), Shape.Radius, Caster);
+    ACanvas.ClearShadow;
+    ACanvas.Restore;
+  end;
+end;
+
+procedure TopazUIApplyDecorations(AElement: PTopazUIElement);
+var
+  I: SizeInt;
+  Size: Double;
+  Line: TTopazUIElementTextDecoration;
+begin
+  if Length(AElement^.Properties.Text.Parts) = 0 then
+    AElement^.SetText('');
+  for I := 0 to High(AElement^.Properties.Text.Parts) do
+    with AElement^.Properties.Text.Parts[I] do begin
+      Decoration := nil;
+      if AElement^.Properties.Options.Underline then begin
+        Line := TTopazUIElementTextDecoration.Create(Color, tdsSolid, 2, 1);
+        Decoration.Add(Line);
+      end;
+      if AElement^.Properties.Options.Strikethrough then begin
+        Size := Font.Size;
+        if Size <= 0 then
+          Size := 13;
+        Line := TTopazUIElementTextDecoration.Create(Color, tdsSolid, -Size * 0.3, 1, False);
+        Decoration.Add(Line);
+      end;
+    end;
+end;
+
+procedure TopazUIForceDrawn(AElement: PTopazUIElement);
+begin
+  if AElement^.Properties.Kind <> ekNative then
+    exit;
+  if AElement^.Base.Handle <> 0 then
+    NativeDestroy(AElement);
+  AElement^.Properties.Kind := ekDrawn;
+end;
+
+procedure PaintSeparatorLine(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas;
+  W, H: Double);
+var
+  Horizontal: Boolean;
+  Position, Length_, Thickness, Dash, Gap, Piece, Stop: Double;
+  Segment: TTopazUIRect;
+begin
+  with AElement^.Properties, Options do begin
+    Horizontal := W >= H;
+    Length_ := IfThen(Horizontal, W, H);
+    Thickness := IfThen(Horizontal, H, W);
+    Position := InsetStart;
+    Stop := Length_ - InsetEnd;
+    if LineStyle = 'dashed' then begin
+      Dash := 6;
+      Gap := 4;
+    end else if LineStyle = 'dotted' then begin
+      Dash := Thickness;
+      Gap := Thickness;
+    end else begin
+      Dash := Length_;
+      Gap := 0;
+    end;
+    if (LineStyle = 'dashed') or (LineStyle = 'dotted') then begin
+      if DashLength > 0 then
+        Dash := DashLength;
+      if GapLength > 0 then
+        Gap := GapLength;
+    end;
+    Dash := Math.Max(0.5, Dash);
+    while Position < Stop do begin
+      Piece := Math.Min(Dash, Stop - Position);
+      if Horizontal then
+        Segment := TTopazUIRect.Bounds(Position, 0, Piece, Thickness)
+      else
+        Segment := TTopazUIRect.Bounds(0, Position, Thickness, Piece);
+      if RoundedEnds then
+        ACanvas.FillRoundRect(Segment, Math.Min(Thickness, Piece) / 2, Style.Shape.Fill)
+      else
+        ACanvas.FillRect(Segment, Style.Shape.Fill);
+      Position += Dash + Math.Max(0, Gap);
+    end;
+  end;
+end;
+
+procedure PaintFittedImage(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas;
+  const AArea: TTopazUIRect);
+var
+  Size: TPointF;
+  Scale, W, H: Double;
+  Fit: UnicodeString;
+begin
+  with AElement^.Properties do begin
+    Fit := Options.ImageFit;
+    Size := TopazUIImageSize(Image);
+    ACanvas.Save;
+    ACanvas.ClipRoundRect(AArea, Style.Shape.Radius);
+    if (Fit = '') or (Fit = 'stretch') or (Size.X <= 0) or (Size.Y <= 0) then
+      ACanvas.DrawImage(Image, AArea)
+    else begin
+      if Fit = 'contain' then
+        Scale := Math.Min(AArea.Width / Size.X, AArea.Height / Size.Y)
+      else if Fit = 'cover' then
+        Scale := Math.Max(AArea.Width / Size.X, AArea.Height / Size.Y)
+      else
+        Scale := 1;
+      W := Size.X * Scale;
+      H := Size.Y * Scale;
+      ACanvas.DrawImage(Image, TTopazUIRect.Bounds(AArea.Left + (AArea.Width - W) / 2,
+        AArea.Top + (AArea.Height - H) / 2, W, H));
+    end;
+    ACanvas.Restore;
+  end;
+end;
+
+procedure PaintElementEdges(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas;
+  W, H: Double);
+var
+  Brush: TTopazUIElementShapeBrush;
+  Color: TTopazUIColor;
+  Inset: Double;
+begin
+  with AElement^.Properties, Options do begin
+    Color := EdgeColor;
+    if Color = 0 then
+      Color := TOPAZ_COLOR_BORDER;
+    Brush.SetSolid(Color);
+    if EdgeTop > 0 then
+      ACanvas.FillRect(TTopazUIRect.Bounds(0, 0, W, EdgeTop), Brush);
+    if EdgeRight > 0 then
+      ACanvas.FillRect(TTopazUIRect.Bounds(W - EdgeRight, 0, EdgeRight, H), Brush);
+    if EdgeBottom > 0 then
+      ACanvas.FillRect(TTopazUIRect.Bounds(0, H - EdgeBottom, W, EdgeBottom), Brush);
+    if EdgeLeft > 0 then
+      ACanvas.FillRect(TTopazUIRect.Bounds(0, 0, EdgeLeft, H), Brush);
+    if InnerFrameWidth > 0 then begin
+      Color := InnerFrameColor;
+      if Color = 0 then
+        Color := TOPAZ_COLOR_BORDER;
+      Inset := InnerFrameInset + InnerFrameWidth / 2;
+      if (W > 2 * Inset) and (H > 2 * Inset) then
+        ACanvas.StrokeRoundRect(TTopazUIRect.Bounds(Inset, Inset, W - 2 * Inset, H - 2 * Inset),
+          Math.Max(0, Style.Shape.Radius - Inset), Color, InnerFrameWidth);
+    end;
+  end;
+end;
+
+function SwitchColor(AValue, ADefault: TTopazUIColor): TTopazUIColor; inline;
+begin
+  if AValue = 0 then
+    Result := ADefault
+  else
+    Result := AValue;
+end;
+
+procedure PaintStyledSwitch(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas;
+  W, H: Double);
+var
+  Brush: TTopazUIElementShapeBrush;
+  Track, Width, Y, Knob, Radius: Double;
+  Caption_: UnicodeString;
+  Block: TTopazUIElementTextBlock;
+  Thumb, TextColor: TTopazUIColor;
+  Area: TTopazUIRect;
+begin
+  with AElement^.Properties, Options do begin
+    if TrackHeight > 0 then
+      Track := TrackHeight
+    else
+      Track := Math.Min(H, 20);
+    if TrackWidth > 0 then
+      Width := TrackWidth
+    else
+      Width := 40;
+    Width := Math.Max(Width, Track);
+    Y := (H - Track) / 2;
+    Knob := Math.Max(2, Track - 8);
+    if SquareShape then
+      Radius := 3
+    else
+      Radius := Track / 2;
+    Area := TTopazUIRect.Bounds(0.5, Y + 0.5, Width - 1, Track - 1);
+    if Checked then begin
+      Brush.SetSolid(SwitchColor(OnColor, TOPAZ_COLOR_ACCENT));
+      Thumb := SwitchColor(ThumbColor, $FFFFFFFF);
+      Caption_ := OnText;
+      TextColor := $FFFFFFFF;
+    end else begin
+      Brush.SetSolid(SwitchColor(OffColor, 0));
+      Thumb := SwitchColor(OffThumbColor, $5A5A5AFF);
+      Caption_ := OffText;
+      TextColor := $404040FF;
+    end;
+    if Checked or (OffColor <> 0) then
+      ACanvas.FillRoundRect(Area, Radius, Brush);
+    if TrackFrameColor <> 0 then
+      ACanvas.StrokeRoundRect(Area, Radius, TrackFrameColor, 1)
+    else if not Checked then
+      ACanvas.StrokeRoundRect(Area, Radius, $6B6B6BFF, 1);
+    if Caption_ <> '' then begin
+      Block := MakeTextBlock(Caption_, TextColor, tpCenter, tpCenter, Math.Max(8, Track / 2));
+      if Checked then
+        ACanvas.DrawText(Block, TTopazUIRect.Bounds(2, Y, Math.Max(0, Width - Knob - 8), Track))
+      else
+        ACanvas.DrawText(Block, TTopazUIRect.Bounds(Knob + 6, Y, Math.Max(0, Width - Knob - 8), Track));
+    end;
+    Brush.SetSolid(Thumb);
+    if Checked then
+      Area := TTopazUIRect.Bounds(Width - 4 - Knob, Y + (Track - Knob) / 2, Knob, Knob)
+    else
+      Area := TTopazUIRect.Bounds(4, Y + (Track - Knob) / 2, Knob, Knob);
+    if SquareShape then
+      ACanvas.FillRoundRect(Area, 2, Brush)
+    else
+      ACanvas.FillEllipse(Area, Brush);
+  end;
+end;
+
 procedure PaintDefault(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas);
 var
   W, H, BW, X, Y, Track: Double;
@@ -3689,11 +4058,20 @@ begin
           ACanvas.DrawText(Text, TTopazUIRect.Create(14, 2, W - 14,
             2 + GroupCaptionHeight(AElement)));
       ckSeparator:
-        ACanvas.FillRect(Rect, Shape.Fill);
+        if Options.Active then
+          PaintSeparatorLine(AElement, ACanvas, W, H)
+        else
+          ACanvas.FillRect(Rect, Shape.Fill);
       ckImage:
         if Assigned(Image) then
-          ACanvas.DrawImage(Image, Inner);
-      ckSwitch: begin
+          if Options.Active then
+            PaintFittedImage(AElement, ACanvas, Inner)
+          else
+            ACanvas.DrawImage(Image, Inner);
+      ckSwitch:
+        if Options.Active then
+          PaintStyledSwitch(AElement, ACanvas, W, H)
+        else begin
         Track := Math.Min(H, 20);
         Y := (H - Track) / 2;
         if Checked then begin
@@ -3742,6 +4120,8 @@ begin
           Block := MakeTextBlock(Items[I], IfThen(I = SelectedIndex, TOPAZ_COLOR_ACCENT, TOPAZ_COLOR_TEXT),
             tpCenter, tpCenter);
           Track := TopazUIMeasureText(Block, 0).X + 24;
+          if Options.Active and (Length(Text.Parts) > 0) then
+            Block.Parts[0].Font := Text.Parts[0].Font;
           ACanvas.DrawText(Block, TTopazUIRect.Bounds(Cur, 0, Track, TABVIEW_HEADER_HEIGHT - 2));
 
           if I = SelectedIndex then
@@ -3752,6 +4132,9 @@ begin
         end;
       end;
     end;
+
+    if Options.Active and (Control <> ckSeparator) and (Kind <> ekNative) then
+      PaintElementEdges(AElement, ACanvas, W, H);
   end;
 end;
 
@@ -3766,6 +4149,7 @@ var
   Brush: TTopazUIElementShapeBrush;
   ChildDirty, ChildBounds: TTopazUIRect;
   PaintSelf: Boolean;
+  Under: Boolean;
 begin
   if not Properties.Visible or (Properties.Style.Display = udNone) then
     exit;
@@ -3796,6 +4180,13 @@ begin
     Base.Handlers.Fire('beforepaint', @Ev);
   end;
 
+  if PaintSelf and (Properties.Style.ShadowColor <> 0) then
+    PaintElementShadow(@Self, Canvas);
+
+  Under := PaintSelf and Properties.CustomPaint and (Properties.Kind <> ekNative) and Base.Handlers.Has('paint');
+  if Under then
+    PaintDefault(@Self, Canvas);
+
   Handled := not PaintSelf;
   if PaintSelf and Base.Handlers.Has('paint') then begin
     Ev := TTopazUIEvent.Create(uiePaint, @Self);
@@ -3809,7 +4200,7 @@ begin
     end;
   end;
 
-  if not Handled and (Properties.Kind <> ekNative) then
+  if not Handled and not Under and (Properties.Kind <> ekNative) then
     PaintDefault(@Self, Canvas);
   {$IFDEF Windows}
   if not Handled and (Properties.Kind = ekNative) and Properties.Container and
@@ -4603,7 +4994,8 @@ begin
 
   with AElement^.Properties do
     case Control of
-      ckSwitch: begin
+      ckSwitch:
+        if not (Options.Active and Options.ReadOnly) then begin
         Checked := not Checked;
         Ev := TTopazUIEvent.Create(uieChange, AElement);
         AElement^.Dispatch(@Ev);

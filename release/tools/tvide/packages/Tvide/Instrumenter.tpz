@@ -1,0 +1,280 @@
+module Instrumenter;
+
+{** Puts a TvBreak call, on the same line, in front of every statement that can take one, so that
+    line numbers stay as they are. The places are guessed from the text and then verified with the
+    syntax checker: a call that breaks the program, or a name that is not visible, is taken out. *}
+
+use Core.Language;
+use Core.Text(Lower, Copy, Find, Length, Trim, FromCharCode);
+use Tvide.Env(NL, CR);
+use Tvide.Util(SplitText, ReplaceText, EndsWithText);
+
+var Quote := FromCharCode(39);
+
+type of
+  {** An open block of the program and the names declared in it. *}
+  Scope = component
+    public var Kind: String;
+    public var Names: array of String;
+  end;
+
+  {** A line that gets a call, with the variables that are visible there. *}
+  Hook = component
+    public var Line: Integer;
+    public var Names: array of String;
+    public var Active: Boolean;
+  end;
+
+  Instrumented = component
+    public var Source: String;
+    public var Lines: array of Integer;
+  end;
+end;
+
+var InComment := False;
+
+{** ALine without comments and with every string literal emptied. *}
+function CodeOf(ALine: String): String;
+  Result := '';
+  var I := 0;
+  var InString := False;
+  while I < Length(ALine) do begin
+    var C := Copy(ALine, I, 1);
+    if InComment then begin
+      if C = '}' then InComment := False;
+    end else if InString then begin
+      if C = Quote then InString := False;
+    end else if C = '{' then
+      InComment := True
+    else if C = Quote then begin
+      InString := True;
+      Result := Result + 's';
+    end else if (C = '/') and (Copy(ALine, I + 1, 1) = '/') then begin
+      break;
+    end else
+      Result := Result + C;
+    I += 1;
+  end;
+  Result := Trim(Result);
+end;
+
+function IsNameChar(AChar: String): Boolean;
+  Result := Find('abcdefghijklmnopqrstuvwxyz0123456789_&', Lower(AChar), 0) >= 0;
+end;
+
+{** The words and punctuation of a line of code. *}
+function Words(ACode: String): array of String;
+  Result := [];
+  var Word := '';
+  for var I := 0..Length(ACode) - 1 do begin
+    var C := Copy(ACode, I, 1);
+    if IsNameChar(C) then
+      Word := Word + C
+    else begin
+      if Word <> '' then Result.Add(Word);
+      Word := '';
+      if C <> ' ' then Result.Add(C);
+    end;
+  end;
+  if Word <> '' then Result.Add(Word);
+end;
+
+function IsName(AWord: String): Boolean;
+  Result := (AWord <> '') and IsNameChar(Copy(AWord, 0, 1)) and (Find('0123456789', Copy(AWord, 0, 1), 0) < 0);
+end;
+
+function NewScope(AKind: String): auto;
+  Result := Scope();
+  Result.Kind := AKind;
+  Result.Names := [];
+end;
+
+{** Parameter names of a function header: those in the first bracket that are not types. *}
+function Parameters(AWords: array of String, AFrom: Integer): array of String;
+  Result := [];
+  var Depth := 0;
+  var InType := False;
+  var I := AFrom;
+  while I < AWords.Size() do begin
+    var W := AWords[I];
+    if W = '(' then Depth += 1
+    else if W = ')' then begin
+      Depth -= 1;
+      if Depth = 0 then break;
+    end else if W = ':' then InType := True
+    else if (W = ',') or (W = ';') then InType := False
+    else if (Depth > 0) and not InType and IsName(W) and (Lower(W) <> 'ref') and (Lower(W) <> 'const') then
+      Result.Add(W);
+    I += 1;
+  end;
+end;
+
+{** Follows the blocks and declarations of one line. *}
+function Follow(AStack: array of auto, AWords: array of String);
+  var I := 0;
+  // The variable of a "for" belongs to the block that follows it.
+  var Looping: array of String := [];
+  while I < AWords.Size() do begin
+    var W := Lower(AWords[I]);
+    var Next := '';
+    if I + 1 < AWords.Size() then Next := Lower(AWords[I + 1]);
+    if (W = 'function') or (W = 'method') or (W = 'constructor') or (W = 'destructor') then begin
+      var Body := NewScope('func');
+      for var Name in Parameters(AWords, I + 1) do Body.Names.Add(Name);
+      AStack.Add(Body);
+    end else if (W = 'type') and (Next = 'of') then
+      AStack.Add(NewScope('decl'))
+    else if (W = 'component') or (W = 'record') or (W = 'union') then
+      AStack.Add(NewScope('decl'))
+    else if (W = 'begin') or (W = 'try') then begin
+      var Block := NewScope('block');
+      for var Name in Looping do Block.Names.Add(Name);
+      Looping := [];
+      AStack.Add(Block);
+    end
+    else if W = 'case' then
+      AStack.Add(NewScope('case'))
+    else if W = 'end' then begin
+      if AStack.Size() > 1 then AStack.Remove(AStack.Size() - 1);
+    end else if (W = 'var') and (I > 0) and (Lower(AWords[I - 1]) = 'for') and (I + 1 < AWords.Size()) then
+      Looping.Add(AWords[I + 1])
+    else if (W = 'var') or (W = 'const') then begin
+      // "var A, B: T" declares every name before the colon.
+      var J := I + 1;
+      while J < AWords.Size() do begin
+        if not IsName(AWords[J]) then break;
+        AStack[AStack.Size() - 1].Names.Add(AWords[J]);
+        if (J + 1 < AWords.Size()) and (AWords[J + 1] = ',') then J += 2 else break;
+      end;
+    end;
+    I += 1;
+  end;
+end;
+
+{** True when a statement can be put in front of a line that follows APrevious. *}
+function EndsStatement(APrevious: String): Boolean;
+  var Low := Lower(APrevious);
+  Result := (Low = '') or EndsWithText(Low, ';') or EndsWithText(Low, 'begin') or (Low = 'try') or (Low = 'repeat') or
+    (Low = 'finally');
+end;
+
+function StartsStatement(AWords: array of String): Boolean;
+  if AWords.Size() = 0 then exit False;
+  var First := Lower(AWords[0]);
+  Result := IsName(First);
+  for var Other in ['end', 'else', 'until', 'except', 'finally', 'private', 'public', 'protected', 'type', 'of',
+    'constructor', 'destructor', 'method', 'property', 'function', 'use', 'module', 'package', 'begin'] do
+    if First = Other then Result := False;
+end;
+
+function FindHooks(ALines: array of String): array of auto;
+  Result := [];
+  InComment := False;
+  var Stack: array of auto := [NewScope('program')];
+  var Previous := '';
+  var Depth := 0;
+  for var Index := 0..ALines.Size() - 1 do begin
+    var Code := CodeOf(ALines[Index]);
+    if Code = '' then continue;
+    var Parts := Words(Code);
+    var Kind := Stack[Stack.Size() - 1].Kind;
+    if (Depth = 0) and (Kind <> 'decl') and (Kind <> 'case') and EndsStatement(Previous) and StartsStatement(Parts) then begin
+      var Point := Hook();
+      Point.Line := Index;
+      Point.Active := True;
+      Point.Names := [];
+      for var Level in Stack do
+        if Level.Kind <> 'decl' then
+          for var Name in Level.Names do Point.Names.Add(Name);
+      Result.Add(Point);
+    end;
+    for var W in Parts do
+      if (W = '(') or (W = '[') then Depth += 1
+      else if (W = ')') or (W = ']') then Depth -= 1;
+    Follow(Stack, Parts);
+    Previous := Code;
+  end;
+end;
+
+function Assemble(ALines: array of String, AHooks: array of auto, AHeader: String): String;
+  var Calls: array of String := [];
+  for var I := 0..ALines.Size() - 1 do Calls.Add('');
+  for var Point in AHooks do begin
+    if not Point.Active then continue;
+    var Values := '';
+    for var Name in Point.Names do begin
+      if Values <> '' then Values := Values + ', ';
+      Values := Values + Quote + Name + Quote + ', ' + Name;
+    end;
+    Calls[Point.Line] := 'TvBreak(' + String(Point.Line) + ', [' + Values + ']); ';
+  end;
+  var Parts: array of String := [];
+  for var I := 0..ALines.Size() - 1 do Parts.Add(Calls[I] + ALines[I]);
+  Parts[0] := AHeader + Parts[0];
+  Result := '';
+  for var I := 0..Parts.Size() - 1 do begin
+    if I > 0 then Result := Result + NL;
+    Result := Result + Parts[I];
+  end;
+end;
+
+function Errors(ASource: String, APath: String): array of String;
+  Result := [];
+  for var Found in Core.Language.Diagnostics(ASource, APath) do
+    if (Find(Found, '|error|', 0) >= 0) and (Find(Found, Quote + 'TvBreak', 0) < 0) and (Find(Found, '"TvBreak"', 0) < 0) then
+      Result.Add(Found);
+end;
+
+{** Takes out what made AError. False when nothing near it can be taken out. *}
+function Repair(AHooks: array of auto, AError: String): Boolean;
+  var Fields := SplitText(AError, '|');
+  var Line := Integer(Fields[0]);
+  var Unknown := '';
+  var Cut := Find(AError, 'Unknown identifier "', 0);
+  if Cut >= 0 then begin
+    var Rest := Copy(AError, Cut + 20, Length(AError));
+    Unknown := Lower(Copy(Rest, 0, Find(Rest, '"', 0)));
+  end;
+  Result := False;
+  if Unknown <> '' then
+    for var Point in AHooks do begin
+      if not Point.Active or (Point.Line <> Line) then continue;
+      var Kept: array of String := [];
+      for var Name in Point.Names do
+        if Lower(Name) <> Unknown then Kept.Add(Name) else Result := True;
+      Point.Names := Kept;
+    end;
+  if Result then exit;
+  // A broken statement is reported on its line or shortly after it.
+  var Nearest: auto := nil;
+  var Best := -1;
+  for var Point in AHooks do
+    if Point.Active and (Point.Line <= Line) and (Point.Line > Best) then begin
+      Best := Point.Line;
+      Nearest := Point;
+    end;
+  if Best >= 0 then begin
+    Nearest.Active := False;
+    Result := True;
+  end;
+end;
+
+{** The program with calls of TvBreak; AHeader must import it. Lines lists where it can stop. *}
+function Instrument(ASource: String, APath: String, AHeader: String): auto;
+  var Lines := SplitText(ReplaceText(ASource, CR, ''), NL);
+  var Hooks := FindHooks(Lines);
+  var Out := Instrumented();
+  var Before := Errors(ASource, APath).Size();
+  var Tries := 0;
+  while Tries < 80 do begin
+    Out.Source := Assemble(Lines, Hooks, AHeader);
+    var Found := Errors(Assemble(Lines, Hooks, ''), APath);
+    if Found.Size() <= Before then break;
+    if not Repair(Hooks, Found[0]) then break;
+    Tries += 1;
+  end;
+  Out.Lines := [];
+  for var Point in Hooks do
+    if Point.Active then Out.Lines.Add(Point.Line);
+  Result := Out;
+end;

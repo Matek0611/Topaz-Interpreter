@@ -1,0 +1,543 @@
+module Widgets;
+
+{** The custom-drawn controls: document tabs and pill switches. *}
+
+use Core.GUI(Panel, Canvas, CustomControl, Font);
+use Crystal.Themes(SharedTheme, Fade);
+use Crystal.Ribbon(RibbonChevronRight);
+use Tvide.Env(Accent);
+use Tvide.Documents(Docs, Active, HasDoc, Current);
+
+// Set by the owner of the widgets.
+var TabSelected: auto := nil;
+var TabCloseRequested: auto := nil;
+var TabMenuRequested: auto := nil;
+
+
+function DrawGlyph(ACanvas: Canvas, AName: String, (X, Y): Double, AInk: Color);
+  var W := 1.2;
+  if AName = 'output' then begin
+    ACanvas.StrokeRect(X + 0.6, Y + 1.6, 12.8, 10.8, AInk, W, 2.5);
+    ACanvas.DrawLine(X + 3.5, Y + 5, X + 6, Y + 7, AInk, W);
+    ACanvas.DrawLine(X + 6, Y + 7, X + 3.5, Y + 9, AInk, W);
+    ACanvas.DrawLine(X + 7.5, Y + 9.5, X + 10.5, Y + 9.5, AInk, W);
+  end else if AName = 'messages' then begin
+    ACanvas.StrokeRect(X + 0.6, Y + 1.6, 12.8, 9, AInk, W, 2.5);
+    ACanvas.DrawLine(X + 4, Y + 10.6, X + 4, Y + 13.2, AInk, W);
+    ACanvas.DrawLine(X + 4, Y + 13.2, X + 7, Y + 10.6, AInk, W);
+    ACanvas.DrawLine(X + 7, Y + 4, X + 7, Y + 7, AInk, W);
+    ACanvas.FillEllipse(X + 6.3, Y + 8.1, 1.4, 1.4, AInk);
+  end else if AName = 'variables' then begin
+    ACanvas.StrokeRect(X + 0.6, Y + 1.6, 3.4, 3.4, AInk, W, 0.8);
+    ACanvas.DrawLine(X + 6.5, Y + 3.3, X + 13.4, Y + 3.3, AInk, W);
+    ACanvas.DrawLine(X + 2.3, Y + 5, X + 2.3, Y + 11.6, AInk, W);
+    ACanvas.DrawLine(X + 2.3, Y + 8, X + 5, Y + 8, AInk, W);
+    ACanvas.DrawLine(X + 2.3, Y + 11.6, X + 5, Y + 11.6, AInk, W);
+    ACanvas.DrawLine(X + 6.5, Y + 8, X + 13.4, Y + 8, AInk, W);
+    ACanvas.DrawLine(X + 6.5, Y + 11.6, X + 13.4, Y + 11.6, AInk, W);
+  end else if AName = 'properties' then begin
+    ACanvas.DrawLine(X + 0.8, Y + 3.2, X + 13.2, Y + 3.2, AInk, W);
+    ACanvas.DrawLine(X + 0.8, Y + 7, X + 13.2, Y + 7, AInk, W);
+    ACanvas.DrawLine(X + 0.8, Y + 10.8, X + 13.2, Y + 10.8, AInk, W);
+    ACanvas.FillEllipse(X + 8.4, Y + 1.4, 3.6, 3.6, AInk);
+    ACanvas.FillEllipse(X + 2.6, Y + 5.2, 3.6, 3.6, AInk);
+    ACanvas.FillEllipse(X + 7.2, Y + 9, 3.6, 3.6, AInk);
+  end else if AName = 'project' then begin
+    ACanvas.DrawLine(X + 1, Y + 3, X + 5, Y + 3, AInk, W);
+    ACanvas.DrawLine(X + 5, Y + 3, X + 6.5, Y + 4.8, AInk, W);
+    ACanvas.StrokeRect(X + 0.8, Y + 4.8, 12.4, 7.4, AInk, W, 1.5);
+  end else if AName = 'structure' then begin
+    ACanvas.StrokeRect(X + 0.6, Y + 1.6, 4, 3.4, AInk, W, 1);
+    ACanvas.StrokeRect(X + 6.6, Y + 5.3, 6.4, 3, AInk, W, 1);
+    ACanvas.StrokeRect(X + 6.6, Y + 10, 6.4, 3, AInk, W, 1);
+    ACanvas.DrawLine(X + 2.6, Y + 5, X + 2.6, Y + 11.5, AInk, W);
+    ACanvas.DrawLine(X + 2.6, Y + 6.8, X + 6.6, Y + 6.8, AInk, W);
+    ACanvas.DrawLine(X + 2.6, Y + 11.5, X + 6.6, Y + 11.5, AInk, W);
+  end else if AName = 'design' then begin
+    ACanvas.StrokeRect(X + 0.6, Y + 1.6, 12.8, 10.8, AInk, W, 2);
+    ACanvas.DrawLine(X + 0.6, Y + 5.2, X + 13.4, Y + 5.2, AInk, W);
+    ACanvas.DrawLine(X + 5.4, Y + 5.2, X + 5.4, Y + 12.4, AInk, W);
+  end else if AName = 'code' then begin
+    ACanvas.DrawLine(X + 4.6, Y + 3, X + 1.2, Y + 7, AInk, W);
+    ACanvas.DrawLine(X + 1.2, Y + 7, X + 4.6, Y + 11, AInk, W);
+    ACanvas.DrawLine(X + 9.4, Y + 3, X + 12.8, Y + 7, AInk, W);
+    ACanvas.DrawLine(X + 12.8, Y + 7, X + 9.4, Y + 11, AInk, W);
+    ACanvas.DrawLine(X + 8.2, Y + 2.4, X + 5.8, Y + 11.6, AInk, W);
+  end;
+end;
+
+type of
+  TabStrip = component(CustomControl)
+    public var Root: Panel;
+    private var FHover: Integer;
+    private var FHoverClose: Boolean;
+    private var FWidths: array of Double;
+    private var FFont: Font;
+    private var FScroll, FMaxScroll, FViewWidth: Double;
+    private var FShownActive, FShownCount: Integer;
+
+    constructor();
+      Self.FHover := -1;
+      Self.FShownActive := -1;
+      Self.FFont.Size := 13;
+      Self.Root.Update(#['Width': '100%', 'Height': 38, 'FlexShrink': 0, 'CustomPaint': True, 'Background': $00000000]);
+      Self.Initialize();
+    end;
+
+    private method Measure(ACanvas: Canvas);
+      var Widths: array of Double := [];
+      var Total := 0.0;
+      for var Doc in Docs do begin
+        var Width := ACanvas.MeasureTextSize(Doc.Title(), Self.FFont)[0] + 52;
+        if Width < 110 then Width := 110;
+        if Width > 240 then Width := 240;
+        Widths.Add(Width);
+        Total += Width + 6;
+      end;
+      Self.FWidths := Widths;
+      Self.FViewWidth := ACanvas.Width;
+      Self.FMaxScroll := 0.0;
+      if Total > ACanvas.Width - 8 then Self.FMaxScroll := Total - (ACanvas.Width - 2 * Self.ArrowRoom(True));
+      // A tab that has just become the active one is brought into view.
+      if (Active <> Self.FShownActive) or (Docs.Size() <> Self.FShownCount) then begin
+        Self.FShownActive := Active;
+        Self.FShownCount := Docs.Size();
+        Self.Reveal(Active);
+      end;
+      Self.Scroll(0);
+    end;
+
+    private method ArrowRoom(AScrolls: Boolean): Double;
+      Result := 4.0;
+      if AScrolls then Result := 26.0;
+    end;
+
+    {** Where the tab starts on screen. *}
+    private method TabLeft(AIndex: Integer): Double;
+      Result := Self.ArrowRoom(Self.FMaxScroll > 0) - Self.FScroll;
+      var I := 0;
+      while I < AIndex do begin
+        Result += Self.FWidths[I] + 6;
+        I += 1;
+      end;
+    end;
+
+    private method Reveal(AIndex: Integer);
+      if (AIndex < 0) or (AIndex >= Self.FWidths.Size()) then exit;
+      if Self.FMaxScroll <= 0 then exit;
+      var Left := Self.TabLeft(AIndex);
+      var Room := Self.ArrowRoom(True);
+      if Left < Room then Self.FScroll -= Room - Left
+      else if Left + Self.FWidths[AIndex] > Self.FViewWidth - Room then
+        Self.FScroll += Left + Self.FWidths[AIndex] - (Self.FViewWidth - Room);
+    end;
+
+    private method Scroll(ADelta: Double);
+      Self.FScroll += ADelta;
+      if Self.FScroll > Self.FMaxScroll then Self.FScroll := Self.FMaxScroll;
+      if Self.FScroll < 0 then Self.FScroll := 0.0;
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Result := Self.FMaxScroll > 0;
+      if not Result then exit;
+      if DeltaX <> 0 then Self.Scroll(-DeltaX) else Self.Scroll(-DeltaY);
+      Self.Invalidate();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      Self.Measure(ACanvas);
+      var Scrolls := Self.FMaxScroll > 0;
+      var Room := Self.ArrowRoom(Scrolls);
+      if Scrolls then begin
+        var Left := Look.SecondaryText;
+        if Self.FScroll <= 0 then Left := Fade(Look.SecondaryText, 0.3);
+        var Right := Look.SecondaryText;
+        if Self.FScroll >= Self.FMaxScroll then Right := Fade(Look.SecondaryText, 0.3);
+        RibbonChevronRight(ACanvas, ACanvas.Width - 13, 18, Right);
+        ACanvas.DrawLine(15, 14, 11, 18, Left, 1.25);
+        ACanvas.DrawLine(11, 18, 15, 22, Left, 1.25);
+        ACanvas.Save();
+        ACanvas.ClipRect(Room, 0, ACanvas.Width - 2 * Room, ACanvas.Height);
+      end;
+      var X := Self.TabLeft(0);
+      var I := 0;
+      while I < Docs.Size() do begin
+        var Doc := Docs[I];
+        var Width := Self.FWidths[I];
+        if I = Active then begin
+          ACanvas.FillRect(X, 4, Width, 28, Fade(Accent, 0.14), 7);
+          ACanvas.StrokeRect(X + 0.5, 4.5, Width - 1, 27, Fade(Accent, 0.55), 1, 7);
+        end else if I = Self.FHover then
+          ACanvas.FillRect(X, 4, Width, 28, Fade(Look.Text, 0.07), 7);
+        var Ink := Look.SecondaryText;
+        if I = Active then Ink := Look.Text;
+        var Mark := $E8A33DFF;
+        if not Doc.IsWindow() then Mark := Accent;
+        ACanvas.FillRect(X + 11, 14, 8, 8, Mark, 2);
+        ACanvas.DrawText(Doc.Title(), X + 25, 4, Width - 48, 28, Ink, 13, 'start', 'center', Self.FFont);
+        var CloseX := X + Width - 22;
+        if (I = Self.FHover) and Self.FHoverClose then ACanvas.FillRect(CloseX - 2, 9, 18, 18, Fade(Look.Text, 0.14), 5);
+        if Doc.Modified and not ((I = Self.FHover) and Self.FHoverClose) then
+          ACanvas.FillEllipse(CloseX + 3, 14, 8, 8, Look.SecondaryText)
+        else if (I = Active) or (I = Self.FHover) then begin
+          ACanvas.DrawLine(CloseX + 3, 14, CloseX + 11, 22, Look.SecondaryText, 1.4);
+          ACanvas.DrawLine(CloseX + 11, 14, CloseX + 3, 22, Look.SecondaryText, 1.4);
+          for var PX in [CloseX + 3, CloseX + 11] do begin
+            ACanvas.FillEllipse(PX - 0.7, 13.3, 1.4, 1.4, Look.SecondaryText);
+            ACanvas.FillEllipse(PX - 0.7, 21.3, 1.4, 1.4, Look.SecondaryText);
+          end;
+        end;
+        X += Width + 6;
+        I += 1;
+      end;
+      if Scrolls then ACanvas.Restore();
+    end;
+
+    private method HitTab(AX: Integer): Integer;
+      Result := -1;
+      var Room := Self.ArrowRoom(Self.FMaxScroll > 0);
+      if (Self.FMaxScroll > 0) and ((AX < Room) or (AX >= Self.FViewWidth - Room)) then exit;
+      var X := Self.TabLeft(0);
+      var I := 0;
+      while I < Self.FWidths.Size() do begin
+        if (AX >= X) and (AX < X + Self.FWidths[I]) and (I < Docs.Size()) then Result := I;
+        X += Self.FWidths[I] + 6;
+        I += 1;
+      end;
+    end;
+
+    private method OnCross((AIndex, AX): Integer): Boolean;
+      Result := AX >= Self.TabLeft(AIndex) + Self.FWidths[AIndex] - 24;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Hover := Self.HitTab(X);
+      var Cross := False;
+      if Hover >= 0 then Cross := Self.OnCross(Hover, X);
+      if (Hover <> Self.FHover) or (Cross <> Self.FHoverClose) then begin
+        Self.FHover := Hover;
+        Self.FHoverClose := Cross;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      if (Self.FMaxScroll > 0) and ((X < 26) or (X >= Self.FViewWidth - 26)) then begin
+        if X < 26 then Self.Scroll(-140) else Self.Scroll(140);
+        Self.Invalidate();
+        exit;
+      end;
+      var Hit := Self.HitTab(X);
+      if Hit < 0 then exit;
+      if Buttons = 2 then begin
+        TabSelected(Hit);
+        if TabMenuRequested then TabMenuRequested(Self.Root, X, Y);
+        exit;
+      end;
+      if Self.OnCross(Hit, X) then TabCloseRequested(Hit) else TabSelected(Hit);
+    end;
+  end;
+end;
+
+type of
+  {** Starts the language service of new editors a few frames after they are in the window; asked for earlier, it
+      never gets its frame and stays idle. *}
+  Waker = component(CustomControl)
+    public var Root: Panel;
+    private var FEditors: array of auto;
+    private var FFrames: Integer;
+
+    constructor();
+      Self.FEditors := [];
+      Self.Root.Update(#['Width': '100%', 'Height': 0, 'FlexShrink': 0]);
+      Self.Initialize();
+    end;
+
+    public method Add(AEditor: auto);
+      Self.FEditors.Add(AEditor);
+      Self.FFrames := 0;
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    public method AnimationFrame();
+      Self.FFrames += 1;
+      if Self.FFrames < 3 then begin
+        Self.Root.RequestAnimationFrame();
+        exit;
+      end;
+      for var Editor in Self.FEditors do
+        if Editor.LanguageService then begin
+          Editor.LanguageService := False;
+          Editor.LanguageService := True;
+        end;
+      Self.FEditors.Clear();
+    end;
+  end;
+end;
+
+type of
+  {** The gap between two panels, dragged to resize them. OnDrag receives the distance moved. *}
+  Splitter = component(CustomControl)
+    public var Root: Panel;
+    public var OnDrag: auto;
+    private var FUpright, FDragging, FHover: Boolean;
+    private var FGrab: Integer;
+
+    constructor();
+      Self.OnDrag := nil;
+      Self.Initialize();
+    end;
+
+    {** AUpright is a handle between columns; otherwise between rows. *}
+    public method Setup(AUpright: Boolean);
+      Self.FUpright := AUpright;
+      if AUpright then
+        Self.Root.Update(#['Width': 6, 'Height': '100%', 'FlexShrink': 0, 'CustomPaint': True, 'Cursor': 'sizewe', 'Background': $00000000])
+      else
+        Self.Root.Update(#['Width': '100%', 'Height': 6, 'FlexShrink': 0, 'CustomPaint': True, 'Cursor': 'sizens', 'Background': $00000000]);
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      if not Self.FHover and not Self.FDragging then exit;
+      if Self.FUpright then ACanvas.FillRect(2, 8, 2, ACanvas.Height - 16, Fade(Accent, 0.7), 1)
+      else ACanvas.FillRect(8, 2, ACanvas.Width - 16, 2, Fade(Accent, 0.7), 1);
+    end;
+
+    private method Along((X, Y): Integer): Integer;
+      if Self.FUpright then Result := X else Result := Y;
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      Self.FDragging := True;
+      Self.FGrab := Self.Along(X, Y);
+      Self.Invalidate();
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      if not Self.FHover then begin
+        Self.FHover := True;
+        Self.Invalidate();
+      end;
+      if not Self.FDragging then exit;
+      if Buttons = 0 then begin
+        Self.FDragging := False;
+        exit;
+      end;
+      var Delta := Self.Along(X, Y) - Self.FGrab;
+      if Delta <> 0 then Self.OnDrag(Delta);
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FDragging := False;
+      Self.Invalidate();
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.Invalidate();
+    end;
+  end;
+end;
+
+type of
+  {** A row of pills, one of which is chosen. *}
+  PillSwitch = component(CustomControl)
+    public var Root: Panel;
+    public var Captions: array of String;
+    {** A small picture by name before each caption, drawn in the colour of the caption. *}
+    public var Glyphs: array of String;
+    public var Chosen: Integer;
+    // Where the pills start inside the control.
+    public var Top: Integer;
+    public var OnChoose: auto;
+    {** Makes the control as wide as its captions. *}
+    public var AutoWidth: Boolean;
+    private var FFitted: Integer;
+    private var FLefts, FWidths: array of Double;
+    private var FHover: Integer;
+    private var FFont: Font;
+
+    constructor();
+      Self.FHover := -1;
+      Self.Top := 3;
+      Self.FFont.Size := 12;
+      Self.Captions := [];
+      Self.Glyphs := [];
+      Self.OnChoose := nil;
+      Self.Root.Update(#['Width': '100%', 'Height': 30, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      Self.FLefts := [];
+      Self.FWidths := [];
+      var Cursor := 4.0;
+      for var K := 0..Self.Captions.Size() - 1 do begin
+        var Size := ACanvas.MeasureTextSize(Self.Captions[K], Self.FFont)[0] + 24;
+        if (K < Self.Glyphs.Size()) and (Self.Glyphs[K] <> '') then Size += 20;
+        Self.FLefts.Add(Cursor);
+        Self.FWidths.Add(Size);
+        Cursor += Size + 4;
+      end;
+      if Self.AutoWidth and (Integer(Cursor + 4) <> Self.FFitted) then begin
+        Self.FFitted := Integer(Cursor + 4);
+        Self.Root.Update(#['Width': Self.FFitted]);
+      end;
+      for var I := 0..Self.Captions.Size() - 1 do begin
+        var X := Self.FLefts[I];
+        var Box := Self.FWidths[I];
+        var Ink := Look.SecondaryText;
+        if I = Self.Chosen then begin
+          Ink := Look.Text;
+          ACanvas.FillRect(X, Self.Top, Box, 24, Fade(Accent, 0.16), 7);
+        end else if I = Self.FHover then
+          ACanvas.FillRect(X, Self.Top, Box, 24, Fade(Look.Text, 0.07), 7);
+        if (I < Self.Glyphs.Size()) and (Self.Glyphs[I] <> '') then begin
+          DrawGlyph(ACanvas, Self.Glyphs[I], X + 11, Self.Top + 5, Ink);
+          ACanvas.DrawText(Self.Captions[I], X + 31, Self.Top, Box - 31, 24, Ink, 12, 'start', 'center', Self.FFont);
+        end else
+          ACanvas.DrawText(Self.Captions[I], X, Self.Top, Box, 24, Ink, 12, 'center', 'center', Self.FFont);
+      end;
+    end;
+
+    private method Hit(AX: Integer): Integer;
+      Result := -1;
+      for var I := 0..Self.FLefts.Size() - 1 do
+        if (AX >= Self.FLefts[I]) and (AX < Self.FLefts[I] + Self.FWidths[I]) then Result := I;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Hover := Self.Hit(X);
+      if Hover <> Self.FHover then begin
+        Self.FHover := Hover;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      var Picked := Self.Hit(X);
+      if Picked >= 0 then Self.OnChoose(Picked);
+    end;
+  end;
+end;
+
+type of
+  {** The strip above the bottom panel: its picture and title, filter chips with counts, and buttons. *}
+  PanelHeader = component(CustomControl)
+    public var Root: Panel;
+    public var Glyph, Title, Summary: String;
+    public var Chips: array of String;
+    public var ChipInks: array of Color;
+    public var ChipOn: array of Boolean;
+    public var Actions: array of String;
+    public var OnChip: auto;
+    public var OnAction: auto;
+    private var FChipLefts, FChipWidths, FActionLefts, FActionWidths: array of Double;
+    private var FHover: Integer;
+    private var FFont: Font;
+    private var FBold: Font;
+
+    constructor();
+      Self.FHover := -1;
+      Self.FFont.Size := 12;
+      Self.FBold.Size := 12;
+      Self.FBold.Weight := 600;
+      Self.OnChip := nil;
+      Self.OnAction := nil;
+      Self.Root.Update(#['Width': '100%', 'Height': 28, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      var Wide := Double(Self.Root.Retrieve('width'));
+      var Left := 8.0;
+      if Self.Glyph <> '' then begin
+        DrawGlyph(ACanvas, Self.Glyph, Left, 6, Look.Text);
+        Left += 22;
+      end;
+      var Span := ACanvas.MeasureTextSize(Self.Title, Self.FBold)[0];
+      ACanvas.DrawText(Self.Title, Left, 0, Span + 4, 28, Look.Text, 12, 'start', 'center', Self.FBold);
+      Left += Span + 14;
+      Self.FChipLefts := [];
+      Self.FChipWidths := [];
+      for var I := 0..Self.Chips.Size() - 1 do begin
+        var Size := ACanvas.MeasureTextSize(Self.Chips[I], Self.FFont)[0] + 26;
+        var Ink := Self.ChipInks[I];
+        if Self.ChipOn[I] then ACanvas.FillRect(Left, 4, Size, 20, Fade(Ink, 0.16), 10)
+        else if I = Self.FHover then ACanvas.FillRect(Left, 4, Size, 20, Fade(Look.Text, 0.07), 10);
+        var Shade := Ink;
+        if not Self.ChipOn[I] then Shade := Fade(Look.SecondaryText, 0.7);
+        ACanvas.FillEllipse(Left + 8, 11, 6, 6, Shade);
+        var Cap := Look.SecondaryText;
+        if Self.ChipOn[I] then Cap := Look.Text;
+        ACanvas.DrawText(Self.Chips[I], Left + 20, 4, Size - 20, 20, Cap, 12, 'start', 'center', Self.FFont);
+        Self.FChipLefts.Add(Left);
+        Self.FChipWidths.Add(Size);
+        Left += Size + 4;
+      end;
+      if Self.Summary <> '' then
+        ACanvas.DrawText(Self.Summary, Left + 6, 0, 400, 28, Look.SecondaryText, 12, 'start', 'center', Self.FFont);
+      Self.FActionLefts := [];
+      Self.FActionWidths := [];
+      var Right := Wide - 8;
+      var K := Self.Actions.Size() - 1;
+      while K >= 0 do begin
+        var Size := ACanvas.MeasureTextSize(Self.Actions[K], Self.FFont)[0] + 18;
+        Right -= Size;
+        if 100 + K = Self.FHover then ACanvas.FillRect(Right, 4, Size, 20, Fade(Look.Text, 0.09), 6);
+        ACanvas.DrawText(Self.Actions[K], Right, 4, Size, 20, Look.Text, 12, 'center', 'center', Self.FFont);
+        Self.FActionLefts.Insert(0, Right);
+        Self.FActionWidths.Insert(0, Size);
+        Right -= 4;
+        K -= 1;
+      end;
+    end;
+
+    private method Hit(AX: Integer): Integer;
+      Result := -1;
+      for var I := 0..Self.FChipLefts.Size() - 1 do
+        if (AX >= Self.FChipLefts[I]) and (AX < Self.FChipLefts[I] + Self.FChipWidths[I]) then Result := I;
+      for var K := 0..Self.FActionLefts.Size() - 1 do
+        if (AX >= Self.FActionLefts[K]) and (AX < Self.FActionLefts[K] + Self.FActionWidths[K]) then Result := 100 + K;
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      var Hover := Self.Hit(X);
+      if Hover <> Self.FHover then begin
+        Self.FHover := Hover;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method MouseLeave();
+      Self.FHover := -1;
+      Self.Invalidate();
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      var Picked := Self.Hit(X);
+      if Picked < 0 then exit;
+      if Picked >= 100 then begin
+        var Act := Self.OnAction;
+        if Act then Act(Picked - 100);
+      end else begin
+        var Pick := Self.OnChip;
+        if Pick then Pick(Picked);
+      end;
+    end;
+  end;
+end;

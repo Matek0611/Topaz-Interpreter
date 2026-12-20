@@ -12644,6 +12644,14 @@ begin
         end;
     end;
   end;
+
+  if FInputParseState = tipsEscape then begin
+    Event.Kind := teKeyPressed;
+    Event.Key := #27;
+    Event.ShiftState := [];
+    PushEvent(Event);
+    FInputParseState := tipsNormal;
+  end;
 end;
 
 procedure TTUITerminal.UpdateCursor;

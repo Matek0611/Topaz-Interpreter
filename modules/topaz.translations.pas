@@ -33,6 +33,8 @@ function TopazPOHeader(const ALanguage: UnicodeString): UnicodeString;
 
 implementation
 
+uses Topaz.NativesAPI;
+
 type
 
   TTopazTranslationMap = specialize TDictionary<UnicodeString, UnicodeString>;
@@ -247,7 +249,7 @@ begin
     Fuzzy := False;
     HasId := False;
     for I := 0 to Lines.Count - 1 do begin
-      Line := Trim(UTF8Decode(Lines[I]));
+      Line := Trim(TopazUTF8Decode(Lines[I]));
       if Line = '' then
         Commit
       else if Line[1] = '#' then begin

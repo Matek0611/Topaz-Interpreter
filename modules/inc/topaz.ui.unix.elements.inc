@@ -17,6 +17,8 @@ type
     ModelRevision: UInt64;
     Items: array of UnicodeString;
     ItemsReady: Boolean;
+    Provider: Pointer;
+    PulseTimer: cuint;
   end;
 
 procedure GtkEmit(AElement: PTopazUIElement; AType: TTopazUIEventType;
@@ -69,8 +71,13 @@ begin
     exit;
   with E^.Properties do
     case Control of
-      ckCheckbox:
+      ckCheckbox: begin
+        if Options.Indeterminate then begin
+          Options.Indeterminate := False;
+          gtk_toggle_button_set_inconsistent(AData^.Widget, 0);
+        end;
         Checked := gtk_toggle_button_get_active(AData^.Widget) <> 0;
+      end;
       ckRadio: begin
         if gtk_toggle_button_get_active(AData^.Widget) = 0 then
           exit;
@@ -82,8 +89,14 @@ begin
         if (SelectedIndex >= 0) and (SelectedIndex <= High(Items)) then
           E^.SetText(Items[SelectedIndex]);
       end;
-      ckSlider:
-        Value := gtk_range_get_value(AData^.Widget);
+      ckSlider: begin
+        Value := TopazUISliderSnap(E, gtk_range_get_value(AData^.Widget));
+        if Value <> gtk_range_get_value(AData^.Widget) then begin
+          AData^.Updating := True;
+          gtk_range_set_value(AData^.Widget, Value);
+          AData^.Updating := False;
+        end;
+      end;
       ckSpinEdit:
         Value := gtk_spin_button_get_value(AData^.Widget);
       else;
@@ -114,7 +127,7 @@ var
 begin
   gtk_text_buffer_get_bounds(ABuffer, @First, @Last);
   P := gtk_text_buffer_get_text(ABuffer, @First, @Last, 1);
-  Result := UTF8Decode(StrPas(P));
+  Result := TopazUTF8Decode(StrPas(P));
   g_free(P);
 end;
 
@@ -123,7 +136,7 @@ begin
   if AData^.Multiline then
     Result := GtkBufferText(gtk_text_view_get_buffer(AData^.Inner))
   else
-    Result := UTF8Decode(StrPas(gtk_entry_get_text(AData^.Widget)));
+    Result := TopazUTF8Decode(StrPas(gtk_entry_get_text(AData^.Widget)));
 end;
 
 procedure GtkTextChanged(ASender: Pointer; AData: PTopazGtkNative); cdecl;
@@ -138,7 +151,16 @@ begin
     Part.Init;
     E^.Properties.Text.AddText(Part);
   end;
-  E^.Properties.Text.Parts[0].Content := GtkTextboxText(AData);
+  E^.Properties.Text.Parts[0].Content := TopazUIFilterText(E, GtkTextboxText(AData));
+  if E^.Properties.Text.Parts[0].Content <> GtkTextboxText(AData) then begin
+    AData^.Updating := True;
+    if AData^.Multiline then
+      gtk_text_buffer_set_text(gtk_text_view_get_buffer(AData^.Inner),
+        PAnsiChar(GtkText(E^.Properties.Text.Parts[0].Content)), -1)
+    else
+      gtk_entry_set_text(AData^.Widget, PAnsiChar(GtkText(E^.Properties.Text.Parts[0].Content)));
+    AData^.Updating := False;
+  end;
   GtkEmit(E, uieInput, E^.GetText);
   GtkEmit(E, uieChange, E^.GetText);
 end;
@@ -293,6 +315,10 @@ begin
   AElement^.Base.Metadata := nil;
   if Assigned(AElement^.Window) and Assigned(AElement^.Window^.Base.Metadata) then
     gtk_widget_destroy(N^.Clip);
+  if N^.PulseTimer <> 0 then
+    g_source_remove(N^.PulseTimer);
+  if Assigned(N^.Provider) then
+    g_object_unref(N^.Provider);
   if Assigned(N^.Peer) then
     g_object_unref(N^.Peer);
   Dispose(N);
@@ -558,6 +584,184 @@ begin
     Math.Max(1, Round(Bounds.Height)));
 end;
 
+procedure GtkApplyHitTransparency(AElement: PTopazUIElement; AClip: PGtkWidget);
+var
+  Current: PTopazUIElement;
+  Win, Region: Pointer;
+begin
+  Win := gtk_widget_get_window(AClip);
+  if Win = nil then
+    exit;
+
+  Current := AElement;
+  while Assigned(Current) do begin
+    if Current^.Properties.HitTransparent then begin
+      Region := cairo_region_create();
+      gdk_window_input_shape_combine_region(Win, Region, 0, 0);
+      cairo_region_destroy(Region);
+      exit;
+    end;
+    if Current^.ParentType <> eptElement then
+      break;
+    Current := Current^.ParentElement;
+  end;
+  gdk_window_input_shape_combine_region(Win, nil, 0, 0);
+end;
+
+function GtkPulseTick(AData: Pointer): cint; cdecl;
+begin
+  gtk_progress_bar_pulse(PTopazGtkNative(AData)^.Widget);
+  Result := 1;
+end;
+
+procedure GtkStyleNative(N: PTopazGtkNative; AWidget: PGtkWidget; const ACss: AnsiString);
+begin
+  if N^.Provider = nil then begin
+    N^.Provider := gtk_css_provider_new();
+    gtk_style_context_add_provider(gtk_widget_get_style_context(AWidget), N^.Provider, 600);
+  end;
+  gtk_css_provider_load_from_data(N^.Provider, PAnsiChar(ACss), -1, nil);
+end;
+
+procedure GtkApplyOptions(AElement: PTopazUIElement; N: PTopazGtkNative);
+var
+  Css, Number: AnsiString;
+  Target, Child: PGtkWidget;
+  Column, List: Pointer;
+  Node: ^Pointer;
+  I: SizeInt;
+  Align: Single;
+  Format: TFormatSettings;
+begin
+  with AElement^.Properties do begin
+    if not Options.Active then
+      exit;
+    Target := N^.Widget;
+    if Assigned(N^.Inner) then
+      Target := N^.Inner;
+    if Options.Hint = '' then
+      gtk_widget_set_tooltip_text(Target, nil)
+    else
+      gtk_widget_set_tooltip_text(Target, PAnsiChar(GtkText(Options.Hint)));
+    Css := '';
+    Format := DefaultFormatSettings;
+    Format.DecimalSeparator := '.';
+    if Length(Text.Parts) > 0 then
+      with Text.Parts[0].Font do begin
+        if (Name <> '') and not SameText(Name, 'default') then
+          Css := Css + 'font-family: "' + GtkText(StringReplace(Name, '"', '', [rfReplaceAll])) + '"; ';
+        if Size > 0 then begin
+          Str(Size:0:2, Number);
+          Css := Css + 'font-size: ' + Number + 'px; ';
+        end;
+        if Weight >= 600 then
+          Css := Css + 'font-weight: bold; ';
+        if Style <> fsNormal then
+          Css := Css + 'font-style: italic; ';
+      end;
+    if Css <> '' then
+      Css := '* { ' + Css + '}';
+    GtkStyleNative(N, Target, Css);
+    Align := -1;
+    if Options.TextAlign = 'left' then
+      Align := 0
+    else if Options.TextAlign = 'center' then
+      Align := 0.5
+    else if Options.TextAlign = 'right' then
+      Align := 1;
+    case Control of
+      ckButton, ckCheckbox, ckRadio: begin
+        Child := gtk_bin_get_child(N^.Widget);
+        if (Align >= 0) and Assigned(Child) then
+          gtk_widget_set_halign(Child, Round(Align * 2) + 1);
+        if Control = ckButton then begin
+          if Options.ImagePosition = 'right' then
+            gtk_button_set_image_position(N^.Widget, 1)
+          else if Options.ImagePosition = 'top' then
+            gtk_button_set_image_position(N^.Widget, 2)
+          else if Options.ImagePosition = 'bottom' then
+            gtk_button_set_image_position(N^.Widget, 3)
+          else
+            gtk_button_set_image_position(N^.Widget, 0);
+          if Options.IconOnly and Assigned(Image) then
+            gtk_button_set_label(N^.Widget, '');
+        end else begin
+          if Options.TextOnLeft then
+            gtk_widget_set_direction(N^.Widget, 2)
+          else
+            gtk_widget_set_direction(N^.Widget, 0);
+          if Control = ckCheckbox then
+            gtk_toggle_button_set_inconsistent(N^.Widget, Ord(Options.Indeterminate));
+        end;
+      end;
+      ckTextbox:
+        if Multiline then begin
+          gtk_text_view_set_editable(N^.Inner, Ord(Enabled and not Options.ReadOnly));
+          if Options.TextAlign = 'center' then
+            gtk_text_view_set_justification(N^.Inner, 2)
+          else if Options.TextAlign = 'right' then
+            gtk_text_view_set_justification(N^.Inner, 1)
+          else
+            gtk_text_view_set_justification(N^.Inner, 0);
+        end else begin
+          gtk_editable_set_editable(N^.Widget, Ord(not Options.ReadOnly));
+          gtk_entry_set_alignment(N^.Widget, Math.Max(0, Align));
+        end;
+      ckSpinEdit: begin
+        gtk_editable_set_editable(N^.Widget, Ord(not Options.ReadOnly));
+        gtk_entry_set_alignment(N^.Widget, Math.Max(0, Align));
+        gtk_spin_button_set_wrap(N^.Widget, Ord(Options.WrapValue));
+        if Options.Decimals >= 0 then
+          gtk_spin_button_set_digits(N^.Widget, Math.Min(10, Options.Decimals));
+      end;
+      ckSlider: begin
+        gtk_orientable_set_orientation(N^.Widget, Ord(Options.Vertical));
+        gtk_range_set_inverted(N^.Widget, Ord(Options.Inverted xor Options.Vertical));
+        gtk_scale_clear_marks(N^.Widget);
+        if (Options.TickCount >= 2) and (Max > Min) then
+          for I := 0 to Math.Min(Options.TickCount, 200) - 1 do
+            gtk_scale_add_mark(N^.Widget, Min + (Max - Min) * I / (Math.Min(Options.TickCount, 200) - 1),
+              3, nil);
+      end;
+      ckProgress:
+        if Options.Indeterminate then begin
+          if N^.PulseTimer = 0 then
+            N^.PulseTimer := g_timeout_add(100, @GtkPulseTick, N);
+        end else if N^.PulseTimer <> 0 then begin
+          g_source_remove(N^.PulseTimer);
+          N^.PulseTimer := 0;
+        end;
+      ckStatusBar: begin
+        List := gtk_container_get_children(N^.Widget);
+        Node := List;
+        while Node <> nil do begin
+          gtk_label_set_xalign(Node^, IfThen(Align < 0, 0.5, Align));
+          Node := PPointer(PByte(Node) + SizeOf(Pointer))^;
+        end;
+        g_list_free(List);
+      end;
+      ckListBox, ckListView, ckTreeView: begin
+        gtk_tree_view_set_grid_lines(N^.Inner, IfThen(Options.ShowGrid and (Control = ckListView), 3, 0));
+        if Control = ckListView then
+          gtk_tree_view_set_headers_visible(N^.Inner, Ord(not Options.HideHeader))
+        else if Options.RowHeight > 0 then begin
+          Column := gtk_tree_view_get_column(N^.Inner, 0);
+          if Column <> nil then begin
+            List := gtk_cell_layout_get_cells(Column);
+            Node := List;
+            while Node <> nil do begin
+              gtk_cell_renderer_set_fixed_size(Node^, -1, Options.RowHeight);
+              Node := PPointer(PByte(Node) + SizeOf(Pointer))^;
+            end;
+            g_list_free(List);
+          end;
+        end;
+      end;
+      else;
+    end;
+  end;
+end;
+
 procedure NativeUpdate(AElement: PTopazUIElement);
 var
   N: PTopazGtkNative;
@@ -572,6 +776,7 @@ begin
     not AElement^.Window^.Base.Initialized then
       exit;
 
+  GtkApplyHitTransparency(AElement, N^.Clip);
   if (AElement^.Properties.Control = ckTextbox) and
     ((N^.Multiline <> AElement^.Properties.Multiline) or
      (N^.Password <> AElement^.Properties.Password)) then begin
@@ -662,6 +867,7 @@ begin
       end;
       gtk_widget_set_sensitive(N^.Widget, Ord(Enabled));
     end;
+    GtkApplyOptions(AElement, N);
     GtkPlace(AElement, N);
   finally
     N^.Updating := False;

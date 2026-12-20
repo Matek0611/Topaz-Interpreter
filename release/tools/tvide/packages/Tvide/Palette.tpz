@@ -1,0 +1,558 @@
+module Palette;
+
+{** The search box of the title bar and the command palette that it opens. *}
+
+use Core.GUI(Panel, Canvas, CustomControl, Font, Color);
+use Core.Text(Length, Copy, Find, Lower, Trim, FromCharCode);
+use Core.IO;
+use Core.OS;
+use Crystal.Themes(SharedTheme, Fade);
+use Tvide.Env(ShortcutLabel);
+use Tvide.Prefs(T);
+use Tvide.Documents(HasDoc, Current, DesignActive);
+use Tvide.Commands(All, CanRun, OpenPalette);
+use Tvide.Editing(OpenPath, ShowLine, Activate);
+use Tvide.Documents(Docs);
+use Tvide.Util(SplitText, EndsWithText);
+
+var PALETTE_ROWS := 12;
+var PALETTE_ROW := 24;
+var PALETTE_HEAD := 68;
+var PALETTE_WIDTH := 600;
+// Room around the card for its shadow.
+var PALETTE_EDGE := 28;
+var PALETTE_TOP := 6;
+
+{** Whether the letters of AQuery appear in AText in this order; lower is better, -1 is no match. *}
+function MatchRank(AText: String, AQuery: String): Integer;
+  if AQuery = '' then exit 0;
+  var Text := Lower(AText);
+  var Query := Lower(AQuery);
+  var At := Find(Text, Query, 0);
+  if At = 0 then exit 0;
+  if At > 0 then exit 1;
+  var From := 0;
+  for var I := 0..Length(Query) - 1 do begin
+    var Next := Find(Text, Copy(Query, I, 1), From);
+    if Next < 0 then exit -1;
+    From := Next + 1;
+  end;
+  Result := 2;
+end;
+
+type of
+  Hit = component
+    public var Kind: String;
+    public var Title: String;
+    public var Detail: String;
+    public var Path: String;
+    public var Line: Integer;
+    public var Index: Integer;
+    public var Def: auto;
+  end;
+end;
+
+var SKIPPED := ['.git', 'node_modules', 'bin', 'obj', 'lib', '.idea', '.vscode'];
+
+function Skipped(AName: String): Boolean;
+  Result := False;
+  if Copy(AName, 0, 1) = '.' then exit True;
+  for var Name in SKIPPED do
+    if Name = AName then exit True;
+end;
+
+function Collect(AFolder: String, ADepth: Integer, AFiles: array of String);
+  if AFiles.Size() >= 1500 then exit;
+  for var Entry in Core.IO.ListFiles(AFolder) do
+    AFiles.Add(Core.IO.Join(AFolder, Core.IO.FileName(Entry)));
+  if ADepth >= 5 then exit;
+  for var Folder in Core.IO.ListDirs(AFolder) do begin
+    var Name := Core.IO.FileName(Folder);
+    if not Skipped(Name) then Collect(Core.IO.Join(AFolder, Name), ADepth + 1, AFiles);
+  end;
+end;
+
+function IsSource(APath: String): Boolean;
+  Result := EndsWithText(APath, '.tpz') or EndsWithText(APath, '.tpzw') or EndsWithText(APath, '.tpzf') or
+    EndsWithText(APath, '.md') or EndsWithText(APath, '.po') or EndsWithText(APath, '.txt');
+end;
+
+type of
+  CommandPalette = component(CustomControl)
+    public var Root: Panel;
+    private var FQuery: String;
+    private var FFound: array of auto;
+    private var FSelected, FFirst: Integer;
+    private var FOpen: Boolean;
+    private var FFont: Font;
+    // Scrolling moves the list by whole rows, so the pixels left over wait for the next event.
+    private var FScroll: Double;
+    private var FMouseX, FMouseY: Integer;
+    private var FFilter: Integer;
+    private var FRoot: String;
+    private var FFiles: array of String;
+    private var FPaths, FTexts: array of String;
+    private var FIndexed, FScanned: Boolean;
+
+    private var FChipLefts, FChipWidths: array of Double;
+
+    constructor();
+      Self.FFont.Size := 13;
+      Self.FFound := [];
+      Self.Root.Update(#['Position': 'absolute', 'ZIndex': 200, 'Left': 0, 'Top': 0, 'Width': PALETTE_WIDTH + 2 * PALETTE_EDGE,
+        'Height': PALETTE_HEAD, 'CustomPaint': True, 'Focusable': True, 'Display': 'none']);
+      Self.Initialize();
+    end;
+
+    public method Open(AWindowWidth: Double);
+      Self.FQuery := '';
+      Self.FOpen := True;
+      Self.FIndexed := False;
+      Self.FScanned := False;
+      Self.FFiles := [];
+      Self.FRoot := '';
+      if HasDoc() and (Current().Path <> '') then Self.FRoot := Core.IO.DirName(Current().Path);
+      var Left := (AWindowWidth - PALETTE_WIDTH) / 2 - PALETTE_EDGE;
+      Self.Root.Update(#['Display': 'flex', 'Left': Left]);
+      Self.Search();
+      Self.Root.Focus();
+    end;
+
+    public method Close();
+      if not Self.FOpen then exit;
+      Self.FOpen := False;
+      Self.Root.Update(#['Display': 'none']);
+    end;
+
+    private method Relative(APath: String): String;
+      Result := APath;
+      if Copy(APath, 0, Length(Self.FRoot)) = Self.FRoot then Result := Copy(APath, Length(Self.FRoot) + 1, Length(APath));
+    end;
+
+    private method AddHit(AKind: String, ATitle: String, ADetail: String, APath: String, (ALine, AIndex): Integer, ADef: auto);
+      var Item := Hit();
+      Item.Kind := AKind;
+      Item.Title := ATitle;
+      Item.Detail := ADetail;
+      Item.Path := APath;
+      Item.Line := ALine;
+      Item.Index := AIndex;
+      Item.Def := ADef;
+      Self.FFound.Add(Item);
+    end;
+
+    private method SearchCommands(ALimit: Integer);
+      var Count := 0;
+      for var Rank := 0..2 do
+        for var Def in All do begin
+          if (Def.Id = 'palette') or not CanRun(Def.Id) then continue;
+          var Best := MatchRank(Def.Caption(), Self.FQuery);
+          if Best < 0 then Best := MatchRank(Def.English, Self.FQuery);
+          if (Best = Rank) and (Count < ALimit) then begin
+            Self.AddHit('command', Def.Caption(), '', '', -1, -1, Def);
+            Count += 1;
+          end;
+        end;
+    end;
+
+    private method Scan();
+      if Self.FScanned then exit;
+      Self.FScanned := True;
+      if Self.FRoot <> '' then Collect(Self.FRoot, 0, Self.FFiles);
+    end;
+
+    private method SearchFiles(ALimit: Integer);
+      Self.Scan();
+      var Count := 0;
+      for var Rank := 0..2 do
+        for var Path in Self.FFiles do begin
+          if Count >= ALimit then break;
+          if MatchRank(Core.IO.FileName(Path), Self.FQuery) = Rank then begin
+            Self.AddHit('file', Core.IO.FileName(Path), Self.Relative(Path), Path, -1, -1, nil);
+            Count += 1;
+          end;
+        end;
+    end;
+
+    private method Index();
+      if Self.FIndexed then exit;
+      Self.FIndexed := True;
+      Self.Scan();
+      Self.FPaths := [];
+      Self.FTexts := [];
+      for var Path in Self.FFiles do begin
+        if not IsSource(Path) then continue;
+        if Self.FPaths.Size() >= 400 then break;
+        Self.FPaths.Add(Path);
+        Self.FTexts.Add(Lower(Core.IO.ReadText(Path)));
+      end;
+    end;
+
+    private method SearchText(ALimit: Integer);
+      if Length(Self.FQuery) < 2 then exit;
+      var Needle := Lower(Self.FQuery);
+      var NL := FromCharCode(10);
+      var Count := 0;
+      for var D := 0..Docs.Size() - 1 do begin
+        var Lines := SplitText(Docs[D].Code.Text, NL);
+        for var L := 0..Lines.Size() - 1 do begin
+          if Count >= ALimit then break;
+          if Find(Lower(Lines[L]), Needle, 0) >= 0 then begin
+            Self.AddHit('text', Trim(Lines[L]), Docs[D].Title() + ':' + String(L + 1), Docs[D].Path, L, D, nil);
+            Count += 1;
+          end;
+        end;
+      end;
+      Self.Index();
+      for var F := 0..Self.FPaths.Size() - 1 do begin
+        if Count >= ALimit then break;
+        var Open := False;
+        for var Doc in Docs do
+          if Doc.Path = Self.FPaths[F] then Open := True;
+        if Open or (Find(Self.FTexts[F], Needle, 0) < 0) then continue;
+        var Lines := SplitText(Core.IO.ReadText(Self.FPaths[F]), NL);
+        for var L := 0..Lines.Size() - 1 do begin
+          if Count >= ALimit then break;
+          if Find(Lower(Lines[L]), Needle, 0) >= 0 then begin
+            Self.AddHit('text', Trim(Lines[L]), Self.Relative(Self.FPaths[F]) + ':' + String(L + 1), Self.FPaths[F], L, -1, nil);
+            Count += 1;
+          end;
+        end;
+      end;
+    end;
+
+    private method Search();
+      Self.FFound := [];
+      if Self.FFilter = 1 then Self.SearchCommands(200)
+      else if Self.FFilter = 2 then Self.SearchFiles(200)
+      else if Self.FFilter = 3 then Self.SearchText(300)
+      else begin
+        Self.SearchCommands(40);
+        if Self.FQuery <> '' then Self.SearchFiles(25);
+      end;
+      Self.FSelected := 0;
+      Self.FFirst := 0;
+      Self.FScroll := 0;
+      var Rows := Self.FFound.Size();
+      if Rows > PALETTE_ROWS then Rows := PALETTE_ROWS;
+      if Rows < 1 then Rows := 1;
+      Self.Root.Update(#['Height': PALETTE_TOP + PALETTE_HEAD + Rows * PALETTE_ROW + 6 + PALETTE_EDGE]);
+      Self.Invalidate();
+    end;
+
+    private method Choose(AIndex: Integer);
+      if (AIndex < 0) or (AIndex >= Self.FFound.Size()) then exit;
+      var Item := Self.FFound[AIndex];
+      Self.Close();
+      if Item.Kind = 'command' then begin
+        if HasDoc() and not DesignActive() then Current().Code.Root.Focus();
+        var Def := Item.Def;
+        var Run := Def.Action;
+        Run();
+      end else begin
+        if Item.Index >= 0 then Activate(Item.Index) else OpenPath(Item.Path);
+        if Item.Line >= 0 then ShowLine(Item.Line);
+      end;
+    end;
+
+    private method SetFilter(AFilter: Integer);
+      Self.FFilter := AFilter;
+      if Self.FFilter > 3 then Self.FFilter := 0;
+      Self.Search();
+    end;
+
+    private method Move(ASelected: Integer);
+      var Last := Self.FFound.Size() - 1;
+      if Last < 0 then exit;
+      Self.FSelected := ASelected;
+      if Self.FSelected < 0 then Self.FSelected := Last;
+      if Self.FSelected > Last then Self.FSelected := 0;
+      if Self.FSelected < Self.FFirst then Self.FFirst := Self.FSelected;
+      if Self.FSelected >= Self.FFirst + PALETTE_ROWS then Self.FFirst := Self.FSelected - PALETTE_ROWS + 1;
+      Self.Invalidate();
+    end;
+
+    public method KeyPress(AText: String);
+      if (AText = '') or (Core.Text.CharCode(AText, 0) < 32) or (Core.Text.CharCode(AText, 0) = 127) then exit;
+      if Core.Text.CharCode(AText, 0) >= 63232 then exit;
+      Self.FQuery := Self.FQuery + AText;
+      Self.Search();
+    end;
+
+    public method KeyDown(Key: Integer);
+      if Key = 9 then Self.SetFilter(Self.FFilter + 1)
+      else if Key = 27 then begin
+        Self.Close();
+        if HasDoc() and not DesignActive() then Current().Code.Root.Focus();
+      end else if Key = 13 then Self.Choose(Self.FSelected)
+      else if Key = 38 then Self.Move(Self.FSelected - 1)
+      else if Key = 40 then Self.Move(Self.FSelected + 1)
+      else if (Key = 8) and (Length(Self.FQuery) > 0) then begin
+        Self.FQuery := Copy(Self.FQuery, 0, Length(Self.FQuery) - 1);
+        Self.Search();
+      end;
+    end;
+
+    private method RowAt((X, Y): Integer): Integer;
+      Result := -1;
+      var Top := PALETTE_TOP + PALETTE_HEAD;
+      if (Y < Top) or (X < PALETTE_EDGE) or (X >= PALETTE_EDGE + PALETTE_WIDTH) then exit;
+      var Index := Self.FFirst + Integer((Y - Top) / PALETTE_ROW);
+      if (Index < Self.FFound.Size()) and (Index < Self.FFirst + PALETTE_ROWS) then Result := Index;
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      var Outside := (X < PALETTE_EDGE) or (X >= PALETTE_EDGE + PALETTE_WIDTH) or
+        (Y > PALETTE_TOP + PALETTE_HEAD + PALETTE_ROWS * PALETTE_ROW);
+      if Outside then begin
+        Self.Close();
+        exit;
+      end;
+      if (Y >= PALETTE_TOP + 38) and (Y < PALETTE_TOP + PALETTE_HEAD - 4) then begin
+        for var I := 0..Self.FChipLefts.Size() - 1 do
+          if (X >= Self.FChipLefts[I]) and (X < Self.FChipLefts[I] + Self.FChipWidths[I]) then Self.SetFilter(I);
+        exit;
+      end;
+      Self.Choose(Self.RowAt(X, Y));
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      Self.FMouseX := X;
+      Self.FMouseY := Y;
+      var Index := Self.RowAt(X, Y);
+      if (Index >= 0) and (Index <> Self.FSelected) then begin
+        Self.FSelected := Index;
+        Self.Invalidate();
+      end;
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Result := True;
+      var Last := Self.FFound.Size() - PALETTE_ROWS;
+      if Last <= 0 then exit;
+      Self.FScroll := Self.FScroll - DeltaY;
+      var First := Self.FFirst;
+      while Self.FScroll >= PALETTE_ROW do begin
+        Self.FScroll := Self.FScroll - PALETTE_ROW;
+        First += 1;
+      end;
+      while Self.FScroll <= -PALETTE_ROW do begin
+        Self.FScroll := Self.FScroll + PALETTE_ROW;
+        First -= 1;
+      end;
+      if First < 0 then begin
+        First := 0;
+        Self.FScroll := 0;
+      end;
+      if First > Last then begin
+        First := Last;
+        Self.FScroll := 0;
+      end;
+      if First = Self.FFirst then exit;
+      Self.FFirst := First;
+      var Under := Self.RowAt(Self.FMouseX, Self.FMouseY);
+      if Under >= 0 then Self.FSelected := Under
+      else if Self.FSelected < First then Self.FSelected := First
+      else if Self.FSelected >= First + PALETTE_ROWS then Self.FSelected := First + PALETTE_ROWS - 1;
+      Self.Invalidate();
+    end;
+
+    public method LostFocus();
+      Self.Close();
+    end;
+
+    {** The caption with the typed letters picked out. *}
+    private method DrawCaption(ACanvas: Canvas, AText: String, (X, Y, W): Double, (AInk, AMark): Color);
+      ACanvas.DrawText(AText, X, Y, W, PALETTE_ROW, AInk, 13, 'start', 'center', Self.FFont);
+      if Self.FQuery = '' then exit;
+      var Text := Lower(AText);
+      var Query := Lower(Self.FQuery);
+      var Whole := Find(Text, Query, 0);
+      var From := 0;
+      for var I := 0..Length(Query) - 1 do begin
+        var At := Whole + I;
+        if Whole < 0 then At := Find(Text, Copy(Query, I, 1), From);
+        if At < 0 then break;
+        From := At + 1;
+        var Before := 0.0;
+        if At > 0 then Before := ACanvas.MeasureTextSize(Copy(AText, 0, At), Self.FFont)[0];
+        if Before > W - 14 then break;
+        ACanvas.DrawText(Copy(AText, At, 1), X + Before, Y, 20, PALETTE_ROW, AMark, 13, 'start', 'center', Self.FFont);
+      end;
+    end;
+
+    {** A shortcut as a row of key caps, from the right edge. *}
+    private method DrawKeys(ACanvas: Canvas, AShortcut: String, (ARight, Y): Double, (AInk, AFill, ALine): Color);
+      var Keys: array of String := [];
+      var Label := ShortcutLabel(AShortcut);
+      if Find(Label, '+', 0) < 0 then begin
+        for var I := 0..Length(Label) - 1 do Keys.Add(Copy(Label, I, 1));
+      end else begin
+        var Rest := Label;
+        while Find(Rest, '+', 0) >= 0 do begin
+          var Cut := Find(Rest, '+', 0);
+          Keys.Add(Copy(Rest, 0, Cut));
+          Rest := Copy(Rest, Cut + 1, Length(Rest));
+        end;
+        Keys.Add(Rest);
+      end;
+      var X := ARight;
+      for var N := 0..Keys.Size() - 1 do begin
+        var Key := Keys[Keys.Size() - 1 - N];
+        var Wide := ACanvas.MeasureTextSize(Key, Self.FFont)[0] + 8;
+        if Wide < 19 then Wide := 19;
+        X := X - Wide;
+        ACanvas.FillRect(X, Y + 3, Wide, 18, AFill, 4);
+        ACanvas.StrokeRect(X + 0.5, Y + 3.5, Wide - 1, 17, ALine, 1, 4);
+        ACanvas.DrawText(Key, X, Y + 3, Wide, 18, AInk, 11, 'center', 'center', Self.FFont);
+        X := X - 4;
+      end;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      var Surface: LongInteger := Look.Surface;
+      var Dark := (Integer(Surface shr 24) and 255) < 128;
+      var Ground: Color := $F8F8F8FF;
+      var Ink: Color := $3B3B3BFF;
+      var Faint: Color := $767676FF;
+      var Frame: Color := $CECECEFF;
+      var Field: Color := $FFFFFFFF;
+      var Focus: Color := $005FB8FF;
+      var Chosen: Color := $0060C0FF;
+      var Mark: Color := $0066BFFF;
+      var Cap: Color := $DDDDDD66;
+      if Dark then begin
+        Ground := $222222FF;
+        Ink := $CCCCCCFF;
+        Faint := $8B8B8BFF;
+        Frame := $454545FF;
+        Field := $313131FF;
+        Focus := $0078D4FF;
+        Chosen := $04395EFF;
+        Mark := $2AAAFFFF;
+        Cap := $8080802B;
+      end;
+      var X := PALETTE_EDGE;
+      var Y := PALETTE_TOP;
+      var W := PALETTE_WIDTH;
+      var H := ACanvas.Height - PALETTE_TOP - PALETTE_EDGE;
+      var Shade: Color := $00000040;
+      if Dark then Shade := $00000099;
+      ACanvas.SetShadow(Shade, 24, 0, 6);
+      ACanvas.FillRect(X, Y, W, H, Ground, 8);
+      ACanvas.ClearShadow();
+      ACanvas.StrokeRect(X + 0.5, Y + 0.5, W - 1, H - 1, Frame, 1, 8);
+      ACanvas.FillRect(X + 6, Y + 6, W - 12, 28, Field, 4);
+      ACanvas.StrokeRect(X + 6.5, Y + 6.5, W - 13, 27, Focus, 1, 4);
+      var Typed := Self.FQuery;
+      ACanvas.DrawText(Typed, X + 14, Y + 6, W - 28, 28, Ink, 13, 'start', 'center', Self.FFont);
+      var Caret := X + 14 + ACanvas.MeasureTextSize(Typed, Self.FFont)[0];
+      ACanvas.FillRect(Caret + 1, Y + 12, 1, 16, Ink);
+      if Self.FQuery = '' then
+        ACanvas.DrawText(T('tvide.palette.hint', 'Search commands, files and text'), Caret + 6, Y + 6, W - 60, 28, Faint, 13, 'start', 'center', Self.FFont);
+      var Names := [T('tvide.palette.all', 'All'), T('tvide.palette.commands', 'Commands'), T('tvide.palette.files', 'Files'), T('tvide.palette.text', 'Text')];
+      Self.FChipLefts := [];
+      Self.FChipWidths := [];
+      var ChipX := X + 8.0;
+      for var C := 0..3 do begin
+        var Size := ACanvas.MeasureTextSize(Names[C], Self.FFont)[0] + 22;
+        if C = Self.FFilter then begin
+          ACanvas.FillRect(ChipX, Y + 40, Size, 22, Fade(Focus, 0.22), 11);
+          ACanvas.DrawText(Names[C], ChipX, Y + 40, Size, 22, Ink, 12, 'center', 'center', Self.FFont);
+        end else
+          ACanvas.DrawText(Names[C], ChipX, Y + 40, Size, 22, Faint, 12, 'center', 'center', Self.FFont);
+        Self.FChipLefts.Add(ChipX);
+        Self.FChipWidths.Add(Size);
+        ChipX += Size + 2;
+      end;
+      ACanvas.DrawLine(X + 1, Y + PALETTE_HEAD - 3.5, X + W - 1, Y + PALETTE_HEAD - 3.5, Frame, 1);
+      if Self.FFound.Size() = 0 then
+        ACanvas.DrawText(T('tvide.palette.none', 'Nothing found'), X + 14, Y + PALETTE_HEAD, W - 28, PALETTE_ROW,
+          Faint, 13, 'start', 'center', Self.FFont);
+      for var Row := 0..PALETTE_ROWS - 1 do begin
+        var Index := Self.FFirst + Row;
+        if Index >= Self.FFound.Size() then break;
+        var Def := Self.FFound[Index];
+        var Top := Y + PALETTE_HEAD + Row * PALETTE_ROW;
+        var Text: Color := Ink;
+        var Match: Color := Mark;
+        var KeyInk: Color := Ink;
+        if Index = Self.FSelected then begin
+          ACanvas.FillRect(X + 6, Top, W - 12, PALETTE_ROW, Chosen, 4);
+          Text := $FFFFFFFF;
+          KeyInk := $FFFFFFFF;
+          Match := $8FCBFFFF;
+          if Dark then Match := Mark;
+        end;
+        var Dot: Color := $3574F0FF;
+        if Def.Kind = 'file' then Dot := $E8A317FF
+        else if Def.Kind = 'text' then Dot := $2FA15AFF;
+        ACanvas.FillEllipse(X + 16, Top + 9, 6, 6, Dot);
+        var Room := W - 60;
+        if Def.Detail <> '' then Room := W * 0.5;
+        Self.DrawCaption(ACanvas, Def.Title, X + 30, Top, Room, Text, Match);
+        if Def.Detail <> '' then
+          ACanvas.DrawText(Def.Detail, X + W * 0.5 + 40, Top, W * 0.5 - 56, PALETTE_ROW, Faint, 12, 'end', 'center', Self.FFont);
+        if Def.Kind = 'command' then begin
+          var Source := Def.Def;
+          if Source.Shortcut <> '' then Self.DrawKeys(ACanvas, Source.Shortcut, X + W - 14, Top, KeyInk, Cap, Frame);
+        end;
+      end;
+      if Self.FFound.Size() > PALETTE_ROWS then begin
+        var Track := PALETTE_ROWS * PALETTE_ROW;
+        var Thumb := Track * PALETTE_ROWS / Self.FFound.Size();
+        var At := Track * Self.FFirst / Self.FFound.Size();
+        ACanvas.FillRect(X + W - 5, Y + PALETTE_HEAD + At, 3, Thumb, Fade(Faint, 0.6), 1.5);
+      end;
+    end;
+  end;
+
+  SearchBox = component(CustomControl)
+    public var Root: Panel;
+    public var OnOpen: auto;
+    public var Anchored: Boolean;
+    private var FHover: Boolean;
+    private var FFont: Font;
+
+    constructor();
+      Self.FFont.Size := 12;
+      Self.OnOpen := nil;
+      Self.Root.Update(#['Width': 360, 'Height': 26, 'FlexShrink': 0, 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    property Host: auto get Self.Root;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      if Self.OnOpen then Self.OnOpen();
+    end;
+
+    public method MouseEnter();
+      Self.FHover := True;
+      Self.Invalidate();
+    end;
+
+    public method MouseLeave();
+      Self.FHover := False;
+      Self.Invalidate();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var Look := SharedTheme();
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      var Wash := 0.05;
+      if Self.FHover then Wash := 0.1;
+      ACanvas.FillRect(0, 0, W, H, Fade(Look.Text, Wash), 7);
+      ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Fade(Look.Text, 0.14), 1, 7);
+      var Text := T('tvide.palette.search', 'Search everywhere');
+      var Wide := ACanvas.MeasureTextSize(Text, Self.FFont)[0];
+      var X := (W - Wide - 20) / 2;
+      ACanvas.StrokeEllipse(X + 1, H / 2 - 6, 9, 9, Look.SecondaryText, 1.3);
+      ACanvas.DrawLine(X + 8.5, H / 2 + 1.5, X + 12, H / 2 + 5, Look.SecondaryText, 1.3);
+      ACanvas.DrawText(Text, X + 20, 0, Wide + 8, H, Look.SecondaryText, 12, 'start', 'center', Self.FFont);
+      ACanvas.DrawText(ShortcutLabel('Ctrl+Shift+P'), W - 72, 0, 62, H, Fade(Look.SecondaryText, 0.7), 11, 'end', 'center', Self.FFont);
+    end;
+  end;
+end;

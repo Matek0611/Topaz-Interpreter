@@ -1,0 +1,160 @@
+module Runner;
+
+{** Runs the active document and streams its output to the output panel. *}
+
+use Core.GUI(Panel, Canvas, CustomControl);
+use Core.IO;
+use Core.OS;
+use Tvide.Env(Interpreter, PackagesDir, NL);
+use Tvide.Prefs(T);
+use Tvide.Documents(HasDoc, Current, ProgramPath);
+use Tvide.CodeGen(WriteDesign);
+use Tvide.Layout(ActionsChanged, Root, Console, ShowBottom, Say);
+use Tvide.Messages(ClearMessages, CollectErrors);
+use Tvide.Util(StripAnsi);
+use Core.Text(Length, Copy, CharCode, FromCharCode);
+use Tvide.Editing(WriteFile, SaveDocument, Regenerate);
+
+var Running := -1;
+var RunText := '';
+// The file that runs and the one its errors belong to.
+var RunFile := '';
+var SourceFile := '';
+// Set by the debugger: called on every frame while a program runs, and when it ends.
+var RunnerTick: auto := nil;
+var RunnerExited: auto := nil;
+
+function IsProgramRunning(): Boolean;
+  Result := Running >= 0;
+  if Result then Say(T('tvide.status.running', 'A program is already running.'));
+end;
+
+{** The same question without telling the user. *}
+function IsBusy(): Boolean;
+  Result := Running >= 0;
+end;
+
+type of
+  Pump = component(CustomControl)
+    public var Root: Panel;
+
+    constructor();
+      Self.Root.Update(#['Width': 1, 'Height': 1, 'Position': 'absolute', 'CustomPaint': True]);
+      Self.Initialize();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+    end;
+
+    public method AnimationFrame();
+      if Running < 0 then exit;
+      var Chunk := Core.OS.ReadOutput(Running);
+      var Alive := Core.OS.IsRunning(Running);
+      if not Alive then Chunk := Chunk + Core.OS.ReadOutput(Running);
+      RunnerTick();
+      if Chunk <> '' then begin
+        Console.Feed(Chunk);
+        RunText := RunText + StripAnsi(Chunk);
+        if Length(RunText) > 200000 then RunText := Copy(RunText, Length(RunText) - 100000, 100000);
+      end;
+      if Alive then
+        Self.Root.RequestAnimationFrame()
+      else begin
+        Say(T('tvide.status.exited', 'Process finished with exit code ') + String(Core.OS.ExitCode(Running)));
+        Core.OS.Release(Running);
+        Running := -1;
+        Pending := '';
+        CollectErrors(RunText, RunFile, SourceFile);
+        RunnerExited();
+        ActionsChanged();
+      end;
+    end;
+  end;
+end;
+
+var RunPump := Pump();
+
+// The line being typed where there is no pseudo-terminal to echo and edit it.
+var Pending := '';
+
+Console.OnInput := ^function(AText: String);
+  if Running < 0 then exit;
+  if Core.OS.HasTerminal() then begin
+    Core.OS.WriteInput(Running, AText);
+    exit;
+  end;
+  var Code := CharCode(AText, 0);
+  if Code = 13 then begin
+    Console.Feed(NL);
+    Core.OS.WriteInput(Running, Pending + NL);
+    Pending := '';
+  end else if Code = 127 then begin
+    if Length(Pending) > 0 then begin
+      Pending := Copy(Pending, 0, Length(Pending) - 1);
+      Console.Feed(FromCharCode(8) + ' ' + FromCharCode(8));
+    end;
+  end else if Code >= 32 then begin
+    Pending := Pending + AText;
+    Console.Feed(AText);
+  end;
+end;
+
+Console.OnResize := ^function((ACols, ARows): Integer);
+  if Running >= 0 then Core.OS.ResizeTerminal(Running, ACols, ARows);
+end;
+
+function StopRun();
+  if Running >= 0 then Core.OS.Kill(Running);
+end;
+
+{** Saves what has to be saved and returns the file to run, or '' when there is none. *}
+function PrepareRun(ADoc: auto): String;
+  Result := '';
+  if ADoc.Path = '' then begin
+    // Unsaved documents run from a temporary copy.
+    if ADoc.IsWindow() then begin
+      Regenerate(ADoc);
+      if not WriteDesign(ADoc, Core.OS.TempDir()) then exit;
+    end;
+    var Temporary := Core.IO.Join(Core.OS.TempDir(), 'tvide-run.tpz');
+    if WriteFile(Temporary, ADoc.Code.Text) then Result := Temporary;
+  end else if SaveDocument(ADoc, False) then begin
+    Result := ADoc.Path;
+    if ADoc.IsWindow() then Result := ProgramPath(Result);
+  end;
+end;
+
+{** Starts AFile in AFolder; errors that name it are shown as errors of ASource. *}
+function StartProgramWith(AOptions: array of String, AFile: String, AFolder: String, ASource: String, AExtra: array of String);
+  RunText := '';
+  RunFile := AFile;
+  SourceFile := ASource;
+  ClearMessages();
+  Console.Clear();
+  Console.ConvertLineFeeds := not Core.OS.HasTerminal();
+  Pending := '';
+  ShowBottom(0);
+  var Arguments: array of String := ['-p', PackagesDir];
+  for var Option in AOptions do Arguments.Add(Option);
+  Arguments.Add(AFile);
+  for var Extra in AExtra do Arguments.Add(Extra);
+  Running := Core.OS.StartTerminal(Interpreter, Arguments, AFolder, Console.Columns, Console.Rows);
+  Console.Root.Focus();
+  Say(T('tvide.status.started', 'Running ') + Core.IO.FileName(ASource));
+  RunPump.Root.RequestAnimationFrame();
+  ActionsChanged();
+end;
+
+function StartProgram(AFile: String, AFolder: String, ASource: String, AExtra: array of String);
+  StartProgramWith([], AFile, AFolder, ASource, AExtra);
+end;
+
+function RunActive();
+  if not HasDoc() or IsProgramRunning() then exit;
+  var Path := PrepareRun(Current());
+  if Path <> '' then StartProgram(Path, Core.IO.DirName(Path), Path, []);
+end;
+
+RunnerTick := ^function(); end;
+RunnerExited := ^function(); end;
+Root.AddChild(RunPump.Root);

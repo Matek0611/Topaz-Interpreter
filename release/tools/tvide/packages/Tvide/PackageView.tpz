@@ -1,0 +1,145 @@
+module PackageView;
+
+{** The design view of a "package.tpk": the units of the package with the actions on them. Its properties
+    are edited in the inspector, through PackageInfo. *}
+
+use Core.GUI(Panel);
+use Core.IO;
+use Core.Text(Find, Copy, Length, Lower, Trim);
+use Crystal.Attributes(Inspectable);
+use Crystal.Boxes(CrystalLabel);
+use Crystal.Buttons(CrystalButton);
+use Crystal.Views(ItemView);
+use Tvide.Env(NL, CR);
+use Tvide.Prefs(T);
+use Tvide.Util(SplitText, ReplaceText, EndsWithText);
+use Tvide.Manifest(ManifestValue, WithManifestValue);
+
+type of
+  PackageInfo = component
+    public var Text: String;
+
+    @Inspectable(Category := 'Package', DisplayName := #['default': 'en', 'en': 'Version', 'pl': 'Wersja'], Order := 1)
+    property Version: String get ManifestValue(Self.Text, 'version')
+      set Self.Text := WithManifestValue(Self.Text, 'version', ':=', value);
+
+    @Inspectable(Category := 'Package', DisplayName := #['default': 'en', 'en': 'Description', 'pl': 'Opis'], Order := 2)
+    property Description: String get ManifestValue(Self.Text, 'description')
+      set Self.Text := WithManifestValue(Self.Text, 'description', ':=', value);
+
+    @Inspectable(Category := 'Package', DisplayName := #['default': 'en', 'en': 'Authors', 'pl': 'Autorzy'], Order := 3)
+    property Authors: String get ManifestValue(Self.Text, 'authors')
+      set Self.Text := WithManifestValue(Self.Text, 'authors', ':=', value);
+
+    @Inspectable(Category := 'Package', DisplayName := #['default': 'en', 'en': 'Category', 'pl': 'Kategoria'], Order := 4)
+    property Category: String get ManifestValue(Self.Text, 'category')
+      set Self.Text := WithManifestValue(Self.Text, 'category', ':=', value);
+
+    @Inspectable(Category := 'Package', DisplayName := #['default': 'en', 'en': 'Keywords', 'pl': 'Słowa kluczowe'], Order := 5)
+    property Keywords: String get ManifestValue(Self.Text, 'keywords')
+      set Self.Text := WithManifestValue(Self.Text, 'keywords', ':=', value);
+
+    @Inspectable(Category := 'Requirements', DisplayName := #['default': 'en', 'en': 'Topaz version', 'pl': 'Wersja Topaz'], Order := 6)
+    property Compatibility: String get ManifestValue(Self.Text, 'compatibility')
+      set Self.Text := WithManifestValue(Self.Text, 'compatibility', '>=', value);
+  end;
+
+  PackageEditor = component
+    public var Root: Panel;
+    public var Info: PackageInfo;
+    public var Folder: String;
+    public var Units: auto;
+    public var Buttons: array of auto;
+    public var Heading: auto;
+    {** Set by the program; AAction is 'newUnit', 'newComponent', 'addUnit', 'removeUnit', 'compile', 'install' or 'export'. *}
+    public var OnAction: auto;
+    public var OnOpenUnit: auto;
+
+    public method Setup();
+      Self.Root.Update(#['Display': 'flex', 'FlexDirection': 'column', 'Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1,
+        'FlexBasis': 0, 'MinHeight': 0, 'Gap': 8, 'Padding': 8]);
+      Self.Heading := CrystalLabel.New('');
+      Self.Heading.Root.Update(#['Width': '100%', 'Height': 24, 'FlexShrink': 0]);
+      Self.Root.AddChild(Self.Heading.Root);
+      var Row := Panel();
+      Row.Update(#['Width': '100%', 'Height': 74, 'FlexShrink': 0, 'Display': 'flex', 'FlexDirection': 'row', 'FlexWrap': 'wrap', 'Gap': 6]);
+      var Editor := Self;
+      Self.Buttons := [];
+      for var Step in ['newUnit', 'newComponent', 'addUnit', 'removeUnit', 'compile', 'install', 'export'] do
+        Self.AddAction(Row, Step);
+      Self.Root.AddChild(Row);
+      Self.Units := ItemView.NewList();
+      Self.Units.Mode := 'details';
+      Self.Units.RowHeight := 26;
+      Self.Units.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
+      Self.Units.AddColumn(T('tvide.package.unit', 'Unit'), 280);
+      Self.Units.AddColumn(T('tvide.package.components', 'Components'), 420);
+      Self.Units.OnActivate := ^function();
+        var Path := Editor.SelectedUnit();
+        if Path <> '' then Editor.OnOpenUnit(Path);
+      end;
+      Self.Root.AddChild(Self.Units.Root);
+    end;
+
+    private method AddAction(ARow: Panel, AStep: String);
+      var Caption := 'New unit';
+      if AStep = 'newComponent' then Caption := 'New component';
+      if AStep = 'addUnit' then Caption := 'Add unit';
+      if AStep = 'removeUnit' then Caption := 'Remove unit';
+      if AStep = 'compile' then Caption := 'Compile';
+      if AStep = 'install' then Caption := 'Install';
+      if AStep = 'export' then Caption := 'Export .zip';
+      var Press := CrystalButton.New(T('tvide.package.' + AStep, Caption));
+      if AStep = 'install' then Press.Kind := 'accent';
+      var Editor := Self;
+      Press.OnClick := ^function(); Editor.OnAction(AStep); end;
+      ARow.AddChild(Press.Root);
+      Self.Buttons.Add(Press);
+    end;
+
+    public method SelectedUnit(): String;
+      Result := '';
+      var Sel := Self.Units.Selected();
+      if Sel.Size() > 0 then Result := String(Sel[0].Data);
+    end;
+
+    {** The components a module declares as designable. *}
+    private method ComponentsOf(APath: String): String;
+      Result := '';
+      for var Line in SplitText(ReplaceText(Core.IO.ReadText(APath), CR, ''), NL) do begin
+        var Text := Trim(Line);
+        var At := Find(Text, ' = component(', 0);
+        // A space in the name means prose, such as a comment that quotes a declaration.
+        if (At > 0) and (Find(Text, ' ', 0) = At) and (Find(Text, 'Designable', 0) > At) then begin
+          var Name := Copy(Text, 0, At);
+          if Result <> '' then Result := Result + ', ';
+          Result := Result + Name;
+        end;
+      end;
+    end;
+
+    private method ListUnits((AFolder, APrefix): String);
+      for var Entry1 in Core.IO.ListFiles(AFolder) do begin
+        var Name := Core.IO.FileName(Entry1);
+        if not EndsWithText(Name, '.tpz') then continue;
+        var Path := Core.IO.Join(AFolder, Name);
+        var Item := Self.Units.Add(APrefix + Core.IO.ChangeExt(Name, ''));
+        Item.Data := Path;
+        Item.SubItems := [Self.ComponentsOf(Path)];
+      end;
+      for var Sub in Core.IO.ListDirs(AFolder) do begin
+        var Name := Core.IO.FileName(Sub);
+        if (Copy(Name, 0, 1) <> '.') and (Name <> 'build') then
+          Self.ListUnits(Core.IO.Join(AFolder, Name), APrefix + Name + '/');
+      end;
+    end;
+
+    public method Refresh((AFolder, AName): String);
+      Self.Folder := AFolder;
+      Self.Heading.Caption := '  ' + T('tvide.package.title', 'Package') + ' ' + AName + '  —  ' + AFolder;
+      Self.Units.Clear();
+      if (AFolder <> '') and Core.IO.Exists(AFolder) then Self.ListUnits(AFolder, '');
+      Self.Units.Invalidate();
+    end;
+  end;
+end;

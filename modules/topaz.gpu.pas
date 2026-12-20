@@ -117,9 +117,9 @@ const
 implementation
 
 {$if defined(Windows) or defined(Darwin)}
-  uses Math;
+  uses Topaz.NativesAPI, Math;
 {$else}
-  uses Dynlibs, Process, Math;
+  uses Topaz.NativesAPI, Dynlibs, Process, Math;
 {$endif}
 
 procedure InitializeGPU; forward;
