@@ -6,7 +6,9 @@ plugins {
     id("org.jetbrains.intellij.platform")
 }
 
-layout.buildDirectory = file("${System.getProperty("user.home")}/.gradle/topaz-intellij-plugin-build")
+if (System.getenv("CI") == null) {
+    layout.buildDirectory = file("${System.getProperty("user.home")}/.gradle/topaz-intellij-plugin-build")
+}
 
 intellijPlatform {
     pluginConfiguration {

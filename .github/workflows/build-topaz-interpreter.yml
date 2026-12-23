@@ -103,19 +103,20 @@ jobs:
 
   build-macos:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        lazarus-versions: [dist, stable]
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Install Lazarus
-        uses: gcarreno/setup-lazarus@v3.3.1
-        with:
-          lazarus-version: ${{ matrix.lazarus-versions }}
-          with-cache: false
+      - name: Install Lazarus on macOS
+        run: |
+          set -e
+          brew install fpc
+          git clone --depth 1 --branch lazarus_4_8 https://gitlab.com/freepascal.org/lazarus/lazarus.git "$HOME/lazarus"
+          make -C "$HOME/lazarus" lazbuild
+          mkdir -p "$HOME/bin"
+          printf '#!/bin/sh\nexec "%s/lazbuild" --lazarusdir="%s" "$@"\n' "$HOME/lazarus" "$HOME/lazarus" > "$HOME/bin/lazbuild"
+          chmod +x "$HOME/bin/lazbuild"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
 
       - name: Build Package
         run: lazbuild -B --ws=cocoa "package/topazpkg.lpk"
@@ -130,7 +131,7 @@ jobs:
         run: ./release/bin/topaz release/tests/language/smoke.tpz
 
       - name: Upload Binaries
-        if: success() && matrix.lazarus-versions == 'stable'
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: topaz-macos

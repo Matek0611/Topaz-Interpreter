@@ -35,7 +35,21 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
+      - name: Install Lazarus on macOS
+        if: matrix.name == 'macos'
+        shell: bash
+        run: |
+          set -e
+          brew install fpc
+          git clone --depth 1 --branch lazarus_4_8 https://gitlab.com/freepascal.org/lazarus/lazarus.git "$HOME/lazarus"
+          make -C "$HOME/lazarus" lazbuild
+          mkdir -p "$HOME/bin"
+          printf '#!/bin/sh\nexec "%s/lazbuild" --lazarusdir="%s" "$@"\n' "$HOME/lazarus" "$HOME/lazarus" > "$HOME/bin/lazbuild"
+          chmod +x "$HOME/bin/lazbuild"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
       - name: Install Lazarus
+        if: matrix.name != 'macos'
         uses: gcarreno/setup-lazarus@v3.3.1
         with:
           lazarus-version: stable
@@ -51,11 +65,11 @@ jobs:
 
       - name: Build Interpreter
         shell: bash
-        run: lazbuild -B ${{ matrix.ws }} interpreter/tpzx/topazx.lpi
+        run: lazbuild -B --build-mode=Release ${{ matrix.ws }} interpreter/tpzx/topazx.lpi
 
       - name: Build Language Server
         shell: bash
-        run: lazbuild -B ${{ matrix.ws }} interpreter/tpzlsp/topazlsp.lpi
+        run: lazbuild -B --build-mode=Release ${{ matrix.ws }} interpreter/tpzlsp/topazlsp.lpi
 
       - name: Build Library
         shell: bash

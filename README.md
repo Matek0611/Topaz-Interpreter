@@ -51,8 +51,8 @@ repository folder:
 ```
 lazbuild --add-package-link package/topazpkg.lpk
 lazbuild -B package/topazpkg.lpk
-lazbuild -B interpreter/tpzx/topazx.lpi
-lazbuild -B interpreter/tpzlsp/topazlsp.lpi
+lazbuild -B --build-mode=Release interpreter/tpzx/topazx.lpi
+lazbuild -B --build-mode=Release interpreter/tpzlsp/topazlsp.lpi
 ```
 
 On macOS add `--ws=cocoa` to each command. The binaries are written to
