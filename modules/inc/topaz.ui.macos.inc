@@ -1520,6 +1520,8 @@ begin
   NSWindow(AWindow^.Base.Handle).invalidateShadow;
 end;
 
+procedure CocoaApplyFullScreen(AWindow: PTopazUIWindow); forward;
+
 procedure TTopazUIWindow.Show;
 begin
   if pthread_main_np = 0 then begin
