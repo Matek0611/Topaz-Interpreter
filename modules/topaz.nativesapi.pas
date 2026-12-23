@@ -73,6 +73,7 @@ type
 
 var
   TOPAZ_DEFAULT_PACKAGES_PATH: UnicodeString = '../packages' + DirectorySeparator;
+  TOPAZ_EXECUTABLE_PATH: String = '';
 
   TerminalVirtualProcessing: Boolean = {$ifdef Windows}false{$else}true{$endif};
   TopazArguments: array of UnicodeString;
@@ -1862,6 +1863,9 @@ initialization
   {$endif}
 
   TOPAZ_DEFAULT_PACKAGES_PATH := {%H-}ProgramDirectory + TOPAZ_DEFAULT_PACKAGES_PATH;
+  TOPAZ_EXECUTABLE_PATH := ParamStr(0);
+  if ExtractFilePath(TOPAZ_EXECUTABLE_PATH) <> '' then
+    TOPAZ_EXECUTABLE_PATH := ExpandFileName(TOPAZ_EXECUTABLE_PATH);
 
   SetupVirtualTerminalMode;
   SetupArguments;

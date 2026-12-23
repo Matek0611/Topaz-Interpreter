@@ -557,7 +557,7 @@ function OSExePath(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  AResult := SysStr(AVM, TopazUTF8Decode(ParamStr(0)));
+  AResult := SysStr(AVM, TopazUTF8Decode(TOPAZ_EXECUTABLE_PATH));
 end;
 
 function OSConfigDir(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
