@@ -28,7 +28,7 @@ function LabelOf(AText: String): String;
 end;
 
 function DrawGlyph(ACanvas: Canvas, AName: String, (X, Y): Double, AInk: Color);
-  var W := 1.2;
+  var W := 1.0;
   if AName = 'output' then begin
     ACanvas.StrokeRect(X + 0.6, Y + 1.6, 12.8, 10.8, AInk, W, 2.5);
     ACanvas.DrawLine(X + 3.5, Y + 5, X + 6, Y + 7, AInk, W);
@@ -169,8 +169,8 @@ type of
         var Right := Look.SecondaryText;
         if Self.FScroll >= Self.FMaxScroll then Right := Fade(Look.SecondaryText, 0.3);
         RibbonChevronRight(ACanvas, ACanvas.Width - 13, 18, Right);
-        ACanvas.DrawLine(15, 14, 11, 18, Left, 1.25);
-        ACanvas.DrawLine(11, 18, 15, 22, Left, 1.25);
+        ACanvas.DrawLine(15, 14, 11, 18, Left, 1);
+        ACanvas.DrawLine(11, 18, 15, 22, Left, 1);
         ACanvas.Save();
         ACanvas.ClipRect(Room, 0, ACanvas.Width - 2 * Room, ACanvas.Height);
       end;
@@ -195,8 +195,8 @@ type of
         if Doc.Modified and not ((I = Self.FHover) and Self.FHoverClose) then
           ACanvas.FillEllipse(CloseX + 3, 14, 8, 8, Look.SecondaryText)
         else if (I = Active) or (I = Self.FHover) then begin
-          ACanvas.DrawLine(CloseX + 3, 14, CloseX + 11, 22, Look.SecondaryText, 1.4);
-          ACanvas.DrawLine(CloseX + 11, 14, CloseX + 3, 22, Look.SecondaryText, 1.4);
+          ACanvas.DrawLine(CloseX + 3, 14, CloseX + 11, 22, Look.SecondaryText, 1);
+          ACanvas.DrawLine(CloseX + 11, 14, CloseX + 3, 22, Look.SecondaryText, 1);
           for var PX in [CloseX + 3, CloseX + 11] do begin
             ACanvas.FillEllipse(PX - 0.7, 13.3, 1.4, 1.4, Look.SecondaryText);
             ACanvas.FillEllipse(PX - 0.7, 21.3, 1.4, 1.4, Look.SecondaryText);

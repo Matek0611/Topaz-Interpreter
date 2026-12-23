@@ -112,7 +112,10 @@ var
   gtk_header_bar_pack_end: procedure(bar, child: PGtkWidget); cdecl;
   gtk_window_iconify: procedure(w: PGtkWidget); cdecl;
   gtk_window_begin_move_drag: procedure(w: PGtkWidget; button, root_x, root_y: cint; timestamp: LongWord); cdecl;
+  gtk_window_begin_resize_drag: procedure(w: PGtkWidget; edge, button, root_x, root_y: cint; timestamp: LongWord); cdecl;
   gtk_window_maximize: procedure(w: PGtkWidget); cdecl;
+  gtk_window_fullscreen: procedure(w: PGtkWidget); cdecl;
+  gtk_window_unfullscreen: procedure(w: PGtkWidget); cdecl;
   gtk_window_unmaximize: procedure(w: PGtkWidget); cdecl;
   gtk_window_is_maximized: function(w: PGtkWidget): cint; cdecl;
   gtk_window_close: procedure(w: PGtkWidget); cdecl;
@@ -126,6 +129,7 @@ var
   gdk_cairo_region_create_from_surface: function(surface: Pointer): Pointer; cdecl;
   cairo_region_destroy: procedure(region: Pointer); cdecl;
   cairo_region_create: function: Pointer; cdecl;
+  gdk_window_raise: procedure(window: Pointer); cdecl;
   gdk_window_restack: procedure(window, sibling: Pointer; above: cint); cdecl;
   gdk_window_input_shape_combine_region: procedure(window, region: Pointer; x, y: cint); cdecl;
   gdk_window_shape_combine_region: procedure(window, region: Pointer; x, y: cint); cdecl;
@@ -224,6 +228,7 @@ var
   gtk_text_view_set_wrap_mode: procedure(view: PGtkWidget; mode: cint); cdecl;
   gtk_widget_set_tooltip_text: procedure(w: PGtkWidget; text: PAnsiChar); cdecl;
   gtk_widget_get_style_context: function(w: PGtkWidget): Pointer; cdecl;
+  gtk_render_background: procedure(context: Pointer; cr: PCairo; x, y, width, height: cdouble); cdecl;
   gtk_style_context_add_provider: procedure(context, provider: Pointer; priority: cuint); cdecl;
   gtk_editable_set_editable: procedure(editable: PGtkWidget; value: cint); cdecl;
   gtk_entry_set_alignment: procedure(entry: PGtkWidget; xalign: Single); cdecl;

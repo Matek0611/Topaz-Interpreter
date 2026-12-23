@@ -1,0 +1,211 @@
+module Images;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Font, Graphic);
+use Core.Text(Lower);
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, FontSettings, Signal, UiTextSize);
+use Crystal.Resources(LoadGraphicRef);
+use Crystal.Attributes(Inspectable);
+
+type of
+
+  {** A picture control working like TImage of Delphi and Lazarus. *}
+  CrystalGraphicView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
+    public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    {** Raised after the picture was replaced or cleared. *}
+    public var OnPictureChanged: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FEnabled: Boolean;
+    private var FWidth, FHeight: Double;
+    private var FTheme: RibbonTheme;
+    private var FFont: Font;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 23,
+      Description := #['default': 'en', 'en': 'Allows or blocks user interaction.', 'pl': 'Pozwala lub blokuje interakcję użytkownika.'])
+    property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Root.Update(#['Enabled': value]); Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Tab stop', 'pl': 'Punkt tabulacji'], Order := 24,
+      Description := #['default': 'en', 'en': 'Lets the control receive focus with the Tab key.', 'pl': 'Pozwala kontrolce otrzymywać fokus klawiszem Tab.'])
+    property TabStop: Boolean get Boolean(Self.Root.Retrieve('focusable')) set Self.Root.Update(#['Focusable': value]);
+    private var FImageFile, FError: String;
+    private var FPicture: Graphic;
+    private var FHasPicture, FStretch, FProportional, FCenter, FAutoSize: Boolean;
+    private var FOpacity, FCornerRadius: Double;
+    private var FFillColor: Color;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.Invalidate();
+      end);
+      Self.FEnabled := True;
+      Self.FOpacity := 1;
+      Self.FWidth := 160;
+      Self.FHeight := 120;
+      Self.FFont.Size := UiTextSize;
+      Self.Root.Update(#['Width': 160, 'Height': 120, 'FlexShrink': 0, 'CustomPaint': True, 'Focusable': False]);
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireMoreEvents();
+      Self.WireAnnotated();
+      Self.WireClick();
+    end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Picture', 'pl': 'Obraz'], Order := 1, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Image file or resource shown by the control.', 'pl': 'Plik lub zasób obrazu pokazywany przez kontrolkę.'])
+    property ImageFile: String get Self.FImageFile set Self.LoadFromFile(value);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Stretch', 'pl': 'Rozciągaj'], Order := 2,
+      Description := #['default': 'en', 'en': 'Scales the picture to the size of the control.', 'pl': 'Skaluje obraz do rozmiaru kontrolki.'])
+    property Stretch: Boolean get Self.FStretch set begin Self.FStretch := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Proportional', 'pl': 'Proporcjonalnie'], Order := 3,
+      Description := #['default': 'en', 'en': 'Keeps the aspect ratio. Without Stretch a picture larger than the control is scaled down.', 'pl': 'Zachowuje proporcje. Bez rozciągania obraz większy od kontrolki jest pomniejszany.'])
+    property Proportional: Boolean get Self.FProportional set begin Self.FProportional := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Center', 'pl': 'Wyśrodkuj'], Order := 4,
+      Description := #['default': 'en', 'en': 'Places the picture in the middle of the control.', 'pl': 'Umieszcza obraz na środku kontrolki.'])
+    property Center: Boolean get Self.FCenter set begin Self.FCenter := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto size', 'pl': 'Autorozmiar'], Order := 5,
+      Description := #['default': 'en', 'en': 'Resizes the control to the size of the picture.', 'pl': 'Dopasowuje rozmiar kontrolki do obrazu.'])
+    property AutoSize: Boolean get Self.FAutoSize set begin Self.FAutoSize := value; Self.FitSize(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Opacity', 'pl': 'Krycie'], Order := 6,
+      Description := #['default': 'en', 'en': 'How solid the picture is, from 0 to 1.', 'pl': 'Stopień krycia obrazu, od 0 do 1.'])
+    property Opacity: Double get Self.FOpacity set begin Self.FOpacity := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Corner radius', 'pl': 'Zaokrąglenie rogów'], Order := 7,
+      Description := #['default': 'en', 'en': 'Rounds the corners of the control.', 'pl': 'Zaokrągla rogi kontrolki.'])
+    property CornerRadius: Double get Self.FCornerRadius set begin Self.FCornerRadius := value; Self.Invalidate(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor tła'], Order := 8, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Colour behind the picture. 0 leaves it transparent.', 'pl': 'Kolor pod obrazem. 0 oznacza przezroczystość.'])
+    property FillColor: Color get Self.FFillColor set begin Self.FFillColor := value; Self.Invalidate(); end;
+
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Font of the control.', 'pl': 'Czcionka kontrolki.'])
+    property TextStyle: FontSettings get FontSettings.New(Self);
+
+    public method TextFont(): Font;
+      Result := Self.FFont;
+    end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Theme', 'pl': 'Motyw'], Order := 39,
+      Editor := 'list', Options := 'default|light|dark',
+      Description := #['default': 'en', 'en': 'Colour theme of the control.', 'pl': 'Motyw kolorów kontrolki.'])
+    property ThemeName: String get ThemeNameOf(Self.FTheme) set Self.Theme := NamedTheme(value);
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.Invalidate(); end;
+
+    {** The shown picture. Assigning one replaces the file named by ImageFile. *}
+    property Picture: Graphic get Self.FPicture set begin
+      Self.FPicture := value;
+      Self.FImageFile := '';
+      Self.FError := '';
+      Self.FHasPicture := True;
+      Self.Changed();
+    end;
+
+    {** The file that could not be loaded, empty when the last load worked. *}
+    property LastError: String get Self.FError;
+
+    {** Loads a picture file or a resource. An empty name clears the control. *}
+    public method LoadFromFile(AFile: String);
+      Self.FImageFile := AFile;
+      Self.FError := '';
+      Self.FHasPicture := False;
+      if AFile <> '' then begin
+        try
+          Self.FPicture := LoadGraphicRef(AFile);
+          Self.FHasPicture := True;
+        except of ERuntimeException:
+          Self.FError := AFile;
+        end;
+      end;
+      Self.Changed();
+    end;
+
+    {** Removes the picture. *}
+    public method Clear();
+      Self.LoadFromFile('');
+    end;
+
+    private method Changed();
+      Self.FitSize();
+      Self.Invalidate();
+      if Self.OnPictureChanged then Self.OnPictureChanged(Signal(Self, 'picturechanged'));
+    end;
+
+    private method FitSize();
+      if Self.FAutoSize and Self.FHasPicture then
+        Self.Root.Update(#['Width': Self.FPicture.Width, 'Height': Self.FPicture.Height]);
+      Self.Invalidate();
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FWidth := W;
+      Self.FHeight := H;
+      var Fill: Integer := Self.FFillColor;
+      if Fill <> 0 then ACanvas.FillRect(0, 0, W, H, Self.FFillColor, Self.FCornerRadius);
+      if not Self.FHasPicture then exit;
+      var IW: Double := Self.FPicture.Width;
+      var IH: Double := Self.FPicture.Height;
+      if (IW <= 0) or (IH <= 0) then exit;
+      if Self.FProportional then begin
+        var Scale: Double := W / IW;
+        if H / IH < Scale then Scale := H / IH;
+        if not Self.FStretch and (Scale > 1) then Scale := 1;
+        IW := IW * Scale;
+        IH := IH * Scale;
+      end else if Self.FStretch then begin
+        IW := W;
+        IH := H;
+      end;
+      var Left := 0.0;
+      var Top := 0.0;
+      if Self.FCenter then begin
+        Left := (W - IW) / 2;
+        Top := (H - IH) / 2;
+      end;
+      var Alpha := Self.FOpacity;
+      if Alpha < 0 then Alpha := 0;
+      if Alpha > 1 then Alpha := 1;
+      if not Self.FEnabled then Alpha := Alpha * 0.5;
+      ACanvas.Save();
+      ACanvas.ClipRect(0, 0, W, H, Self.FCornerRadius);
+      ACanvas.DrawImage(Self.FPicture, Left, Top, IW, IH, Alpha);
+      ACanvas.Restore();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FWidth := Width;
+      Self.FHeight := Height;
+    end;
+  end;
+
+end;

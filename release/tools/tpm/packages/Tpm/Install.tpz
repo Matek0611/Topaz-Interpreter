@@ -1,0 +1,135 @@
+module Install;
+
+{** Unpacking packages and installing them with what they require. *}
+
+use Core.Text(Lower);
+use Core.IO;
+use Tpm.Env(PackagesDir, Fail);
+use Tpm.Types(Candidate);
+use Tpm.Versions(Split, ParseRequirement, Satisfies);
+use Tpm.Registry(Strip, ReadInstalled, FindInstalled);
+use Tpm.Sources(BestCandidate);
+
+var Visiting: array of String := [];
+var StageCounter: Integer := 0;
+
+function StageDir(): String;
+  Result := Core.IO.Join(PackagesDir, '.tpm-stage');
+end;
+
+{** Unpacks a candidate into the staging folder and returns the folder that holds its manifest. *}
+function Unpack(AItem: Candidate): String;
+  Result := '';
+  StageCounter += 1;
+  var Stage := Core.IO.Join(StageDir(), 'work' + String(StageCounter));
+  Core.IO.RemoveTree(Stage);
+  Core.IO.CreateDir(Stage);
+  var Archive := AItem.Path;
+  if not AItem.IsArchive then begin
+    Archive := Core.IO.Join(StageDir(), 'copy' + String(StageCounter) + '.tpkg');
+    var Folder := Core.IO.FileName(Strip(AItem.Path));
+    if not Core.IO.Zip(AItem.Path, Archive, Folder + '/') then exit;
+  end;
+  if not Core.IO.Unzip(Archive, Stage) then exit;
+  var Folders := Core.IO.ListDirs(Stage);
+  if Folders.Size() = 1 then Result := Core.IO.Join(Stage, Folders[0]);
+end;
+
+function Commit(AStaged: String): Boolean;
+  var Target := Core.IO.Join(PackagesDir, Core.IO.FileName(Strip(AStaged)));
+  if Core.IO.Exists(Target) then Core.IO.RemoveTree(Target);
+  Result := Core.IO.Move(AStaged, Target);
+end;
+
+function Installing(AName: String): Boolean;
+  Result := False;
+  for var Item in Visiting do
+    if Item = Lower(AName) then Result := True;
+end;
+
+{** Makes sure a package satisfying the requirement is installed, installing it and its own requirements when it is not. Returns an empty text on success or the problem. *}
+function Ensure(AName: String, AOperator: String, ARequired: String, AReinstall: Boolean): String;
+  Result := '';
+  var Current := FindInstalled(AName);
+  if (Current.Name <> '') and (not AReinstall) then begin
+    if Satisfies(Current.Version, AOperator, ARequired) then exit;
+    Result := 'the installed "' + Current.Name + '" ' + Current.Version + ' does not satisfy ' + AOperator + ' ' + ARequired;
+    exit;
+  end;
+  if Installing(AName) then exit;
+  Visiting.Add(Lower(AName));
+  var Best := BestCandidate(AName, AOperator, ARequired);
+  if Best.Path = '' then begin
+    Result := 'no source offers "' + AName + '" ' + AOperator + ' ' + ARequired;
+    exit;
+  end;
+  var Staged := Unpack(Best);
+  if Staged = '' then begin
+    Result := 'cannot unpack "' + Best.Path + '": ' + Core.IO.LastError();
+    exit;
+  end;
+  var Info := ReadInstalled(Core.IO.Join(Staged, 'package.tpk'), '');
+  if Info.Name = '' then begin
+    Result := '"' + Best.Path + '" has no valid package.tpk';
+    exit;
+  end;
+  for var Need in Split(Info.Requires, ',') do begin
+    var Parts := ParseRequirement(Need);
+    if Result = '' then begin
+      var Version := Parts[2];
+      if Parts[1] = '' then Version := '0.0.0';
+      Result := Ensure(Parts[0], Parts[1], Version, False);
+    end;
+  end;
+  if Result <> '' then exit;
+  if not Commit(Staged) then begin
+    Result := 'cannot install into "' + PackagesDir + '": ' + Core.IO.LastError();
+    exit;
+  end;
+  PrintLine('installed ' + Info.Name + ' ' + Info.Version);
+end;
+
+function Cleanup();
+  if Core.IO.Exists(StageDir()) then Core.IO.RemoveTree(StageDir());
+end;
+
+function CommandInstall(ATargets: array of String, AReinstall: Boolean): Integer;
+  Result := 0;
+  if ATargets.Size() = 0 then exit(Fail('install needs a package name, a .tpkg archive or a package folder'));
+  Core.IO.CreateDir(StageDir());
+  for var Target in ATargets do begin
+    if Result = 0 then begin
+      var Problem := '';
+      Visiting := [];
+      if Core.IO.Exists(Target) then begin
+        var Item := Candidate.New();
+        Item.Path := Target;
+        Item.IsArchive := not Core.IO.IsDir(Target);
+        var Staged := Unpack(Item);
+        if Staged = '' then Problem := 'cannot unpack "' + Target + '": ' + Core.IO.LastError()
+        else begin
+          var Info := ReadInstalled(Core.IO.Join(Staged, 'package.tpk'), '');
+          if Info.Name = '' then Problem := '"' + Target + '" has no valid package.tpk'
+          else begin
+            Visiting.Add(Lower(Info.Name));
+            for var Need in Split(Info.Requires, ',') do begin
+              var Parts := ParseRequirement(Need);
+              if Problem = '' then begin
+                var Version := Parts[2];
+                if Parts[1] = '' then Version := '0.0.0';
+                Problem := Ensure(Parts[0], Parts[1], Version, False);
+              end;
+            end;
+            if Problem = '' then
+              if Commit(Staged) then PrintLine('installed ' + Info.Name + ' ' + Info.Version)
+              else Problem := 'cannot install into "' + PackagesDir + '"';
+          end;
+        end;
+      end else
+        Problem := Ensure(Target, '', '0.0.0', AReinstall);
+      if Problem <> '' then Result := Fail(Problem);
+    end;
+  end;
+  Cleanup();
+  if Result = 0 then PrintLine('done');
+end;

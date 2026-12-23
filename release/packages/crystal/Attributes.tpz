@@ -15,6 +15,7 @@ type of
     Order: Integer := 0;
     Kinds: String := '';
     Group: Boolean := False;
+    Hidden: Boolean := False;
   end;
 
   InspectedProperty = component
@@ -28,6 +29,8 @@ type of
     public var Order: Integer;
     public var TypeName: String;
     public var IsGroup: Boolean;
+    public var Hidden: Boolean;
+    public var Path: String;
     public var Depth: Integer;
     public var Children: array of auto;
   end;
@@ -75,6 +78,8 @@ function InspectProperty(ATarget: auto, AName: String, AAttr: auto,
   ALanguage: String): InspectedProperty;
   Result := InspectedProperty();
   Result.Name := AName;
+  Result.Path := AName;
+  Result.Hidden := AAttr.Hidden;
   Result.Caption := Localized(AAttr.DisplayName, ALanguage, PrettyName(AName));
   Result.Category := AAttr.Category;
   Result.Description := Localized(AAttr.Description, ALanguage, '');
@@ -168,6 +173,8 @@ var LeafSets: array of auto := [];
 
 function CachedLeaves(ATarget: auto): InspectedProperties;
   var Key := TypeName(ATarget);
+  // One class stands for every system control, and each kind of them shows properties of its own.
+  if Upper(Key) = 'NATIVECONTROL' then Key := Key + String(ATarget.KindId);
   var I := 0;
   while I < LeafKeys.Size() do begin
     if LeafKeys[I] = Key then exit LeafSets[I];
@@ -176,6 +183,196 @@ function CachedLeaves(ATarget: auto): InspectedProperties;
   Result := InspectLeaves(ATarget, 'en');
   LeafKeys.Add(Key);
   LeafSets.Add(Result);
+end;
+
+{** Whether the list holds a property of that name which the grid shows. *}
+function ShownName(AProps: array of auto, AName: String): Boolean;
+  Result := False;
+  for var Prop in AProps do
+    if (Upper(Prop.Name) = Upper(AName)) and not Prop.Hidden then exit True;
+end;
+
+{** The paths the grid leaves out, because another property of the same control sets the same thing. *}
+function Duplicates(AProps: array of auto): array of String;
+  var Found: array of String := [];
+  var Drop := ^function((AOwn, APath): String);
+    if ShownName(AProps, AOwn) then Found.Add(Upper(APath));
+  end;
+  Drop('FillColor', 'Background');
+  Drop('FaceColor', 'Background');
+  Drop('BackColor', 'Background');
+  Drop('FrameColor', 'Border.Color');
+  Drop('FrameColor', 'Colors.SurfaceBorder');
+  Drop('FrameWidth', 'Border.Width');
+  Drop('Radius', 'Border.Radius');
+  Drop('FrameRadius', 'Border.Radius');
+  Drop('HintRadius', 'Border.Radius');
+  Drop('CornerRadius', 'Border.Radius');
+  Drop('Typeface', 'TextStyle');
+  Drop('TextSize', 'Typeface.Size');
+  Drop('FontSize', 'Typeface.Size');
+  Drop('FontName', 'Typeface');
+  Drop('Bold', 'Typeface.Weight');
+  Drop('Italic', 'Typeface.Italic');
+  Drop('ScrollbarSize', 'Scrollbar.Width');
+  Drop('TextColor', 'Colors.Text');
+  Drop('HoverColor', 'Colors.Hover');
+  Drop('PressedColor', 'Colors.Pressed');
+  Drop('SelectionColor', 'Colors.Selected');
+  Result := Found;
+end;
+
+function Shown(AProps: array of auto, ASkip: array of String): InspectedProperties;
+  Result := [];
+  for var Prop in AProps do begin
+    if Prop.Hidden then continue;
+    var Skipped := False;
+    for var Path in ASkip do
+      if Path = Upper(Prop.Name) then Skipped := True;
+    if Skipped then continue;
+    if Prop.IsGroup then begin
+      var Kept := Shown(Prop.Children, ASkip);
+      if Kept.Size() = 0 then continue;
+      Prop.Children := [];
+      for var Child in Kept do Prop.Children.Add(Child);
+    end;
+    Result.Add(Prop);
+  end;
+end;
+
+function SectionOf(AName: String): String;
+  Result := '';
+  var Name := Upper(AName);
+  var Ends := ^function(AEnd: String): Boolean;
+    Result := (Length(Name) >= Length(AEnd)) and (Copy(Name, Length(Name) - Length(AEnd), Length(AEnd)) = AEnd);
+  end;
+  if (Name = 'ANCHORLEFT') or (Name = 'ANCHORTOP') or (Name = 'ANCHORRIGHT') or (Name = 'ANCHORBOTTOM') then exit 'Anchors';
+  if Name = 'MARGIN' then exit 'MarginEdges';
+  if Name = 'PADDING' then exit 'PaddingEdges';
+  if (Name = 'SHOWTITLE') or (Name = 'UPPERCASETITLE') or ((Name <> 'TITLE') and (Copy(Name, 0, 5) = 'TITLE')) then exit 'Title';
+  if (Name <> 'CAPTION') and (Copy(Name, 0, 7) = 'CAPTION') then exit 'Caption';
+  if Copy(Name, 0, 6) = 'STRIPE' then exit 'Stripe';
+  if (Copy(Name, 0, 5) = 'FRAME') or (Copy(Name, 0, 6) = 'BORDER') or (Name = 'SHOWBORDER') or (Name = 'RADIUS') or (Name = 'CORNERRADIUS') then exit 'Border';
+  if (Name = 'FONTSIZE') or (Name = 'FONTNAME') or (Name = 'TEXTSIZE') or (Name = 'BOLD') or (Name = 'ITALIC') or (Name = 'BOLDTEXT') then exit 'Typeface';
+  if Name = 'SCROLLBARSIZE' then exit 'Scrollbar';
+  if (Name = 'BACKGROUND') or Ends('COLOR') then exit 'Colors';
+end;
+
+function SectionCaption((AKey, ALanguage): String): String;
+  var Polish := ALanguage = 'pl';
+  Result := AKey;
+  if AKey = 'Anchors' then begin if Polish then Result := 'Kotwice'; end
+  else if AKey = 'Title' then begin if Polish then Result := 'Tytuł'; end
+  else if AKey = 'Caption' then begin if Polish then Result := 'Napis'; end
+  else if AKey = 'Stripe' then begin if Polish then Result := 'Pasek ozdobny'; end
+  else if AKey = 'Border' then begin if Polish then Result := 'Obramowanie'; end
+  else if AKey = 'Typeface' then begin Result := 'Font'; if Polish then Result := 'Czcionka'; end
+  else if AKey = 'Colors' then begin if Polish then Result := 'Kolory'; end
+  else if AKey = 'Scrollbar' then begin if Polish then Result := 'Pasek przewijania'; end
+  else if AKey = 'MarginEdges' then begin Result := 'Margin'; if Polish then Result := 'Margines'; end
+  else if AKey = 'PaddingEdges' then begin Result := 'Padding'; if Polish then Result := 'Margines wewnętrzny'; end;
+end;
+
+function Place(AProps: array of auto, (APath, ACategory): String, ADepth: Integer);
+  for var Prop in AProps do begin
+    if APath <> '' then begin
+      Prop.Path := APath + '.' + PathLeaf(Prop.Name);
+      Prop.Category := ACategory;
+    end else
+      Prop.Path := Prop.Name;
+    Prop.Depth := ADepth;
+    if Prop.IsGroup then Place(Prop.Children, Prop.Path, Prop.Category, ADepth + 1);
+  end;
+end;
+
+{** The properties as a grid shows them: duplicates left out and related ones gathered into nested groups.
+    Names do not change, so values are still read and written the same way. *}
+function OrganizeInspected(AProps: array of auto, ALanguage: String): InspectedProperties;
+  var Visible := Shown(AProps, Duplicates(AProps));
+  var Keys: array of String := [];
+  var Counts: array of Integer := [];
+  var Sections: array of String := [];
+  for var Prop in Visible do begin
+    var Key := '';
+    if not Prop.IsGroup and (Prop.Category <> 'Colors') then Key := SectionOf(Prop.Name);
+    Sections.Add(Key);
+    if Key = '' then continue;
+    var At := -1;
+    for var I := 0..Keys.Size() - 1 do
+      if Keys[I] = Key then At := I;
+    if At < 0 then begin
+      Keys.Add(Key);
+      Counts.Add(1);
+    end else
+      Counts[At] += 1;
+  end;
+  // A colour that is alone in its section, such as a single caption colour, joins the other colours.
+  for var I := 0..Visible.Size() - 1 do begin
+    var Name := Upper(Visible[I].Name);
+    if (Sections[I] = '') or (Sections[I] = 'Border') or (Length(Name) < 5) then continue;
+    if Copy(Name, Length(Name) - 5, 5) <> 'COLOR' then continue;
+    var Lone := False;
+    for var K := 0..Keys.Size() - 1 do
+      if (Keys[K] = Sections[I]) and (Counts[K] < 2) then Lone := True;
+    if Lone then Sections[I] := 'Colors';
+  end;
+  var Top: array of auto := [];
+  var Groups: array of auto := [];
+  for var I := 0..Visible.Size() - 1 do
+    if Sections[I] = '' then begin
+      var Prop := Visible[I];
+      Top.Add(Prop);
+      if Prop.IsGroup then Groups.Add(Prop);
+    end;
+  for var I := 0..Visible.Size() - 1 do begin
+    var Key := Sections[I];
+    if Key = '' then continue;
+    var Prop := Visible[I];
+    var Home: auto := nil;
+    var Found := False;
+    for var Group in Groups do
+      if Group.Name = Key then begin
+        Home := Group;
+        Found := True;
+      end else if Group.Name = '#' + Key then begin
+        Home := Group;
+        Found := True;
+      end;
+    if not Found then begin
+      var Many := False;
+      for var K := 0..Keys.Size() - 1 do
+        if (Keys[K] = Key) and (Counts[K] > 1) then Many := True;
+      if not Many then begin
+        Top.Add(Prop);
+        continue;
+      end;
+      Home := InspectedProperty();
+      Home.Name := '#' + Key;
+      Home.Path := Home.Name;
+      Home.Caption := SectionCaption(Key, ALanguage);
+      Home.Category := Prop.Category;
+      Home.Order := Prop.Order;
+      Home.IsGroup := True;
+      Home.Options := [];
+      Groups.Add(Home);
+      Top.Add(Home);
+    end;
+    if (Upper(Prop.Name) = 'MARGIN') or (Upper(Prop.Name) = 'PADDING') then begin
+      Prop.Caption := 'All sides';
+      if ALanguage = 'pl' then Prop.Caption := 'Wszystkie strony';
+      Home.Children.Insert(0, Prop);
+    end else
+      Home.Children.Add(Prop);
+  end;
+  for var Group in Groups do
+    if Copy(Group.Name, 0, 1) = '#' then begin
+      var Ordered := SortInspected(Group.Children);
+      Group.Children := [];
+      for var Child in Ordered do Group.Children.Add(Child);
+    end;
+  Place(Top, '', '', 0);
+  Result := [];
+  for var Prop in Top do Result.Add(Prop);
 end;
 
 function InspectProperties(ATarget: auto, ALanguage: String): InspectedProperties;

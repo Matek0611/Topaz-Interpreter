@@ -1,0 +1,12 @@
+package Tpm;
+  version := '1.0.0';
+  compatibility >= '2026.1';
+
+  authors := 'Matek0611';
+  description := 'The modules of tpm, the Topaz package manager';
+  readme := '';
+  category := 'Tools';
+  keywords := 'package manager', 'install';
+
+  contains := '.';
+end.

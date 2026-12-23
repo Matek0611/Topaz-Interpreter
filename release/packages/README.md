@@ -22,8 +22,8 @@ parameters and pointer aliases).
 
 ## Installing packages
 
-`release/tools/tpm/tpm.tpz` is the package manager (see `release/tools/tpm/README.md`):
-`topaz -p release/packages/ release/tools/tpm/tpm.tpz install NAME`. A package may declare
+`release/tools/tpm` is the package manager (see `release/tools/tpm/README.md`):
+`topaz -p release/packages/ release/tools/tpm install NAME`. A package may declare
 `requires := 'StdC' >= '1.0';` in `package.tpk`, which `tpm` installs and the interpreter verifies on import.
 `topaz --package-set=FILE.zip script.tpz` runs a script against a zip archive or folder of packages.
 

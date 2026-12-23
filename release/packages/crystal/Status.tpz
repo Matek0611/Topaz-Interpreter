@@ -2,8 +2,8 @@ module Status;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
-use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
-use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal, UiRounding);
+use Crystal.Themes(RibbonTheme, Tween, UIAnimationsEnabled, SharedTheme, RegisterThemed, Fade, NamedTheme, ThemeNameOf);
+use Crystal.Design(BarView, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, AttrValue, AttrHas, FontSettings, PickColor, Signal, UiRounding);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Resources(LoadGraphicRef, IsResourceRef);
@@ -68,6 +68,10 @@ type of
     public var PictureRef: String;
     public var KidX, KidY: Double;
 
+    {** Where the slider's thumb is drawn and how large, while it moves towards its value. *}
+    public var Glide, Grow: Tween;
+    public var Placed: Boolean;
+
     constructor New(AKind: String, AText: String);
       Self.Kind := AKind;
       Self.Text := AText;
@@ -75,13 +79,17 @@ type of
       Self.Shown := True;
       Self.Highest := 100;
       Self.Increment := 10;
+      Self.Glide.Duration := 160;
+      Self.Grow.Duration := 120;
       Self.KidX := -1;
     end;
   end;
 
-  CrystalStatusBar = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalStatusBar = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     public var OnPartClick: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -149,6 +157,7 @@ type of
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
       Self.SetDesignRules('bottom', False, True, False);
       Self.Structure := 'Ready | text' + FromCharCode(10) + 'Ln 1, Col 1 | text | | far' + FromCharCode(10) + '100% | link | OnZoom | far';
@@ -231,7 +240,8 @@ type of
       Description := #['default': 'en', 'en': 'Zero means the standard height.', 'pl': 'Zero oznacza wysokość standardową.'])
     property BarSize: Double get Self.FBarSize set begin Self.FBarSize := value; Self.Root.Update(#['Height': Self.BarHeight()]); Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;
@@ -268,8 +278,7 @@ type of
     property Text: String get Self.FirstText() set Self.SetFirstText(value);
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Sections', 'pl': 'Sekcje'], Editor := 'multiline', Order := 6,
-      Description := #['default': 'en', 'en': 'One section per line: Text | kind | handler | attributes. Kinds: text, link, button, toggle, dropdown, slider, progress, separator, control. Attributes, divided by ; are far, icon=, hint=, width=, value=, min=, max=, step=, items=a,b, group=, checked, hidden.',
-        'pl': 'Jedna sekcja w wierszu: Tekst | rodzaj | procedura | atrybuty. Rodzaje: text, link, button, toggle, dropdown, slider, progress, separator, control. Atrybuty rozdzielone średnikiem: far, icon=, hint=, width=, value=, min=, max=, step=, items=a,b, group=, checked, hidden.'])
+      Description := #['default': 'en', 'en': 'The sections of the status bar and what each of them shows.', 'pl': 'Sekcje paska stanu i zawartość każdej z nich.'])
     property Structure: String get Self.FStructure set Self.SetStructure(value);
 
     private method BarHeight(): Double;
@@ -588,14 +597,39 @@ type of
       var Mid := H / 2;
       var Left := APart.X + 26;
       var Track := APart.W - 52;
-      ACanvas.DrawLine(APart.X + 9, Mid, APart.X + 17, Mid, Ink, 1.2);
-      ACanvas.DrawLine(APart.X + APart.W - 17, Mid, APart.X + APart.W - 9, Mid, Ink, 1.2);
-      ACanvas.DrawLine(APart.X + APart.W - 13, Mid - 4, APart.X + APart.W - 13, Mid + 4, Ink, 1.2);
-      var At := Left + Track * Self.Fraction(APart);
+      ACanvas.DrawLine(APart.X + 9, Mid, APart.X + 17, Mid, Ink, 1);
+      ACanvas.DrawLine(APart.X + APart.W - 17, Mid, APart.X + APart.W - 9, Mid, Ink, 1);
+      ACanvas.DrawLine(APart.X + APart.W - 13, Mid - 4, APart.X + APart.W - 13, Mid + 4, Ink, 1);
+      var All := Self.Arranged();
+      var Held := (Self.FSliding >= 0) and (All[Self.FSliding] = APart);
+      var Hot := Held or ((Self.FHover >= 0) and (All[Self.FHover] = APart));
+      var Swell := 0.0;
+      if Hot then Swell := 1.0;
+      var Aim := Self.Fraction(APart);
+      {** A dragged thumb stays under the pointer, any other change glides there. *}
+      if not APart.Placed or Held or not UIAnimationsEnabled() then APart.Glide.Jump(Aim)
+      else APart.Glide.Go(Aim);
+      if not APart.Placed or not UIAnimationsEnabled() then APart.Grow.Jump(Swell)
+      else APart.Grow.Go(Swell);
+      APart.Placed := True;
+      if APart.Glide.Running or APart.Grow.Running then Self.Root.RequestAnimationFrame();
+      var At := Left + Track * APart.Glide.Value;
+      var Radius := 6 + 1.5 * APart.Grow.Value;
       ACanvas.FillRect(Left, Mid - 1.5, Track, 3, PickColor(Self.FTrackColor, Self.FTheme.SurfaceBorder), 1.5);
       ACanvas.FillRect(Left, Mid - 1.5, At - Left, 3, PickColor(Self.FProgressColor, Self.FTheme.Accent), 1.5);
-      ACanvas.FillRect(At - 6, Mid - 6, 12, 12, $FFFFFFFF, 6);
-      ACanvas.StrokeRect(At - 5.5, Mid - 5.5, 11, 11, Ink, 1, 5.5);
+      ACanvas.FillRect(At - Radius, Mid - Radius, 2 * Radius, 2 * Radius, $FFFFFFFF, Radius);
+      ACanvas.StrokeRect(At - Radius + 0.5, Mid - Radius + 0.5, 2 * Radius - 1, 2 * Radius - 1, Ink, 1, Radius - 0.5);
+    end;
+
+    public method AnimationFrame();
+      var Moving := False;
+      for var Part in Self.FParts do begin
+        if Part.Kind <> 'slider' then continue;
+        if Part.Glide.Step() then Moving := True;
+        if Part.Grow.Step() then Moving := True;
+      end;
+      Self.Invalidate();
+      if Moving then Self.Root.RequestAnimationFrame();
     end;
 
     private method PaintPart(ACanvas: Canvas, APart: StatusBarPart, H: Double, AHot: Boolean);

@@ -29,6 +29,8 @@ type of
     public var History: array of String;
     public var HistoryAt: Integer;
     public var SavedDesign: String;
+    {** The @Handles lines the designer wrote into the program of a window. *}
+    public var Written: array of String;
 
     public method IsWindow(): Boolean;
       Result := Self.Kind = 'form';

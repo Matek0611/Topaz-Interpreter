@@ -9,7 +9,7 @@ use Core.Text(Copy, Find, Length, Lower, Trim, Upper);
 use Crystal.Attributes(InspectProperties);
 use Crystal.Boxes(CrystalLabel, CrystalTextBox, CrystalComboBox);
 use Crystal.Buttons(CrystalCheckBox);
-use Crystal.Editors(EditorWindow, PresentOver, EditorPage, EditorRow, EditorButton);
+use Crystal.Editors(EditorWindow, Present, EditorPage, EditorRow, EditorButton);
 use Crystal.Themes(SharedTheme);
 use Crystal.Views(ItemView);
 use Tvide.Prefs(T);
@@ -197,7 +197,7 @@ function ShowProjectSettings((AText, AFolder): String, AApply: auto): auto;
   var Sections := SectionsOf(Info);
   var Look := SharedTheme();
 
-  var Win := EditorWindow(T('tvide.settings.title', 'Project settings') + ' — ' + Info.Name, 920, 640);
+  var Win := EditorWindow(T('tvide.settings.title', 'Project settings') + ' - ' + Info.Name, 920, 640);
   var Page := EditorPage(Look);
 
   var Body := Panel();
@@ -307,6 +307,6 @@ function ShowProjectSettings((AText, AFolder): String, AApply: auto): auto;
   Fill();
   Choose(0);
   Fill();
-  PresentOver(Win, Root, 920);
+  Present(Win);
   Result := Win;
 end;

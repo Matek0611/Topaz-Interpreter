@@ -1,0 +1,45 @@
+module Types;
+
+{** The records tpm works with. *}
+
+type of
+
+  {** One package that can be installed, found in a source. *}
+  Candidate = component
+    public var Name: String;
+    public var Version: String;
+    public var Path: String;
+    public var IsArchive: Boolean;
+    public var Root: String;
+
+    constructor New();
+      Self.Name := '';
+      Self.Version := '0.0.0';
+      Self.Path := '';
+      Self.IsArchive := False;
+      Self.Root := '';
+    end;
+  end;
+
+  {** One package that is installed. *}
+  Installed = component
+    public var Name: String;
+    public var Version: String;
+    public var Description: String;
+    public var Category: String;
+    public var Keywords: String;
+    public var Requires: String;
+    public var Folder: String;
+
+    constructor New();
+      Self.Name := '';
+      Self.Version := '0.0.0';
+      Self.Description := '';
+      Self.Category := '';
+      Self.Keywords := '';
+      Self.Requires := '';
+      Self.Folder := '';
+    end;
+  end;
+
+end;

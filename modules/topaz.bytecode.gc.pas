@@ -135,6 +135,7 @@ type
     FAllocationsSinceCollection: SizeInt;
     FBytesSinceCollection: SizeInt;
     FCollectionDue: Boolean;
+    FSweepPaced: SizeInt;
     FUnusedObjects: array of TTopazXManagedObject; // for TTopazXObject only!
     FUnusedObjectsSize: SizeInt;
     FClearing: Boolean;
@@ -212,6 +213,7 @@ var
   TopazGCFloor: SizeInt = 16384;
   TopazGCByteFloor: SizeInt = 64 shl 20;
   LazySweepChunk: SizeInt = 128;
+  LazySweepPace: SizeInt = 4;
   LazySweepMicros: Int64 = 1500;
   LazySweepGapMicros: Int64 = 8000;
   TopazGCRecycleLimit: SizeInt = MAX_UNUSED_OBJECTS;
@@ -1325,6 +1327,7 @@ begin
       if ALazy and (FUnusedObjectsSize >= 0) then begin
         FSweepCurrent := FObjects;
         FSweeping := True;
+        FSweepPaced := 0;
         SweepStep(LazySweepChunk);
         FSweepStamp := GCMicros;
       end else
@@ -1391,12 +1394,18 @@ procedure TTopazXGarbageCollector.AutoCollect;
 var
   DoCollect: Boolean;
   Deadline: Int64;
+  Owed: SizeInt;
 begin
   FCS.Enter;
   try
     if FSweeping then begin
+      Owed := FAllocationsSinceCollection - FSweepPaced;
+      if Owed >= LazySweepChunk then begin
+        FSweepPaced := FAllocationsSinceCollection;
+        SweepStep(Owed * LazySweepPace);
+      end;
       Deadline := GCMicros;
-      if Deadline - FSweepStamp >= LazySweepGapMicros then begin
+      if FSweeping and (Deadline - FSweepStamp >= LazySweepGapMicros) then begin
         Deadline := Deadline + LazySweepMicros;
         repeat
           SweepStep(LazySweepChunk);
@@ -1687,9 +1696,8 @@ begin
 
   FCS.Enter;
   try
-    if FSweeping then
-      exit;
-    if (AParent.FMarkState = gmsReachableAndScanned) and
+    if not FSweeping and
+       (AParent.FMarkState = gmsReachableAndScanned) and
        (AChild.FMarkState = gmsCandidateForCollection) then
          DiscoverObject(AChild);
   finally

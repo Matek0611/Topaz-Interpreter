@@ -1,6 +1,6 @@
 module Views;
 
-use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Window, Font, KeyPressed, Button as NButton, TextLabel as NTextLabel, CheckBox as NCheckBox, RadioButton as NRadio, TextBox as NativeTextBox, ComboBox as NComboBox, ListBox as NListBox, Slider as NSlider, ProgressBar as NProgress, ToggleSwitch as NSwitch, Image as NImage, Panel as NPanel, GroupBox as NGroupBox, ScrollView as NScrollView, TabControl as NTabs, Separator as NSeparator, ListView as NListView, TreeView as NTreeView, ToolBar as NToolBar, SpinEdit as NSpinEdit, StatusBar as NStatusBar, ContextMenu as NContextMenu, Action as NAction, Application as App);
+use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Window, Font, KeyPressed, Button as NButton, TextLabel as NTextLabel, CheckBox as NCheckBox, RadioButton as NRadio, TextBox as NativeTextBox, ComboBox as NComboBox, ListBox as NListBox, Slider as NSlider, ProgressBar as NProgress, ToggleSwitch as NSwitch, Image as NImage, Panel as NPanel, GroupBox as NGroupBox, ScrollView as NScrollView, TabControl as NTabs, Separator as NSeparator, ListView as NListView, TreeView as NTreeView, ToolBar as NToolBar, SpinEdit as NSpinEdit, StatusBar as NStatusBar, VideoView as NVideoView, ContextMenu as NContextMenu, Action as NAction, Application as App);
 use Core.Math(Sin, Cos, Sqrt);
 use Crystal.Buttons(CrystalButton, CrystalCheckBox);
 use Crystal.Boxes(CrystalLabel, CrystalTextBox, CrystalListBox, CrystalComboBox, Container, Pages);
@@ -8,20 +8,23 @@ use Core.Text(*);
 use Core.Reflection(GetPropertyValue, SetPropertyValue, GetPropertyNames, GetEventNames, HasHandler, IsEnum, EnumParse, TypeDisplayName);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf, BuildTheme, ThemeLines, ThemeRoles);
 use Core.Dialogs;
-use Crystal.Design(SetActionNames, GetActionNames, StartupPlacement, EscapeField, AttrValue, AttrHas, ParseHexColor, HexColorText, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, EventOf, Signal, EventArgs, UiRounding, UiSmallTextSize, UiTextSize);
-use Crystal.Attributes(Inspectable, InspectedProperty, InspectedProperties, InspectProperties, InspectLeaves, CachedLeaves, FlattenInspected, PathValue, SetPathValue, PathParent, PathLeaf, PrettyName);
+use Crystal.Dialogs(DialogEvent, OpenFileDialog, SaveFileDialog, FolderDialog, ColorDialog, FontDialog, MessageDialog, PrintDialog);
+use Crystal.Design(SetActionNames, GetActionNames, SetWindowNames, GetWindowNames, StartupPlacement, EscapeField, AttrValue, AttrHas, ParseHexColor, HexColorText, ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, EventOf, Signal, EventArgs, UiRounding, UiSmallTextSize, UiTextSize);
+use Crystal.Attributes(Inspectable, InspectedProperty, InspectedProperties, InspectProperties, OrganizeInspected, InspectLeaves, CachedLeaves, FlattenInspected, PathValue, SetPathValue, PathParent, PathLeaf, PrettyName);
 use Crystal.Toolbars(CrystalToolBar);
 use Crystal.Resources(LoadGraphicRef, ImportResourceFile, ResourcesCode, ResourcesToText, ResourcesFromText, ResourceCount, ResourceNameAt, ResourceKind, ResourceText, ResourceGraphic, AddResource, RemoveResource, RenameResource, ClearResources, UniqueResourceName);
+use Crystal.VideoViews(CrystalVideoView);
 use Crystal.Sliders(CrystalSlider);
+use Crystal.Terminal(CrystalTerminal);
 use Crystal.Status(CrystalStatusBar);
 use Crystal.TitleBar(CrystalTitleBar);
 use Crystal.Documents(RichTextBox);
-use Crystal.Editor(CodeEditor);
+use Crystal.Editor(CodeEditor, DocPage, DocLayout);
 use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow, RibbonItemClick, RibbonChevron, RibbonChevronRight);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Gallery(HasGallery, MakeGallery);
 use Crystal.Menus(EntryPart);
-use Crystal.Editors(EditorWindow, AnchorEditors, PresentOver, OpenTextEditor, OpenListEditor, OpenColorEditor, OpenShortcutEditor);
+use Crystal.Editors(EditorWindow, Present, OpenTextEditor, OpenListEditor, OpenColorEditor, OpenShortcutEditor, OpenButtonsEditor);
 
 // An editor window for a list kept as lines of text: every change is handed to AApply at once.
 function QuoteText(AText: String): String;
@@ -120,6 +123,7 @@ function MakeNative(AKind: String): auto;
   if AKind = 'NativeToolBar' then exit NToolBar();
   if AKind = 'NativeSpinEdit' then exit NSpinEdit();
   if AKind = 'NativeStatusBar' then exit NStatusBar();
+  if AKind = 'NativeVideoView' then exit NVideoView();
   exit NPanel();
 end;
 
@@ -145,6 +149,7 @@ function NativeInfo(AKind: String): String;
   if AKind = 'NativeToolBar' then exit 'ToolBar|300|36|toolbar|0';
   if AKind = 'NativeSpinEdit' then exit 'SpinEdit|120|28|spinedit|0';
   if AKind = 'NativeStatusBar' then exit 'StatusBar|300|24|statusbar|0';
+  if AKind = 'NativeVideoView' then exit 'VideoView|320|180|videoview|0';
   exit 'Panel|220|140|panel|1';
 end;
 
@@ -177,9 +182,15 @@ function DisplayKind(AKind: String): String;
   if Copy(AKind, 0, 6) = 'Native' then Result := Copy(AKind, 6, Length(AKind));
 end;
 
+function KindIsDialog(AKind: String): Boolean;
+  Result := False;
+  for var Name in ['OpenFileDialog', 'SaveFileDialog', 'FolderDialog', 'ColorDialog', 'FontDialog', 'MessageDialog', 'PrintDialog'] do
+    if Name = AKind then Result := True;
+end;
+
 function KindIsTray(AKind: String): Boolean;
   Result := (AKind = 'MainMenu') or (AKind = 'ContextMenu') or (AKind = 'ActionList') or (AKind = 'ResourceList') or
-    (AKind = 'ThemeManager');
+    (AKind = 'ThemeManager') or (AKind = 'FormWindow') or KindIsDialog(AKind);
 end;
 
 function KindIsNative(AKind: String): Boolean;
@@ -231,6 +242,12 @@ function MakeControl(AKind: String): auto;
   if AKind = 'CrystalComboBox' then exit CrystalComboBox();
   if AKind = 'CrystalListBox' then exit CrystalListBox();
   if AKind = 'CrystalSlider' then exit CrystalSlider();
+  if AKind = 'CrystalTerminal' then exit CrystalTerminal();
+  if AKind = 'CrystalVideoView' then begin
+    var Video := CrystalVideoView();
+    Video.SetDesignTime();
+    exit Video;
+  end;
   if AKind = 'CrystalTitleBar' then begin
     var NewTitle := CrystalTitleBar();
     NewTitle.Title := 'Window';
@@ -299,6 +316,30 @@ function MakeControl(AKind: String): auto;
   end;
   if KindIsNative(AKind) then exit NativeControl.New(AKind);
   exit Container();
+end;
+
+{** A part of a line written as "Text | width". *}
+function PartText(ALine: String, AIndex: Integer): String;
+  var Parts := BarParts(ALine);
+  Result := '';
+  if AIndex < Parts.Size() then Result := Trim(Parts[AIndex]);
+end;
+
+function PartWidth(ALine: String): Integer;
+  Result := 0;
+  var Written := PartText(ALine, 1);
+  for var I := 0..Length(Written) - 1 do begin
+    var Digit := Core.Text.CharCode(Written, I) - 48;
+    if (Digit < 0) or (Digit > 9) then break;
+    Result := Result * 10 + Digit;
+  end;
+  if Result <= 0 then Result := 120;
+end;
+
+{** The cells of a line, exactly as many as there are columns. *}
+function RowCells(ALine: String, ACount: Integer): array of String;
+  Result := [];
+  for var I := 0..ACount - 1 do Result.Add(PartText(ALine, I));
 end;
 
 function MenuLines(AText: String): array of String;
@@ -525,16 +566,21 @@ var DesignTexts: array of String := [
   'Add text', 'Dodaj tekst',
   'Remove', 'Usuń',
   'Choose image', 'Wybierz obraz',
+  'Choose video', 'Wybierz film',
   'Menu items - ', 'Elementy menu - ',
   'Action list - ', 'Lista akcji - ',
   'Ribbon - ', 'Wstążka - ',
   'Resources', 'Zasoby',
   'Toolbar - ', 'Pasek narzędzi - ',
   'Edit items...', 'Edytuj elementy...',
+  'Test dialog', 'Wypróbuj okno dialogowe',
   'Theme - ', 'Motyw - ',
   'Preview', 'Podgląd',
   'Edit toolbar...', 'Edytuj pasek narzędzi...',
   'Edit ribbon...', 'Edytuj wstążkę...',
+  'Edit top menu...', 'Edytuj menu górne...',
+  'Top menu - ', 'Menu górne - ',
+  'Customize the top menu:', 'Dostosuj menu górne:',
   'Duplicate', 'Duplikuj',
   'Delete', 'Usuń',
   'Bring to front', 'Przenieś na wierzch',
@@ -648,9 +694,11 @@ type of
     end;
   end;
 
-  ItemView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  ItemView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -718,6 +766,7 @@ type of
       Self.Setup('details');
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -771,11 +820,76 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'View mode', 'pl': 'Tryb widoku'],
       Editor := 'list', Options := 'list|details|icons|tree|mixed',
-      Description := #['default': 'en', 'en': 'Sets the view mode setting.', 'pl': 'Ustawia opcję „Tryb widoku”.'])
+      Description := #['default': 'en', 'en': 'How the items are arranged, such as a list, a table with columns or a tree.', 'pl': 'Układ elementów, np. lista, tabela z kolumnami lub drzewo.'])
     property Mode: String get Self.FMode set begin Self.FMode := value; Self.Invalidate(); end;
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Columns', 'pl': 'Kolumny nagłówka'], Editor := 'items',
+      Description := #['default': 'en', 'en': 'Columns of the details view, one per line, as "Caption | width".', 'pl': 'Kolumny widoku szczegółów, po jednej w wierszu, jako "Napis | szerokość".'])
+    property ColumnsText: String get Self.GetColumnsText() set Self.SetColumnsText(value);
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Items', 'pl': 'Elementy'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'One item per line. Two spaces in front make a child, "|" separates the cells of the columns.', 'pl': 'Jeden element w wierszu. Dwie spacje na początku tworzą element podrzędny, "|" rozdziela komórki kolumn.'])
+    property ItemsText: String get Self.GetItemsText() set Self.SetItemsText(value);
+
+    private method GetColumnsText(): String;
+      Result := '';
+      for var I := 0..Self.FColumns.Size() - 1 do begin
+        if I > 0 then Result := Result + FromCharCode(10);
+        Result := Result + Self.FColumns[I] + ' | ' + String(Integer(Self.FWidths[I]));
+      end;
+    end;
+
+    private method SetColumnsText(AText: String);
+      Self.FColumns.Clear();
+      Self.FWidths.Clear();
+      Self.FHeat.Clear();
+      Self.FHeatText.Clear();
+      for var Line in MenuLines(AText) do Self.AddColumn(PartText(Line, 0), PartWidth(Line));
+      Self.Invalidate();
+    end;
+
+    private method ItemLines(AItems: array of ViewItem, ADepth: Integer, ALines: array of String);
+      for var Item in AItems do begin
+        var Line := '';
+        for var I := 1..ADepth do Line := Line + '  ';
+        Line := Line + Item.Text;
+        for var Cell in Item.SubItems do Line := Line + ' | ' + Cell;
+        ALines.Add(Line);
+        Self.ItemLines(Item.Children, ADepth + 1, ALines);
+      end;
+    end;
+
+    private method GetItemsText(): String;
+      var Lines: array of String := [];
+      Self.ItemLines(Self.FItems, 0, Lines);
+      Result := '';
+      for var I := 0..Lines.Size() - 1 do begin
+        if I > 0 then Result := Result + FromCharCode(10);
+        Result := Result + Lines[I];
+      end;
+    end;
+
+    private method SetItemsText(AText: String);
+      Self.Clear();
+      var Parents: array of ViewItem := [];
+      for var Line in MenuLines(AText) do begin
+        var Spaces := 0;
+        while (Spaces < Length(Line)) and (Copy(Line, Spaces, 1) = ' ') do Spaces += 1;
+        var Depth := Integer(Spaces / 2);
+        if Depth > Parents.Size() then Depth := Parents.Size();
+        while Parents.Size() > Depth do Parents.Remove(Parents.Size() - 1);
+        var Parts := BarParts(Trim(Line));
+        var Item: ViewItem;
+        if Depth = 0 then Item := Self.Add(PartText(Trim(Line), 0))
+        else Item := Self.AddTo(Parents[Depth - 1], PartText(Trim(Line), 0));
+        for var I := 1..Parts.Size() - 1 do Item.SubItems.Add(Trim(Parts[I]));
+        Parents.Add(Item);
+      end;
+      Self.Invalidate();
+    end;
+
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Row height', 'pl': 'Wysokość wiersza'],
-      Description := #['default': 'en', 'en': 'Sets the row height setting.', 'pl': 'Ustawia opcję „Wysokość wiersza”.'])
+      Description := #['default': 'en', 'en': 'Height of one row in pixels.', 'pl': 'Wysokość wiersza w pikselach.'])
     property RowHeight: Double get Self.FRowHeight set begin Self.FRowHeight := value; Self.Invalidate(); end;
 
     property Items: array of ViewItem get Self.FItems;
@@ -968,7 +1082,7 @@ type of
     end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Resizable headers', 'pl': 'Zmiana rozmiaru nagłówków'],
-      Description := #['default': 'en', 'en': 'Sets the resizable headers setting.', 'pl': 'Ustawia opcję „Zmiana rozmiaru nagłówków”.'])
+      Description := #['default': 'en', 'en': 'The user can drag the column headers to change their width.', 'pl': 'Użytkownik może zmieniać szerokość kolumn, przeciągając nagłówki.'])
     property AllowHeaderResize: Boolean get Self.FResizable set Self.FResizable := value;
 
     public method SetColumnHeat(AColumn: Integer, AValue: Double, AText: String);
@@ -1084,7 +1198,7 @@ type of
       ACanvas.MoveTo(X + AX, Y + AY);
       ACanvas.LineTo(X + BX, Y + BY);
       ACanvas.LineTo(X + CX, Y + CY);
-      ACanvas.StrokePath(Self.FTheme.SecondaryText, 1.4);
+      ACanvas.StrokePath(Self.FTheme.SecondaryText, 1);
     end;
 
     private method Ink(AIndex: Integer): Color;
@@ -1405,9 +1519,11 @@ type of
     public var X, Y, W, H: Double;
   end;
 
-  GridView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  GridView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -1523,35 +1639,76 @@ type of
       Self.SetSize(50, 12);
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Rows', 'pl': 'Wiersze'],
-      Description := #['default': 'en', 'en': 'Sets the rows setting.', 'pl': 'Ustawia opcję „Wiersze”.'])
+      Description := #['default': 'en', 'en': 'Number of rows of the sheet.', 'pl': 'Liczba wierszy arkusza.'])
     property RowCount: Integer get Self.FRowCount set Self.SetSize(value, Self.FColCount);
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Columns', 'pl': 'Kolumny'],
-      Description := #['default': 'en', 'en': 'Number of columns used by the grid layout.', 'pl': 'Liczba kolumn używanych przez układ siatki.'])
+      Description := #['default': 'en', 'en': 'Number of columns of the sheet.', 'pl': 'Liczba kolumn arkusza.'])
     property ColumnCount: Integer get Self.FColCount set Self.SetSize(Self.FRowCount, value);
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Cells', 'pl': 'Komórki'], Editor := 'multiline',
+      Description := #['default': 'en', 'en': 'One row per line, with cells separated by "|". A cell starting with "=" is a formula.', 'pl': 'Jeden wiersz w linii, komórki rozdzielone znakiem "|". Komórka zaczynająca się od "=" to formuła.'])
+    property CellsText: String get Self.GetCellsText() set Self.SetCellsText(value);
+
+    private method GetCellsText(): String;
+      var Lines: array of String := [];
+      var Used := 0;
+      for var R := 0..Self.FRowCount - 1 do begin
+        var Last := -1;
+        for var C := 0..Self.FColCount - 1 do
+          if Self.FCells[R * Self.FColCount + C] <> '' then Last := C;
+        var Line := '';
+        for var C := 0..Last do begin
+          if C > 0 then Line := Line + ' | ';
+          Line := Line + Self.FCells[R * Self.FColCount + C];
+        end;
+        Lines.Add(Line);
+        if Last >= 0 then Used := R + 1;
+      end;
+      Result := '';
+      for var I := 0..Used - 1 do begin
+        if I > 0 then Result := Result + FromCharCode(10);
+        Result := Result + Lines[I];
+      end;
+    end;
+
+    private method SetCellsText(AText: String);
+      for var I := 0..Self.FCells.Size() - 1 do Self.FCells[I] := '';
+      var Lines := SplitLines(AText);
+      for var R := 0..Lines.Size() - 1 do begin
+        if R >= Self.FRowCount then break;
+        var Parts := BarParts(Lines[R]);
+        for var C := 0..Parts.Size() - 1 do
+          if C < Self.FColCount then Self.FCells[R * Self.FColCount + C] := Trim(Parts[C]);
+      end;
+      Self.Recalculate();
+      Self.Invalidate();
+    end;
+
+
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Column width', 'pl': 'Szerokość kolumny'],
-      Description := #['default': 'en', 'en': 'Sets the column width setting.', 'pl': 'Ustawia opcję „Szerokość kolumny”.'])
+      Description := #['default': 'en', 'en': 'Width of a column that was not resized.', 'pl': 'Szerokość kolumny, której nie zmieniano.'])
     property ColumnWidth: Double get Self.FColWidth set begin Self.FColWidth := value; Self.UpdateExtent(); end;
 
     @Inspectable(Category := 'Features', DisplayName := #['default': 'en', 'en': 'Allow formulas', 'pl': 'Pozwalaj na formuły'],
-      Description := #['default': 'en', 'en': 'Sets the allow formulas setting.', 'pl': 'Ustawia opcję „Pozwalaj na formuły”.'])
+      Description := #['default': 'en', 'en': 'Cells that start with = are calculated.', 'pl': 'Komórki zaczynające się od = są obliczane.'])
     property AllowFormulas: Boolean get Self.FAllowFormulas set begin Self.FAllowFormulas := value; Self.Recalculate(); end;
 
     @Inspectable(Category := 'Features', DisplayName := #['default': 'en', 'en': 'Allow charts', 'pl': 'Pozwalaj na wykresy'],
-      Description := #['default': 'en', 'en': 'Sets the allow charts setting.', 'pl': 'Ustawia opcję „Pozwalaj na wykresy”.'])
+      Description := #['default': 'en', 'en': 'The user can build a chart from the selected cells.', 'pl': 'Użytkownik może utworzyć wykres z zaznaczonych komórek.'])
     property AllowCharts: Boolean get Self.FAllowCharts set begin Self.FAllowCharts := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Features', DisplayName := #['default': 'en', 'en': 'Allow pivot tables', 'pl': 'Pozwalaj na tabele przestawne'],
-      Description := #['default': 'en', 'en': 'Sets the allow pivot tables setting.', 'pl': 'Ustawia opcję „Pozwalaj na tabele przestawne”.'])
+      Description := #['default': 'en', 'en': 'The user can build a pivot table from the data.', 'pl': 'Użytkownik może utworzyć z danych tabelę przestawną.'])
     property AllowPivot: Boolean get Self.FAllowPivot set Self.FAllowPivot := value;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Currency symbol', 'pl': 'Symbol waluty'],
-      Description := #['default': 'en', 'en': 'Sets the currency symbol setting.', 'pl': 'Ustawia opcję „Symbol waluty”.'])
+      Description := #['default': 'en', 'en': 'Symbol written next to amounts formatted as money.', 'pl': 'Symbol dopisywany do kwot w formacie walutowym.'])
     property Currency: String get Self.FCurrency set begin Self.FCurrency := value; Self.Recalculate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
@@ -2906,9 +3063,22 @@ type of
     end;
   end;
 
-  PropertyGrid = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  {** Measures text for a page that expects a window to do it. *}
+  TextMeter = component
+    public var Canvas: auto;
+    private var FFont: Font;
+
+    public method MeasureTextWidth(AText: String, ASize: Double): Double;
+      Self.FFont.Size := ASize;
+      Result := Self.Canvas.MeasureTextSize(AText, Self.FFont)[0];
+    end;
+  end;
+
+  PropertyGrid = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick: ControlEvent;
     public var OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -2925,8 +3095,27 @@ type of
       Description := #['default': 'en', 'en': 'Hides the outline of the grid.', 'pl': 'Ukrywa obramowanie siatki.'])
     property Borderless: Boolean get Self.FBorderless set begin Self.FBorderless := value; Self.Invalidate(); end;
     public var OnEventActivated: ControlEvent;
+    {** Raised by Delete on an event, the one named in LastEvent. *}
+    public var OnEventCleared: ControlEvent;
+    {** The name the target had before the last change renamed it. *}
+    private var FRenamedFrom: String;
+    private var FHandlerNames: auto;
+    private var FHasHandlerNames: Boolean;
     private var FTarget: array of auto;
     private var FProps: InspectedProperties;
+    // Every property of the target, the ones the grid leaves out included.
+    private var FAll: InspectedProperties;
+    private var FHoverX: Integer;
+    private var FDragDesc: Boolean;
+    private var FCursorNow: String;
+    private var FPlainFont, FCodeFont: Font;
+    private var FPage: DocPage;
+    private var FLay: DocLayout;
+    private var FMeter: TextMeter;
+    private var FPageKey, FPagePath: String;
+    private var FDocScroll, FDocGrab: Double;
+    private var FDragDoc: Boolean;
+    private var FMouseY: Integer;
     private var FEvents: array of String;
     private var FRowKinds, FRowIndex: array of Integer;
     private var FRowCategory: array of String;
@@ -2948,9 +3137,8 @@ type of
     private var FHasTypeCaption: Boolean;
     private var FDragSplit: Boolean;
     private var FEditor: NativeTextBox;
-    private var FFontList: CrystalListBox;
+    private var FFontPopup: RibbonPopupWindow;
     private var FFontNames: array of String;
-    private var FFontOpen, FFontOver, FFontPicking: Boolean;
     private var FAnimT, FKnobT: Tween;
     private var FAnimKey: String;
     private var FAnimClosing, FStill: Boolean;
@@ -3004,7 +3192,7 @@ type of
       Self.FEditing := -1;
       Self.FSplit := 0.45;
       Self.FRowSize := 28;
-      Self.FDescriptionSize := 64;
+      Self.FDescriptionSize := 120;
       Self.FLevelIndent := 14;
       Self.FWidth := 300;
       Self.FHeight := 420;
@@ -3022,8 +3210,16 @@ type of
       Self.FToolT2.Duration := 130;
       Self.FBold.Size := 12;
       Self.FBold.Weight := 600;
+      Self.FPlainFont.Size := 12;
+      Self.FCodeFont.Name := 'Consolas';
+      if Core.OS.OsName() = 'macos' then Self.FCodeFont.Name := 'Menlo';
+      Self.FCodeFont.Size := 12.5;
+      Self.FPage := DocPage();
+      Self.FLay := DocLayout();
+      Self.FMeter := TextMeter();
       Self.FListPopup := RibbonPopupWindow();
       Self.FColorPopup := RibbonPopupWindow();
+      Self.FFontPopup := RibbonPopupWindow();
       Self.FPalette := RibbonItem.NewColorPalette('Colors');
       Self.FPalette.OnChange := ^function();
         Self.ApplyColor();
@@ -3039,17 +3235,6 @@ type of
       Self.FEditor.Events['keydown'] := ^@VarArgs function(): Boolean;
         var Key := Integer(VarArgs[1]['Key']);
         Result := False;
-        if Self.FFontOpen and ((Key = 38) or (Key = 40)) then begin
-          Self.FFontPicking := True;
-          var Next := Self.FFontList.SelectedIndex + 1;
-          if Key = 38 then Next := Self.FFontList.SelectedIndex - 1;
-          if Next >= 0 then Self.FFontList.Select(Next);
-          exit True;
-        end;
-        if (Key = 13) and Self.FFontOpen and Self.FFontPicking then begin
-          Self.PickFont();
-          exit True;
-        end;
         if Key = 13 then begin
           if (not Self.FEditMulti) or KeyPressed(17) then begin
             Self.CommitEdit();
@@ -3062,32 +3247,11 @@ type of
           Result := True;
         end;
       end;
-      Self.FFontList := CrystalListBox();
-      Self.FFontList.PreviewFonts := True;
-      Self.FFontList.HorizontalScroll := False;
-      Self.FFontList.ItemHeight := 28;
-      Self.FFontList.Root.Update(#['Position': 'absolute', 'ZIndex': 20, 'Display': 'none']);
-      Self.FFontList.OnMouseEnter := ^function(E: EventArgs); Self.FFontOver := True; end;
-      Self.FFontList.OnMouseLeave := ^function(E: EventArgs); Self.FFontOver := False; end;
-      Self.FFontList.OnClick := ^function(E: EventArgs); Self.PickFont(); end;
-      Self.Root.AddChild(Self.FFontList.Root);
-      Self.FEditor.Events['input'] := ^@VarArgs function(): Boolean;
-        if Self.FFontOpen then Self.FillFonts(Self.FEditor.Text);
-        Result := False;
-      end;
       Self.FEditor.Events['blur'] := ^@VarArgs function(): Boolean;
-        if Self.FFontOpen and Self.FFontOver then begin
-          Result := False;
-          exit;
-        end;
         Self.CommitEdit();
         Result := False;
       end;
       Self.Root.Events['scroll'] := ^@VarArgs function(): Boolean;
-        if Self.FFontOpen and Self.FFontOver then begin
-          Result := False;
-          exit;
-        end;
         Self.CommitEdit();
         Self.Invalidate();
         Result := False;
@@ -3095,6 +3259,7 @@ type of
       Self.AddDefaultTexts();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -3208,6 +3373,9 @@ type of
       Self.SetText('Designer', 'pl', 'Projektant');
       Self.SetText('Misc', 'pl', 'Inne');
       Self.SetText('Events', 'pl', 'Zdarzenia');
+      Self.SetText('Buttons', 'pl', 'Przyciski');
+      Self.SetText('Controls', 'pl', 'Sterowanie');
+      Self.SetText('All systems', 'pl', 'Wszystkie systemy');
       Self.SetText('Colors', 'pl', 'Kolory');
       Self.SetText('Effects', 'pl', 'Efekty');
       Self.SetText('Features', 'pl', 'Funkcje');
@@ -3272,6 +3440,30 @@ type of
     end;
 
     {** Lets the host say what the selected object is called; '' keeps the class name. *}
+    {** Lets the host name the procedure of each event. AProvider takes the target and the name of the event
+        and returns the name, or nothing when the event has no procedure. *}
+    public method UseHandlerNames(AProvider: auto);
+      Self.FHandlerNames := AProvider;
+      Self.FHasHandlerNames := True;
+      Self.Invalidate();
+    end;
+
+    {** Turns to the events and selects the one named AName. *}
+    public method ShowEvent(AName: String);
+      Self.ShowEvents := True;
+      for var I := 0..Self.FRowKinds.Size() - 1 do
+        if (Self.FRowKinds[I] = 2) and (Upper(Self.FEvents[Self.FRowIndex[I]]) = Upper(AName)) then Self.FSelected := I;
+      Self.Invalidate();
+    end;
+
+    private method ClearEvent();
+      if (Self.FSelected < 0) or (Self.FSelected >= Self.FRowKinds.Size()) then exit;
+      if Self.FRowKinds[Self.FSelected] <> 2 then exit;
+      Self.FLastEvent := Self.FEvents[Self.FRowIndex[Self.FSelected]];
+      if Self.OnEventCleared then Self.OnEventCleared(Signal(Self, 'eventcleared'));
+      Self.Invalidate();
+    end;
+
     public method UseTypeCaptions(AProvider: auto);
       Self.FTypeCaption := AProvider;
       Self.FHasTypeCaption := True;
@@ -3281,7 +3473,9 @@ type of
       Self.CancelEdit();
       Self.FListPopup.Hide();
       Self.FColorPopup.Hide();
+      Self.FFontPopup.Hide();
       Self.FProps := [];
+      Self.FAll := [];
       Self.FEvents := [];
       Self.FTargetName := '';
       Self.FTargetType := '';
@@ -3296,7 +3490,9 @@ type of
         end;
         for var PropName in GetPropertyNames(Self.FTarget[0]) do
           if Upper(PropName) = 'NAME' then Self.FTargetName := String(PathValue(Self.FTarget[0], PropName));
-        Self.FProps := InspectProperties(Self.FTarget[0], Self.FLanguage);
+        var Read := InspectProperties(Self.FTarget[0], Self.FLanguage);
+        Self.FAll := FlattenInspected(Read);
+        Self.FProps := OrganizeInspected(Read, Self.FLanguage);
         Self.SortProperties();
         Self.FProps := FlattenInspected(Self.FProps);
         var Q := 0;
@@ -3306,12 +3502,38 @@ type of
             for var ActionName in GetActionNames() do Choices.Add(ActionName);
             Self.FProps[Q].Options := Choices;
           end;
+          if Self.FProps[Q].Editor = 'window' then begin
+            var Others: array of String := ['(none)'];
+            for var WindowName in GetWindowNames() do Others.Add(WindowName);
+            Self.FProps[Q].Options := Others;
+          end;
           Q += 1;
         end;
-        for var Name in GetEventNames(Self.FTarget[0]) do Self.FEvents.Add(Name);
+        for var Name in GetEventNames(Self.FTarget[0]) do
+          if Self.FitsEvent(Name) then Self.FEvents.Add(Name);
       end;
       Self.BuildRows();
       Self.Invalidate();
+    end;
+
+    // Media events belong to the video view alone among the system controls.
+    private method FitsEvent(AName: String): Boolean;
+      Result := True;
+      if (AName = 'OnAccept') or (AName = 'OnCancel') or (AName = 'OnShow') then begin
+        try
+          var Owner := String(Self.FTarget[0].KindId);
+          if KindIsTray(Owner) then exit KindIsDialog(Owner);
+        except of ERuntimeException:
+          Result := True;
+        end;
+      end;
+      if (AName <> 'OnLoaded') and (AName <> 'OnPlay') and (AName <> 'OnPause') and (AName <> 'OnTimeUpdate') and (AName <> 'OnEnded') and (AName <> 'OnError') then exit;
+      try
+        var Kind := String(Self.FTarget[0].KindId);
+        Result := (Kind = 'NativeVideoView') or (Copy(Kind, 0, 6) <> 'Native');
+      except of ERuntimeException:
+        Result := True;
+      end;
     end;
 
     private method CategoryOf(AProp: InspectedProperty): String;
@@ -3378,7 +3600,7 @@ type of
 
     private method IsHiddenByGroup(AProp: InspectedProperty): Boolean;
       Result := False;
-      var Parent := PathParent(AProp.Name);
+      var Parent := PathParent(AProp.Path);
       while Parent <> '' do begin
         if not Self.IsGroupOpen(Parent) then exit True;
         Parent := PathParent(Parent);
@@ -3423,13 +3645,13 @@ type of
       for var I := 0..Self.FRowKinds.Size() - 1 do begin
         var Here := False;
         if Copy(AKey, 0, 2) = 'c:' then Here := (Self.FRowKinds[I] = 0) and (Self.FRowCategory[I] = Name)
-        else Here := (Self.FRowKinds[I] = 3) and (Self.FProps[Self.FRowIndex[I]].Name = Name);
+        else Here := (Self.FRowKinds[I] = 3) and (Self.FProps[Self.FRowIndex[I]].Path = Name);
         if not Here then continue;
         Self.FAnimFirst := I + 1;
         var J := I + 1;
         while J < Self.FRowKinds.Size() do begin
           if Self.FRowKinds[J] = 0 then break;
-          if (Copy(AKey, 0, 2) = 'g:') and (Copy(Self.FProps[Self.FRowIndex[J]].Name, 0, Length(Name) + 1) <> Name + '.') then break;
+          if (Copy(AKey, 0, 2) = 'g:') and (Copy(Self.FProps[Self.FRowIndex[J]].Path, 0, Length(Name) + 1) <> Name + '.') then break;
           J += 1;
         end;
         Self.FAnimEnd := J;
@@ -3474,6 +3696,7 @@ type of
 
     private method GroupSummary(AProp: InspectedProperty): String;
       Result := '';
+      if Copy(AProp.Name, 0, 1) = '#' then exit;
       var Sub := PathValue(Self.FTarget[0], AProp.Name);
       for var PropName in GetPropertyNames(Sub) do
         if Upper(PropName) = 'SUMMARY' then Result := String(GetPropertyValue(Sub, PropName));
@@ -3627,11 +3850,11 @@ type of
     end;
 
     private method IsMultiline(AProp: InspectedProperty): Boolean;
-      Result := AProp.Editor = 'multiline';
+      Result := (AProp.Editor = 'multiline') or (AProp.Editor = 'items') or (AProp.Editor = 'buttons');
     end;
 
     private method IsDialogProp(AProp: InspectedProperty): Boolean;
-      Result := (AProp.Editor = 'multiline') or (AProp.Editor = 'shortcut');
+      Result := (AProp.Editor = 'video') or (AProp.Editor = 'subtitles') or (AProp.Editor = 'multiline') or (AProp.Editor = 'items') or (AProp.Editor = 'buttons') or (AProp.Editor = 'shortcut');
     end;
 
     private method DisplayText(AProp: InspectedProperty): String;
@@ -3675,17 +3898,39 @@ type of
       end;
     end;
 
+    {** The former name of the target when the last change renamed it, once; otherwise nothing. *}
+    public method TakeRename(): String;
+      Result := Self.FRenamedFrom;
+      Self.FRenamedFrom := '';
+    end;
+
+    {** The name of what the grid shows, as it is now; empty when it has none. *}
+    public method TargetName(): String;
+      Result := '';
+      if Self.FTarget.Size() = 0 then exit;
+      for var PropName in GetPropertyNames(Self.FTarget[0]) do
+        if Upper(PropName) = 'NAME' then Result := String(PathValue(Self.FTarget[0], PropName));
+    end;
+
     public method ApplyText(AName: String, AText: String);
       var Index := -1;
       var I := 0;
-      while I < Self.FProps.Size() do begin
-        if Upper(Self.FProps[I].Name) = Upper(AName) then Index := I;
+      while I < Self.FAll.Size() do begin
+        if Upper(Self.FAll[I].Name) = Upper(AName) then Index := I;
         I += 1;
       end;
       if Index < 0 then exit;
-      var Prop := Self.FProps[Index];
+      var Prop := Self.FAll[Index];
       var Target := Self.FTarget[0];
       var Kind := Prop.TypeName;
+      Self.FRenamedFrom := '';
+      if Upper(AName) = 'NAME' then
+        try
+          var Before := String(PathValue(Target, AName));
+          if Before <> AText then Self.FRenamedFrom := Before;
+        except of ERuntimeException:
+          Self.FRenamedFrom := '';
+        end;
       try
         if Self.IsColorProp(Prop) then begin
           var Value: Color := Self.ParseHex(AText);
@@ -3698,7 +3943,7 @@ type of
           SetPathValue(Target, AName, Double(AText))
         else if Kind = 'BOOLEAN' then
           SetPathValue(Target, AName, Boolean(AText))
-        else if Prop.Editor = 'action' then begin
+        else if (Prop.Editor = 'action') or (Prop.Editor = 'window') then begin
           if AText = '(none)' then SetPathValue(Target, AName, '')
           else SetPathValue(Target, AName, AText);
         end else if IsEnum(PathValue(Target, AName)) then
@@ -3799,35 +4044,35 @@ type of
       var Ink := Self.FTheme.Text;
       var Y := 10.0 - ALift;
       if AKind = 0 then begin
-        ACanvas.StrokeRect(X + 6.5, Y + 0.5, 4, 4, Ink, 1.2, 1);
-        ACanvas.DrawLine(X + 13, Y + 2.5, X + 20, Y + 2.5, Ink, 1.2);
+        ACanvas.StrokeRect(X + 6.5, Y + 0.5, 4, 4, Ink, 1, 1);
+        ACanvas.DrawLine(X + 13, Y + 2.5, X + 20, Y + 2.5, Ink, 1);
         ACanvas.BeginPath();
         ACanvas.MoveTo(X + 8.5, Y + 5);
         ACanvas.LineTo(X + 8.5, Y + 12.5);
         ACanvas.LineTo(X + 11, Y + 12.5);
         ACanvas.StrokePath(Ink, 1);
         ACanvas.DrawLine(X + 8.5, Y + 7.5, X + 11, Y + 7.5, Ink, 1);
-        ACanvas.DrawLine(X + 13, Y + 7.5, X + 20, Y + 7.5, Ink, 1.2);
-        ACanvas.DrawLine(X + 13, Y + 12.5, X + 20, Y + 12.5, Ink, 1.2);
+        ACanvas.DrawLine(X + 13, Y + 7.5, X + 20, Y + 7.5, Ink, 1);
+        ACanvas.DrawLine(X + 13, Y + 12.5, X + 20, Y + 12.5, Ink, 1);
       end else if AKind = 1 then begin
         ACanvas.BeginPath();
         ACanvas.MoveTo(X + 6.5, Y + 6);
         ACanvas.LineTo(X + 9.5, Y);
         ACanvas.LineTo(X + 12.5, Y + 6);
-        ACanvas.StrokePath(Ink, 1.2);
+        ACanvas.StrokePath(Ink, 1);
         ACanvas.DrawLine(X + 7.8, Y + 4, X + 11.2, Y + 4, Ink, 1);
         ACanvas.BeginPath();
         ACanvas.MoveTo(X + 7, Y + 8.5);
         ACanvas.LineTo(X + 12, Y + 8.5);
         ACanvas.LineTo(X + 7, Y + 13.5);
         ACanvas.LineTo(X + 12, Y + 13.5);
-        ACanvas.StrokePath(Ink, 1.2);
-        ACanvas.DrawLine(X + 18, Y + 1, X + 18, Y + 12.5, Ink, 1.2);
+        ACanvas.StrokePath(Ink, 1);
+        ACanvas.DrawLine(X + 18, Y + 1, X + 18, Y + 12.5, Ink, 1);
         ACanvas.BeginPath();
         ACanvas.MoveTo(X + 15.5, Y + 10);
         ACanvas.LineTo(X + 18, Y + 13);
         ACanvas.LineTo(X + 20.5, Y + 10);
-        ACanvas.StrokePath(Ink, 1.2);
+        ACanvas.StrokePath(Ink, 1);
       end else begin
         ACanvas.BeginPath();
         ACanvas.MoveTo(X + 14.5, Y);
@@ -3837,7 +4082,7 @@ type of
         ACanvas.LineTo(X + 17.5, Y + 6);
         ACanvas.LineTo(X + 13.5, Y + 6);
         ACanvas.ClosePath();
-        ACanvas.StrokePath($E0A000FF, 1.2);
+        ACanvas.StrokePath($C27D04FF, 1);
       end;
     end;
 
@@ -3860,7 +4105,7 @@ type of
       ACanvas.MoveTo(X0, Y0);
       ACanvas.LineTo(X1, Y1);
       ACanvas.LineTo(X2, Y2);
-      ACanvas.StrokePath(AInk, 1.4);
+      ACanvas.StrokePath(AInk, 1);
     end;
 
     private method Turn(AKey: String, AOpen: Boolean): Double;
@@ -3905,10 +4150,18 @@ type of
       if Self.FCategorized or Self.FShowEvents then Indent := 28;
       if Self.FRowKinds[I] = 2 then begin
         var EventName := Self.FEvents[Self.FRowIndex[I]];
-        ACanvas.DrawText(PrettyEvent(EventName), Indent, Y, Split - Indent - 4, Row, PickColor(Self.FNameColor, Self.FTheme.Text), 12, 'start', 'center');
-        var Wired := HasHandler(Self.FTarget[0], EventName);
+        ACanvas.DrawText(Self.Fitted(ACanvas, PrettyEvent(EventName), Split - Indent - 4, Self.FPlainFont), Indent, Y, Split - Indent + 200, Row,
+          PickColor(Self.FNameColor, Self.FTheme.Text), 12, 'start', 'center');
+        var Handler := '';
+        if Self.FHasHandlerNames then begin
+          var Named: auto := Self.FHandlerNames;
+          Handler := String(Named(Self.FTarget[0], EventName));
+        end;
+        var Wired := Handler <> '';
+        if not Self.FHasHandlerNames then Wired := HasHandler(Self.FTarget[0], EventName);
         var State := Self.Translate('(none)');
         if Wired then State := Self.Translate('(assigned)');
+        if Handler <> '' then State := Handler;
         var StateInk := Self.FTheme.SecondaryText;
         if Wired then StateInk := Self.FTheme.Accent;
         ACanvas.DrawText(State, Split + 8, Y, W - Split - 12, Row, StateInk, 12, 'start', 'center');
@@ -3917,8 +4170,9 @@ type of
       var Prop := Self.FProps[Self.FRowIndex[I]];
       Indent += Prop.Depth * Self.FLevelIndent;
       if Prop.IsGroup then
-        Self.DrawChevron(ACanvas, Indent - 10, Y + Row / 2, Self.Turn('g:' + Prop.Name, Self.IsGroupOpen(Prop.Name)), Self.FTheme.SecondaryText);
-      ACanvas.DrawText(Prop.Caption, Indent, Y, Split - Indent - 4, Row, PickColor(Self.FNameColor, Self.FTheme.Text), 12, 'start', 'center');
+        Self.DrawChevron(ACanvas, Indent - 10, Y + Row / 2, Self.Turn('g:' + Prop.Path, Self.IsGroupOpen(Prop.Path)), Self.FTheme.SecondaryText);
+      ACanvas.DrawText(Self.Fitted(ACanvas, Prop.Caption, Split - Indent - 4, Self.FPlainFont), Indent, Y, Split - Indent + 200, Row,
+        PickColor(Self.FNameColor, Self.FTheme.Text), 12, 'start', 'center');
       var ValueInk := PickColor(Self.FValueColor, Self.FTheme.Text);
       if Prop.ReadOnly then ValueInk := Self.FTheme.DisabledText;
       if Prop.IsGroup then begin
@@ -4029,19 +4283,336 @@ type of
           Self.FTheme.SecondaryText, 12, 'start', 'center');
       end;
       ACanvas.DrawLine(0, Bar - 0.5, W, Bar - 0.5, Self.FTheme.Separator, 1);
-      var DescTop := H - Desc;
-      ACanvas.FillRect(0, DescTop, W, Desc, Self.FTheme.Background);
-      ACanvas.DrawLine(0, DescTop + 0.5, W, DescTop + 0.5, Self.FTheme.Separator, 1);
-      if (Self.FSelected >= 0) and (Self.FSelected < Self.FRowKinds.Size()) then begin
-        if (Self.FRowKinds[Self.FSelected] = 1) or (Self.FRowKinds[Self.FSelected] = 3) then begin
-          var Prop := Self.FProps[Self.FRowIndex[Self.FSelected]];
-          ACanvas.DrawText(Prop.Caption, 10, DescTop + 6, W - 20, 18, Self.FTheme.Text, 12, 'start', 'center', Self.FBold);
-          ACanvas.DrawText(Prop.Description, 10, DescTop + 26, W - 20, Desc - 30, Self.FTheme.SecondaryText, 11, 'start', 'top');
-        end else if Self.FRowKinds[Self.FSelected] = 2 then
-          ACanvas.DrawText(PrettyEvent(Self.FEvents[Self.FRowIndex[Self.FSelected]]), 10, DescTop + 6, W - 20, 18,
-            Self.FTheme.Text, 12, 'start', 'center', Self.FBold);
-      end;
+      if Desc > 0 then Self.DrawDescription(ACanvas, W, H - Desc, Desc);
+      Self.DrawNameHint(ACanvas);
       if not Self.Borderless then ACanvas.StrokeRect(0.5, 0.5, W - 1, H - 1, Self.FTheme.SurfaceBorder, 1, 2);
+    end;
+
+    {** AText, cut with an ellipsis when it is wider than ARoom. *}
+    private method Fitted(ACanvas: Canvas, AText: String, ARoom: Double, AFont: Font): String;
+      Result := AText;
+      if ACanvas.MeasureTextSize(AText, AFont)[0] <= ARoom then exit;
+      var Low := 0;
+      var High := Length(AText) - 1;
+      while Low < High do begin
+        var Middle := (Low + High + 1) div 2;
+        if ACanvas.MeasureTextSize(Copy(AText, 0, Middle) + '…', AFont)[0] <= ARoom then Low := Middle
+        else High := Middle - 1;
+      end;
+      Result := Copy(AText, 0, Low) + '…';
+    end;
+
+    {** The whole name of the row under the pointer, when the column cuts it. *}
+    private method DrawNameHint(ACanvas: Canvas);
+      var I := Self.FHover;
+      if (I < 0) or (I >= Self.FRowKinds.Size()) or (Self.FRowKinds[I] = 0) or Self.FDragSplit or Self.FDragDesc then exit;
+      var Split := Self.NameWidth();
+      if Self.FHoverX >= Split then exit;
+      var Row := Self.RowHeight();
+      var Y := Self.ToolbarHeight() + Self.RowOffset(I) - Self.ScrollY();
+      if (Y < Self.ToolbarHeight()) or (Y + Row > Self.FHeight - Self.DescriptionHeight()) then exit;
+      var Indent := 20.0;
+      if Self.FCategorized or Self.FShowEvents then Indent := 28;
+      var Text := '';
+      if Self.FRowKinds[I] = 2 then Text := PrettyEvent(Self.FEvents[Self.FRowIndex[I]])
+      else begin
+        var Prop := Self.FProps[Self.FRowIndex[I]];
+        Text := Prop.Caption;
+        Indent += Prop.Depth * Self.FLevelIndent;
+      end;
+      var Wide := ACanvas.MeasureTextSize(Text, Self.FPlainFont)[0];
+      if Wide <= Split - Indent - 4 then exit;
+      var Left := Indent - 6;
+      if Left + Wide + 12 > Self.FWidth - 2 then Left := Self.FWidth - Wide - 14;
+      if Left < 2 then Left := 2;
+      ACanvas.FillRect(Left, Y + 2, Wide + 12, Row - 4, Self.FTheme.Surface, 4);
+      ACanvas.StrokeRect(Left + 0.5, Y + 2.5, Wide + 11, Row - 5, Self.FTheme.SurfaceBorder, 1, 4);
+      ACanvas.DrawText(Text, Left + 6, Y, Wide + 100, Row, Self.FTheme.Text, 12, 'start', 'center');
+    end;
+
+    private method TypeText(AProp: InspectedProperty): String;
+      var Kind := AProp.TypeName;
+      if Self.IsColorProp(AProp) then Result := 'Color'
+      else if Kind = 'BOOLEAN' then Result := 'Boolean'
+      else if (Kind = 'INTEGER') or (Kind = 'LONGINT') or (Kind = 'SMALLINT') or (Kind = 'SHORTINT') then Result := 'Integer'
+      else if (Kind = 'LONGINTEGER') or (Kind = 'INT64') then Result := 'LongInteger'
+      else if (Kind = 'DOUBLE') or (Kind = 'SINGLE') then Result := 'Double'
+      else if (Kind = '') or (Kind = 'UNICODESTRING') or (Kind = 'ANSISTRING') or (Kind = 'STRING') then Result := 'String'
+      else if AProp.Options.Size() > 0 then Result := 'enum'
+      else Result := PrettyName(Kind);
+    end;
+
+    private method EventText(AName: String): String;
+      var Keys := ['click', 'doubleclick', 'mousedown', 'mouseup', 'mouseenter', 'mouseleave', 'mousemove', 'keydown', 'keyup', 'char',
+        'focus', 'blur', 'contextmenu', 'wheel', 'show', 'hide', 'resize', 'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend',
+        'change', 'propertychanged', 'eventactivated'];
+      var English := ['the control is clicked', 'the control is double clicked', 'a mouse button is pressed over the control',
+        'a mouse button is released over the control', 'the pointer moves onto the control', 'the pointer leaves the control',
+        'the pointer moves over the control', 'a key is pressed while the control has focus', 'a key is released while the control has focus',
+        'a character is typed', 'the control receives focus', 'the control loses focus', 'the context menu is asked for',
+        'the mouse wheel is turned', 'the control is shown', 'the control is hidden', 'the size of the control changes', 'a drag starts',
+        'a drag enters the control', 'a drag moves over the control', 'a drag leaves the control', 'something is dropped on the control',
+        'a drag that started here ends', 'the value changes', 'a property value is changed in the grid', 'an event is opened in the grid'];
+      var Polish := ['kontrolka zostanie kliknięta', 'kontrolka zostanie kliknięta dwukrotnie', 'przycisk myszy zostanie naciśnięty nad kontrolką',
+        'przycisk myszy zostanie zwolniony nad kontrolką', 'wskaźnik wejdzie na kontrolkę', 'wskaźnik opuści kontrolkę',
+        'wskaźnik porusza się nad kontrolką', 'klawisz zostanie naciśnięty, gdy kontrolka ma fokus', 'klawisz zostanie zwolniony, gdy kontrolka ma fokus',
+        'zostanie wpisany znak', 'kontrolka otrzyma fokus', 'kontrolka straci fokus', 'zostanie wywołane menu kontekstowe',
+        'zostanie obrócone kółko myszy', 'kontrolka zostanie pokazana', 'kontrolka zostanie ukryta', 'zmieni się rozmiar kontrolki',
+        'rozpocznie się przeciąganie', 'przeciągany element wejdzie na kontrolkę', 'przeciągany element porusza się nad kontrolką',
+        'przeciągany element opuści kontrolkę', 'coś zostanie upuszczone na kontrolkę', 'zakończy się przeciąganie rozpoczęte tutaj',
+        'zmieni się wartość', 'w siatce zostanie zmieniona właściwość', 'w siatce zostanie otwarte zdarzenie'];
+      var Plain := Lower(AName);
+      if Copy(Plain, 0, 2) = 'on' then Plain := Copy(Plain, 2, Length(Plain));
+      var When := '';
+      for var I := 0..Keys.Size() - 1 do
+        if Keys[I] = Plain then begin
+          When := English[I];
+          if Self.FLanguage = 'pl' then When := Polish[I];
+        end;
+      if When = '' then begin
+        Result := 'Raised by the control. Press Enter or double click to write its handler.';
+        if Self.FLanguage = 'pl' then Result := 'Zgłaszane przez kontrolkę. Naciśnij Enter lub kliknij dwukrotnie, aby napisać obsługę.';
+      end else begin
+        Result := 'Happens when ' + When + '. Press Enter or double click to write its handler.';
+        if Self.FLanguage = 'pl' then Result := 'Występuje, gdy ' + When + '. Naciśnij Enter lub kliknij dwukrotnie, aby napisać obsługę.';
+      end;
+    end;
+
+    // The row a word of a description names, or -1.
+    private method PropByWord(AWord: String): Integer;
+      Result := -1;
+      var Wanted := Upper(AWord);
+      // Of several with that name, the one in the group of the picked property is meant.
+      var Group := '';
+      if (Self.FSelected >= 0) and (Self.FSelected < Self.FRowKinds.Size()) and (Self.FRowKinds[Self.FSelected] = 1) then
+        Group := PathParent(Self.FProps[Self.FRowIndex[Self.FSelected]].Path);
+      for var I := 0..Self.FProps.Size() - 1 do
+        if not Self.FProps[I].IsGroup then
+          if Upper(PathLeaf(Self.FProps[I].Name)) = Wanted then begin
+            if PathParent(Self.FProps[I].Path) = Group then exit I;
+            if Result < 0 then Result := I;
+          end;
+    end;
+
+    private method Word(AEnglish: String, APolish: String): String;
+      Result := AEnglish;
+      if Self.FLanguage = 'pl' then Result := APolish;
+    end;
+
+    {** Lays the documentation of the picked row out as a page, the way the code editor lays out its hints. *}
+    private method BuildPage(ACanvas: Canvas, AWidth: Double);
+      var I := Self.FSelected;
+      var Caption := '';
+      var Signature := '';
+      var Body := '';
+      var Path := '';
+      var Current := '';
+      var Choices: array of String := [];
+      var Related: array of String := [];
+      var Writable := False;
+      if Self.FRowKinds[I] = 2 then begin
+        var EventName := Self.FEvents[Self.FRowIndex[I]];
+        Caption := PrettyEvent(EventName);
+        Path := 'event:' + EventName;
+        Signature := 'event ' + Caption + ': ControlEvent';
+        Body := Self.EventText(EventName);
+      end else begin
+        var Prop := Self.FProps[Self.FRowIndex[I]];
+        Caption := Prop.Caption;
+        Path := Prop.Path;
+        Body := Prop.Description;
+        if (Body = '') and Prop.IsGroup then
+          Body := Self.Word('Related properties. Click the arrow to open or close the group.',
+            'Powiązane właściwości. Kliknij strzałkę, aby rozwinąć lub zwinąć grupę.');
+        if Copy(Prop.Name, 0, 1) <> '#' then begin
+          Signature := 'property ' + Prop.Name;
+          if not Prop.IsGroup then Signature := Signature + ': ' + Self.TypeText(Prop);
+        end;
+        if not Prop.IsGroup then begin
+          Current := String(PathValue(Self.FTarget[0], Prop.Name));
+          Writable := not Prop.ReadOnly and not Self.FValuesLocked;
+          if Self.IsBooleanProp(Prop) then begin
+            Choices.Add(String(True));
+            Choices.Add(String(False));
+          end else if not Self.IsColorProp(Prop) then
+            for var Option in Prop.Options do Choices.Add(Option);
+          if Prop.ReadOnly then Body := Body + ' ' + Self.Word('It can only be read.', 'Można ją tylko odczytać.');
+        end;
+        var Group := PathParent(Prop.Path);
+        for var Other in Self.FProps do
+          if not Other.IsGroup and (Other.Path <> Prop.Path) then
+            if (Prop.IsGroup and (PathParent(Other.Path) = Prop.Path)) or ((Group <> '') and (PathParent(Other.Path) = Group)) then
+              Related.Add(PathLeaf(Other.Name));
+      end;
+      var Key := Path + '|' + Current + '|' + Caption + '|' + Body + '|' + String(Integer(AWidth)) + '|' + Self.FLanguage + '|' +
+        String(Self.FTheme.Text) + '|' + String(Self.FTheme.Surface);
+      if Key = Self.FPageKey then exit;
+      if Path <> Self.FPagePath then Self.FDocScroll := 0;
+      Self.FPagePath := Path;
+      Self.FPageKey := Key;
+      var Surface: LongInteger := Self.FTheme.Surface;
+      var Dark := (Surface div 16777216) mod 256 < 128;
+      var Ink: LongInteger := Self.FTheme.Text;
+      var Accent: LongInteger := Self.FTheme.Accent;
+      var Page := Self.FPage;
+      Page.Ink := Ink;
+      Page.Dim := Self.FTheme.SecondaryText;
+      Page.Link := Accent;
+      var KeywordInk: LongInteger := $0033CCFF;
+      var TypeColor: LongInteger := $267F99FF;
+      if Dark then begin
+        KeywordInk := $569CD6FF;
+        TypeColor := $4EC9B0FF;
+      end;
+      Page.Keyword := KeywordInk;
+      Page.TypeInk := TypeColor;
+      var Names: array of String := [];
+      for var Prop in Self.FProps do
+        if not Prop.IsGroup then Names.Add(PathLeaf(Prop.Name));
+      Page.Links := Names;
+      Self.FMeter.Canvas := ACanvas;
+      var CodeW := ACanvas.MeasureTextSize('0000000000', Self.FCodeFont)[0] / 10;
+      Page.Start(Self.FMeter, AWidth, CodeW, Self.FCodeFont.Name);
+      Page.Markdown('**' + Caption + '**', Ink);
+      Page.Gap(3);
+      if Signature <> '' then Page.CodeText(Signature, False);
+      Page.Rule();
+      Self.FLay.Configure(12.5, 18, Ink, Self.FTheme.SecondaryText, Accent, Accent);
+      Self.FLay.Parse(Body);
+      Page.Describe(Self.FLay, '');
+      if Choices.Size() > 0 then begin
+        Page.Gap(2);
+        Page.Markdown(Self.Word('Values:', 'Wartości:'), Self.FTheme.SecondaryText);
+        for var Option in Choices do begin
+          var Picked := Lower(Option) = Lower(Current);
+          var Fill: LongInteger := Fade(Ink, 0.09);
+          var Used: LongInteger := Ink;
+          if Picked then begin
+            Fill := Fade(Accent, 0.22);
+            Used := Accent;
+          end;
+          if Writable then Page.Button(Option, '=' + Option, Used, Fill, True)
+          else Page.Chip(Option, Used, Fill, 8, True);
+        end;
+        Page.Gap(4);
+      end;
+      if Related.Size() > 0 then begin
+        Page.Gap(2);
+        Page.Markdown(Self.Word('See also:', 'Zobacz też:'), Self.FTheme.SecondaryText);
+        for var Name in Related do Page.Chip(Name, Ink, Fade(Ink, 0.09), 3, True);
+      end;
+      Page.Finish();
+    end;
+
+    // The grid's own scrollbar lies over the right edge, so the one of the description stands left of it.
+    private method DocBar(): Double;
+      Result := 12;
+    end;
+
+    private method DocMost(): Double;
+      Result := Self.FPage.Height + 6 - Self.DescriptionHeight();
+      if Result < 0 then Result := 0;
+    end;
+
+    private method ScrollDoc(ATo: Double);
+      var Most := Self.DocMost();
+      var Next := ATo;
+      if Next > Most then Next := Most;
+      if Next < 0 then Next := 0;
+      if Next <> Self.FDocScroll then begin
+        Self.FDocScroll := Next;
+        Self.Invalidate();
+      end;
+    end;
+
+    private method DrawDescription(ACanvas: Canvas, (W, ATop, AHeight): Double);
+      ACanvas.FillRect(0, ATop, W, AHeight, Self.FTheme.Background);
+      ACanvas.DrawLine(0, ATop + 0.5, W, ATop + 0.5, Self.FTheme.Separator, 1);
+      ACanvas.FillRect(W / 2 - 14, ATop + 2, 28, 3, Self.FTheme.Separator, 1.5);
+      var I := Self.FSelected;
+      if (I < 0) or (I >= Self.FRowKinds.Size()) or (Self.FRowKinds[I] = 0) then begin
+        Self.FPageKey := '';
+        Self.FPage.HitName := [];
+        Self.FPage.Height := 0;
+        exit;
+      end;
+      Self.BuildPage(ACanvas, W - Self.DocBar() - 14);
+      var Most := Self.DocMost();
+      if Self.FDocScroll > Most then Self.FDocScroll := Most;
+      ACanvas.Save();
+      ACanvas.ClipRect(0, ATop + 6, W, AHeight - 6);
+      Self.FPage.Draw(ACanvas, 0, ATop + 4 - Self.FDocScroll, ATop + AHeight);
+      ACanvas.Restore();
+      if Most > 0 then begin
+        var Track := AHeight - 10;
+        var Thumb := Track * AHeight / (AHeight + Most);
+        if Thumb < 18 then Thumb := 18;
+        ACanvas.FillRect(W - Self.DocBar() - 9, ATop + 8 + (Track - Thumb) * Self.FDocScroll / Most, 6, Thumb, Fade(Self.FTheme.SecondaryText, 0.5), 2);
+      end;
+    end;
+
+    // The target of the link under a point of the grid, or ''.
+    private method DocLink((X, Y): Integer): String;
+      Result := '';
+      var Desc := Self.DescriptionHeight();
+      var Top := Self.FHeight - Desc;
+      if (Desc <= 0) or (Y < Top + 6) then exit;
+      Result := Self.FPage.LinkAt(X, Y - (Top + 4 - Self.FDocScroll));
+    end;
+
+    private method Follow(ATarget: String);
+      if Copy(ATarget, 0, 1) <> '=' then begin
+        Self.GoToProperty(ATarget);
+        exit;
+      end;
+      if (Self.FSelected < 0) or (Self.FRowKinds[Self.FSelected] <> 1) then exit;
+      var Prop := Self.FProps[Self.FRowIndex[Self.FSelected]];
+      Self.CommitEdit();
+      Self.ApplyText(Prop.Name, Copy(ATarget, 1, Length(ATarget) - 1));
+    end;
+
+    public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Result := False;
+      var Desc := Self.DescriptionHeight();
+      if (Desc <= 0) or (Self.FMouseY < Self.FHeight - Desc) then exit;
+      var Step := 40.0;
+      if DeltaY > 0 then Step := -40.0;
+      Self.ScrollDoc(Self.FDocScroll + Step);
+      Result := True;
+    end;
+
+    // Selects the property a link in the description names, opening what hides it.
+    private method GoToProperty(AName: String);
+      var Index := Self.PropByWord(AName);
+      if Index < 0 then exit;
+      var Prop := Self.FProps[Index];
+      Self.CommitEdit();
+      Self.FinishSlide();
+      var Category := Self.CategoryOf(Prop);
+      if Self.FCategorized and Self.IsCollapsed(Category) then Self.FlipCategory(Category);
+      var Parent := PathParent(Prop.Path);
+      while Parent <> '' do begin
+        if not Self.IsGroupOpen(Parent) then Self.FlipGroup(Parent);
+        Parent := PathParent(Parent);
+      end;
+      Self.BuildRows();
+      for var Row := 0..Self.FRowKinds.Size() - 1 do
+        if (Self.FRowKinds[Row] = 1) and (Self.FRowIndex[Row] = Index) then begin
+          Self.SelectRow(Row);
+          Self.EnsureVisible(Row);
+        end;
+      Self.Invalidate();
+    end;
+
+    private method OnDescriptionEdge(Y: Integer): Boolean;
+      var Desc := Self.DescriptionHeight();
+      Result := (Desc > 0) and (Y >= Self.FHeight - Desc - 3) and (Y <= Self.FHeight - Desc + 6);
+    end;
+
+    private method ShowCursor(AName: String);
+      if AName = Self.FCursorNow then exit;
+      Self.FCursorNow := AName;
+      Self.Root.Update(#['Cursor': AName]);
     end;
 
     private method RowAt(Y: Integer): Integer;
@@ -4057,67 +4628,60 @@ type of
       Self.Slide('c:' + ACategory, Self.IsCollapsed(ACategory));
     end;
 
-    private method CloseFonts();
-      if not Self.FFontOpen then exit;
-      Self.FFontOpen := False;
-      Self.FFontOver := False;
-      Self.FFontList.Root.Update(#['Display': 'none']);
-    end;
-
     private method DefaultFontText(): String;
       Result := '(default)';
       if Self.FLanguage = 'pl' then Result := '(domyślna)';
     end;
 
-    private method FillFonts(AQuery: String);
-      var Query := Lower(Trim(AQuery));
-      var Found: array of String := [];
-      if Query = '' then Found.Add(Self.DefaultFontText());
-      for var Name in Self.FFontNames do
-        if (Query = '') or (Find(Lower(Name), Query, 0) >= 0) then Found.Add(Name);
-      Self.FFontPicking := False;
-      Self.FFontList.Select(-1);
-      Self.FFontList.Items := Found;
-      Self.FFontList.Root.Update(#['ScrollY': 0]);
-    end;
-
-    private method OpenFonts(ARow: Integer);
-      Self.BeginEdit(ARow);
-      if Self.FEditing < 0 then exit;
-      if Self.FFontNames.Size() = 0 then Self.FFontNames := App.FontFamilies();
-      Self.FillFonts('');
-      var Current := Self.FEditor.Text;
-      var Wide := Self.FWidth - Self.NameWidth();
-      if Wide < 240 then Wide := 240;
-      if Wide > Self.FWidth - 8 then Wide := Self.FWidth - 8;
-      var Y := Self.ToolbarHeight() + ARow * Self.RowHeight();
-      var Below := Self.ScrollY() + Self.FHeight - (Y + Self.RowHeight()) - 4;
-      var Above := Y - Self.ScrollY() - Self.ToolbarHeight() - 4;
-      var High := 260.0;
-      var Top := Y + Self.RowHeight();
-      if (Below < High) and (Above > Below) then begin
-        if High > Above then High := Above;
-        Top := Y - High;
-      end else if High > Below then High := Below;
-      Self.FFontOpen := True;
-      Self.FFontList.Theme := Self.FTheme;
-      Self.FFontList.Root.Update(#['Display': 'flex', 'Left': Self.FWidth - Wide - 4, 'Top': Top, 'Width': Wide, 'Height': High]);
-      for var I := 0..Self.FFontList.Items.Size() - 1 do
-        if Self.FFontList.Items[I] = Current then Self.FFontList.Select(I);
-    end;
-
-    private method PickFont();
-      if not Self.FFontOpen or (Self.FEditing < 0) then exit;
-      var Chosen := Self.FFontList.SelectedText();
-      if Chosen = '' then exit;
-      if Chosen = Self.DefaultFontText() then Chosen := '';
-      Self.FEditor.Text := Chosen;
+    {** A popup menu holding a gallery of the installed fonts, each named in its own face. *}
+    private method ShowFonts(ARow: Integer);
       Self.CommitEdit();
-      Self.Root.Focus();
+      var Prop := Self.FProps[Self.FRowIndex[ARow]];
+      if Self.FFontNames.Size() = 0 then Self.FFontNames := App.FontFamilies();
+      var Names: array of String := [Self.DefaultFontText()];
+      var Faces: array of String := [''];
+      var Sizes: array of Double := [12.0];
+      for var Name in Self.FFontNames do begin
+        Names.Add(Name);
+        Faces.Add(Name);
+        Sizes.Add(12.0);
+      end;
+      var Wide := Integer(Self.FWidth - Self.NameWidth());
+      if Wide < 300 then Wide := 300;
+      var Item := RibbonItem.NewGallery('');
+      Item.Options := Names;
+      Item.GallerySampleFonts := Faces;
+      Item.GallerySampleSizes := Sizes;
+      Item.GalleryCellWidth := Wide - 24;
+      Item.GalleryCellHeight := 32;
+      Item.GalleryHideCaptions := True;
+      Item.GallerySelectable := True;
+      Item.GalleryFlat := True;
+      var Current := Self.ValueText(Prop);
+      var Selected := 0;
+      for var I := 1..Names.Size() - 1 do
+        if Names[I] = Current then Selected := I;
+      Item.SelectedIndex := Selected;
+      var PropName := Prop.Name;
+      Item.OnChange := ^function();
+        var Chosen := '';
+        if Item.SelectedIndex > 0 then Chosen := Item.Options[Item.SelectedIndex];
+        Self.ApplyText(PropName, Chosen);
+      end;
+      Self.FFontPopup.Hide();
+      Self.FFontPopup.ClearItems();
+      Self.FFontPopup.AdoptTheme(Self.FTheme);
+      Self.FFontPopup.SetGalleryOwner(Item, Wide);
+      for var Name in Names do Self.FFontPopup.AddItem(RibbonItem.NewStandardButton(Name), True);
+      Self.FFontPopup.SetSize(Wide, 12);
+      Self.FFontPopup.Prepare(True);
+      var Y := Self.RowScreenTop(ARow);
+      var Left := Self.FWidth - Wide - 4;
+      Self.FFontPopup.ShowRelative(Self.Root, Left, Y + Self.RowHeight(), Left, Y - Self.FFontPopup.Height);
+      Self.FFontPopup.FocusItem(Selected);
     end;
 
     public method CancelEdit();
-      Self.CloseFonts();
       if Self.FEditing < 0 then exit;
       Self.FEditing := -1;
       Self.FEditor.Update(#['Display': 'none']);
@@ -4125,7 +4689,6 @@ type of
     end;
 
     public method CommitEdit();
-      Self.CloseFonts();
       if Self.FEditing < 0 then exit;
       var Row := Self.FEditing;
       Self.FEditing := -1;
@@ -4167,18 +4730,31 @@ type of
 
     private method OpenValueEditor(ARow: Integer);
       var Prop := Self.FProps[Self.FRowIndex[ARow]];
+      if (Prop.Editor = 'video') or (Prop.Editor = 'subtitles') then begin
+        var Title := Tr('Choose video');
+        var Filter := 'Video|*.mp4;*.m4v;*.mov;*.wmv;*.avi;*.mkv;*.webm|All files|*.*';
+        if Prop.Editor = 'subtitles' then begin
+          Title := Tr('Choose subtitles');
+          Filter := 'Subtitles|*.srt;*.vtt|All files|*.*';
+        end;
+        var Choice := Core.Dialogs.OpenFile(#['Title': Title, 'Filter': Filter]);
+        if Choice['Accepted'] and (String(Choice['Path']) <> '') then begin
+          Self.ApplyText(Prop.Name, String(Choice['Path']));
+          if Self.OnPropertyChanged then Self.OnPropertyChanged(Signal(Self, 'propertychanged'));
+        end;
+        exit;
+      end;
       if Prop.ReadOnly then exit;
       if Self.OnCustomEdit then
         if Self.OnCustomEdit(Self.FTarget[0], Prop.Name) then exit;
       var Name := Prop.Name;
-      var IsList := (Find(Upper(Name), 'ITEMS', 0) >= 0) or (Find(Upper(Name), 'OPTIONS', 0) >= 0);
+      var IsList := (Prop.Editor = 'items') or (Find(Upper(Name), 'ITEMS', 0) >= 0) or (Find(Upper(Name), 'OPTIONS', 0) >= 0);
       var Apply := ^function(AText: String);
         Self.ApplyText(Name, AText);
         if Self.OnPropertyChanged then Self.OnPropertyChanged(Signal(Self, 'propertychanged'));
       end;
       var Title := Prop.Caption;
       if Self.FTargetName <> '' then Title := Self.FTargetName + ' - ' + Prop.Caption;
-      AnchorEditors(Self.Root, Self.RowScreenTop(ARow), Self.FWidth);
       if Self.IsColorProp(Prop) then begin
         var Current: Color := PathValue(Self.FTarget[0], Name);
         var Paint := ^function(AColor: Color);
@@ -4187,7 +4763,9 @@ type of
           if Self.OnPropertyChanged then Self.OnPropertyChanged(Signal(Self, 'propertychanged'));
         end;
         Self.FWindows.Add(OpenColorEditor(Title, Current, Self.FTheme, Self.FLanguage, Paint));
-      end else if Prop.Editor = 'shortcut' then
+      end else if Prop.Editor = 'buttons' then
+        Self.FWindows.Add(OpenButtonsEditor(Title, Self.ValueText(Prop), Self.FTheme, Self.FLanguage, Apply))
+      else if Prop.Editor = 'shortcut' then
         Self.FWindows.Add(OpenShortcutEditor(Title, Self.ValueText(Prop), Self.FTheme, Self.FLanguage, Apply))
       else if IsList then Self.FWindows.Add(OpenListEditor(Title, Self.ValueText(Prop), Self.FTheme, Self.FLanguage, Apply))
       else Self.FWindows.Add(OpenTextEditor(Title, Self.ValueText(Prop), Self.FTheme, Self.FLanguage, Apply));
@@ -4304,8 +4882,34 @@ type of
         Self.Invalidate();
         exit;
       end;
+      if Self.FDragDesc then begin
+        var Size := Self.FHeight - Y;
+        var Most := Self.FHeight - Self.ToolbarHeight() - 3 * Self.RowHeight();
+        if Size > Most then Size := Most;
+        if Size < 48 then Size := 48;
+        Self.FDescriptionSize := Size;
+        Self.BuildRows();
+        Self.Invalidate();
+        exit;
+      end;
       Self.HoverTool(Self.ToolAt(X, Y));
+      Self.FMouseY := Y;
+      if Self.FDragDoc then begin
+        var Desc := Self.DescriptionHeight();
+        var Track := Desc - 10;
+        Self.ScrollDoc((Y - Self.FDocGrab - (Self.FHeight - Desc) - 8) / Track * (Desc + Self.DocMost()));
+        exit;
+      end;
+      var Split := Self.NameWidth();
+      var Crossed := (X < Split) <> (Self.FHoverX < Split);
+      Self.FHoverX := X;
+      if Self.OnDescriptionEdge(Y) then Self.ShowCursor('sizens')
+      else if Self.DocLink(X, Y) <> '' then Self.ShowCursor('hand')
+      else if (Y >= Self.ToolbarHeight()) and (Y < Self.FHeight - Self.DescriptionHeight()) and (X >= Split - 3) and (X <= Split + 3) then
+        Self.ShowCursor('sizewe')
+      else Self.ShowCursor('arrow');
       var Row := Self.RowAt(Y);
+      if Crossed then Self.Invalidate();
       if Row <> Self.FHover then begin
         Self.FHover := Row;
         Self.FHoverT.Jump(0);
@@ -4316,6 +4920,8 @@ type of
 
     public method MouseUp((X, Y, Buttons): Integer);
       Self.FDragSplit := False;
+      Self.FDragDesc := False;
+      Self.FDragDoc := False;
     end;
 
     public method MouseLeave();
@@ -4354,7 +4960,7 @@ type of
         end;
       end;
       if ((Key = 37) or (Key = 39)) and (Self.FSelected >= 0) and (Self.FSelected < Self.FRowKinds.Size()) and (Self.FRowKinds[Self.FSelected] = 3) then begin
-        var GroupName := Self.FProps[Self.FRowIndex[Self.FSelected]].Name;
+        var GroupName := Self.FProps[Self.FRowIndex[Self.FSelected]].Path;
         if (Key = 39) <> Self.IsGroupOpen(GroupName) then Self.ToggleGroup(GroupName);
         exit;
       end;
@@ -4362,10 +4968,12 @@ type of
         if Self.FSelected < 0 then Self.MoveSelection(1) else Self.MoveSelection(-1);
       end else if Key = 40 then
         Self.MoveSelection(1)
+      else if Key = 46 then
+        Self.ClearEvent()
       else if (Key = 13) or (Key = 113) then begin
         if (Self.FSelected < 0) or (Self.FSelected >= Self.FRowKinds.Size()) then exit;
         if Self.FRowKinds[Self.FSelected] = 3 then
-          Self.ToggleGroup(Self.FProps[Self.FRowIndex[Self.FSelected]].Name)
+          Self.ToggleGroup(Self.FProps[Self.FRowIndex[Self.FSelected]].Path)
         else if Self.FRowKinds[Self.FSelected] = 2 then begin
           Self.FLastEvent := Self.FEvents[Self.FRowIndex[Self.FSelected]];
           if Self.OnEventActivated then Self.OnEventActivated(Signal(Self, 'eventactivated'));
@@ -4381,7 +4989,7 @@ type of
           else if Self.IsColorProp(Prop) then
             Self.ShowColors(Self.FSelected)
           else if Prop.Editor = 'font' then
-            Self.OpenFonts(Self.FSelected)
+            Self.ShowFonts(Self.FSelected)
           else if Prop.Options.Size() > 0 then
             Self.ShowOptions(Self.FSelected)
           else
@@ -4404,6 +5012,22 @@ type of
       end;
       if Y < Self.ToolbarHeight() then exit;
       Self.Root.Focus();
+      if Self.OnDescriptionEdge(Y) then begin
+        Self.CommitEdit();
+        Self.FDragDesc := True;
+        exit;
+      end;
+      var Desc := Self.DescriptionHeight();
+      if (Desc > 0) and (Y >= Self.FHeight - Desc) then begin
+        var Link := Self.DocLink(X, Y);
+        if Link <> '' then Self.Follow(Link)
+        else if (X >= Self.FWidth - Self.DocBar() - 14) and (X < Self.FWidth - Self.DocBar()) and (Self.DocMost() > 0) then begin
+          var Thumb := (Desc - 10) * Desc / (Desc + Self.DocMost());
+          Self.FDocGrab := Thumb / 2;
+          Self.FDragDoc := True;
+        end;
+        exit;
+      end;
       if (X >= Self.NameWidth() - 3) and (X <= Self.NameWidth() + 3) and (Y < Self.FHeight - Self.DescriptionHeight()) then begin
         Self.CommitEdit();
         Self.FDragSplit := True;
@@ -4419,7 +5043,7 @@ type of
       Self.SelectRow(Row);
       if Self.FRowKinds[Row] = 2 then exit;
       if Self.FRowKinds[Row] = 3 then begin
-        Self.ToggleGroup(Self.FProps[Self.FRowIndex[Row]].Name);
+        Self.ToggleGroup(Self.FProps[Self.FRowIndex[Row]].Path);
         exit;
       end;
       var Prop := Self.FProps[Self.FRowIndex[Row]];
@@ -4442,7 +5066,7 @@ type of
       else if Self.IsColorProp(Prop) and (X < Self.NameWidth() + 34) then
         Self.ShowColors(Row)
       else if Prop.Editor = 'font' then
-        Self.OpenFonts(Row)
+        Self.ShowFonts(Row)
       else if Prop.Options.Size() > 0 then
         Self.ShowOptions(Row)
       else
@@ -4828,12 +5452,13 @@ type of
       RegisterThemed(^function();
         Self.Invalidate();
       end);
-      Self.FKinds := ['CrystalButton', 'CrystalLabel', 'CrystalTextBox', 'CrystalCheckBox', 'CrystalComboBox', 'CrystalListBox', 'Container', 'Ribbon', 'CrystalToolBar', 'CrystalStatusBar', 'CrystalTitleBar', 'CrystalSlider', 'Pages', 'RichTextBox', 'CodeEditor',
+      Self.FKinds := ['CrystalButton', 'CrystalLabel', 'CrystalTextBox', 'CrystalCheckBox', 'CrystalComboBox', 'CrystalListBox', 'Container', 'Ribbon', 'CrystalToolBar', 'CrystalStatusBar', 'CrystalTitleBar', 'CrystalSlider', 'CrystalVideoView', 'CrystalTerminal', 'Pages', 'RichTextBox', 'CodeEditor',
         'ItemView', 'GridView', 'PropertyGrid',
         'NativeButton', 'NativeLabel', 'NativeTextBox', 'NativeCheckBox', 'NativeRadioButton', 'NativeComboBox', 'NativeListBox',
         'NativeSlider', 'NativeProgressBar', 'NativeToggleSwitch', 'NativeImage', 'NativePanel', 'NativeGroupBox', 'NativeScrollView',
-        'NativeTabControl', 'NativeSeparator', 'NativeListView', 'NativeTreeView', 'NativeToolBar', 'NativeSpinEdit', 'NativeStatusBar',
-        'MainMenu', 'ContextMenu', 'ActionList', 'ResourceList', 'ThemeManager'];
+        'NativeTabControl', 'NativeSeparator', 'NativeListView', 'NativeTreeView', 'NativeToolBar', 'NativeSpinEdit', 'NativeStatusBar', 'NativeVideoView',
+        'MainMenu', 'ContextMenu', 'ActionList', 'ResourceList', 'ThemeManager', 'FormWindow',
+        'OpenFileDialog', 'SaveFileDialog', 'FolderDialog', 'ColorDialog', 'FontDialog', 'MessageDialog', 'PrintDialog'];
       Self.FHover := -1;
       Self.FRowSize := 30;
       Self.FTextSize := 12;
@@ -4934,14 +5559,18 @@ type of
       if Kind = 'ResourceList' then begin
         ACanvas.StrokeRect(X + 0.5, Y + 1.5, 15, 13, Ink, 1, 2);
         ACanvas.FillEllipse(X + 4, Y + 4, 3, 3, Ink);
-        ACanvas.DrawLine(X + 2, Y + 12, X + 7, Y + 8, Ink, 1.3);
-        ACanvas.DrawLine(X + 7, Y + 8, X + 10, Y + 11, Ink, 1.3);
-        ACanvas.DrawLine(X + 10, Y + 11, X + 13, Y + 7, Ink, 1.3);
+        ACanvas.DrawLine(X + 2, Y + 12, X + 7, Y + 8, Ink, 1);
+        ACanvas.DrawLine(X + 7, Y + 8, X + 10, Y + 11, Ink, 1);
+        ACanvas.DrawLine(X + 10, Y + 11, X + 13, Y + 7, Ink, 1);
+      end else if Find(Kind, 'Dialog', 0) >= 0 then begin
+        ACanvas.StrokeRect(X + 0.5, Y + 2.5, 15, 11, Ink, 1, 2);
+        ACanvas.DrawLine(X + 1, Y + 6, X + 15, Y + 6, Ink, 1);
+        ACanvas.FillRect(X + 9, Y + 9.5, 4, 2, Ink);
       end else if Kind = 'ActionList' then begin
         ACanvas.StrokeRect(X + 0.5, Y + 1.5, 15, 13, Ink, 1, 2);
-        ACanvas.DrawLine(X + 9, Y + 3, X + 5, Y + 9, Ink, 1.4);
-        ACanvas.DrawLine(X + 5, Y + 9, X + 10, Y + 9, Ink, 1.4);
-        ACanvas.DrawLine(X + 10, Y + 9, X + 7, Y + 14, Ink, 1.4);
+        ACanvas.DrawLine(X + 9, Y + 3, X + 5, Y + 9, Ink, 1);
+        ACanvas.DrawLine(X + 5, Y + 9, X + 10, Y + 9, Ink, 1);
+        ACanvas.DrawLine(X + 10, Y + 9, X + 7, Y + 14, Ink, 1);
       end else if Kind = 'Slider' then begin
         ACanvas.FillRect(X + 1, Y + 7, 14, 2, Ink, 1);
         ACanvas.FillEllipse(X + 8, Y + 4.5, 7, 7, Ink);
@@ -4990,12 +5619,12 @@ type of
         ACanvas.FillRect(X + 4, Y + 5, 1.5, 6, Ink);
       end else if Kind = 'CheckBox' then begin
         ACanvas.StrokeRect(X + 2.5, Y + 2.5, 11, 11, Ink, 1, 2);
-        ACanvas.DrawLine(X + 5, Y + 8, X + 7, Y + 10, Ink, 1.4);
-        ACanvas.DrawLine(X + 7, Y + 10, X + 11, Y + 5, Ink, 1.4);
+        ACanvas.DrawLine(X + 5, Y + 8, X + 7, Y + 10, Ink, 1);
+        ACanvas.DrawLine(X + 7, Y + 10, X + 11, Y + 5, Ink, 1);
       end else if Kind = 'ComboBox' then begin
         ACanvas.StrokeRect(X + 0.5, Y + 3.5, 15, 9, Ink, 1, 1);
-        ACanvas.DrawLine(X + 9, Y + 7, X + 11, Y + 9, Ink, 1.2);
-        ACanvas.DrawLine(X + 11, Y + 9, X + 13, Y + 7, Ink, 1.2);
+        ACanvas.DrawLine(X + 9, Y + 7, X + 11, Y + 9, Ink, 1);
+        ACanvas.DrawLine(X + 11, Y + 9, X + 13, Y + 7, Ink, 1);
       end else if Kind = 'ListBox' then begin
         ACanvas.StrokeRect(X + 0.5, Y + 1.5, 15, 13, Ink, 1, 1);
         ACanvas.FillRect(X + 3, Y + 4, 9, 2, Ink);
@@ -5090,6 +5719,7 @@ type of
   NativeControl = component(Designable, ElementProps, EventSource, ExtendedControl, LayoutHost)
     public var Root: auto;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseMove, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnChar, OnFocus, OnBlur, OnChange, OnInput, OnSelect, OnScroll, OnWheel, OnContextMenu, OnShow, OnHide, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop, OnDragEnd: ControlEvent;
+    public var OnLoaded, OnPlay, OnPause, OnTimeUpdate, OnEnded, OnError: ControlEvent;
     private var FKindId, FNativeName, FKindName: String;
     private var FDLeft, FDTop: Double;
     private var FHint: String;
@@ -5182,7 +5812,11 @@ type of
     private var FMax: Double;
     private var FStep: Double;
     private var FSelectedIndex: Integer;
+    private var FPanelsText, FColumnsText, FRowsText, FButtonsText: String;
     private var FImagePath: String;
+    private var FVideoSource: String;
+    private var FAutoPlay, FLoop, FMuted: Boolean;
+    private var FVolume, FPlaybackRate: Double;
     private var FWidth: Double;
     private var FHeight: Double;
     private var FMinWidth: Double;
@@ -5228,6 +5862,9 @@ type of
       Self.FImagePosition := 'left';
       Self.FCharacterCasing := 'normal';
       Self.FDecimals := -1;
+      Self.FVolume := 1;
+      Self.FPlaybackRate := 1;
+      Self.FAutoPlay := True;
       Self.FLayout := 'absolute';
       Self.FGap := 8;
       Self.FPadding := 8;
@@ -5247,6 +5884,12 @@ type of
       else if AKind = 'NativeRadioButton' then Self.SetStart('Text', 'RadioButton')
       else if AKind = 'NativeGroupBox' then Self.SetStart('Text', 'GroupBox')
       else if AKind = 'NativeStatusBar' then Self.SetStart('Text', 'Ready');
+      if AKind = 'NativeVideoView' then begin
+        Self.FImageFit := 'contain';
+        Self.WireMedia();
+        // A dark screen marks the control in the designer; the generated code leaves the colour alone.
+        Self.Root.Update(#['Background': $202428FF]);
+      end;
       if (AKind = 'NativeSlider') or (AKind = 'NativeProgressBar') then begin
         Self.FMax := 100;
         Self.ApplyNum('Max', 100);
@@ -5372,6 +6015,118 @@ type of
       Self.Remember('Items', QuoteText(Joined));
     end;
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Panels', 'pl': 'Panele'], Editor := 'items', Kinds := 'statusbar',
+      Description := #['default': 'en', 'en': 'Sections of the status bar, one per line, as "Text | width".', 'pl': 'Części paska stanu, po jednej w wierszu, jako "Tekst | szerokość".'])
+    property PanelsText: String get Self.FPanelsText set begin Self.FPanelsText := value; Self.ApplyModel(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Columns', 'pl': 'Kolumny nagłówka'], Editor := 'items', Kinds := 'listview',
+      Description := #['default': 'en', 'en': 'Columns of the list, one per line, as "Caption | width".', 'pl': 'Kolumny listy, po jednej w wierszu, jako "Napis | szerokość".'])
+    property ColumnsText: String get Self.FColumnsText set begin Self.FColumnsText := value; Self.ApplyModel(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Rows', 'pl': 'Wiersze'], Editor := 'items', Kinds := 'listview',
+      Description := #['default': 'en', 'en': 'Rows of the list, one per line, with cells separated by "|". Add columns first.', 'pl': 'Wiersze listy, po jednym w linii, komórki rozdzielone znakiem "|". Najpierw dodaj kolumny.'])
+    property RowsText: String get Self.FRowsText set begin Self.FRowsText := value; Self.ApplyModel(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Buttons', 'pl': 'Przyciski'], Editor := 'items', Kinds := 'toolbar',
+      Description := #['default': 'en', 'en': 'Buttons of the toolbar, one caption per line. A line with "-" is a separator.', 'pl': 'Przyciski paska, po jednym napisie w wierszu. Wiersz z "-" to separator.'])
+    property ButtonsText: String get Self.FButtonsText set begin Self.FButtonsText := value; Self.ApplyModel(); end;
+
+    {** The panels, columns, rows or buttons that the texts describe, put into the control. *}
+    private method ApplyModel();
+      if Self.FKindId = 'NativeStatusBar' then begin
+        Self.Root.Clear();
+        for var Line in MenuLines(Self.FPanelsText) do
+          Self.Root.AddPanel(PartText(Line, 0), PartWidth(Line));
+        if (Trim(Self.FPanelsText) = '') and (Self.FText <> '') then Self.ApplyStr('Text', Self.FText);
+      end else if Self.FKindId = 'NativeListView' then begin
+        Self.Root.Clear();
+        var Columns := MenuLines(Self.FColumnsText);
+        for var Line in Columns do Self.Root.AddColumn(PartText(Line, 0), PartWidth(Line));
+        if Columns.Size() > 0 then
+          for var Line in MenuLines(Self.FRowsText) do Self.Root.AddRow(RowCells(Line, Columns.Size()), 0);
+      end else if Self.FKindId = 'NativeToolBar' then begin
+        Self.Root.Clear();
+        for var Line in MenuLines(Self.FButtonsText) do
+          if Trim(Line) = '-' then Self.Root.AddSeparator()
+          else begin
+            var Push := NButton();
+            Push.Update(#['Text': Trim(Line)]);
+            Self.Root.AddChild(Push);
+          end;
+      end;
+    end;
+
+    private method WireMedia();
+      Self.Root.Events['loaded'] := ^@VarArgs function(): Boolean;
+        if Self.OnLoaded then Self.OnLoaded(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['play'] := ^@VarArgs function(): Boolean;
+        if Self.OnPlay then Self.OnPlay(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['pause'] := ^@VarArgs function(): Boolean;
+        if Self.OnPause then Self.OnPause(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['timeupdate'] := ^@VarArgs function(): Boolean;
+        if Self.OnTimeUpdate then Self.OnTimeUpdate(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['ended'] := ^@VarArgs function(): Boolean;
+        if Self.OnEnded then Self.OnEnded(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+      Self.Root.Events['error'] := ^@VarArgs function(): Boolean;
+        if Self.OnError then Self.OnError(EventOf(Self, VarArgs[1]));
+        Result := False;
+      end;
+    end;
+
+    {** The code that fills the control the way ApplyModel does; the buttons get names to hang handlers on. *}
+    public method ModelCode(AName: String): String;
+      var NL := FromCharCode(10);
+      Result := '';
+      if (Self.FKindId = 'NativeVideoView') and (Self.FVideoSource <> '') then begin
+        var Player := AName + '_Player';
+        Result := 'var ' + Player + ' := MediaPlayer();' + NL;
+        if Self.FLoop then Result := Result + Player + '.Loop := True;' + NL;
+        if Self.FMuted then Result := Result + Player + '.Muted := True;' + NL;
+        if Self.FVolume <> 1 then Result := Result + Player + '.Volume := ' + String(Self.FVolume) + ';' + NL;
+        if Self.FPlaybackRate <> 1 then Result := Result + Player + '.PlaybackRate := ' + String(Self.FPlaybackRate) + ';' + NL;
+        Result := Result + Player + '.Load(' + QuoteText(Self.FVideoSource) + ');' + NL + AName + '.Player := ' + Player + ';' + NL;
+        if Self.FAutoPlay then Result := Result + Player + '.Play();' + NL;
+      end;
+      if Self.FKindId = 'NativeStatusBar' then
+        for var Line in MenuLines(Self.FPanelsText) do
+          Result := Result + AName + '.AddPanel(' + QuoteText(PartText(Line, 0)) + ', ' + String(PartWidth(Line)) + ');' + NL;
+      if Self.FKindId = 'NativeListView' then begin
+        var Columns := MenuLines(Self.FColumnsText);
+        for var Line in Columns do
+          Result := Result + AName + '.AddColumn(' + QuoteText(PartText(Line, 0)) + ', ' + String(PartWidth(Line)) + ');' + NL;
+        if Columns.Size() > 0 then
+          for var Line in MenuLines(Self.FRowsText) do begin
+            var Cells := '';
+            for var Cell in RowCells(Line, Columns.Size()) do begin
+              if Cells <> '' then Cells := Cells + ', ';
+              Cells := Cells + QuoteText(Cell);
+            end;
+            Result := Result + AName + '.AddRow([' + Cells + '], 0);' + NL;
+          end;
+      end;
+      if Self.FKindId = 'NativeToolBar' then begin
+        var N := 0;
+        for var Line in MenuLines(Self.FButtonsText) do
+          if Trim(Line) = '-' then Result := Result + AName + '.AddSeparator();' + NL
+          else begin
+            N += 1;
+            var Push := AName + '_Button' + String(N);
+            Result := Result + 'var ' + Push + ' := Button();' + NL + Push + '.Update(#[' + FromCharCode(39) + 'Text' +
+              FromCharCode(39) + ': ' + QuoteText(Trim(Line)) + ']);' + NL + AName + '.AddChild(' + Push + ');' + NL;
+          end;
+      end;
+    end;
+
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Child layout', 'pl': 'Układ elementów podrzędnych'], Editor := 'list',
       Options := 'absolute|column|row|grid|wrap|center', Order := 30, Kinds := 'panel|groupbox|scrollview|tabcontrol',
       Description := #['default': 'en', 'en': 'How child controls are arranged inside this control.', 'pl': 'Sposób rozmieszczenia kontrolek wewnątrz tej kontrolki.'])
@@ -5443,6 +6198,30 @@ type of
       Description := #['default': 'en', 'en': 'Path of the image file displayed by the control.', 'pl': 'Ścieżka pliku obrazu wyświetlanego przez kontrolkę.'])
     property ImagePath: String get Self.FImagePath set begin Self.FImagePath := value; Self.ApplyStr('Image', value); end;
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Video source', 'pl': 'Źródło wideo'], Order := 1, Editor := 'video', Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Path or address of the video the view plays.', 'pl': 'Ścieżka lub adres filmu odtwarzanego w widoku.'])
+    property VideoSource: String get Self.FVideoSource set Self.FVideoSource := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto play', 'pl': 'Odtwarzaj od razu'], Order := 2, Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Starts the video when the window is created.', 'pl': 'Rozpoczyna odtwarzanie po utworzeniu okna.'])
+    property AutoPlay: Boolean get Self.FAutoPlay set Self.FAutoPlay := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Loop', 'pl': 'Zapętlenie'], Order := 3, Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Starts over when the video ends.', 'pl': 'Zaczyna od początku po zakończeniu filmu.'])
+    property Loop: Boolean get Self.FLoop set Self.FLoop := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Muted', 'pl': 'Wyciszony'], Order := 4, Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Plays without sound.', 'pl': 'Odtwarza bez dźwięku.'])
+    property Muted: Boolean get Self.FMuted set Self.FMuted := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Volume', 'pl': 'Głośność'], Order := 5, Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Loudness from 0 to 1.', 'pl': 'Głośność od 0 do 1.'])
+    property Volume: Double get Self.FVolume set Self.FVolume := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Playback rate', 'pl': 'Szybkość odtwarzania'], Order := 6, Kinds := 'videoview',
+      Description := #['default': 'en', 'en': 'Speed from 0.25 to 4, where 1 is normal.', 'pl': 'Szybkość od 0.25 do 4, gdzie 1 to normalna.'])
+    property PlaybackRate: Double get Self.FPlaybackRate set Self.FPlaybackRate := value;
+
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
       Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
     property Width: Double get Self.FWidth set begin Self.FWidth := value; Self.ApplyNum('Width', value); end;
@@ -5488,11 +6267,11 @@ type of
     property Focusable: Boolean get Self.FFocusable set begin Self.FFocusable := value; Self.ApplyBool('Focusable', value); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Draggable', 'pl': 'Można przeciągać'], Order := 33,
-      Description := #['default': 'en', 'en': 'Sets the draggable setting.', 'pl': 'Ustawia opcję „Przeciągalny”.'])
+      Description := #['default': 'en', 'en': 'The control can be dragged with the mouse. `DragData` is what it carries.', 'pl': 'Kontrolkę można przeciągać myszą. Przenosi to, co zawiera `DragData`.'])
     property Draggable: Boolean get Self.FDraggable set begin Self.FDraggable := value; Self.ApplyBool('Draggable', value); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Drag data', 'pl': 'Dane przeciągania'], Order := 34,
-      Description := #['default': 'en', 'en': 'Sets the drag data setting.', 'pl': 'Ustawia opcję „Dane przeciągania”.'])
+      Description := #['default': 'en', 'en': 'Text handed to the target of a drag that starts here.', 'pl': 'Tekst przekazywany celowi przeciągania rozpoczętego tutaj.'])
     property DragData: String get Self.FDragData set begin Self.FDragData := value; Self.ApplyStr('DragData', value); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 40, Editor := 'color',
@@ -5686,7 +6465,7 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Image fit', 'pl': 'Dopasowanie obrazka'], Order := 117,
       Editor := 'list', Options := 'stretch|contain|cover|center',
-      Description := #['default': 'en', 'en': 'How the picture fills the control.', 'pl': 'Sposób wypełnienia kontrolki obrazkiem.'], Kinds := 'image')
+      Description := #['default': 'en', 'en': 'How the picture fills the control.', 'pl': 'Sposób wypełnienia kontrolki obrazkiem.'], Kinds := 'image|videoview')
     property ImageFit: String get Self.FImageFit set begin Self.FImageFit := value; Self.ApplyStr('ImageFit', value); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Caption alignment', 'pl': 'Wyrównanie napisu'], Order := 118,
@@ -5921,67 +6700,88 @@ type of
     property Built: RibbonTheme get Self.FTheme;
 
     @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Base theme', 'pl': 'Motyw bazowy'], Order := 0,
-      Editor := 'list', Options := 'light|dark')
+      Editor := 'list', Options := 'light|dark',
+      Description := #['default': 'en', 'en': 'The theme the other colors start from. Only the colors you change are stored.', 'pl': 'Motyw, od którego zaczynają się pozostałe kolory. Zapisywane są tylko zmienione.'])
     property Base: String get Self.ReadBase() set Self.WriteBase(value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Accent', 'pl': 'Kolor akcentu'], Order := 1)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Accent', 'pl': 'Kolor akcentu'], Order := 1,
+      Description := #['default': 'en', 'en': 'Color that marks what is active or selected.', 'pl': 'Kolor wyróżniający to, co aktywne lub zaznaczone.'])
     property Accent: Color get Self.FTheme.ColorOf('Accent') set Self.Change('Accent', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 2)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Background', 'pl': 'Tło'], Order := 2,
+      Description := #['default': 'en', 'en': 'Color of the window behind everything.', 'pl': 'Kolor tła okna.'])
     property Background: Color get Self.FTheme.ColorOf('Background') set Self.Change('Background', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Header', 'pl': 'Nagłówek'], Order := 3)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Header', 'pl': 'Nagłówek'], Order := 3,
+      Description := #['default': 'en', 'en': 'Color of header strips and tab rows.', 'pl': 'Kolor pasków nagłówków i kart.'])
     property Header: Color get Self.FTheme.ColorOf('Header') set Self.Change('Header', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Surface', 'pl': 'Powierzchnia'], Order := 4)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Surface', 'pl': 'Powierzchnia'], Order := 4,
+      Description := #['default': 'en', 'en': 'Color of panels, boxes and lists.', 'pl': 'Kolor paneli, pól i list.'])
     property Surface: Color get Self.FTheme.ColorOf('Surface') set Self.Change('Surface', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Surface border', 'pl': 'Obramowanie powierzchni'], Order := 5)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Surface border', 'pl': 'Obramowanie powierzchni'], Order := 5,
+      Description := #['default': 'en', 'en': 'Color of the outline of panels and boxes.', 'pl': 'Kolor obramowania paneli i pól.'])
     property SurfaceBorder: Color get Self.FTheme.ColorOf('SurfaceBorder') set Self.Change('SurfaceBorder', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Order := 6)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Order := 6,
+      Description := #['default': 'en', 'en': 'Color of the main text.', 'pl': 'Kolor głównego tekstu.'])
     property Text: Color get Self.FTheme.ColorOf('Text') set Self.Change('Text', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Secondary text', 'pl': 'Tekst pomocniczy'], Order := 7)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Secondary text', 'pl': 'Tekst pomocniczy'], Order := 7,
+      Description := #['default': 'en', 'en': 'Color of less important text.', 'pl': 'Kolor mniej ważnego tekstu.'])
     property SecondaryText: Color get Self.FTheme.ColorOf('SecondaryText') set Self.Change('SecondaryText', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Disabled text', 'pl': 'Tekst nieaktywny'], Order := 8)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Disabled text', 'pl': 'Tekst nieaktywny'], Order := 8,
+      Description := #['default': 'en', 'en': 'Color of text that cannot be used.', 'pl': 'Kolor tekstu niedostępnego.'])
     property DisabledText: Color get Self.FTheme.ColorOf('DisabledText') set Self.Change('DisabledText', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Hover', 'pl': 'Po najechaniu'], Order := 9)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Hover', 'pl': 'Po najechaniu'], Order := 9,
+      Description := #['default': 'en', 'en': 'Color under the pointer.', 'pl': 'Kolor pod wskaźnikiem.'])
     property Hover: Color get Self.FTheme.ColorOf('Hover') set Self.Change('Hover', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Pressed', 'pl': 'Po naciśnięciu'], Order := 10)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Pressed', 'pl': 'Po naciśnięciu'], Order := 10,
+      Description := #['default': 'en', 'en': 'Color while a mouse button is held down.', 'pl': 'Kolor przy wciśniętym przycisku myszy.'])
     property Pressed: Color get Self.FTheme.ColorOf('Pressed') set Self.Change('Pressed', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Selection', 'pl': 'Zaznaczenie'], Order := 11)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Selection', 'pl': 'Zaznaczenie'], Order := 11,
+      Description := #['default': 'en', 'en': 'Color behind selected items.', 'pl': 'Kolor tła zaznaczonych elementów.'])
     property Selected: Color get Self.FTheme.ColorOf('Selected') set Self.Change('Selected', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Obramowanie'], Order := 12)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Border', 'pl': 'Obramowanie'], Order := 12,
+      Description := #['default': 'en', 'en': 'Color of general outlines.', 'pl': 'Kolor ogólnych obramowań.'])
     property Border: Color get Self.FTheme.ColorOf('Border') set Self.Change('Border', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Separator', 'pl': 'Separator'], Order := 13)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Separator', 'pl': 'Separator'], Order := 13,
+      Description := #['default': 'en', 'en': 'Color of the lines that divide areas.', 'pl': 'Kolor linii dzielących obszary.'])
     property Separator: Color get Self.FTheme.ColorOf('Separator') set Self.Change('Separator', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Popup background', 'pl': 'Tło okienek'], Order := 14)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Popup background', 'pl': 'Tło okienek'], Order := 14,
+      Description := #['default': 'en', 'en': 'Color of menus and drop-down lists.', 'pl': 'Kolor menu i list rozwijanych.'])
     property PopupBackground: Color get Self.FTheme.ColorOf('PopupBackground') set Self.Change('PopupBackground', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Popup border', 'pl': 'Obramowanie okienek'], Order := 15)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Popup border', 'pl': 'Obramowanie okienek'], Order := 15,
+      Description := #['default': 'en', 'en': 'Color of the outline of menus and drop-down lists.', 'pl': 'Kolor obramowania menu i list rozwijanych.'])
     property PopupBorder: Color get Self.FTheme.ColorOf('PopupBorder') set Self.Change('PopupBorder', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Workspace', 'pl': 'Obszar roboczy'], Order := 16)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Workspace', 'pl': 'Obszar roboczy'], Order := 16,
+      Description := #['default': 'en', 'en': 'Color of the empty area around documents and designers.', 'pl': 'Kolor pustego obszaru wokół dokumentów i projektantów.'])
     property Workspace: Color get Self.FTheme.ColorOf('Workspace') set Self.Change('Workspace', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Scroll track', 'pl': 'Tor przewijania'], Order := 17)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Scroll track', 'pl': 'Tor przewijania'], Order := 17,
+      Description := #['default': 'en', 'en': 'Color of the scrollbar track.', 'pl': 'Kolor toru paska przewijania.'])
     property ScrollTrack: Color get Self.FTheme.ColorOf('ScrollTrack') set Self.Change('ScrollTrack', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Scroll thumb', 'pl': 'Suwak przewijania'], Order := 18)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Scroll thumb', 'pl': 'Suwak przewijania'], Order := 18,
+      Description := #['default': 'en', 'en': 'Color of the scrollbar thumb.', 'pl': 'Kolor suwaka paska przewijania.'])
     property ScrollThumb: Color get Self.FTheme.ColorOf('ScrollThumb') set Self.Change('ScrollThumb', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Active tab', 'pl': 'Aktywna karta'], Order := 19)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Active tab', 'pl': 'Aktywna karta'], Order := 19,
+      Description := #['default': 'en', 'en': 'Color of the tab that is selected.', 'pl': 'Kolor wybranej karty.'])
     property TabActive: Color get Self.FTheme.ColorOf('TabActive') set Self.Change('TabActive', value);
 
-    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Tab text', 'pl': 'Tekst karty'], Order := 20)
+    @Inspectable(Category := 'Colors', DisplayName := #['default': 'en', 'en': 'Tab text', 'pl': 'Tekst karty'], Order := 20,
+      Description := #['default': 'en', 'en': 'Color of the text on tabs.', 'pl': 'Kolor tekstu na kartach.'])
     property TabText: Color get Self.FTheme.ColorOf('TabText') set Self.Change('TabText', value);
 
     private method ReadBase(): String;
@@ -6022,6 +6822,10 @@ type of
         Self.FItems := ''
       else if AKind = 'ThemeManager' then
         Self.FItems := 'base=light'
+      else if AKind = 'FormWindow' then
+        Self.FItems := ''
+      else if KindIsDialog(AKind) then
+        Self.FItems := ''
       else if AKind = 'ActionList' then
         Self.FItems := 'actNew | New | Ctrl+N | OnNew' + FromCharCode(10) + 'actOpen | Open | Ctrl+O | OnOpen' + FromCharCode(10) + 'actSave | Save | Ctrl+S | OnSave'
       else if AKind = 'MainMenu' then
@@ -6051,12 +6855,211 @@ type of
     private method WriteItems(AValue: String);
       if Self.FKind = 'ResourceList' then ResourcesFromText(AValue)
       else Self.FItems := AValue;
+      if KindIsDialog(Self.FKind) then Self.MarkEvents();
     end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Window', 'pl': 'Okno'], Order := 1, Editor := 'window', Kinds := 'formwindow',
+      Description := #['default': 'en', 'en': 'Another window saved in the same folder. Open it in code with Self.View.Name.Show().',
+        'pl': 'Inne okno zapisane w tym samym folderze. W kodzie otworzysz je przez Self.View.Nazwa.Show().'])
+    property WindowFile: String get Self.FItems set Self.FItems := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Attach to', 'pl': 'Powiąż z'], Kinds := 'contextmenu',
       Description := #['default': 'en', 'en': 'Name of the control that shows this menu on right click. Empty means the whole window.',
         'pl': 'Nazwa kontrolki, która pokazuje to menu po kliknięciu prawym przyciskiem. Puste oznacza całe okno.'])
     property AttachTo: String get Self.FAttach set Self.FAttach := value;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Title', 'pl': 'Tytuł'], Order := 11, Kinds := 'openfiledialog|savefiledialog|folderdialog|colordialog|fontdialog|messagedialog|printdialog',
+      Description := #['default': 'en', 'en': 'Title of the dialog window. Empty uses the system one.', 'pl': 'Tytuł okna dialogowego. Pusty oznacza systemowy.'])
+    property DialogTitle: String get Self.Setting('Title') set Self.SetSetting('Title', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Treść'], Order := 12, Kinds := 'messagedialog',
+      Description := #['default': 'en', 'en': 'Main question of the dialog.', 'pl': 'Główne pytanie okna dialogowego.'])
+    property QuestionText: String get Self.Setting('Text') set Self.SetSetting('Text', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Detail', 'pl': 'Szczegóły'], Order := 13, Kinds := 'messagedialog',
+      Description := #['default': 'en', 'en': 'Longer explanation under the question.', 'pl': 'Dłuższe wyjaśnienie pod pytaniem.'])
+    property DetailText: String get Self.Setting('Detail') set Self.SetSetting('Detail', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Buttons', 'pl': 'Przyciski'], Order := 14, Kinds := 'messagedialog',
+      Description := #['default': 'en', 'en': 'Captions separated with |.', 'pl': 'Napisy rozdzielone znakiem |.'])
+    property ButtonNames: String get Self.Setting('Buttons') set Self.SetSetting('Buttons', value);
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Default button', 'pl': 'Przycisk domyślny'], Order := 15, Kinds := 'messagedialog',
+      Description := #['default': 'en', 'en': 'Number of the button chosen by Enter, from 0.', 'pl': 'Numer przycisku wybieranego klawiszem Enter, od 0.'])
+    property DefaultChoice: Integer get Self.NumberSetting('DefaultButton') set Self.SetSetting('DefaultButton', String(value));
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Cancel button', 'pl': 'Przycisk anulowania'], Order := 16, Kinds := 'messagedialog',
+      Description := #['default': 'en', 'en': 'Number of the button chosen by Esc, -1 for none.', 'pl': 'Numer przycisku wybieranego klawiszem Esc, -1 oznacza brak.'])
+    property CancelChoice: Integer get Self.NumberSetting('CancelButton') set Self.SetSetting('CancelButton', String(value));
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Filter', 'pl': 'Filtr'], Order := 17, Kinds := 'openfiledialog|savefiledialog',
+      Description := #['default': 'en', 'en': 'Pairs of name and pattern, such as Text|*.txt|All files|*.*.', 'pl': 'Pary nazwa i wzorzec, np. Tekst|*.txt|Wszystkie pliki|*.*.'])
+    property Filter: String get Self.Setting('Filter') set Self.SetSetting('Filter', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'File name', 'pl': 'Nazwa pliku'], Order := 18, Kinds := 'openfiledialog|savefiledialog',
+      Description := #['default': 'en', 'en': 'File chosen at the start.', 'pl': 'Plik wybrany na początku.'])
+    property FileName: String get Self.Setting('FileName') set Self.SetSetting('FileName', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Initial folder', 'pl': 'Folder początkowy'], Order := 19, Kinds := 'openfiledialog|savefiledialog',
+      Description := #['default': 'en', 'en': 'Folder shown at the start.', 'pl': 'Folder pokazywany na początku.'])
+    property InitialFolder: String get Self.Setting('InitialFolder') set Self.SetSetting('InitialFolder', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Default extension', 'pl': 'Domyślne rozszerzenie'], Order := 20, Kinds := 'savefiledialog',
+      Description := #['default': 'en', 'en': 'Added to a name typed without one, without the dot.', 'pl': 'Dodawane do nazwy bez rozszerzenia, bez kropki.'])
+    property DefaultExtension: String get Self.Setting('DefaultExtension') set Self.SetSetting('DefaultExtension', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Folder', 'pl': 'Folder'], Order := 21, Kinds := 'folderdialog',
+      Description := #['default': 'en', 'en': 'Folder chosen at the start.', 'pl': 'Folder wybrany na początku.'])
+    property Folder: String get Self.Setting('Folder') set Self.SetSetting('Folder', value);
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Multiple selection', 'pl': 'Wybór wielu'], Order := 22, Kinds := 'openfiledialog|folderdialog',
+      Description := #['default': 'en', 'en': 'Lets the user choose several at once.', 'pl': 'Pozwala wybrać kilka naraz.'])
+    property MultiSelect: Boolean get Self.Setting('MultiSelect') = 'true' set Self.SetFlag('MultiSelect', value);
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Remember folder', 'pl': 'Pamiętaj folder'], Order := 23, Kinds := 'openfiledialog|savefiledialog',
+      Description := #['default': 'en', 'en': 'Opens next time where the user was.', 'pl': 'Następnym razem otwiera się tam, gdzie był użytkownik.'])
+    property RememberFolder: Boolean get Self.Setting('RememberFolder') = 'true' set Self.SetFlag('RememberFolder', value);
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Color', 'pl': 'Kolor'], Order := 24, Kinds := 'colordialog', Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color selected at the start.', 'pl': 'Kolor wybrany na początku.'])
+    property DialogColor: Color get Self.ColorSetting('Color') set Self.SetSetting('Color', String(LongInteger(value)));
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font name', 'pl': 'Nazwa czcionki'], Order := 25, Kinds := 'fontdialog',
+      Description := #['default': 'en', 'en': 'Font selected at the start.', 'pl': 'Czcionka wybrana na początku.'])
+    property FontName: String get Self.Setting('FontName') set Self.SetSetting('FontName', value);
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font size', 'pl': 'Rozmiar czcionki'], Order := 26, Kinds := 'fontdialog',
+      Description := #['default': 'en', 'en': 'Size selected at the start.', 'pl': 'Rozmiar wybrany na początku.'])
+    property FontSize: Double get Self.NumberSetting('FontSize') set Self.SetSetting('FontSize', String(value));
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Bold', 'pl': 'Pogrubienie'], Order := 27, Kinds := 'fontdialog',
+      Description := #['default': 'en', 'en': 'Bold selected at the start.', 'pl': 'Pogrubienie zaznaczone na początku.'])
+    property Bold: Boolean get Self.Setting('Bold') = 'true' set Self.SetFlag('Bold', value);
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Italic', 'pl': 'Kursywa'], Order := 28, Kinds := 'fontdialog',
+      Description := #['default': 'en', 'en': 'Italic selected at the start.', 'pl': 'Kursywa zaznaczona na początku.'])
+    property Italic: Boolean get Self.Setting('Italic') = 'true' set Self.SetFlag('Italic', value);
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Copies', 'pl': 'Liczba kopii'], Order := 29, Kinds := 'printdialog',
+      Description := #['default': 'en', 'en': 'Copies offered at the start.', 'pl': 'Liczba kopii na początku.'])
+    property Copies: Integer get Self.NumberSetting('Copies') set Self.SetSetting('Copies', String(value));
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'From page', 'pl': 'Od strony'], Order := 30, Kinds := 'printdialog',
+      Description := #['default': 'en', 'en': 'First page offered.', 'pl': 'Pierwsza proponowana strona.'])
+    property FromPage: Integer get Self.NumberSetting('FromPage') set Self.SetSetting('FromPage', String(value));
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'To page', 'pl': 'Do strony'], Order := 31, Kinds := 'printdialog',
+      Description := #['default': 'en', 'en': 'Last page offered.', 'pl': 'Ostatnia proponowana strona.'])
+    property ToPage: Integer get Self.NumberSetting('ToPage') set Self.SetSetting('ToPage', String(value));
+    {** The events of a dialog component. The names of their procedures are kept with its settings. *}
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+
+    // The settings of a dialog are kept as "key=value" lines, so they are saved with the window as items are.
+    public method Setting(AKey: String): String;
+      Result := '';
+      for var Line in MenuLines(Self.FItems) do
+        if Copy(Line, 0, Length(AKey) + 1) = AKey + '=' then Result := Copy(Line, Length(AKey) + 1, Length(Line));
+    end;
+
+    public method SetSetting((AKey, AValue): String);
+      var Text := '';
+      for var Line in MenuLines(Self.FItems) do
+        if (Line <> '') and (Copy(Line, 0, Length(AKey) + 1) <> AKey + '=') then Text := Text + Line + FromCharCode(10);
+      if AValue <> '' then Text := Text + AKey + '=' + AValue + FromCharCode(10);
+      Self.FItems := Text;
+      if KindIsDialog(Self.FKind) then Self.MarkEvents();
+    end;
+
+    {** An event with a procedure named for it shows as assigned in the inspector. *}
+    private method MarkEvents();
+      if Self.Setting('OnShow') <> '' then Self.OnShow := ^function(); end;
+      if Self.Setting('OnAccept') <> '' then Self.OnAccept := ^function(); end;
+      if Self.Setting('OnCancel') <> '' then Self.OnCancel := ^function(); end;
+    end;
+
+    private method SetFlag(AKey: String, AValue: Boolean);
+      var Text := 'false';
+      if AValue then Text := 'true';
+      Self.SetSetting(AKey, Text);
+    end;
+
+    private method NumberSetting(AKey: String): Double;
+      Result := 0;
+      var Text := Self.Setting(AKey);
+      if Text <> '' then Result := Double(Text);
+    end;
+
+    private method ColorSetting(AKey: String): Color;
+      var Number: LongInteger := 255;
+      var Text := Self.Setting(AKey);
+      if Text <> '' then Number := LongInteger(Text);
+      Result := Color(Number);
+    end;
+
+    {** The statements that create the dialog of a tray component. *}
+    public method DialogDeclaration(): String;
+      var NL := FromCharCode(10);
+      var Q := FromCharCode(39);
+      Result := 'var ' + Self.FName + ' := ' + Self.FKind + '();' + NL;
+      for var Line in MenuLines(Self.FItems) do begin
+        var Cut := Find(Line, '=', 0);
+        if Cut < 0 then continue;
+        var Key := Copy(Line, 0, Cut);
+        var Value := Copy(Line, Cut + 1, Length(Line));
+        if (Key = 'OnShow') or (Key = 'OnAccept') or (Key = 'OnCancel') then continue;
+        if (Key = 'MultiSelect') or (Key = 'RememberFolder') or (Key = 'Bold') or (Key = 'Italic') then begin
+          if Value = 'true' then Value := 'True' else Value := 'False';
+        end else if (Key <> 'Color') and (Key <> 'FontSize') and (Key <> 'Copies') and (Key <> 'FromPage') and (Key <> 'ToPage') and
+          (Key <> 'DefaultButton') and (Key <> 'CancelButton') then Value := QuoteText(Value);
+        Result := Result + Self.FName + '.' + Key + ' := ' + Value + ';' + NL;
+      end;
+    end;
+
+    private method DialogWiring(): String;
+      var NL := FromCharCode(10);
+      Result := '';
+      var Stubs: array of String := [];
+      var Body := '';
+      for var Moment in ['OnShow', 'OnAccept', 'OnCancel'] do begin
+        var Handler := Self.Setting(Moment);
+        if Handler = '' then continue;
+        var Known := False;
+        for var Stub in Stubs do
+          if Stub = Handler then Known := True;
+        if not Known then Stubs.Add(Handler);
+        Body := Body + Self.FName + '.' + Moment + ' := ' + Handler + ';' + NL;
+      end;
+      for var Stub in Stubs do
+        Result := Result + 'function ' + Stub + '();' + NL + '  // TODO: handle the dialog' + NL + 'end;' + NL + NL;
+      Result := Result + Body;
+    end;
+
+    {** Opens the dialog with the designed settings, to see what the user will get. *}
+    public method TryDialog();
+      var Kind := Self.FKind;
+      if Kind = 'OpenFileDialog' then begin
+        var Dialog := OpenFileDialog();
+        Dialog.Title := Self.Setting('Title');
+        if Self.Setting('Filter') <> '' then Dialog.Filter := Self.Setting('Filter');
+        Dialog.InitialFolder := Self.Setting('InitialFolder');
+        Dialog.MultiSelect := Self.Setting('MultiSelect') = 'true';
+        Dialog.Execute();
+      end else if Kind = 'SaveFileDialog' then begin
+        var Dialog := SaveFileDialog();
+        Dialog.Title := Self.Setting('Title');
+        if Self.Setting('Filter') <> '' then Dialog.Filter := Self.Setting('Filter');
+        Dialog.InitialFolder := Self.Setting('InitialFolder');
+        Dialog.DefaultExtension := Self.Setting('DefaultExtension');
+        Dialog.Execute();
+      end else if Kind = 'FolderDialog' then begin
+        var Dialog := FolderDialog();
+        Dialog.Title := Self.Setting('Title');
+        Dialog.Folder := Self.Setting('Folder');
+        Dialog.Execute();
+      end else if Kind = 'ColorDialog' then begin
+        var Dialog := ColorDialog();
+        Dialog.Title := Self.Setting('Title');
+        if Self.Setting('Color') <> '' then Dialog.Color := LongInteger(Self.Setting('Color'));
+        Dialog.Execute();
+      end else if Kind = 'FontDialog' then begin
+        var Dialog := FontDialog();
+        Dialog.Title := Self.Setting('Title');
+        if Self.Setting('FontName') <> '' then Dialog.FontName := Self.Setting('FontName');
+        if Self.NumberSetting('FontSize') > 0 then Dialog.FontSize := Self.NumberSetting('FontSize');
+        Dialog.Execute();
+      end else if Kind = 'MessageDialog' then begin
+        var Dialog := MessageDialog();
+        Dialog.Title := Self.Setting('Title');
+        Dialog.Text := Self.Setting('Text');
+        Dialog.Detail := Self.Setting('Detail');
+        if Self.Setting('Buttons') <> '' then Dialog.Buttons := Self.Setting('Buttons');
+        Dialog.Execute();
+      end else if Kind = 'PrintDialog' then begin
+        var Dialog := PrintDialog();
+        Dialog.Title := Self.Setting('Title');
+        Dialog.Execute();
+      end;
+    end;
 
     public method BuildInto(AMenu: auto, AActions: String);
       var Stack: array of auto := [];
@@ -6183,6 +7186,18 @@ type of
       var NL := FromCharCode(10);
       Result := '';
       if (Self.FKind = 'ActionList') or (Self.FKind = 'ResourceList') or (Self.FKind = 'ThemeManager') then exit '';
+      if Self.FKind = 'FormWindow' then begin
+        if Self.FItems = '' then exit '';
+        {** Closing the other window only hides it, so it can be shown again. *}
+        var Quote := FromCharCode(39);
+        var Second := Self.FName + '.View.MainWindow';
+        exit 'var ' + Self.FName + ' := ' + Self.FName + 'Type();' + NL +
+          Second + '.Events[' + Quote + 'closequery' + Quote + '] := ^@VarArgs function(): Boolean;' + NL +
+          '  ' + Second + '.Hide();' + NL +
+          '  Result := False;' + NL +
+          'end;' + NL;
+      end;
+      if KindIsDialog(Self.FKind) then exit Self.DialogWiring();
       var Stubs: array of String := [];
       if Self.FKind = 'ContextMenu' then Result := 'var ' + Self.FName + ' := ContextMenu();' + NL
       else Result := '// Main menu: assign to your window variable (' + AWindow + ')' + NL;
@@ -6218,8 +7233,11 @@ type of
         if Depth > 0 then begin
           Call := Call + ', ' + Stack[Depth - 1];
           if Keys <> '' then Call := Call + ', ' + QuoteText(Keys);
-        end else if Keys <> '' then
-          Call := Call + ', nil, ' + QuoteText(Keys);
+        end else if Keys <> '' then begin
+          var NoParent := Self.FName + '_NoParent';
+          if Find(Result, 'var ' + NoParent + ':', 0) < 0 then Result := Result + 'var ' + NoParent + ': MenuItem;' + NL;
+          Call := Call + ', ' + NoParent + ', ' + QuoteText(Keys);
+        end;
         Result := Result + 'var ' + ItemVar + ' := ' + Call + ');' + NL;
         Stack.Add(ItemVar);
       end;
@@ -6243,7 +7261,7 @@ type of
     private var FExtra, FRefresh: String;
     private var FStatusPart: Boolean;
     property StatusPart: Boolean get Self.FStatusPart set Self.FStatusPart := value;
-    private var FEnabled, FVisible, FChecked, FSecondary, FFar: Boolean;
+    private var FEnabled, FVisible, FChecked, FSecondary, FFar, FTopPart, FBeforeTabs: Boolean;
     private var FAccent: Color;
 
     constructor New(ADomain: String, ALevel: Integer, ACaption: String);
@@ -6265,6 +7283,7 @@ type of
     private method KindLabel(): String;
       if Self.FDomain = 'action' then exit 'action';
       if Self.FStatusPart then exit 's' + Self.FKind;
+      if Self.FTopPart then exit 'r' + Self.FKind;
       if Self.FDomain = 'toolbar' then exit 't' + Self.FKind;
       if Self.FDomain = 'menu' then begin
         if Self.FKind = 'separator' then exit 'menuseparator';
@@ -6276,7 +7295,7 @@ type of
     end;
 
     @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Caption', 'pl': 'Napis'], Order := 0,
-      Kinds := 'page|group|button|large|check|radio|dropdown|label|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown|tlabel|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'page|group|button|large|check|radio|dropdown|label|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown|tlabel|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown|rlabel',
       Description := #['default': 'en', 'en': 'Text shown for the entry.', 'pl': 'Tekst wyświetlany dla elementu.'])
     property Caption: String get Self.FCaption set Self.FCaption := value;
 
@@ -6287,7 +7306,7 @@ type of
     property Kind: String get Self.FKind set Self.FKind := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Event handler', 'pl': 'Procedura zdarzenia'], Order := 2,
-      Kinds := 'button|large|check|radio|dropdown|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'button|large|check|radio|dropdown|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown',
       Description := #['default': 'en', 'en': 'Name of the procedure called when the entry is used.', 'pl': 'Nazwa procedury wywoływanej po użyciu elementu.'])
     property Handler: String get Self.FHandler set Self.FHandler := value;
 
@@ -6302,17 +7321,17 @@ type of
     property OnUpdate: String get Self.FRefresh set Self.FRefresh := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Shortcut', 'pl': 'Skrót'], Order := 3, Editor := 'shortcut',
-      Kinds := 'button|large|dropdown|menuitem|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'button|large|dropdown|menuitem|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown',
       Description := #['default': 'en', 'en': 'Keyboard shortcut text, for example Ctrl+S.', 'pl': 'Tekst skrótu klawiszowego, na przykład Ctrl+S.'])
     property Shortcut: String get Self.FShortcut set Self.FShortcut := value;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Hint', 'pl': 'Podpowiedź'], Order := 4, Editor := 'multiline',
-      Kinds := 'button|large|check|radio|dropdown|label|combo|text|gallery|palette|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'button|large|check|radio|dropdown|label|combo|text|gallery|palette|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown',
       Description := #['default': 'en', 'en': 'Tooltip shown when the pointer rests on the item.', 'pl': 'Podpowiedź wyświetlana po zatrzymaniu wskaźnika na elemencie.'])
     property Hint: String get Self.FHint set Self.FHint := value;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Icon', 'pl': 'Ikona'], Order := 5, Editor := 'image',
-      Kinds := 'button|large|dropdown|check|radio|menuitem|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'button|large|dropdown|check|radio|menuitem|tbutton|ttoggle|tdropdown|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown',
       Description := #['default': 'en', 'en': 'Image file used as the icon.', 'pl': 'Plik obrazu używany jako ikona.'])
     property Icon: String get Self.FIcon set Self.FIcon := value;
 
@@ -6322,7 +7341,7 @@ type of
     property Accent: Color get Self.FAccent set Self.FAccent := value;
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Options', 'pl': 'Opcje'], Order := 7, Editor := 'multiline',
-      Kinds := 'combo|dropdown|gallery|tdropdown',
+      Kinds := 'combo|dropdown|gallery|tdropdown|rdropdown',
       Description := #['default': 'en', 'en': 'One option per line.', 'pl': 'Jedna opcja w wierszu.'])
     property Options: String get Self.FOptions set Self.FOptions := value;
 
@@ -6332,12 +7351,12 @@ type of
     property Value: String get Self.FValue set Self.FValue := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'], Order := 9,
-      Kinds := 'button|large|check|radio|dropdown|label|combo|text|gallery|palette|tbutton|ttoggle|tdropdown|tlabel|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol',
+      Kinds := 'button|large|check|radio|dropdown|label|combo|text|gallery|palette|tbutton|ttoggle|tdropdown|tlabel|action|stext|slink|sbutton|stoggle|sdropdown|sprogress|sslider|scontrol|rbutton|rtoggle|rdropdown|rlabel',
       Description := #['default': 'en', 'en': 'Allows or blocks the item.', 'pl': 'Pozwala lub blokuje element.'])
     property Enabled: Boolean get Self.FEnabled set Self.FEnabled := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Checked', 'pl': 'Zaznaczony'], Order := 10,
-      Kinds := 'check|radio|button|large|ttoggle|action',
+      Kinds := 'check|radio|button|large|ttoggle|action|rtoggle',
       Description := #['default': 'en', 'en': 'Initial checked state.', 'pl': 'Początkowy stan zaznaczenia.'])
     property Checked: Boolean get Self.FChecked set Self.FChecked := value;
 
@@ -6350,7 +7369,7 @@ type of
     property Name: String get Self.FName set Self.FName := value;
 
     @Inspectable(Category := 'Design', DisplayName := #['default': 'en', 'en': 'Item type', 'pl': 'Rodzaj elementu'], Order := 1, Editor := 'list',
-      Options := 'button|toggle|dropdown|separator|label', Kinds := 'tbutton|ttoggle|tdropdown|tseparator|tlabel',
+      Options := 'button|toggle|dropdown|separator|label', Kinds := 'tbutton|ttoggle|tdropdown|tseparator|tlabel|rbutton|rtoggle|rdropdown|rseparator|rlabel',
       Description := #['default': 'en', 'en': 'Control used for this toolbar item.', 'pl': 'Kontrolka użyta dla tego elementu paska.'])
     property ToolKind: String get Self.FKind set Self.FKind := value;
 
@@ -6360,7 +7379,7 @@ type of
     property SectionKind: String get Self.FKind set Self.FKind := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Action', 'pl': 'Akcja'], Order := 12, Editor := 'action',
-      Kinds := 'button|large|check|radio|dropdown|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown',
+      Kinds := 'button|large|check|radio|dropdown|combo|text|gallery|palette|menuitem|tbutton|ttoggle|tdropdown|rbutton|rtoggle|rdropdown',
       Description := #['default': 'en', 'en': 'Action from the window action list. It supplies the handler, shortcut, hint and state.', 'pl': 'Akcja z listy akcji okna. Określa procedurę, skrót, podpowiedź i stan.'])
     property Action: String get Self.FAction set Self.FAction := value;
 
@@ -6373,6 +7392,13 @@ type of
       Kinds := 'tbutton|ttoggle|tdropdown|tlabel',
       Description := #['default': 'en', 'en': 'Places the item at the right end of the toolbar.', 'pl': 'Umieszcza element na prawym końcu paska.'])
     property Far: Boolean get Self.FFar set Self.FFar := value;
+
+    property TopPart: Boolean get Self.FTopPart set Self.FTopPart := value;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Before the tabs', 'pl': 'Przed kartami'], Order := 14,
+      Kinds := 'rbutton|rtoggle|rdropdown|rlabel',
+      Description := #['default': 'en', 'en': 'Places the item before the tabs instead of after them.', 'pl': 'Umieszcza element przed kartami zamiast za nimi.'])
+    property BeforeTabs: Boolean get Self.FBeforeTabs set Self.FBeforeTabs := value;
 
     public method IsSeparator(): Boolean;
       Result := Self.FKind = 'separator';
@@ -6392,6 +7418,7 @@ type of
       if (Self.FRefresh <> '') and (Self.FDomain = 'action') then Result := JoinAttr(Result, 'update=' + EscapeField(Self.FRefresh));
       if Self.FSecondary then Result := JoinAttr(Result, 'secondary');
       if Self.FFar then Result := JoinAttr(Result, 'far');
+      if Self.FBeforeTabs then Result := JoinAttr(Result, 'first');
       if Self.FExtra <> '' then Result := JoinAttr(Result, Self.FExtra);
       if (Self.Level = 0) and (Self.FDomain = 'ribbon') then begin
         var Tint: LongInteger := Self.FAccent;
@@ -6461,6 +7488,7 @@ type of
       Self.FExtra := '';
       for var Key in ['width', 'min', 'max', 'step', 'items', 'group'] do
         if AttrHas(AAttrs, Key) then Self.FExtra := JoinAttr(Self.FExtra, Key + '=' + EscapeField(AttrValue(AAttrs, Key)));
+      Self.FBeforeTabs := AttrHas(AAttrs, 'first');
       Self.FSecondary := AttrHas(AAttrs, 'secondary');
       Self.FFar := AttrHas(AAttrs, 'far');
       Self.FEnabled := not AttrHas(AAttrs, 'disabled');
@@ -6509,7 +7537,7 @@ type of
     public var OnOpenHandler: ControlEvent;
     public var RequestedHandler: String;
     private var FExecuteButton, FUpdateButton: CrystalButton;
-    private var FStatus: Boolean;
+    private var FStatus, FTopMenu: Boolean;
     private var FMode: String;
     private var FRoots: array of auto;
     private var FCurrent: auto;
@@ -6633,6 +7661,8 @@ type of
     property Mode: String get Self.FMode set Self.SetMode(value);
     {** Set before Mode to edit the sections of a status bar. *}
     property StatusBar: Boolean get Self.FStatus set Self.FStatus := value;
+    {** Set before Mode to edit the top menu of a ribbon, the buttons of its tab row. *}
+    property TopMenu: Boolean get Self.FTopMenu set Self.FTopMenu := value;
     property Theme: RibbonTheme get Self.FTheme set Self.FTheme := value;
     property Structure: String get Self.GetText() set Self.SetText(value);
     property ItemsText: String get Self.GetText() set Self.SetText(value);
@@ -6671,6 +7701,7 @@ type of
         Self.FSecondButton.Caption := Tr('New separator');
       end else if AValue = 'toolbar' then begin
         Self.FTreeLabel.Caption := Tr('Customize the toolbar:');
+        if Self.FTopMenu then Self.FTreeLabel.Caption := Tr('Customize the top menu:');
         Self.FFirstButton.Caption := Tr('New button');
         Self.FSecondButton.Caption := Tr('New separator');
       end else if AValue = 'actions' then begin
@@ -6814,6 +7845,7 @@ type of
       if Domain = 'actions' then Domain := 'action';
       Result := DesignEntry.New(Domain, ALevel, ACaption);
       Result.StatusPart := (Domain = 'toolbar') and Self.FStatus;
+      Result.TopPart := (Domain = 'toolbar') and Self.FTopMenu;
       Result.Id := Self.FNextId;
     end;
 
@@ -7649,8 +8681,8 @@ type of
     private var FSurface, FSpacer, FRootSpacer, FCornerFrame: Panel;
     private var FOverlay: DesignOverlay;
     private var FAll, FOwners, FSel, FWindowKids, FDefaults, FDropOwner: array of auto;
-    private var FKinds, FDefaultKinds: array of String;
-    private var FTextKinds: array of String;
+    private var FKinds, FDefaultKinds: array of String;
+    private var FTextKinds: array of String;
     private var FTexts: array of auto;
     private var FToolbox: auto;
     private var FHasToolbox: Boolean;
@@ -7938,6 +8970,17 @@ type of
         Self.Root.Update(#['FlexDirection': 'column']);
       end;
       Self.Invalidate();
+      Self.FOverlay.Invalidate();
+    end;
+
+    {** Makes room for the outline of a window dragged larger than it is, which would otherwise be cut off. *}
+    private method GrowOverlay((AWidth, AHeight): Double);
+      if (AWidth <= Self.FSpacerW) and (AHeight <= Self.FSpacerH) then exit;
+      if AWidth > Self.FSpacerW then Self.FSpacerW := AWidth;
+      if AHeight > Self.FSpacerH then Self.FSpacerH := AHeight;
+      Self.FRootSpacer.Update(#['Width': Self.FSpacerW, 'Height': Self.FSpacerH]);
+      Self.FOverlay.Root.Update(#['Width': Self.FSpacerW, 'Height': Self.FSpacerH]);
+      Self.Root.Update(#['FlexDirection': 'column']);
       Self.FOverlay.Invalidate();
     end;
 
@@ -8343,6 +9386,7 @@ type of
           if Any or (Had and (Inner.Size() > 0)) then
             Self.ApplyDocks(Inner, Self.ContentOf(Owner), Owner.Padding, Owner.Layout <> 'absolute');
         end;
+        if Self.FKinds[I] = 'CrystalTitleBar' then Self.FAll[I].Arrange();
         I += 1;
       end;
       Self.FWasDocked := [];
@@ -8528,6 +9572,14 @@ type of
       if Self.OnSelectionChanged then Self.OnSelectionChanged(Signal(Self, 'selectionchanged'));
     end;
 
+    {** Whether AItem is a part without a place on the window. A selected control may be neither that nor a
+        control any more, when the container it was in has just been deleted. *}
+    private method InTray(AItem: auto): Boolean;
+      Result := False;
+      for var Other in Self.FTray do
+        if Other = AItem then Result := True;
+    end;
+
     public method DeleteSelected();
       var Doomed: array of auto := [];
       var LoopList5: array of auto := Self.FSel;
@@ -8544,7 +9596,7 @@ type of
         LoopIdx6 += 1;
         var Index := Self.IndexOf(Member);
         if Index >= 0 then Self.DeleteAt(Index)
-        else Self.RemoveTray(Member);
+        else if Self.InTray(Member) then Self.RemoveTray(Member);
       end;
       if not Self.HasBarControl() then Self.FDesign.ForgetTitleBarChoice();
       Self.ApplyWindow();
@@ -8943,6 +9995,11 @@ type of
     end;
 
     public method OpenMenuEditor(AItem: auto);
+      if KindIsDialog(AItem.KindId) then begin
+        AItem.TryDialog();
+        exit;
+      end;
+      if AItem.KindId = 'FormWindow' then exit;
       if AItem.KindId = 'ResourceList' then begin
         Self.OpenResourceEditor();
         exit;
@@ -8976,7 +10033,7 @@ type of
       end;
       Win.AddElement(Editor.Root);
       Self.DressEditor(Win);
-      PresentOver(Win, Self.Root, 1180);
+      Present(Win);
       Self.FWindows.Add(Win);
       Self.FWindows.Add(Editor);
     end;
@@ -9000,7 +10057,32 @@ type of
       end;
       Win.AddElement(Editor.Root);
       Self.DressEditor(Win);
-      PresentOver(Win, Self.Root, 1180);
+      Present(Win);
+      Self.FWindows.Add(Win);
+      Self.FWindows.Add(Editor);
+    end;
+
+    public method OpenTopMenuEditor(AControl: auto);
+      var Win := EditorWindow('', 1180, 680);
+      Win.Title := Tr('Top menu - ') + AControl.Name;
+      Win.Resize(1180, 680);
+      Win.Center();
+      var Editor := StructureEditor();
+      Editor.TopMenu := True;
+      Editor.Mode := 'toolbar';
+      Editor.Root.Update(#['Width': '100%', 'Height': '100%']);
+      Editor.ActionsText := Self.ActionsText();
+      Editor.Structure := AControl.TopMenu;
+      Editor.OnChange := ^function();
+        AControl.TopMenu := Editor.Structure;
+        Self.UpdateExtent();
+        Self.Invalidate();
+        if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
+        if Self.OnSelectionChanged then Self.OnSelectionChanged(Signal(Self, 'selectionchanged'));
+      end;
+      Win.AddElement(Editor.Root);
+      Self.DressEditor(Win);
+      Present(Win);
       Self.FWindows.Add(Win);
       Self.FWindows.Add(Editor);
     end;
@@ -9017,6 +10099,10 @@ type of
       for var I := 0..Self.FAll.Size() - 1 do
         if Self.FAll[I] = ATarget then begin
           var Kind := Self.FKinds[I];
+          if (Kind = 'Ribbon') and (Field = 'TOPMENU') then begin
+            Self.OpenTopMenuEditor(ATarget);
+            exit True;
+          end;
           if (Kind = 'Ribbon') and (Find(Field, 'STRUCTURE', 0) >= 0) then begin
             Self.OpenRibbonEditor(ATarget);
             exit True;
@@ -9075,7 +10161,7 @@ type of
       Page.AddChild(Sample);
       Win.AddElement(Page);
       Self.DressEditor(Win);
-      PresentOver(Win, Self.Root, 1180);
+      Present(Win);
       Self.FWindows.Add(Win);
       Self.FWindows.Add(Inspector);
     end;
@@ -9093,7 +10179,7 @@ type of
       end;
       Win.AddElement(Editor.Root);
       Self.DressEditor(Win);
-      PresentOver(Win, Self.Root, 1180);
+      Present(Win);
       Self.FWindows.Add(Win);
       Self.FWindows.Add(Editor);
     end;
@@ -9121,7 +10207,7 @@ type of
       end;
       Win.AddElement(Editor.Root);
       Self.DressEditor(Win);
-      PresentOver(Win, Self.Root, 1180);
+      Present(Win);
       Self.FWindows.Add(Win);
       Self.FWindows.Add(Editor);
     end;
@@ -9135,6 +10221,20 @@ type of
     end;
 
     {** The code of the actions and menus alone, for a host that writes it after its handlers. *}
+    {** The statements of one tray component. A menu takes a system control, so it is attached to the root of
+        a control that draws itself. *}
+    private method ItemCode(AItem: auto, AWindow: String): String;
+      Result := AItem.CodeFor('RootPanel', AWindow, Self.ActionsText());
+      for var I := 0..Self.ControlCount - 1 do begin
+        var Name: String := Self.ControlAt(I).Name;
+        if (Name <> AItem.AttachTo) or KindIsNative(Self.KindAt(I)) then continue;
+        var Call := '.Attach(' + Name + ');';
+        var At := Find(Result, Call, 0);
+        if At >= 0 then
+          Result := Copy(Result, 0, At) + '.Attach(' + Name + '.Root);' + Copy(Result, At + Length(Call), Length(Result));
+      end;
+    end;
+
     public method TrayCode(AWindow: String): String;
       Result := '';
       for var Listed in Self.FTray do
@@ -9143,7 +10243,7 @@ type of
           else Result := Result + Listed.ActionCode();
         end;
       for var Item in Self.FTray do
-        Result := Result + Item.CodeFor('RootPanel', AWindow, Self.ActionsText());
+        Result := Result + Self.ItemCode(Item, AWindow);
     end;
 
     private method KeyLabel(AShortcut: String): String;
@@ -9179,7 +10279,9 @@ type of
       end;
       if (Self.FSel.Size() = 1) and (Self.IndexOf(Self.FSel[0]) < 0) and (TypeDisplayName(Self.FSel[0]) = 'NonVisual') then begin
         var Editing := Self.FSel[0];
-        Self.MenuEntry(PopMenu, 'Edit items...', 'Enter', True).OnClick := ^function(); Self.OpenMenuEditor(Editing); end;
+        var Entry := 'Edit items...';
+        if KindIsDialog(Editing.KindId) then Entry := 'Test dialog';
+        Self.MenuEntry(PopMenu, Entry, 'Enter', True).OnClick := ^function(); Self.OpenMenuEditor(Editing); end;
         PopMenu.AddSeparator();
       end;
       if (Self.FSel.Size() = 1) and (Self.IndexOf(Self.FSel[0]) >= 0) and (Self.FKinds[Self.IndexOf(Self.FSel[0])] = 'CrystalToolBar') then begin
@@ -9190,6 +10292,7 @@ type of
       if (Self.FSel.Size() = 1) and (Self.IndexOf(Self.FSel[0]) >= 0) and (Self.FKinds[Self.IndexOf(Self.FSel[0])] = 'Ribbon') then begin
         var Ribbon1 := Self.FSel[0];
         Self.MenuEntry(PopMenu, 'Edit ribbon...', 'Enter', True).OnClick := ^function(); Self.OpenRibbonEditor(Ribbon1); end;
+        Self.MenuEntry(PopMenu, 'Edit top menu...', '', True).OnClick := ^function(); Self.OpenTopMenuEditor(Ribbon1); end;
         PopMenu.AddSeparator();
       end;
       if Self.FSel.Size() > 0 then begin
@@ -9300,6 +10403,11 @@ type of
         Self.FBH := Self.FDesign.Height;
       end else
         Self.BoundsOfHost(Self.ContentOf(AOwner));
+    end;
+
+    {** Whether the button is held over the window, moving, sizing or drawing something. *}
+    public method Dragging(): Boolean;
+      Result := Self.FMode <> 0;
     end;
 
     public method SetButtons(AButtons: Integer);
@@ -9515,8 +10623,11 @@ type of
         Both := Self.GrowArea(Both, Self.FDirty[0], Self.FDirty[1], Self.FDirty[2] - Self.FDirty[0], Self.FDirty[3] - Self.FDirty[1]);
       if Area.Size() = 4 then
         Both := Self.GrowArea(Both, Area[0], Area[1], Area[2] - Area[0], Area[3] - Area[1]);
+      // The first outline also takes away the grips and the name of the control, which lie around its old place.
+      var Starting := Self.FDirty.Size() <> 4;
       Self.FDirty := Area;
-      if Both.Size() = 4 then
+      if Starting then Self.FOverlay.Invalidate()
+      else if Both.Size() = 4 then
         Self.FOverlay.Root.InvalidateArea(Both[0], Both[1], Both[2] - Both[0], Both[3] - Both[1]);
     end;
 
@@ -9623,6 +10734,7 @@ type of
           if Wide < 160 then Wide := 160;
           if High < 100 then High := 100;
           Self.AddGhost(24, 24, Wide, High + Self.ContentTop() - 24);
+          Self.GrowOverlay(24 + Wide + 60, Self.ContentTop() + High + 80 + Self.TrayHeight());
           Self.RepaintDrag();
           exit;
         end;
@@ -10145,7 +11257,7 @@ type of
 
     private method Handle(ACanvas: Canvas, (AX, AY): Double);
       ACanvas.FillRect(AX - 4.5, AY - 4.5, 9, 9, $FFFFFFFF, 4.5);
-      ACanvas.StrokeRect(AX - 4.5, AY - 4.5, 9, 9, $6E6E6EFF, 1.1, 4.5);
+      ACanvas.StrokeRect(AX - 4.5, AY - 4.5, 9, 9, $6E6E6EFF, 1, 4.5);
     end;
 
     private method CornerRadiusOfWindow(): Double;
@@ -10182,9 +11294,16 @@ type of
         ACanvas.FillRect(24, Self.ContentTop() + FH - 11, FW, 10, Fade(Self.FTheme.ScrollTrack, 0.7), 5);
         ACanvas.FillRect(ThumbLeft + 1, Self.ContentTop() + FH - 10, ThumbX - 2, 8, Self.FTheme.ScrollThumb, 4);
       end;
-      Self.Handle(ACanvas, 24 + FW, Self.ContentTop() + FH / 2);
-      Self.Handle(ACanvas, 24 + FW / 2, Self.ContentTop() + FH);
-      Self.Handle(ACanvas, 24 + FW, Self.ContentTop() + FH);
+      {** While the window is being resized its grips go with the outline. *}
+      var EdgeW := FW;
+      var EdgeH := FH;
+      if (Self.FMode >= 11) and (Self.FMode <= 13) and (Self.FGhost.Size() = 4) then begin
+        EdgeW := Self.FGhost[2];
+        EdgeH := Self.FGhost[3] - (Self.ContentTop() - 24);
+      end;
+      Self.Handle(ACanvas, 24 + EdgeW, Self.ContentTop() + EdgeH / 2);
+      Self.Handle(ACanvas, 24 + EdgeW / 2, Self.ContentTop() + EdgeH);
+      Self.Handle(ACanvas, 24 + EdgeW, Self.ContentTop() + EdgeH);
       if Self.FShowDrop then begin
         if Self.FDropIndex < 0 then
           ACanvas.StrokeRect(Self.FDropX + 0.5, Self.FDropY + 0.5, Self.FDropW - 1, Self.FDropH - 1, Accent, 2, 4)
@@ -10201,8 +11320,17 @@ type of
         ACanvas.FillRect(GX, GY, GW, GH, Fade(Accent, 0.14), 0);
         ACanvas.StrokeRect(GX + 0.5, GY + 0.5, GW - 1, GH - 1, Accent, 1, 0);
         if Self.FGhost.Size() = 4 then begin
-          var Note := String(Integer(GX - 24)) + ', ' + String(Integer(GY - Self.ContentTop())) + '   ' +
-            String(Integer(GW)) + ' x ' + String(Integer(GH));
+          var Left := GX - 24;
+          var Top := GY - Self.ContentTop();
+          var Tall := GH;
+          {** The window itself is at the origin, and its size does not count the caption. *}
+          if (Self.FMode >= 11) and (Self.FMode <= 13) then begin
+            Left := 0;
+            Top := 0;
+            Tall := GH - (Self.ContentTop() - 24);
+          end;
+          var Note := String(Integer(Left)) + ', ' + String(Integer(Top)) + '   ' +
+            String(Integer(GW)) + ' x ' + String(Integer(Tall));
           ACanvas.FillRect(GX, GY - 22, Length(Note) * 6.6 + 14, 18, Accent, 3);
           ACanvas.DrawText(Note, GX + 7, GY - 22, Length(Note) * 6.6 + 8, 18, $FFFFFFFF, 11, 'start', 'center');
         end;
@@ -10279,11 +11407,18 @@ type of
       if F.DarkMode then Cap := BuildTheme('base=dark');
       var Ink := Cap.SecondaryText;
       var Border := Cap.SurfaceBorder;
-      ACanvas.SetShadow($00000026, 50, 0, 20);
-      ACanvas.FillRect(FL, FT, FW, FH + Chrome, F.Background, R);
-      ACanvas.SetShadow($0000001A, 1, 0, 0);
-      ACanvas.FillRect(FL, FT, FW, FH + Chrome, F.Background, R);
-      ACanvas.ClearShadow();
+      // A shadow would show through a see-through window, so only its outline is drawn.
+      var Ground: LongInteger := F.Background;
+      if (Integer(Ground) and 255) = 255 then begin
+        ACanvas.SetShadow($00000026, 50, 0, 20);
+        ACanvas.FillRect(FL, FT, FW, FH + Chrome, F.Background, R);
+        ACanvas.SetShadow($0000001A, 1, 0, 0);
+        ACanvas.FillRect(FL, FT, FW, FH + Chrome, F.Background, R);
+        ACanvas.ClearShadow();
+      end else begin
+        ACanvas.FillRect(FL, FT, FW, FH + Chrome, F.Background, R);
+        ACanvas.StrokeRect(FL + 0.5, FT + 0.5, FW - 1, FH + Chrome - 1, Border, 1, R);
+      end;
       if Chrome > 0 then begin
         ACanvas.FillRect(FL, FT, FW, 32, Cap.Surface, R);
         ACanvas.FillRect(FL, FT + 32 - R, FW, R, Cap.Surface);
@@ -10306,18 +11441,18 @@ type of
           var CX := FL + FW - 34;
           if F.ShowClose then begin
             ACanvas.FillRect(CX, FT + 5, 22, 22, Cap.Selected, 11);
-            ACanvas.DrawLine(CX + 7, FT + 11, CX + 15, FT + 19, Ink, 1.4);
-            ACanvas.DrawLine(CX + 15, FT + 11, CX + 7, FT + 19, Ink, 1.4);
+            ACanvas.DrawLine(CX + 7, FT + 11, CX + 15, FT + 19, Ink, 1);
+            ACanvas.DrawLine(CX + 15, FT + 11, CX + 7, FT + 19, Ink, 1);
             CX -= 28;
           end;
           if F.ShowMaximize then begin
             ACanvas.FillRect(CX, FT + 5, 22, 22, Cap.Selected, 11);
-            ACanvas.StrokeRect(CX + 6.5, FT + 11.5, 9, 9, Ink, 1.2, 1);
+            ACanvas.StrokeRect(CX + 6.5, FT + 11.5, 9, 9, Ink, 1, 1);
             CX -= 28;
           end;
           if F.ShowMinimize then begin
             ACanvas.FillRect(CX, FT + 5, 22, 22, Cap.Selected, 11);
-            ACanvas.DrawLine(CX + 6, FT + 17, CX + 16, FT + 17, Ink, 1.4);
+            ACanvas.DrawLine(CX + 6, FT + 17, CX + 16, FT + 17, Ink, 1);
           end;
         end else begin
           var TX := FL + 12;
@@ -10457,6 +11592,7 @@ type of
       if KindIsNative(AKind) then begin
         Result := 'var ' + Name + ' := ' + AControl.NativeType + '();' + NL;
         Result := Result + AControl.UpdateCode(Name, AParentAbsolute);
+        Result := Result + AControl.ModelCode(Name);
         if String(AControl.Action) <> '' then Result := Result + Name + '.Action := ' + String(AControl.Action) + ';' + NL;
         if AKind = 'NativeTabControl' then
           Result := Result + Self.TabsCode(AControl, Name)
@@ -10481,7 +11617,7 @@ type of
       while I < Props.Size() do begin
         var P := Props[I];
         var PN := Upper(P.Name);
-        var Skip := (PN = 'NAME') or (PN = 'TABSTOP') or (PN = 'DOCK') or (PN = 'ANCHORLEFT') or (PN = 'ANCHORTOP') or (PN = 'ANCHORRIGHT') or (PN = 'ANCHORBOTTOM') or (PN = 'STRUCTURE') or (PN = 'ACTION') or P.ReadOnly or (Copy(P.TypeName, 0, 5) = 'ARRAY');
+        var Skip := (PN = 'NAME') or (PN = 'TABSTOP') or (PN = 'DOCK') or (PN = 'ANCHORLEFT') or (PN = 'ANCHORTOP') or (PN = 'ANCHORRIGHT') or (PN = 'ANCHORBOTTOM') or (PN = 'STRUCTURE') or (PN = 'TOPMENU') or (PN = 'ACTION') or P.ReadOnly or (Copy(P.TypeName, 0, 5) = 'ARRAY');
         if (PN = 'LEFT') or (PN = 'TOP') then Skip := not AParentAbsolute;
         if PN = 'FILL' then Skip := AParentAbsolute;
         // A title bar at the system's height takes that of the system the program runs on.
@@ -10489,7 +11625,9 @@ type of
           if AControl.AutoHeight then Skip := True;
         if not Skip then begin
           var Current := PathValue(AControl, P.Name);
-          if String(Current) <> Initials[I] then
+          var Sample := ((AKind = 'Pages') and (PN = 'PAGESTEXT')) or
+            ((AKind = 'ItemView') and ((PN = 'ITEMSTEXT') or (PN = 'MODE')));
+          if Sample or (String(Current) <> Initials[I]) then
             Result := Result + Name + '.' + PrettyName(P.Name) + ' := ' + CodeLiteral(Current, P.TypeName, P.Editor) + ';' + NL;
         end;
         I += 1;
@@ -10677,6 +11815,7 @@ type of
           Live.Host.Update(#['ColorScheme': Frame]);
           Live.Buttons := F.ButtonCodes();
           Live.CanResize := F.Resizable;
+          if not F.ShowIcon then Live.HideIcon := True;
           if F.SystemTitleBar then Live.Host.Update(#['Display': 'none']) else Live.Window := Win;
         end;
         Lives.Add(Live);
@@ -10697,7 +11836,9 @@ type of
         else if Item.KindId = 'ThemeManager' then
           Self.RefreshLook()
         else if Item.KindId = 'MainMenu' then Item.BuildInto(Win.Menu, Self.ActionsText())
-        else begin
+        else if KindIsDialog(Item.KindId) then
+          Self.FLive.Add(Item)
+        else if Item.KindId <> 'FormWindow' then begin
           var NativePop := NContextMenu();
           Item.BuildInto(NativePop, Self.ActionsText());
           var Target: auto := Page;
@@ -10771,6 +11912,8 @@ type of
           for var Entry in ThemeLines(Manager.ItemsText) do Entries := Entries + Entry + ';';
           Head := 'ApplyThemeText(' + Q + Entries + Q + ');' + NL + Head;
         end;
+      for var Dialog in Self.FTray do
+        if KindIsDialog(Dialog.KindId) then Head := Head + Dialog.DialogDeclaration();
       for var ListItem in Self.FTray do
         if ListItem.KindId = 'ActionList' then begin
           if Self.TrayApart then Head := Head + ListItem.ActionDeclarations()
@@ -10794,7 +11937,7 @@ type of
       while LoopIdx19 < LoopList19.Size() do begin
         var Item: auto := LoopList19[LoopIdx19];
         LoopIdx19 += 1;
-        Result := Result + Item.CodeFor('RootPanel', 'Window1', Self.ActionsText());
+        Result := Result + Self.ItemCode(Item, 'Window1');
       end;
       Result := RemoveDuplicateStubs(Result);
     end;

@@ -35,7 +35,7 @@ type
     Window, Box, Canvas, Header: PGtkWidget;
     Style: Pointer;
     Serial: Cardinal;
-    Placed, Clear, Shaped, Argb: Boolean;
+    Placed, Clear, Shaped, Argb, Rounded: Boolean;
     BtnMin, BtnMax, BtnClose: PGtkWidget;
     Backdrop: Pointer;
     LastX, LastY: Integer;
@@ -296,6 +296,18 @@ begin
   end;
 end;
 
+const
+  GTK_WINDOW_RADIUS = 8;
+
+procedure GtkPaintBase(AWindow: PTopazUIWindow; ACr: PCairo);
+begin
+  if weDark in AWindow^.Effects then
+    cairo_set_source_rgba(ACr, 0.17, 0.17, 0.17, 1)
+  else
+    cairo_set_source_rgba(ACr, 0.953, 0.953, 0.953, 1);
+  cairo_paint(ACr);
+end;
+
 function GtkDraw(AWidget: PGtkWidget; ACr: PCairo; AData: PTopazGtkWindow): cint; cdecl;
 var
   Surface: Pointer;
@@ -308,7 +320,25 @@ begin
   if gtk_cairo_should_draw_window(ACr, gtk_layout_get_bin_window(AWidget)) = 0 then
     exit;
   if not AData^.Shaped then begin
+    if not AData^.Rounded then begin
+      if AData^.Owner^.Effects * [weBlur, weBackdrop, weDark] <> [] then
+        GtkPaintBase(AData^.Owner, ACr);
+      GtkPaintWindow(AData, ACr);
+      exit;
+    end;
+    cairo_save(ACr);
+    if not AData^.Owner^.FullScreen and (gtk_window_is_maximized(AData^.Window) = 0) then begin
+      GtkRoundRectPath(ACr, TTopazUIRect.Bounds(0, 0, gtk_widget_get_allocated_width(AWidget),
+        gtk_widget_get_allocated_height(AWidget)), GTK_WINDOW_RADIUS);
+      cairo_clip(ACr);
+    end;
+    if AData^.Owner^.Effects * [weBlur, weBackdrop, weDark] <> [] then
+      GtkPaintBase(AData^.Owner, ACr)
+    else
+      gtk_render_background(gtk_widget_get_style_context(AData^.Window), ACr, 0, 0,
+        gtk_widget_get_allocated_width(AWidget), gtk_widget_get_allocated_height(AWidget));
     GtkPaintWindow(AData, ACr);
+    cairo_restore(ACr);
     exit;
   end;
   W := Math.Max(1, gtk_widget_get_allocated_width(AWidget));
@@ -415,15 +445,62 @@ begin
   end;
 end;
 
+function GtkResizeEdge(AData: PTopazGtkWindow; AX, AY: Integer): cint;
+const
+  Grip = 6;
+var
+  W, H: Integer;
+  Row, Col: Integer;
+begin
+  Result := -1;
+  if AData^.Owner^.Titlebar.Visible or not AData^.Owner^.Resizeable or (AData^.Owner^.Border.Style = wbsPlain) then
+    exit;
+  if (gtk_window_is_maximized(AData^.Window) <> 0) or AData^.Owner^.FullScreen then
+    exit;
+  W := gtk_widget_get_allocated_width(PGtkWidget(AData^.Canvas));
+  H := gtk_widget_get_allocated_height(PGtkWidget(AData^.Canvas));
+  Col := 1;
+  if AX < Grip then
+    Col := 0
+  else if AX >= W - Grip then
+    Col := 2;
+  Row := 1;
+  if AY < Grip then
+    Row := 0
+  else if AY >= H - Grip then
+    Row := 2;
+  if (Row = 1) and (Col = 1) then
+    exit;
+  case Row * 3 + Col of
+    0: Result := 0;
+    1: Result := 1;
+    2: Result := 2;
+    3: Result := 3;
+    5: Result := 4;
+    6: Result := 5;
+    7: Result := 6;
+    8: Result := 7;
+  end;
+end;
+
 function GtkButtonEvent(AWidget: PGtkWidget; ASource: Pointer; AData: PTopazGtkWindow): cint; cdecl;
 var
   Ev: TTopazUIEvent;
   Kind: cint;
+  Edge: cint;
 begin
   Result := 0;
   if gdk_event_get_window(ASource) <> gtk_layout_get_bin_window(AWidget) then
     exit;
   Kind := gdk_event_get_event_type(ASource);
+  if (Kind = 4) and (GtkButtonMask(ASource) = 1) then begin
+    Ev := GtkMouse(AData, ASource, uieMouseDown);
+    Edge := GtkResizeEdge(AData, Ev.LocalPosition.X, Ev.LocalPosition.Y);
+    if Edge >= 0 then begin
+      gtk_window_begin_resize_drag(AData^.Window, Edge, 1, Ev.GlobalPosition.X, Ev.GlobalPosition.Y, 0);
+      exit(1);
+    end;
+  end;
   if (Kind = 5) or (Kind = 6) then
     exit(1);
   if Kind = 7 then
@@ -481,9 +558,22 @@ var
   Name: ShortString;
   Cursor: Pointer;
   Win: Pointer;
+  Edge: cint;
 begin
   Name := 'default';
-  if AData^.Owner^.DragActive then begin
+  Edge := GtkResizeEdge(AData, Round(AX), Round(AY));
+  if Edge >= 0 then begin
+    case Edge of
+      0: Name := 'nw-resize';
+      1: Name := 'n-resize';
+      2: Name := 'ne-resize';
+      3: Name := 'w-resize';
+      4: Name := 'e-resize';
+      5: Name := 'sw-resize';
+      6: Name := 's-resize';
+      7: Name := 'se-resize';
+    end;
+  end else if AData^.Owner^.DragActive then begin
     if AData^.Owner^.DragAccepted then
       Name := 'move'
     else
@@ -888,6 +978,7 @@ begin
 
   Application := AApplication;
   Parent := AParent;
+  FullScreen := False;
   PPI := 96;
   if Assigned(Application) and (Application^.PPI > 0) then
     PPI := Application^.PPI;
@@ -913,6 +1004,8 @@ begin
   Border.Color := TOPAZ_WINDOW_TITLEBAR_COLOR;
   Border.Visible := True;
   Resizeable := True;
+  MinWidth := 0;
+  MinHeight := 0;
   Focusable := True;
   PassivePopup := False;
   Modal := False;
@@ -1021,6 +1114,14 @@ begin
   else if not AWindow^.Border.Visible then
     Css += Frame + ', ' + Frame + ':backdrop { border: none; }' +
       Solid + ', ' + Solid + ':backdrop { padding: 0; box-shadow: none; }';
+  if Meta^.Rounded then begin
+    Frame := 'window#topazw' + IntToStr(Meta^.Serial);
+    Css += Frame + ' decoration, ' + Frame + ' decoration:backdrop { border-radius: ' +
+      IntToStr(GTK_WINDOW_RADIUS) + 'px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.22), ' +
+      '0 8px 24px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.16); }' +
+      Frame + '.maximized decoration, ' + Frame + '.fullscreen decoration, ' + Frame +
+      '.tiled decoration { border-radius: 0; margin: 0; box-shadow: none; }';
+  end;
   if Meta^.Style = nil then begin
     Meta^.Style := gtk_css_provider_new();
     gtk_style_context_add_provider_for_screen(gdk_screen_get_default(), Meta^.Style, 601);
@@ -1102,7 +1203,10 @@ begin
     exit;
 
   if [wupBorderStyle, wupBorderVisibility, wupTitlebarVisibility] * AParts <> [] then begin
-    gtk_window_set_decorated(Meta^.Window, Ord((Border.Style <> wbsPlain) and Titlebar.Visible));
+    gtk_window_set_decorated(Meta^.Window, Ord((Border.Style <> wbsPlain) and
+      (Titlebar.Visible or Meta^.Rounded)));
+    if wupTitlebarVisibility in AParts then
+      MainMenu.Rebuild;
     if gtk_widget_get_visible(Meta^.Window) = 0 then
       case Border.Style of
         wbsDialog: gtk_window_set_type_hint(Meta^.Window, 1);
@@ -1136,7 +1240,8 @@ begin
     if Meta^.Popup then
       gtk_widget_set_size_request(Meta^.Window, Width, Height + MenuHeight)
     else if Resizeable then
-      gtk_widget_set_size_request(Meta^.Canvas, -1, -1)
+      gtk_widget_set_size_request(Meta^.Canvas, IfThen(MinWidth > 0, MinWidth, -1),
+        IfThen(MinHeight > 0, MinHeight, -1))
     else begin
       gtk_window_set_default_size(Meta^.Window, -1, -1);
       gtk_widget_set_size_request(Meta^.Canvas, Width, Height);
@@ -1157,7 +1262,7 @@ begin
   end;
   if wupOpacity in AParts then
     gtk_widget_set_opacity(Meta^.Window, Opacity / 255);
-  if wupColor in AParts then
+  if [wupColor, wupEffects] * AParts <> [] then
     gtk_widget_queue_draw(Meta^.Canvas);
   if (Meta^.Header <> nil) and ([wupTitle, wupTitlebarButtons, wupTitlebarColor,
     wupTitlebarVisibility, wupBorderStyle, wupBorderColor, wupBorderVisibility,
@@ -1392,7 +1497,7 @@ begin
     AData^.SlideTimer := 0;
     if AData^.ShadowPending and (AData^.ShadowWin <> nil) then begin
       gtk_widget_show(AData^.ShadowWin);
-      gdk_window_restack(gtk_widget_get_window(AData^.ShadowWin), gtk_widget_get_window(AData^.Window), 0);
+      gdk_window_raise(gtk_widget_get_window(AData^.Window));
     end;
     AData^.ShadowPending := False;
     exit;
@@ -1519,6 +1624,8 @@ begin
   gtk_window_move(Meta^.ShadowWin, X, Y);
   gtk_widget_show(Meta^.ShadowWin);
   gtk_widget_queue_draw(Meta^.ShadowWin);
+  if gtk_widget_get_visible(Meta^.Window) <> 0 then
+    gdk_window_raise(gtk_widget_get_window(Meta^.Window));
 end;
 
 procedure TTopazUIWindow.Show;
@@ -1553,6 +1660,17 @@ begin
       gtk_window_set_position(Meta^.Window, 4)
     else
       gtk_window_set_position(Meta^.Window, 1);
+  end;
+  if not Meta^.Popup and not Meta^.Shaped and (gtk_widget_get_window(Meta^.Window) = nil) and
+    not Titlebar.Visible and (Border.Style <> wbsPlain) and
+    (gdk_screen_is_composited(gdk_screen_get_default()) <> 0) and
+    (gdk_screen_get_rgba_visual(gdk_screen_get_default()) <> nil) then begin
+      gtk_widget_set_visual(Meta^.Window, gdk_screen_get_rgba_visual(gdk_screen_get_default()));
+      gtk_widget_set_app_paintable(Meta^.Window, 1);
+      Meta^.Rounded := True;
+      gtk_window_set_titlebar(Meta^.Window, gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
+      gtk_window_set_decorated(Meta^.Window, 1);
+      GtkStyleWindow(@Self);
   end;
   if Meta^.Shaped and (gtk_widget_get_visible(Meta^.Window) = 0) then
     GtkCaptureBackdrop(@Self);
@@ -1589,6 +1707,8 @@ begin
     if Meta^.SlideTimer = 0 then
       Meta^.SlideTimer := g_timeout_add(15, @GtkSlideTick, Meta);
   end;
+  if FullScreen then
+    gtk_window_fullscreen(Meta^.Window);
   gtk_widget_show(Meta^.Window);
   if Meta^.Popup then begin
     if not PassivePopup then
@@ -1682,6 +1802,8 @@ var
   X: cint = 0;
   Y: cint = 0;
 begin
+  if FullScreen then
+    exit;
   if not Base.Initialized then
     exit;
   Display := gdk_display_get_default();
@@ -1697,17 +1819,39 @@ begin
   gtk_window_begin_move_drag(PTopazGtkWindow(Base.Metadata)^.Window, 1, X, Y, 0);
 end;
 
+procedure TTopazUIWindow.Close;
+begin
+  if Base.Initialized then
+    gtk_window_close(PTopazGtkWindow(Base.Metadata)^.Window);
+end;
+
 procedure TTopazUIWindow.Minimize;
 begin
   if Base.Initialized then
     gtk_window_iconify(PTopazGtkWindow(Base.Metadata)^.Window);
 end;
 
+procedure TTopazUIWindow.SetFullScreen(AValue: Boolean);
+begin
+  FullScreen := AValue;
+  if not Base.Initialized then
+    exit;
+  if AValue then
+    gtk_window_fullscreen(PTopazGtkWindow(Base.Metadata)^.Window)
+  else
+    gtk_window_unfullscreen(PTopazGtkWindow(Base.Metadata)^.Window);
+end;
+
+function TTopazUIWindow.IsFullScreen: Boolean;
+begin
+  Result := FullScreen;
+end;
+
 procedure TTopazUIWindow.ToggleZoom;
 var
   Window: PGtkWidget;
 begin
-  if not Base.Initialized or not Resizeable then
+  if not Base.Initialized or not Resizeable or FullScreen then
     exit;
   Window := PTopazGtkWindow(Base.Metadata)^.Window;
   if gtk_window_is_maximized(Window) <> 0 then
@@ -1719,6 +1863,10 @@ end;
 procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
 begin
   TitlebarSpan := AHeight;
+end;
+
+procedure TTopazUIWindow.SetCaptionAreas(const AAreas: UnicodeString);
+begin
 end;
 
 procedure TTopazUIWindow.SetTitlebarCaption(AShow: Boolean; ARight: Integer);

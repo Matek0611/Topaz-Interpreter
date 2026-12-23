@@ -50,7 +50,10 @@ begin
   Resolve(gtk_header_bar_pack_end, 'gtk_header_bar_pack_end');
   Resolve(gtk_window_iconify, 'gtk_window_iconify');
   Resolve(gtk_window_begin_move_drag, 'gtk_window_begin_move_drag');
+  Resolve(gtk_window_begin_resize_drag, 'gtk_window_begin_resize_drag');
   Resolve(gtk_window_maximize, 'gtk_window_maximize');
+  Resolve(gtk_window_fullscreen, 'gtk_window_fullscreen');
+  Resolve(gtk_window_unfullscreen, 'gtk_window_unfullscreen');
   Resolve(gtk_window_unmaximize, 'gtk_window_unmaximize');
   Resolve(gtk_window_is_maximized, 'gtk_window_is_maximized');
   Resolve(gtk_window_close, 'gtk_window_close');
@@ -64,6 +67,7 @@ begin
   Resolve(gdk_cairo_region_create_from_surface, 'gdk_cairo_region_create_from_surface');
   Resolve(cairo_region_destroy, 'cairo_region_destroy');
   Resolve(cairo_region_create, 'cairo_region_create');
+  Resolve(gdk_window_raise, 'gdk_window_raise');
   Resolve(gdk_window_restack, 'gdk_window_restack');
   Resolve(gdk_window_input_shape_combine_region, 'gdk_window_input_shape_combine_region');
   Resolve(gdk_window_shape_combine_region, 'gdk_window_shape_combine_region');
@@ -156,6 +160,7 @@ begin
   Resolve(gtk_text_view_set_editable, 'gtk_text_view_set_editable');
   Resolve(gtk_widget_set_tooltip_text, 'gtk_widget_set_tooltip_text');
   Resolve(gtk_widget_get_style_context, 'gtk_widget_get_style_context');
+  Resolve(gtk_render_background, 'gtk_render_background');
   Resolve(gtk_style_context_add_provider, 'gtk_style_context_add_provider');
   Resolve(gtk_editable_set_editable, 'gtk_editable_set_editable');
   Resolve(gtk_entry_set_alignment, 'gtk_entry_set_alignment');

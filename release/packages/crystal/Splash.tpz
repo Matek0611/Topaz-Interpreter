@@ -105,8 +105,7 @@ type of
       if Self.FDone then exit;
       Self.FFrames += 1;
       // The first frames only put the screen on display; loading would otherwise delay it.
-      if Self.FFrames = 3 then
-        if Self.FLoad then Self.FLoad();
+      if Self.FFrames = 3 then Self.Load();
       if Self.FFrames > 3 then begin
         var Now := Integer(System.Ticks());
         if (Self.FFadeAt = 0) and (Now - Self.FShownAt >= Self.FMinimumTime) then begin
@@ -126,10 +125,30 @@ type of
       Self.Root.RequestAnimationFrame();
     end;
 
-    private method Finish();
+    {** A loader that fails takes the screen down with it, so that the window and the error can be seen. *}
+    private method Load();
+      if Self.FLoad then begin
+        var Loaded := False;
+        try
+          Self.FLoad();
+          Loaded := True;
+        finally
+          if not Loaded then begin
+            Self.FContent.Update(#['Opacity': 1]);
+            Self.Dismiss();
+          end;
+        end;
+      end;
+    end;
+
+    private method Dismiss();
       Self.FDone := True;
       Self.Root.Update(#['Display': 'none']);
       Self.FWindow.RemoveElement(Self.Root);
+    end;
+
+    private method Finish();
+      Self.Dismiss();
       if Self.OnFinished then Self.OnFinished();
     end;
   end;

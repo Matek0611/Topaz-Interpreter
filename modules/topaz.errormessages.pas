@@ -1104,7 +1104,19 @@ type
     tmAsmWrongKind,
     tmCannotZip,
     tmCannotUnzip,
-    tmInvalidPackageManifest
+    tmInvalidPackageManifest,
+    tmMediaNotSupported,
+    tmMediaUnavailable,
+    tmMediaNotLoaded,
+    tmMediaFileMissing,
+    tmMediaCannotPlay,
+    tmMediaSystemError,
+    tmMediaCannotBeCloned,
+    tmMediaCannotPlayPlugin,
+    tmPublicEventNotFound,
+    tmHandlerDoesNotFitEvent,
+    tmPublicFieldNotFound,
+    tmContextMenuCannotAttach
   );
 
 var
@@ -2209,7 +2221,19 @@ const
     'Wrong kind of register for this operand.',
     'Cannot create the archive "%s"',
     'Cannot unpack the archive "%s"',
-    'Cannot read the package manifest "%s"'
+    'Cannot read the package manifest "%s"',
+    'Media playback is not supported on this system yet.',
+    'The system media library is not available. Install Media Foundation (Windows) or GStreamer with its good and libav plugins (Linux).',
+    'No media is loaded.',
+    'Media file "%s" does not exist.',
+    'Cannot play the media "%s" (error %s).',
+    'The media system reported error %s.',
+    'A media player cannot be cloned.',
+    'Cannot play the media "%s" (%s). A GStreamer plugin may be missing.',
+    'Public event not found: "%s"',
+    'The handler does not fit the event "%s"',
+    'Public field not found: "%s"',
+    'A context menu can be attached only to a window, a control or a tray icon, not to "%s"'
   );
 
   TopazMessagesPolish: array[TTopazMessage] of UnicodeString = (
@@ -3298,7 +3322,19 @@ const
     'Niewłaściwy rodzaj rejestru dla tego operandu.',
     'Nie można utworzyć archiwum „%s”',
     'Nie można rozpakować archiwum „%s”',
-    'Nie można odczytać manifestu pakietu „%s”'
+    'Nie można odczytać manifestu pakietu „%s”',
+    'Odtwarzanie multimediów nie jest jeszcze obsługiwane w tym systemie.',
+    'Systemowa biblioteka multimediów jest niedostępna. Zainstaluj Media Foundation (Windows) lub GStreamer z wtyczkami good i libav (Linux).',
+    'Nie wczytano żadnych multimediów.',
+    'Plik multimedialny „%s” nie istnieje.',
+    'Nie można odtworzyć multimediów „%s” (błąd %s).',
+    'System multimedialny zgłosił błąd %s.',
+    'Nie można sklonować odtwarzacza multimediów.',
+    'Nie można odtworzyć multimediów „%s” (%s). Może brakować wtyczki GStreamera.',
+    'Nie znaleziono publicznego zdarzenia: „%s”',
+    'Procedura obsługi nie pasuje do zdarzenia „%s”',
+    'Nie znaleziono publicznego pola: „%s”',
+    'Menu kontekstowe można przypiąć tylko do okna, kontrolki lub ikony w zasobniku, a nie do „%s”'
   );
 
 function TopazHasMessageCode(const AText: UnicodeString): Boolean;

@@ -136,7 +136,7 @@ type of
 
     public method Refresh((AFolder, AName): String);
       Self.Folder := AFolder;
-      Self.Heading.Caption := '  ' + T('tvide.package.title', 'Package') + ' ' + AName + '  —  ' + AFolder;
+      Self.Heading.Caption := '  ' + T('tvide.package.title', 'Package') + ' ' + AName + '  -  ' + AFolder;
       Self.Units.Clear();
       if (AFolder <> '') and Core.IO.Exists(AFolder) then Self.ListUnits(AFolder, '');
       Self.Units.Invalidate();

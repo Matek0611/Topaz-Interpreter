@@ -23,6 +23,7 @@ uses
   {$endif}
   {$ifdef Windows}
   Windows,
+  {$ifdef TOPAZ_SAMPLE}Topaz.Sampler,{$endif}
   {$endif}
   Classes, SysUtils, CustApp, Math, SyncObjs, IniFiles,
   Topaz.SourceUtils, Topaz.ErrorCodes, Topaz.NativesAPI, Topaz.TUI, Topaz.UI,

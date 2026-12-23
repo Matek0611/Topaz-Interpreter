@@ -1,0 +1,82 @@
+module Sources;
+
+{** The folders packages are installed from, and what they offer. *}
+
+use Core.Text(Find, Copy, Length, Lower, Trim, SplitLines, FromCharCode);
+use Core.IO;
+use Core.OS;
+use Tpm.Env(Sources);
+use Tpm.Types(Candidate);
+use Tpm.Versions(CompareVersions, Satisfies);
+use Tpm.Registry(ReadInstalled);
+
+function ConfigFile(): String;
+  Result := Core.IO.Join(Core.OS.ConfigDir(), 'tpm-sources.txt');
+end;
+
+function SavedSources(): array of String;
+  Result := [];
+  if not Core.IO.Exists(ConfigFile()) then exit;
+  for var Line in SplitLines(Core.IO.ReadText(ConfigFile())) do
+    if Trim(Line) <> '' then Result.Add(Trim(Line));
+end;
+
+function SaveSources(AItems: array of String): Boolean;
+  var Joined := '';
+  for var Item in AItems do Joined := Joined + Item + FromCharCode(10);
+  Core.IO.CreateDir(Core.OS.ConfigDir());
+  Result := Core.IO.WriteText(ConfigFile(), Joined);
+end;
+
+function ArchiveCandidate(ASource: String, AFile: String): Candidate;
+  Result := Candidate.New();
+  var Base := Copy(AFile, 0, Length(AFile) - 5);
+  var Dash := -1;
+  var At := Find(Base, '-', 0);
+  while At >= 0 do begin
+    Dash := At;
+    At := Find(Base, '-', At + 1);
+  end;
+  if Dash > 0 then begin
+    Result.Name := Copy(Base, 0, Dash);
+    Result.Version := Copy(Base, Dash + 1, Length(Base) - Dash - 1);
+  end else
+    Result.Name := Base;
+  Result.Path := Core.IO.Join(ASource, AFile);
+  Result.IsArchive := True;
+  Result.Root := ASource;
+end;
+
+function Candidates(AName: String): array of Candidate;
+  Result := [];
+  for var Root in Sources do begin
+    if Core.IO.Exists(Root) then begin
+      for var Entry in Core.IO.ListFiles(Root) do
+        if Lower(Core.IO.Extension(Entry)) = '.tpkg' then begin
+          var Item := ArchiveCandidate(Root, Entry);
+          if Lower(Item.Name) = Lower(AName) then Result.Add(Item);
+        end;
+      for var Folder in Core.IO.ListDirs(Root) do begin
+        var Manifest := Core.IO.Join(Core.IO.Join(Root, Folder), 'package.tpk');
+        if Core.IO.Exists(Manifest) then begin
+          var Info := ReadInstalled(Manifest, Folder);
+          if Lower(Info.Name) = Lower(AName) then begin
+            var Item := Candidate.New();
+            Item.Name := Info.Name;
+            Item.Version := Info.Version;
+            Item.Path := Core.IO.Join(Root, Folder);
+            Item.Root := Root;
+            Result.Add(Item);
+          end;
+        end;
+      end;
+    end;
+  end;
+end;
+
+function BestCandidate(AName: String, AOperator: String, ARequired: String): Candidate;
+  Result := Candidate.New();
+  for var Item in Candidates(AName) do
+    if Satisfies(Item.Version, AOperator, ARequired) then
+      if (Result.Path = '') or (CompareVersions(Item.Version, Result.Version) > 0) then Result := Item;
+end;

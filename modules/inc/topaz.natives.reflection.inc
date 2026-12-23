@@ -477,6 +477,57 @@ begin
   Result := True;
 end;
 
+function ReflectionGetFieldValue(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+  Name: UnicodeString;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  if (AArguments[0].TargetType.Kind = okType) or not Assigned(AArguments[0].Data) then
+    raise EArgumentException.Create(TopazMessage(tmAComponentInstanceIsRequired));
+  Name := UnicodeString(AArguments[1].Data);
+  I := Component.Fields.GetFieldIndex(Hash(TopazUpperCase(Name)));
+  if (I < 0) or not Component.Fields.Elements[I].IsPublic or
+    (Component.Fields.Elements[I].XType.Kind = okProperty) then
+    raise EArgumentException.Create(TopazMessage(tmPublicFieldNotFound, [Name]));
+  AResult := PTopazXObject(AArguments[0].Data)[I];
+  Result := True;
+end;
+
+function ReflectionSetEventHandler(AVM: TTopazVirtualMachineBase;
+  AArguments: TTopazXObjectArray; var AResult: TTopazXObject): Boolean;
+var
+  Component: TTopazXTypeComponent;
+  I: SizeInt;
+  Name: UnicodeString;
+  Event, Handler: TTopazXObject;
+  List: TTopazXTypeEventList;
+begin
+  Component := ReflectionComponentOf(AArguments[0]);
+  if (AArguments[0].TargetType.Kind = okType) or not Assigned(AArguments[0].Data) then
+    raise EArgumentException.Create(TopazMessage(tmAComponentInstanceIsRequired));
+  Name := UnicodeString(AArguments[1].Data);
+  I := Component.Fields.GetFieldIndex(Hash(TopazUpperCase(Name)));
+  if (I < 0) or not Component.Fields.Elements[I].IsPublic or
+    (Component.Fields.Elements[I].XType.WithoutAlias.Kind <> okEvent) then
+    raise EArgumentException.Create(TopazMessage(tmPublicEventNotFound, [Name]));
+  Event := PTopazXObject(AArguments[0].Data)[I];
+  List := TTopazXTypeEventList(Event.Data);
+  Handler := AArguments[2];
+  List.Clear;
+  if Assigned(Handler) and Assigned(Handler.Data) and
+    (Handler.Typ.WithoutAlias.Kind in [okEvent, okFunctionOverloads]) then begin
+    TTopazXTypeEvent(Event.Typ.WithoutAlias).Add(Event, Handler);
+    if List.Count = 0 then
+      raise EArgumentException.Create(TopazMessage(tmHandlerDoesNotFitEvent, [Name]));
+  end else if Assigned(Handler) and Assigned(Handler.Data) then
+    raise EArgumentException.Create(TopazMessage(tmHandlerDoesNotFitEvent, [Name]));
+  AResult := nil;
+  Result := True;
+end;
+
 function ReflectionModuleOf(AVM: TTopazXVirtualMachine;
   AObject: TTopazXObject): TTopazXModule;
 var
@@ -1116,11 +1167,13 @@ begin
   Proto.ReturnXType := VM.BasicTypeByKind(okAuto);
   Proto.UpdateHash;
   AddFunction('GETPROPERTYVALUE', @ReflectionGetPropertyValue);
+  AddFunction('GETFIELDVALUE', @ReflectionGetFieldValue);
   Proto.AddParam('VALUE', TTopazFunctionPrototypeParamProperty.Create(
     VM.BasicTypeByKind(okAuto), prfConst));
   Proto.ReturnXType := nil;
   Proto.UpdateHash;
   AddFunction('SETPROPERTYVALUE', @ReflectionSetPropertyValue);
+  AddFunction('SETEVENTHANDLER', @ReflectionSetEventHandler);
 
   Proto := Default(TTopazFunctionPrototype);
   Proto.Flags := [fpfInbuilt];

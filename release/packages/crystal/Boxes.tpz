@@ -3,15 +3,17 @@ module Boxes;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, TextBox as NativeTextBox, Font);
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Crystal.Ribbon(RibbonItem);
 
 type of
 
-  CrystalLabel = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalLabel = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -62,6 +64,7 @@ type of
       Self.Setup('Label');
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -101,7 +104,7 @@ type of
     property FontSize: Double get Self.FSize set begin Self.FSize := value; Self.FFont.Size := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Bold', 'pl': 'Pogrubienie'],
-      Description := #['default': 'en', 'en': 'Sets the bold setting.', 'pl': 'Ustawia opcję „Pogrubienie”.'])
+      Description := #['default': 'en', 'en': 'Draws the text in bold.', 'pl': 'Rysuje tekst pogrubiony.'])
     property Bold: Boolean get Self.FBold set begin
       Self.FBold := value;
       if value then Self.FFont.Weight := 600 else Self.FFont.Weight := 400;
@@ -110,12 +113,12 @@ type of
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Alignment', 'pl': 'Wyrównanie'],
       Editor := 'list', Options := 'start|center|end',
-      Description := #['default': 'en', 'en': 'Sets the alignment setting.', 'pl': 'Ustawia opcję „Wyrównanie”.'])
+      Description := #['default': 'en', 'en': 'Places the text at the start, in the center or at the end of each line.', 'pl': 'Ustawia tekst na początku, na środku lub na końcu każdego wiersza.'])
     property Align: String get Self.FAlign set begin Self.FAlign := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Tone', 'pl': 'Odcień'],
       Editor := 'list', Options := 'normal|secondary|accent|disabled',
-      Description := #['default': 'en', 'en': 'Sets the tone setting.', 'pl': 'Ustawia opcję „Odcień”.'])
+      Description := #['default': 'en', 'en': 'Picks the theme color of the text, such as the normal, muted or accent one.', 'pl': 'Wybiera kolor tekstu z motywu, np. zwykły, przygaszony lub akcentowy.'])
     property Tone: String get Self.FTone set begin Self.FTone := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Vertical alignment', 'pl': 'Wyrównanie pionowe'], Order := 70,
@@ -178,7 +181,8 @@ type of
       Description := #['default': 'en', 'en': 'Changes of the caption do not slide.', 'pl': 'Zmiany napisu nie są animowane.'])
     property NoAnimation: Boolean get Self.FNoAnimation set begin Self.FNoAnimation := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;
@@ -249,9 +253,11 @@ type of
     end;
   end;
 
-  CrystalTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -354,6 +360,7 @@ type of
       end;
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -577,8 +584,8 @@ type of
         ACanvas.DrawText(Count, At, 0, 42, H, Ink, 10, 'end', 'center');
       end;
       if Self.FClearButton and (Self.FText <> '') then begin
-        ACanvas.DrawLine(W - 19, H / 2 - 4, W - 11, H / 2 + 4, Ink, 1.2);
-        ACanvas.DrawLine(W - 11, H / 2 - 4, W - 19, H / 2 + 4, Ink, 1.2);
+        ACanvas.DrawLine(W - 19, H / 2 - 4, W - 11, H / 2 + 4, Ink, 1);
+        ACanvas.DrawLine(W - 11, H / 2 - 4, W - 19, H / 2 + 4, Ink, 1);
       end;
       if Self.FErrorText <> '' then
         ACanvas.DrawText(Self.FErrorText, 0, H - 13, W - 6, 12, Wrong, 9, 'end', 'center');
@@ -606,9 +613,11 @@ type of
     end;
   end;
 
-  CrystalListBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalListBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -686,6 +695,7 @@ type of
       end;
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -703,7 +713,7 @@ type of
     property SelectedIndex: Integer get Self.FSelected set Self.Select(value);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Item height', 'pl': 'Wysokość elementu'],
-      Description := #['default': 'en', 'en': 'Sets the item height setting.', 'pl': 'Ustawia opcję „Wysokość elementu”.'])
+      Description := #['default': 'en', 'en': 'Height of one row of the list in pixels.', 'pl': 'Wysokość jednego wiersza listy w pikselach.'])
     property ItemHeight: Double get Self.FItemHeight set begin Self.FItemHeight := value; Self.Changed(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Fill color', 'pl': 'Kolor wypełnienia'], Order := 70,
@@ -774,7 +784,8 @@ type of
       Description := #['default': 'en', 'en': 'Shown when there are no items.', 'pl': 'Pokazywany, gdy lista jest pusta.'])
     property EmptyText: String get Self.FEmptyText set begin Self.FEmptyText := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;
@@ -946,10 +957,14 @@ type of
         if Self.FItemAlign <> 'start' then Span := W - Self.FItemIndent * 2;
         var Face: Font := Self.FFont;
         var Size := Self.FFont.Size;
-        if Self.FPreviewFonts then begin
-          Face.Name := Self.FItems[I];
+        if Self.FPreviewFonts and (Core.Text.Copy(Self.FItems[I], 0, 1) <> '(') then begin
+          {** A font of its own: assigning one shares it, so changing Face would change FFont. *}
+          var Sample: Font;
           Size := Self.FFont.Size + 2;
-          Face.Size := Size;
+          Sample.Name := Self.FItems[I];
+          Sample.Weight := 400;
+          Sample.Size := Size;
+          Face := Sample;
         end;
         ACanvas.DrawText(Text, Self.FItemIndent - ScrollLeft, Y, Span, Self.FItemHeight - 2, Ink, Size, Self.FItemAlign, 'center', Face);
         if Self.FRowLines then ACanvas.FillRect(8, Y + Self.FItemHeight - 1.5, W - 16, 1, Fade(Self.FTheme.Text, 0.08));
@@ -1000,9 +1015,11 @@ type of
     end;
   end;
 
-  CrystalComboBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalComboBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -1091,6 +1108,7 @@ type of
       end;
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -1163,7 +1181,7 @@ type of
     property Text: String get Self.FItem.Value set begin Self.FItem.Value := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Editable', 'pl': 'Edytowalny'],
-      Description := #['default': 'en', 'en': 'Sets the editable setting.', 'pl': 'Ustawia opcję „Edytowalny”.'])
+      Description := #['default': 'en', 'en': 'Lets the user type a value that is not on the list.', 'pl': 'Pozwala wpisać wartość spoza listy.'])
     property Editable: Boolean get Self.FItem.Editable set begin Self.FItem.Editable := value; Self.SyncEditor(); Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Enabled', 'pl': 'Włączony'],
@@ -1253,7 +1271,10 @@ type of
 
     public method AnimationFrame();
       var Active := Self.FFlash.Step();
-      if Self.FItem.ArrowAnimating then Active := True;
+      if Self.FItem.ArrowAnimating then begin
+        Self.FItem.AdvanceArrow(Integer(System.Ticks()));
+        Active := True;
+      end;
       Self.Invalidate();
       if Active then Self.Root.RequestAnimationFrame();
     end;
@@ -1299,9 +1320,11 @@ type of
     end;
   end;
 
-  Pages = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  Pages = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -1371,11 +1394,49 @@ type of
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Pages', 'pl': 'Strony'], Editor := 'items',
+      Description := #['default': 'en', 'en': 'Titles of the pages, one per line.', 'pl': 'Tytuły stron, po jednym w wierszu.'])
+    property PagesText: String get Self.GetPagesText() set Self.SetPagesText(value);
+
+    {** The page at AIndex, to put controls on. *}
+    public method Page(AIndex: Integer): Panel;
+      Result := Self.FPanels[AIndex];
+    end;
+
+    private method GetPagesText(): String;
+      Result := '';
+      for var I := 0..Self.FTitles.Size() - 1 do begin
+        if I > 0 then Result := Result + FromCharCode(10);
+        Result := Result + Self.FTitles[I];
+      end;
+    end;
+
+    {** Renames the pages in order, which keeps what is on them, then adds or removes at the end. *}
+    private method SetPagesText(AText: String);
+      var Titles: array of String := [];
+      for var Line in SplitLines(AText) do
+        if Trim(Line) <> '' then Titles.Add(Trim(Line));
+      for var I := 0..Titles.Size() - 1 do
+        if I < Self.FTitles.Size() then Self.FTitles[I] := Titles[I]
+        else Self.AddPage(Titles[I]);
+      while Self.FTitles.Size() > Titles.Size() do begin
+        var Last := Self.FTitles.Size() - 1;
+        Self.Root.RemoveChild(Self.FPanels[Last]);
+        Self.FTitles.Remove(Last);
+        Self.FPanels.Remove(Last);
+      end;
+      if Self.FIndex >= Titles.Size() then Self.FIndex := -1;
+      if Titles.Size() > 0 then
+        if Self.FIndex < 0 then Self.SetPageIndex(0) else Self.SetPageIndex(Self.FIndex);
+      Self.Invalidate();
+    end;
+
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Active page', 'pl': 'Aktywna karta'],
-      Description := #['default': 'en', 'en': 'Sets the active page setting.', 'pl': 'Ustawia opcję „Aktywna strona”.'])
+      Description := #['default': 'en', 'en': 'The page that is shown, counted from 0.', 'pl': 'Wyświetlana strona, liczona od 0.'])
     property PageIndex: Integer get Self.FIndex set Self.SetPageIndex(value);
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Header height', 'pl': 'Wysokość nagłówka'], Order := 70,
@@ -1445,7 +1506,8 @@ type of
       Description := #['default': 'en', 'en': 'Titles in capital letters.', 'pl': 'Tytuły wielkimi literami.'])
     property Uppercase: Boolean get Self.FUppercase set begin Self.FUppercase := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;
@@ -1587,9 +1649,11 @@ type of
   end;
 
 
-  Container = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost)
+  Container = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -1639,6 +1703,7 @@ type of
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -1753,7 +1818,8 @@ type of
       Description := #['default': 'en', 'en': 'Faint text in the middle.', 'pl': 'Blady tekst na środku.'])
     property Watermark: String get Self.FWatermark set begin Self.FWatermark := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;

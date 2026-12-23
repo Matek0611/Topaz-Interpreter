@@ -13,22 +13,34 @@ module WindowFile;
       end
 
     A "component" block is a part without a place on the window. Texts are quoted, and a text of several
-    lines follows its name in lines starting with "|". Files of the first, "|" separated, version still load. *}
+    lines follows its name in lines starting with "|". Files of the first, "|" separated, version still load.
+
+    WindowWriter turns a designed window into that text, WindowReader builds the window from it. *}
 
 use Core.Text(Lower, Upper, Copy, Find, Trim, Length, FromCharCode);
-use Crystal.Attributes(CachedLeaves, PathValue, SetPathValue);
+use Crystal.Attributes(CachedLeaves, PathValue);
 use Crystal.Views(PropertyGrid, DesignWindow, MakeControl, HexColor);
 use Tvide.Env(NL, CR);
-use Tvide.Util(SplitText, ReplaceText, Pack, Unpack);
+use Tvide.Util(SplitText, ReplaceText, Unpack);
 use Tvide.Documents(EventBinding);
 
+var EventNames: array of String := ['OnClick', 'OnDoubleClick', 'OnMouseDown', 'OnMouseUp', 'OnMouseEnter', 'OnMouseLeave',
+  'OnKeyDown', 'OnKeyUp', 'OnFocus', 'OnBlur', 'OnContextMenu', 'OnWheel', 'OnDragStart', 'OnDragEnter', 'OnDragOver',
+  'OnDragLeave', 'OnDrop', 'OnChange', 'OnCreate', 'OnShow', 'OnHide', 'OnClose', 'OnCloseQuery', 'OnResize', 'OnMove',
+  'OnActivate', 'OnDeactivate', 'OnMouseMove', 'OnChar', 'OnDragEnd', 'OnEnter', 'OnEscape', 'OnDpiChanged',
+  'OnSelectionChanged', 'OnPropertyChanged', 'OnEventActivated', 'OnEventCleared', 'OnHandlerRequested', 'OnLoaded', 'OnPlay', 'OnPause',
+  'OnTimeUpdate', 'OnEnded', 'OnError', 'OnButtonClick', 'OnData', 'OnSizeChange'];
+
+function IsEventName(AName: String): Boolean;
+  Result := False;
+  for var Candidate in EventNames do
+    if Lower(Candidate) = Lower(AName) then Result := True;
+end;
+
+{** AName with the casing controls declare it with. *}
 function PrettyEventName(AName: String): String;
-  var Known: array of String := ['OnClick', 'OnDoubleClick', 'OnMouseDown', 'OnMouseUp', 'OnMouseEnter', 'OnMouseLeave',
-    'OnKeyDown', 'OnKeyUp', 'OnFocus', 'OnBlur', 'OnContextMenu', 'OnWheel', 'OnDragStart', 'OnDragEnter', 'OnDragOver',
-    'OnDragLeave', 'OnDrop', 'OnChange', 'OnCreate', 'OnShow', 'OnHide', 'OnClose', 'OnCloseQuery', 'OnResize', 'OnMove',
-    'OnActivate', 'OnDeactivate', 'OnMouseMove', 'OnChar', 'OnDragEnd', 'OnEnter', 'OnEscape', 'OnDpiChanged', 'OnSelectionChanged', 'OnPropertyChanged', 'OnEventActivated', 'OnHandlerRequested'];
   Result := AName;
-  for var Candidate in Known do
+  for var Candidate in EventNames do
     if Lower(Candidate) = Lower(AName) then Result := Candidate;
 end;
 
@@ -53,71 +65,6 @@ function AddBinding(ADoc: auto, ATarget: auto, AEvent: String, AHandler: String)
   ADoc.Bindings.Add(Binding);
 end;
 
-// A fresh control of each kind, made once: every snapshot compares against them.
-var DefaultKinds: array of String := [];
-var DefaultControls: array of auto := [];
-
-function DefaultControl(AKind: String): auto;
-  for var I := 0..DefaultKinds.Size() - 1 do
-    if DefaultKinds[I] = AKind then exit DefaultControls[I];
-  Result := MakeControl(AKind);
-  DefaultKinds.Add(AKind);
-  DefaultControls.Add(Result);
-end;
-
-// What can be saved of each kind of block, worked out once: inspecting is slow and undo snapshots the
-// whole window after every change.
-type of
-  SavedProperties = component
-    public var KindName: String;
-    public var Names: array of String;
-    public var Fresh: array of String;
-    public var IsColor, IsText: array of Boolean;
-  end;
-end;
-
-var SavedKinds: array of SavedProperties := [];
-
-function SavedOf(AKind: String, ATarget: auto, ADefault: auto): SavedProperties;
-  for var Known in SavedKinds do
-    if (AKind <> '') and (Known.KindName = AKind) then exit Known;
-  Result := SavedProperties();
-  Result.KindName := AKind;
-  var Props := CachedLeaves(ATarget);
-  var I := 0;
-  while I < Props.Size() do begin
-    var P := Props[I];
-    I += 1;
-    var Name := Lower(P.Name);
-    if (Name = 'name') or (Name = 'tabstop') or P.ReadOnly or (Copy(P.TypeName, 0, 5) = 'ARRAY') then continue;
-    Result.Names.Add(P.Name);
-    Result.Fresh.Add(String(PathValue(ADefault, P.Name)));
-    Result.IsColor.Add((P.Editor = 'color') or (P.TypeName = 'COLOR'));
-    Result.IsText.Add(Upper(P.TypeName) = 'STRING');
-  end;
-  if AKind <> '' then SavedKinds.Add(Result);
-end;
-
-{** Lines for every property of ATarget that differs from a freshly created one. *}
-function PropertyLines(AKind: String, ATarget: auto, ADefault: auto): String;
-  Result := '';
-  var Saved := SavedOf(AKind, ATarget, ADefault);
-  for var I := 0..Saved.Names.Size() - 1 do begin
-    var Value := PathValue(ATarget, Saved.Names[I]);
-    var Text := String(Value);
-    if Text = Saved.Fresh[I] then continue;
-    if Saved.IsColor[I] then Text := HexColor(Value);
-    var Quoted := '0';
-    if Saved.IsText[I] then Quoted := '1';
-    Result := Result + 'prop|' + Saved.Names[I] + '|' + Pack(Text) + '|' + Quoted + NL;
-  end;
-end;
-
-{** Lines that give the form's changed properties their fresh values back. *}
-function DefaultWindowLines(ADoc: auto): String;
-  Result := PropertyLines('', DesignWindow(), ADoc.Designer.DesignedWindow);
-end;
-
 function Quote((AText, AFlag): String): String;
   var Q := FromCharCode(39);
   Result := AText;
@@ -140,59 +87,349 @@ function AssignLines((AIndent, AName, AValue, AFlag): String): String;
   for var Line in SplitText(Text, NL) do Result := Result + AIndent + '  | ' + Line + NL;
 end;
 
-{** The changed properties and the handlers of one block. *}
-function BlockBody(ADoc: auto, AKind: String, ATarget: auto, ADefault: auto, AIndent: String): String;
-  Result := '';
-  for var Line in SplitText(PropertyLines(AKind, ATarget, ADefault), NL) do begin
-    var Parts := SplitText(Line, '|');
-    if Parts.Size() >= 4 then Result := Result + AssignLines(AIndent, Parts[1], Unpack(Parts[2]), Parts[3]);
+type of
+  {** A property that differs from that of a fresh object, as text. *}
+  PropertyValue = component
+    public var Name: String;
+    public var Text: String;
+    public var IsText: Boolean;
+
+    constructor New((AName, AText): String, AIsText: Boolean);
+      Self.Name := AName;
+      Self.Text := AText;
+      Self.IsText := AIsText;
+    end;
+
+    public method Lines(AIndent: String): String;
+      var Flag := '0';
+      if Self.IsText then Flag := '1';
+      Result := AssignLines(AIndent, Self.Name, Self.Text, Flag);
+    end;
   end;
-  if (ATarget = ADoc.Designer.DesignedWindow) and ADoc.Designer.DesignedWindow.SystemTitleBar then
-    Result := Result + AIndent + 'CustomTitleBar = False' + NL;
-  for var Binding in ADoc.Bindings do
-    if Binding.Target = ATarget then
-      Result := Result + AIndent + 'on ' + Binding.EventName + ' = ' + Binding.Handler + NL;
+
+  {** What can be saved of one kind of block, worked out once: inspecting is slow and undo saves the whole
+      window after every change. *}
+  KindSchema = component
+    public var Kind: String;
+    private var FNames, FFresh: array of String;
+    private var FIsColor, FIsText: array of Boolean;
+
+    constructor New(AKind: String, ATarget: auto, AFresh: auto);
+      Self.Kind := AKind;
+      var Props := CachedLeaves(ATarget);
+      var I := 0;
+      while I < Props.Size() do begin
+        var P := Props[I];
+        I += 1;
+        var Name := Lower(P.Name);
+        if (Name = 'name') or (Name = 'tabstop') or P.ReadOnly or (Copy(P.TypeName, 0, 5) = 'ARRAY') then continue;
+        Self.FNames.Add(P.Name);
+        Self.FFresh.Add(String(PathValue(AFresh, P.Name)));
+        Self.FIsColor.Add((P.Editor = 'color') or (P.TypeName = 'COLOR'));
+        Self.FIsText.Add(Upper(P.TypeName) = 'STRING');
+      end;
+    end;
+
+    public method Changes(ATarget: auto): array of PropertyValue;
+      Result := [];
+      for var I := 0..Self.FNames.Size() - 1 do begin
+        var Value := PathValue(ATarget, Self.FNames[I]);
+        var Text := String(Value);
+        if Text = Self.FFresh[I] then continue;
+        if Self.FIsColor[I] then Text := HexColor(Value);
+        Result.Add(PropertyValue.New(Self.FNames[I], Text, Self.FIsText[I]));
+      end;
+    end;
+  end;
 end;
 
-{** AOwners holds the owner of every control: asking the designer is slow, so it is asked once. *}
-function ControlText(ADoc: auto, AOwners: array of Integer, AIndex: Integer, AIndent: String): String;
-  var Designer := ADoc.Designer;
-  var Control := Designer.ControlAt(AIndex);
-  var Kind := Designer.KindAt(AIndex);
-  var Head := AIndent + 'control ' + Kind + ' ' + Control.Name;
-  var Owner := AOwners[AIndex];
-  if Owner >= 0 then
-    if Designer.KindAt(Owner) = 'NativeTabControl' then
-      Head := Head + ' page ' + String(Designer.ControlAt(Owner).KidPage(Control));
-  Result := NL + Head + NL + BlockBody(ADoc, Kind, Control, DefaultControl(Kind), AIndent + '  ');
-  for var I := 0..Designer.ControlCount - 1 do
-    if AOwners[I] = AIndex then Result := Result + ControlText(ADoc, AOwners, I, AIndent + '  ');
-  Result := Result + AIndent + 'end' + NL;
-end;
-
+var Schemas: array of KindSchema := [];
 var FreshWindows: array of auto := [];
+
+function SchemaOf(AKind: String, ATarget: auto): KindSchema;
+  for var Known in Schemas do
+    if Known.Kind = AKind then exit Known;
+  Result := KindSchema.New(AKind, ATarget, MakeControl(AKind));
+  Schemas.Add(Result);
+end;
 
 function FreshWindow(): auto;
   if FreshWindows.Size() = 0 then FreshWindows.Add(DesignWindow());
   Result := FreshWindows[0];
 end;
 
-function WindowText(ADoc: auto): String;
-  var Designer := ADoc.Designer;
-  Result := 'tvide-window 2' + NL + NL + 'window' + NL + BlockBody(ADoc, '@form', Designer.DesignedWindow, FreshWindow(), '  ');
-  var Owners: array of Integer := [];
-  for var I := 0..Designer.ControlCount - 1 do Owners.Add(Designer.OwnerIndexAt(I));
-  for var I := 0..Designer.ControlCount - 1 do
-    if Owners[I] < 0 then Result := Result + ControlText(ADoc, Owners, I, '  ');
-  for var I := 0..Designer.TrayCount() - 1 do begin
-    var Item := Designer.TrayItemAt(I);
-    Result := Result + NL + '  component ' + Item.KindId + ' ' + Item.Name;
-    if Item.AttachTo <> '' then Result := Result + ' for ' + Item.AttachTo;
-    Result := Result + NL;
-    if Item.ItemsText <> '' then Result := Result + AssignLines('    ', 'Items', Item.ItemsText, '1');
-    Result := Result + '  end' + NL;
+{** The values that give the changed properties of the window their fresh values back. *}
+function DefaultWindowValues(ADoc: auto): array of PropertyValue;
+  var Fresh := DesignWindow();
+  Result := KindSchema.New('', Fresh, ADoc.Designer.DesignedWindow).Changes(Fresh);
+end;
+
+type of
+  WindowWriter = component
+    private var FDoc: auto;
+    private var FDesigner: auto;
+    {** The owner of every control: asking the designer is slow, so it is asked once. *}
+    private var FOwners: array of Integer;
+
+    constructor New(ADoc: auto);
+      Self.FDoc := ADoc;
+      Self.FDesigner := ADoc.Designer;
+      for var I := 0..Self.FDesigner.ControlCount - 1 do Self.FOwners.Add(Self.FDesigner.OwnerIndexAt(I));
+    end;
+
+    public method Render(): String;
+      var Window := Self.FDesigner.DesignedWindow;
+      var Changed := KindSchema.New('', Window, FreshWindow()).Changes(Window);
+      Result := 'tvide-window 2' + NL + NL + 'window' + NL + Self.Body(Window, Changed, '  ');
+      for var I := 0..Self.FDesigner.ControlCount - 1 do
+        if Self.FOwners[I] < 0 then Result := Result + Self.ControlBlock(I, '  ');
+      for var I := 0..Self.FDesigner.TrayCount() - 1 do Result := Result + Self.PartBlock(Self.FDesigner.TrayItemAt(I));
+      Result := Result + 'end' + NL;
+    end;
+
+    {** The changed properties and the handlers of one block. *}
+    private method Body(ATarget: auto, AChanged: array of PropertyValue, AIndent: String): String;
+      Result := '';
+      for var Value in AChanged do Result := Result + Value.Lines(AIndent);
+      var Window := Self.FDesigner.DesignedWindow;
+      if (ATarget = Window) and Window.SystemTitleBar then Result := Result + AIndent + 'CustomTitleBar = False' + NL;
+      for var Binding in Self.FDoc.Bindings do
+        if Binding.Target = ATarget then
+          Result := Result + AIndent + 'on ' + Binding.EventName + ' = ' + Binding.Handler + NL;
+    end;
+
+    {** " page N" for a control on a page of a tab control. *}
+    private method PageSuffix(AIndex: Integer): String;
+      Result := '';
+      var Owner := Self.FOwners[AIndex];
+      if Owner < 0 then exit;
+      if Self.FDesigner.KindAt(Owner) = 'NativeTabControl' then
+        Result := ' page ' + String(Self.FDesigner.ControlAt(Owner).KidPage(Self.FDesigner.ControlAt(AIndex)));
+    end;
+
+    private method ControlBlock(AIndex: Integer, AIndent: String): String;
+      var Control := Self.FDesigner.ControlAt(AIndex);
+      var Kind := Self.FDesigner.KindAt(AIndex);
+      var Changed := SchemaOf(Kind, Control).Changes(Control);
+      Result := NL + AIndent + 'control ' + Kind + ' ' + Control.Name + Self.PageSuffix(AIndex) + NL +
+        Self.Body(Control, Changed, AIndent + '  ');
+      for var I := 0..Self.FDesigner.ControlCount - 1 do
+        if Self.FOwners[I] = AIndex then Result := Result + Self.ControlBlock(I, AIndent + '  ');
+      Result := Result + AIndent + 'end' + NL;
+    end;
+
+    private method PartBlock(AItem: auto): String;
+      Result := NL + '  component ' + AItem.KindId + ' ' + AItem.Name;
+      if AItem.AttachTo <> '' then Result := Result + ' for ' + AItem.AttachTo;
+      Result := Result + NL;
+      if AItem.ItemsText <> '' then Result := Result + AssignLines('    ', 'Items', AItem.ItemsText, '1');
+      Result := Result + '  end' + NL;
+    end;
   end;
-  Result := Result + 'end' + NL;
+
+  {** A block that is still open while reading. *}
+  WindowBlock = component
+    {** The window or control whose properties the lines set. *}
+    public var Target: auto;
+    {** The part of a "component" block. *}
+    public var Item: auto;
+    public var IsPart: Boolean;
+
+    constructor New(ATarget: auto);
+      Self.Target := ATarget;
+    end;
+
+    constructor Part(ATarget: auto, AItem: auto);
+      Self.Target := ATarget;
+      Self.Item := AItem;
+      Self.IsPart := True;
+    end;
+  end;
+
+  {** Reads the current, block structured format. *}
+  WindowReader = component
+    private var FDoc: auto;
+    private var FDesigner: auto;
+    private var FSetter: auto;
+    private var FBlocks: array of WindowBlock;
+    {** The name whose "|" lines are being collected. *}
+    private var FPending, FValue: String;
+    private var FCollected: Integer;
+
+    constructor New(ADoc: auto);
+      Self.FDoc := ADoc;
+      Self.FDesigner := ADoc.Designer;
+      Self.FSetter := PropertyGrid();
+    end;
+
+    public method Read(ALines: array of String);
+      for var Raw in ALines do begin
+        var Line := Trim(Raw);
+        if Self.FPending <> '' then begin
+          if Copy(Line, 0, 1) = '|' then begin
+            Self.Collect(Raw);
+            continue;
+          end;
+          Self.Commit();
+        end;
+        if Line <> '' then Self.Statement(Line);
+      end;
+      if Self.FPending <> '' then Self.Commit();
+    end;
+
+    private method Collect(ARaw: String);
+      var Part := Copy(ARaw, Find(ARaw, '|', 0) + 1, Length(ARaw));
+      if Copy(Part, 0, 1) = ' ' then Part := Copy(Part, 1, Length(Part));
+      if Self.FCollected > 0 then Self.FValue := Self.FValue + NL;
+      Self.FValue := Self.FValue + Part;
+      Self.FCollected += 1;
+    end;
+
+    private method Commit();
+      if Self.FBlocks.Size() > 0 then Self.Assign(Self.FPending, Self.FValue);
+      Self.FPending := '';
+    end;
+
+    private method Top(): WindowBlock;
+      Result := Self.FBlocks[Self.FBlocks.Size() - 1];
+    end;
+
+    private method Assign((AName, AValue): String);
+      var Block := Self.Top();
+      if Block.IsPart then Block.Item.ItemsText := AValue
+      else begin
+        Self.FSetter.SetTarget(Block.Target);
+        Self.FSetter.ApplyText(AName, AValue);
+      end;
+    end;
+
+    private method Statement(ALine: String);
+      if (ALine = 'window') or (ALine = 'form') then begin
+        Self.FBlocks.Add(WindowBlock.New(Self.FDesigner.DesignedWindow));
+        exit;
+      end;
+      if Self.FBlocks.Size() = 0 then exit;
+      if ALine = 'end' then
+        Self.CloseBlock()
+      else if Copy(ALine, 0, 8) = 'control ' then
+        Self.OpenControl(SplitText(ALine, ' '))
+      else if Copy(ALine, 0, 10) = 'component ' then
+        Self.OpenPart(SplitText(ALine, ' '))
+      else
+        Self.Setting(ALine);
+    end;
+
+    private method CloseBlock();
+      if Self.Top().IsPart then Self.FDesigner.RefreshLook();
+      Self.FBlocks.Remove(Self.FBlocks.Size() - 1);
+    end;
+
+    {** "control Kind Name", followed by "page N" inside a tab control. *}
+    private method OpenControl(AParts: array of String);
+      var Block := Self.Top();
+      if (AParts.Size() < 3) or Block.IsPart then exit;
+      var Parent: auto := Block.Target;
+      var Owner := TargetIndexOfControl(Self.FDoc, Parent);
+      if (AParts.Size() >= 5) and (Owner >= 0) then Parent.SelectedIndex := Integer(AParts[4]);
+      var Control: auto := Self.FDesigner.AddElementTo(AParts[1], Owner, 0, 0);
+      Control.Name := AParts[2];
+      Self.FBlocks.Add(WindowBlock.New(Control));
+    end;
+
+    {** "component Kind Name", followed by "for Control" when it is attached to one. *}
+    private method OpenPart(AParts: array of String);
+      if AParts.Size() < 3 then exit;
+      Self.FDesigner.AddTray(AParts[1]);
+      var Item := Self.FDesigner.TrayItemAt(Self.FDesigner.TrayCount() - 1);
+      Item.Name := AParts[2];
+      if AParts.Size() >= 5 then Item.AttachTo := AParts[4] else Item.AttachTo := '';
+      Item.ItemsText := '';
+      Self.FBlocks.Add(WindowBlock.Part(Self.FDesigner.DesignedWindow, Item));
+    end;
+
+    {** "Name = value", "on Event = Handler", or "Name =" before "|" lines. *}
+    private method Setting(ALine: String);
+      var Cut := Find(ALine, ' =', 0);
+      if Cut < 0 then exit;
+      var Name := Copy(ALine, 0, Cut);
+      var Text := Trim(Copy(ALine, Cut + 2, Length(ALine)));
+      var Block := Self.Top();
+      if Copy(Name, 0, 3) = 'on ' then begin
+        if not Block.IsPart then AddBinding(Self.FDoc, Block.Target, Copy(Name, 3, Length(Name)), Text);
+      end else if Text = '' then begin
+        Self.FPending := Name;
+        Self.FValue := '';
+        Self.FCollected := 0;
+      end else
+        Self.Assign(Name, Unquote(Text));
+    end;
+  end;
+
+  {** Reads the files of the first version, one "|" separated record a line. *}
+  LegacyReader = component
+    private var FDoc: auto;
+    private var FDesigner: auto;
+    private var FSetter: auto;
+    private var FNames: array of String;
+    private var FLoaded: array of auto;
+    private var FTarget: auto;
+
+    constructor New(ADoc: auto);
+      Self.FDoc := ADoc;
+      Self.FDesigner := ADoc.Designer;
+      Self.FSetter := PropertyGrid();
+      Self.FTarget := Self.FDesigner.DesignedWindow;
+    end;
+
+    public method Read(ALines: array of String);
+      for var Line in ALines do begin
+        var Parts := SplitText(Line, '|');
+        if Parts[0] = 'form' then
+          Self.FTarget := Self.FDesigner.DesignedWindow
+        else if (Parts[0] = 'control') and (Parts.Size() >= 5) then
+          Self.ReadControl(Parts)
+        else if (Parts[0] = 'tray') and (Parts.Size() >= 5) then
+          Self.ReadPart(Parts)
+        else if (Parts[0] = 'prop') and (Parts.Size() >= 3) then begin
+          Self.FSetter.SetTarget(Self.FTarget);
+          Self.FSetter.ApplyText(Parts[1], Unpack(Parts[2]));
+        end else if (Parts[0] = 'event') and (Parts.Size() >= 4) then
+          AddBinding(Self.FDoc, Self.Named(Parts[1]), Parts[2], Parts[3]);
+      end;
+    end;
+
+    {** The control loaded under AName, or the window. *}
+    private method Named(AName: String): auto;
+      Result := Self.FDesigner.DesignedWindow;
+      for var I := 0..Self.FNames.Size() - 1 do
+        if Self.FNames[I] = AName then Result := Self.FLoaded[I];
+    end;
+
+    private method ReadControl(AParts: array of String);
+      var Owner := -1;
+      var OwnerControl: auto := Self.Named(AParts[3]);
+      if OwnerControl <> Self.FDesigner.DesignedWindow then Owner := TargetIndexOfControl(Self.FDoc, OwnerControl);
+      if Owner >= 0 then
+        if Self.FDesigner.KindAt(Owner) = 'NativeTabControl' then OwnerControl.SelectedIndex := Integer(AParts[4]);
+      Self.FTarget := Self.FDesigner.AddElementTo(AParts[1], Owner, 0, 0);
+      Self.FTarget.Name := AParts[2];
+      Self.FNames.Add(AParts[2]);
+      Self.FLoaded.Add(Self.FTarget);
+    end;
+
+    private method ReadPart(AParts: array of String);
+      Self.FDesigner.AddTray(AParts[1]);
+      var Item := Self.FDesigner.TrayItemAt(Self.FDesigner.TrayCount() - 1);
+      Item.Name := AParts[2];
+      Item.AttachTo := AParts[3];
+      Item.ItemsText := Unpack(AParts[4]);
+      Self.FDesigner.RefreshLook();
+    end;
+  end;
+end;
+
+function WindowText(ADoc: auto): String;
+  Result := WindowWriter.New(ADoc).Render();
 end;
 
 function IsWindowText(AText: String): Boolean;
@@ -200,142 +437,12 @@ function IsWindowText(AText: String): Boolean;
   Result := (Head = 'tvide-window') or (Head = 'tvide-form 1') or (Head = 'tvide-form 2');
 end;
 
-{** Reads the files of the first version. *}
-function LoadOldWindow(ADoc: auto, ALines: array of String);
-  var Designer := ADoc.Designer;
-  var Setter := PropertyGrid();
-  var Names: array of String := [];
-  var Loaded: array of auto := [];
-  var Target: auto := Designer.DesignedWindow;
-  for var Line in ALines do begin
-    var Parts := SplitText(Line, '|');
-    if Parts[0] = 'form' then
-      Target := Designer.DesignedWindow
-    else if (Parts[0] = 'control') and (Parts.Size() >= 5) then begin
-      var Owner := -1;
-      var OwnerControl: auto := nil;
-      for var I := 0..Names.Size() - 1 do
-        if Names[I] = Parts[3] then begin
-          OwnerControl := Loaded[I];
-          Owner := TargetIndexOfControl(ADoc, OwnerControl);
-        end;
-      if (Owner >= 0) and (Designer.KindAt(Owner) = 'NativeTabControl') then OwnerControl.SelectedIndex := Integer(Parts[4]);
-      Target := Designer.AddElementTo(Parts[1], Owner, 0, 0);
-      Target.Name := Parts[2];
-      Names.Add(Parts[2]);
-      Loaded.Add(Target);
-    end else if (Parts[0] = 'tray') and (Parts.Size() >= 5) then begin
-      Designer.AddTray(Parts[1]);
-      var Item := Designer.TrayItemAt(Designer.TrayCount() - 1);
-      Item.Name := Parts[2];
-      Item.AttachTo := Parts[3];
-      Item.ItemsText := Unpack(Parts[4]);
-      Designer.RefreshLook();
-    end else if (Parts[0] = 'prop') and (Parts.Size() >= 3) then begin
-      Setter.SetTarget(Target);
-      Setter.ApplyText(Parts[1], Unpack(Parts[2]));
-    end else if (Parts[0] = 'event') and (Parts.Size() >= 4) then begin
-      var Bound: auto := Designer.DesignedWindow;
-      for var I := 0..Names.Size() - 1 do
-        if Names[I] = Parts[1] then Bound := Loaded[I];
-      AddBinding(ADoc, Bound, Parts[2], Parts[3]);
-    end;
-  end;
-end;
-
-function LoadBlocks(ADoc: auto, ALines: array of String);
-  var Designer := ADoc.Designer;
-  var Setter := PropertyGrid();
-  // The open blocks: a control or the window; IsPart marks a component block, whose item is Item.
-  var Stack: array of auto := [];
-  var IsPart: array of Boolean := [];
-  var Item: auto := nil;
-  var Pending := '';
-  var Value := '';
-  var Lines := 0;
-  var I := 0;
-  while I < ALines.Size() do begin
-    var Raw := ALines[I];
-    var Line := Trim(Raw);
-    I += 1;
-    if Pending <> '' then begin
-      if Copy(Line, 0, 1) = '|' then begin
-        var Part := Copy(Raw, Find(Raw, '|', 0) + 1, Length(Raw));
-        if Copy(Part, 0, 1) = ' ' then Part := Copy(Part, 1, Length(Part));
-        if Lines > 0 then Value := Value + NL;
-        Value := Value + Part;
-        Lines += 1;
-        if I < ALines.Size() then
-          if Copy(Trim(ALines[I]), 0, 1) = '|' then continue;
-      end;
-      if Stack.Size() > 0 then begin
-        if IsPart[IsPart.Size() - 1] then Item.ItemsText := Value
-        else begin
-          Setter.SetTarget(Stack[Stack.Size() - 1]);
-          Setter.ApplyText(Pending, Value);
-        end;
-      end;
-      Pending := '';
-      if Copy(Line, 0, 1) = '|' then continue;
-    end;
-    if Line = '' then continue;
-    if (Line = 'window') or (Line = 'form') then begin
-      Stack.Add(Designer.DesignedWindow);
-      IsPart.Add(False);
-    end else if Line = 'end' then begin
-      if Stack.Size() > 0 then begin
-        if IsPart[IsPart.Size() - 1] then Designer.RefreshLook();
-        Stack.Remove(Stack.Size() - 1);
-        IsPart.Remove(IsPart.Size() - 1);
-      end;
-    end else if (Stack.Size() > 0) and (Copy(Line, 0, 8) = 'control ') then begin
-      var Parts := SplitText(Line, ' ');
-      var Parent: auto := Stack[Stack.Size() - 1];
-      if (Parts.Size() < 3) or IsPart[IsPart.Size() - 1] then continue;
-      var Owner := TargetIndexOfControl(ADoc, Parent);
-      if (Parts.Size() >= 5) and (Owner >= 0) then Parent.SelectedIndex := Integer(Parts[4]);
-      var Control: auto := Designer.AddElementTo(Parts[1], Owner, 0, 0);
-      Control.Name := Parts[2];
-      Stack.Add(Control);
-      IsPart.Add(False);
-    end else if (Stack.Size() > 0) and (Copy(Line, 0, 10) = 'component ') then begin
-      var Parts := SplitText(Line, ' ');
-      if Parts.Size() < 3 then continue;
-      Designer.AddTray(Parts[1]);
-      Item := Designer.TrayItemAt(Designer.TrayCount() - 1);
-      Item.Name := Parts[2];
-      if Parts.Size() >= 5 then Item.AttachTo := Parts[4] else Item.AttachTo := '';
-      Item.ItemsText := '';
-      Stack.Add(Designer.DesignedWindow);
-      IsPart.Add(True);
-    end else if Stack.Size() > 0 then begin
-      var Part := IsPart[IsPart.Size() - 1];
-      var Cut := Find(Line, ' =', 0);
-      if Cut < 0 then continue;
-      var Name := Copy(Line, 0, Cut);
-      var Text := Trim(Copy(Line, Cut + 2, Length(Line)));
-      if Copy(Name, 0, 3) = 'on ' then begin
-        if not Part then AddBinding(ADoc, Stack[Stack.Size() - 1], Copy(Name, 3, Length(Name)), Text);
-      end else if Text = '' then begin
-        Pending := Name;
-        Value := '';
-        Lines := 0;
-      end else if Part then
-        Item.ItemsText := Unquote(Text)
-      else begin
-        Setter.SetTarget(Stack[Stack.Size() - 1]);
-        Setter.ApplyText(Name, Unquote(Text));
-      end;
-    end;
-  end;
-end;
-
 function LoadWindow(ADoc: auto, AText: String): Boolean;
   Result := IsWindowText(AText);
   if not Result then exit;
   var Lines := SplitText(ReplaceText(AText, CR, ''), NL);
-  if Copy(AText, 0, 12) = 'tvide-form 1' then LoadOldWindow(ADoc, Lines)
-  else LoadBlocks(ADoc, Lines);
+  if Copy(AText, 0, 12) = 'tvide-form 1' then LegacyReader.New(ADoc).Read(Lines)
+  else WindowReader.New(ADoc).Read(Lines);
   var Designer := ADoc.Designer;
   Designer.DesignedWindow.BarWanted := False;
   Designer.Refresh();

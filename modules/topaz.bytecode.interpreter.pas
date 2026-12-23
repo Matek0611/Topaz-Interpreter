@@ -1318,16 +1318,20 @@ type
     FA: UInt32;
     FM: UInt32;
     FHashTable: TInt32Array;
+    FDirty: Boolean;
 
     function GetHash(AIndex: SizeInt): UInt32;
+    function GetM: UInt32;
+    function GetA: UInt32;
+    procedure Rebuild;
   public
     procedure Refresh;
 
     procedure AddMethod(AMethod: TTopazXFunction; ARefresh: Boolean = True); inline;
     function GetMethodIndex(ANameHash: UInt32): SizeInt; inline;
 
-    property M: UInt32 read FM;
-    property A: UInt32 read FA;
+    property M: UInt32 read GetM;
+    property A: UInt32 read GetA;
   end;
 
   { TTopazXTypeFeatureUsingField }
@@ -1398,8 +1402,10 @@ type
   TTopazXTypeComponentFields = record
   private
     FHashTable: TInt32Array;
+    FDirty: Boolean;
 
     function GetHash(AIndex: SizeInt): UInt32;
+    procedure Rebuild;
   public
     M, A: UInt32;
     Elements: array of TTopazXTypeComponentField;
@@ -11566,9 +11572,29 @@ begin
     Result := 0;
 end;
 
-procedure TTopazXMethods.Refresh;
+procedure TTopazXMethods.Rebuild;
 begin
   FHashTable := BuildPerfectHashTable(@GetHash, FA, FM);
+  FDirty := False;
+end;
+
+function TTopazXMethods.GetM: UInt32;
+begin
+  if FDirty then
+    Rebuild;
+  Result := FM;
+end;
+
+function TTopazXMethods.GetA: UInt32;
+begin
+  if FDirty then
+    Rebuild;
+  Result := FA;
+end;
+
+procedure TTopazXMethods.Refresh;
+begin
+  FDirty := True;
 end;
 
 procedure TTopazXMethods.AddMethod(AMethod: TTopazXFunction; ARefresh: Boolean);
@@ -11585,6 +11611,9 @@ begin
 
   if Empty then
     exit;
+
+  if FDirty then
+    Rebuild;
 
   Result := FHashTable[(ANameHash * FA) and FM];
 
@@ -11700,6 +11729,7 @@ end;
 procedure TTopazXTypeComponentFields.Init;
 begin
   FHashTable := nil;
+  FDirty := False;
 end;
 
 procedure TTopazXTypeComponentFields.Done;
@@ -11717,9 +11747,15 @@ begin
   Elements := nil;
 end;
 
-procedure TTopazXTypeComponentFields.Refresh;
+procedure TTopazXTypeComponentFields.Rebuild;
 begin
   FHashTable := BuildPerfectHashTable(@GetHash, A, M);
+  FDirty := False;
+end;
+
+procedure TTopazXTypeComponentFields.Refresh;
+begin
+  FDirty := True;
 end;
 
 procedure TTopazXTypeComponentFields.AddField(
@@ -11737,6 +11773,9 @@ begin
 
   if Length(Elements) = 0 then
     exit;
+
+  if FDirty then
+    Rebuild;
 
   Result := FHashTable[(ANameHash * A) and M];
 
@@ -12092,13 +12131,13 @@ end;
 
 function TTopazXTypeComponent.GetMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
-var
-  I, Id: SizeInt;
-  ViaFeature: TTopazXTypeFeature;
-begin
-  Result := nil;
 
-  try
+  function Lookup: TTopazXObject;
+  var
+    I, Id: SizeInt;
+    ViaFeature: TTopazXTypeFeature;
+  begin
+    Result := nil;
     if not Assigned(ABase) then begin
       Id := FMethods.GetMethodIndex(ANameHash);
       if (Id >= 0) and
@@ -12136,21 +12175,23 @@ begin
       if (Id >= 0) and (fpfPublic in FFeatures[I].Methods[Id].Overloads.First.Prototype.Flags) then
         exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
     end;
-  finally
-    if Assigned(Result) and (Result.Typ.Kind = okProperty) then
-      Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
   end;
+
+begin
+  Result := Lookup;
+  if Assigned(Result) and (Result.Typ.Kind = okProperty) then
+    Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
 end;
 
 function TTopazXTypeComponent.GetSelfMember(ABase: TTopazXObject;
   const ANameHash: UInt32; AState: Pointer): TTopazXObject;
-var
-  I, Id: SizeInt;
-  ViaFeature: TTopazXTypeFeature;
-begin
-  Result := nil;
 
-  try
+  function Lookup: TTopazXObject;
+  var
+    I, Id: SizeInt;
+    ViaFeature: TTopazXTypeFeature;
+  begin
+    Result := nil;
     Id := FFields.GetFieldIndex(ANameHash);
     if Id >= 0 then
       exit(PTopazXObject(ABase.Data)[Id]);
@@ -12175,10 +12216,12 @@ begin
       if Id >= 0 then
         exit(FFeatures[I].Methods[Id].OverloadsObject(FVM));
     end;
-  finally
-    if Assigned(Result) and (Result.Typ.Kind = okProperty) then
-      Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
   end;
+
+begin
+  Result := Lookup;
+  if Assigned(Result) and (Result.Typ.Kind = okProperty) then
+    Result := TTopazXTypeProperty(Result.Typ).GetValue(Result, ABase, AState);
 end;
 
 function TTopazXTypeComponent.GetPropertyIndexer(ABase: TTopazXObject;
@@ -13441,12 +13484,11 @@ begin
 
   if FPoolState = 0 then begin
     FPoolState := 1;
-    if fpfMethod in FPrototype.Flags then
-      FPoolState := -1
-    else
-      for I := 0 to High(FPrototype.Params.Properties) do
+    for I := 0 to High(FPrototype.Params.Properties) do
         if (FPrototype.Params.Properties[I].XType = nil) or
-           TTopazXType(FPrototype.Params.Properties[I].XType).IsAuto then begin
+           TTopazXType(FPrototype.Params.Properties[I].XType).IsAuto or
+           ((fpfMethod in FPrototype.Flags) and
+            (FPrototype.Params.Properties[I].RefType <> prfDefault)) then begin
           FPoolState := -1;
           Break;
         end;
@@ -16921,7 +16963,7 @@ var
 
     function TakePooledFrame: TTopazXStackFrame;
     var
-      K, Offset: SizeInt;
+      K, Offset, Receiver: SizeInt;
       Locals: TTopazXChunkLocals;
       Candidate: TTopazXAnyVariable;
       Valid: Boolean;
@@ -16938,7 +16980,13 @@ var
         Valid := Assigned(Candidate) and (Candidate is TTopazXVariable) and
           (TTopazXVariable(Candidate).FTyp = TTopazXType(Prototype^.ReturnXType));
       end;
-      K := 0;
+      Receiver := Ord(fpfMethod in Prototype^.Flags);
+      if Valid and (Receiver = 1) then begin
+        Candidate := Locals.L[Offset].Variable;
+        Valid := Assigned(Candidate) and (Candidate.ClassType = TTopazXConstant) and
+          (TTopazXVariable(Candidate).FTyp = AArgs[0].FTyp);
+      end;
+      K := Receiver;
       while Valid and (K < Length(AArgs)) do begin
         Candidate := Locals.L[Offset + K].Variable;
         Valid := Assigned(Candidate) and (Candidate is TTopazXVariable) and
@@ -16946,7 +16994,7 @@ var
            ((Candidate.ClassType = TTopazXVariable) and
             (AArgs[K].FTyp = FBasicTypes[okUnicodeString]) and
             (TTopazXVariable(Candidate).FTyp =
-              TTopazXType(Prototype^.Params.Properties[K].XType)) and
+              TTopazXType(Prototype^.Params.Properties[K - Receiver].XType)) and
             (TTopazXVariable(Candidate).FTyp.WithoutAlias.CurrentKind =
               okUnicodeString)));
         Inc(K);
@@ -16957,7 +17005,7 @@ var
 
     procedure BindReusedLocals;
     var
-      K, Offset: SizeInt;
+      K, Offset, Receiver: SizeInt;
       Locals: TTopazXChunkLocals;
     begin
       Locals := NewFrame.Chunk.Locals;
@@ -16966,7 +17014,10 @@ var
         TTopazXVariable(Locals.L[0].Variable).ResetToDefault;
         Offset := 1;
       end;
-      for K := 0 to High(AArgs) do
+      Receiver := Ord(fpfMethod in Prototype^.Flags);
+      if Receiver = 1 then
+        TTopazXVariable(Locals.L[Offset].Variable).RebindValue(AArgs[0]);
+      for K := Receiver to High(AArgs) do
         if (AArgs[K].Typ.WithoutAlias is TTopazXTypeRecord) or
            (TTopazXVariable(Locals.L[Offset + K].Variable).FTyp <> AArgs[K].FTyp) then
           TTopazXVariable(Locals.L[Offset + K].Variable).Assign(AArgs[K])
@@ -20777,6 +20828,13 @@ begin
   CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
   CoreModule.AddVariable(TTopazXConstant.Create('GUI', BasicTypeByKind(okModule), NewModule.ModuleObject));
   RegisterStdGUI(Self);
+
+  NewModule := TTopazXModule.Create(Self, '', 'CORE.MEDIA');
+  NameHash := Hash('MEDIA');
+  Modules[Hash('CORE.MEDIA')] := NewModule;
+  CoreNsp.Namespaces[NameHash] := TTopazXNamespace.Create(NameHash, NewModule);
+  CoreModule.AddVariable(TTopazXConstant.Create('MEDIA', BasicTypeByKind(okModule), NewModule.ModuleObject));
+  RegisterStdMedia(Self);
 
   NewModule := TTopazXModule.Create(Self, '', 'CORE.DIALOGS');
   NameHash := Hash('DIALOGS');

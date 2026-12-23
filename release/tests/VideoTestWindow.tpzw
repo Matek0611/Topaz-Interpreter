@@ -1,0 +1,43 @@
+tvide-window 2
+
+window
+  Title = 'Main Video'
+  Width = 640
+  Height = 384
+  CustomTitleBar = 1
+
+  control CrystalTitleBar CrystalTitleBar1
+    Width = 640
+    Height = 40
+    Title = 'Main Video'
+    AutoHeight = 0
+
+    control CrystalButton OpenBtn
+      Caption = 'Open'
+      Width = 112
+      Left = 288
+      on OnClick = OpenBtnClick
+    end
+  end
+
+  control CrystalVideoView VideoView1
+    Language = 'en'
+    ButtonSize = 41
+    SeekThickness = 10
+    Width = 600
+    Height = 304
+    Left = 80
+    Top = 72
+    Dock = 'client'
+    Border.Radius = 15
+    MarginEdges.Left = 20
+    MarginEdges.Top = 20
+    MarginEdges.Right = 20
+    MarginEdges.Bottom = 20
+    Margin = 20
+    CornerRadius = 15
+  end
+
+  component OpenFileDialog OpenDlg
+  end
+end

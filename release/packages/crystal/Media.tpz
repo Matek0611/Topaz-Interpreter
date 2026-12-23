@@ -1,0 +1,56 @@
+module Media;
+
+use Core.GUI(Action);
+use Core.Media(MediaPlayer);
+
+type
+
+  {** Ready-made actions that drive a MediaPlayer. Bind them to buttons, menu items or shortcuts. Call Refresh after changing the player from code. *}
+  MediaActions = component
+    public var Player: MediaPlayer;
+    public var PlayPause, Stop, Mute, Back, Forward: Action;
+
+    public constructor New(APlayer: MediaPlayer);
+      Self.Player := APlayer;
+      Self.PlayPause := Action.New('Play', ^@VarArgs function(): Boolean;
+        if Self.Player.Paused then Self.Player.Play()
+        else Self.Player.Pause();
+        Self.Refresh();
+        Result := true;
+      end);
+      Self.Stop := Action.New('Stop', ^@VarArgs function(): Boolean;
+        Self.Player.Stop();
+        Self.Refresh();
+        Result := true;
+      end);
+      Self.Mute := Action.New('Mute', ^@VarArgs function(): Boolean;
+        Self.Player.Muted := not Self.Player.Muted;
+        Self.Refresh();
+        Result := true;
+      end);
+      Self.Back := Action.New('Back 10 s', ^@VarArgs function(): Boolean;
+        Self.SeekBy(-10);
+        Result := true;
+      end);
+      Self.Forward := Action.New('Forward 10 s', ^@VarArgs function(): Boolean;
+        Self.SeekBy(10);
+        Result := true;
+      end);
+      Self.Refresh();
+    end;
+
+    {** Moves the position by the given number of seconds and keeps it inside the media. *}
+    public method SeekBy(ASeconds: Double);
+      var Target := Self.Player.CurrentTime + ASeconds;
+      if (Self.Player.Duration > 0) and (Target > Self.Player.Duration) then Target := Self.Player.Duration;
+      if Target < 0 then Target := 0;
+      Self.Player.CurrentTime := Target;
+    end;
+
+    {** Updates captions and checked state from the player. *}
+    public method Refresh();
+      if Self.Player.Paused then Self.PlayPause.Text := 'Play'
+      else Self.PlayPause.Text := 'Pause';
+      Self.Mute.Checked := Self.Player.Muted;
+    end;
+  end;

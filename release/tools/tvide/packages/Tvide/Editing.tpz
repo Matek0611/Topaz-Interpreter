@@ -12,19 +12,20 @@ use Tvide.Links(LinkTarget);
 use Tvide.Kinds(KindName);
 use Core.GUI(Panel, Application as App);
 use Core.Text(Lower, Copy, Find, Length);
-use Crystal.Design(EventArgs);
+use Crystal.Design(EventArgs, SetWindowNames);
 use Core.IO;
+use Crystal.Views(KindIsDialog);
 use Core.Language;
 use Core.Dialogs;
 use Crystal.Editor(CodeEditor);
 use Crystal.Views(WindowDesigner);
-use Tvide.Env(NL, WindowExt, OldWindowExt);
-use Tvide.Util(SplitText, EndsWithText);
+use Tvide.Env(NL, CR, WindowExt, OldWindowExt);
+use Tvide.Util(SplitText, EndsWithText, ReplaceText);
 use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, SaveEditorFontSize, RememberFile);
-use Tvide.Documents(Document, Docs, Active, NextUntitled, HasDoc, Current, DesignActive, FindOpen, ProgramPath, DesignName, ClosedPaths, RememberPlace);
+use Tvide.Documents(Document, Docs, Active, NextUntitled, HasDoc, Current, DesignActive, FindOpen, ProgramPath, DesignName, ClosedPaths, RememberPlace, BackPlaces, ForwardPlaces);
 use Tvide.WindowFile(WindowText, LoadWindow, AddBinding, TargetName, PrettyEventName, IsWindowText);
 use Tvide.History(StartHistory, RecordHistory, UndoDesign, RedoDesign);
-use Tvide.CodeGen(SyncCode, WriteDesign, ModuleText);
+use Tvide.CodeGen(Embeddable, SyncCode, WriteDesign, ModuleText, RememberWiring, HandlerLine, ReadWiring, EventAtLine, RenameInCode);
 use Tvide.Widgets(TabSelected, TabCloseRequested, Waker);
 use Tvide.Layout(StructureDirty, StructureDirtyAt, Bar, W, ActionsChanged, ContextChanged, ShowArmed, DocumentCard, Welcome, Side, Inspector, Tabs, ModeBar, Show, Say, SetInspectorAvailable, ProjectsChanged,
   StatusInfo, CaretPart, LanguagePart, ZoomSlider, ZoomList,
@@ -57,7 +58,7 @@ end;
 {** Updates what depends on the active document: tabs and window title. *}
 function RefreshChrome();
   Tabs.Invalidate();
-  if HasDoc() then W.Title := Current().Title() + ' — Topaz Visual IDE' else W.Title := 'Topaz Visual IDE';
+  if HasDoc() then W.Title := Current().Title() + ' - Topaz Visual IDE' else W.Title := 'Topaz Visual IDE';
   Bar.Title := W.Title;
   ActionsChanged();
 end;
@@ -126,8 +127,8 @@ function RefreshStatus();
   ZoomList.Visible := Code;
   if Code then begin
     var Shown := Current().Code;
-    CaretPart.Text := T('tvide.status.line', 'Ln') + ' ' + String(Shown.CaretLine + 1) + ', ' +
-      T('tvide.status.column', 'Col') + ' ' + String(Shown.CaretColumn + 1);
+    CaretPart.Text := T('tvide.status.line', 'Line') + ' ' + String(Shown.CaretLine + 1) + ', ' +
+      T('tvide.status.column', 'Column') + ' ' + String(Shown.CaretColumn + 1);
     LanguagePart.Text := Shown.Language;
     var Size := EditorFontSize();
     ZoomSlider.Value := Size;
@@ -155,19 +156,81 @@ ZoomList.OnClick := ^function(E: EventArgs);
   ZoomTo(Integer(13 * Percent / 100 + 0.5));
 end;
 
+// The event to show once the inspector is filled, after a switch from the code of its handler.
+var PendingEvent := '';
+
 // Filling the inspector is the slowest part of a switch, so it follows the view onto the screen.
 var Aim := Later(30, ^function();
   if not DesignActive() then exit;
   if Current().Mode <> 'design' then exit;
+  // Filled in the middle of a drag it would hold up the outline, so it waits for the button to be let go.
+  if Current().Designer.Dragging() then begin
+    Aim.Ask();
+    exit;
+  end;
   var Selection := Current().Designer.Selection();
   Inspector.SetTarget(Selection[0]);
+  if PendingEvent <> '' then Inspector.ShowEvent(PendingEvent);
+  PendingEvent := '';
 end);
 
+{** Tells the inspector which other windows lie next to the edited one. *}
+function OfferWindows(ADoc: auto);
+  var Names: array of String := [];
+  if ADoc.Path <> '' then begin
+    var Own := Core.IO.FileName(ADoc.Path);
+    for var Found in Core.IO.ListFiles(Core.IO.DirName(ADoc.Path)) do begin
+      var Leaf := Core.IO.FileName(Found);
+      if (Core.IO.Extension(Leaf) = WindowExt) and (Leaf <> Own) then
+        Names.Add(Copy(Leaf, 0, Length(Leaf) - Length(WindowExt)));
+    end;
+  end;
+  SetWindowNames(Names);
+end;
+
+{** Adapts the programs of the windows a saved window uses, open or not, so they can be imported. *}
+function PrepareWindows(ADoc: auto);
+  var Designer := ADoc.Designer;
+  var Folder := Core.IO.DirName(ADoc.Path);
+  var Own := Core.IO.FileName(ADoc.Path);
+  Own := Copy(Own, 0, Length(Own) - Length(WindowExt));
+  for var I := 0..Designer.TrayCount() - 1 do begin
+    var Item := Designer.TrayItemAt(I);
+    if Item.KindId <> 'FormWindow' then continue;
+    var Stem := Item.WindowFile;
+    if Stem = '' then continue;
+    var Path := Core.IO.Join(Folder, Stem + '.tpz');
+    var Opened: auto := nil;
+    for var Other in Docs do
+      if Other.Path = Core.IO.Join(Folder, Stem + WindowExt) then Opened := Other;
+    var Source := '';
+    if Opened <> nil then Source := Opened.Code.Text
+    else if Core.IO.Exists(Path) then Source := Core.IO.ReadText(Path);
+    if Find(Source, 'use module ' + Own + '(', 0) >= 0 then begin
+      Say(T('tvide.status.windowCycle', 'This window uses the current one itself, so it cannot be added: ') + Stem);
+      continue;
+    end;
+    var Ready := Embeddable(Source, Stem);
+    if Ready = '' then begin
+      Say(T('tvide.status.windowNotPrepared', 'This window cannot be used, correct its program: ') + Stem);
+      continue;
+    end;
+    if Ready <> ReplaceText(Source, CR, '') then begin
+      if Opened <> nil then Opened.Code.Text := Ready;
+      WriteFile(Path, Ready);
+    end;
+  end;
+end;
+
 function ShowActive();
+  if HasDoc() then
+    if Current().IsWindow() then OfferWindows(Current());
   var I := 0;
   while I < Docs.Size() do begin
     var Doc := Docs[I];
     var Shown := I = Active;
+    {** A card or list left open would float over what is shown next. *}
+    Doc.Code.HidePopups();
     Show(Doc.Host, Shown);
     if Doc.Kind <> 'code' then begin
       Show(Doc.Designer.Root, Shown and (Doc.Mode = 'design'));
@@ -219,8 +282,29 @@ function SetMode(AMode: String);
   if Doc.Kind = 'code' then exit;
   if (AMode = 'code') and Doc.IsWindow() then
     if not Doc.DesignFresh then Regenerate(Doc);
+  var Found: array of String := [];
+  if (AMode = 'design') and (Doc.Mode = 'code') and Doc.IsWindow() then begin
+    AdoptWiring(Doc);
+    Found := EventAtLine(Doc.Code.Text, Doc.Code.CaretLine);
+  end;
   Doc.Mode := AMode;
   Activate(Active);
+  if Found.Size() = 2 then begin
+    var Names: array of String := [];
+    if Found[0] <> '' then Names.Add(Found[0]);
+    PendingEvent := Found[1];
+    Doc.Designer.SelectNamed(Names);
+    Aim.Ask();
+  end;
+end;
+
+{** Takes over the connections of events that were changed in the code by hand. *}
+function AdoptWiring(ADoc: auto);
+  if not ADoc.IsWindow() then exit;
+  if not ReadWiring(ADoc) then exit;
+  RecordHistory(ADoc);
+  MarkModified(ADoc);
+  Inspector.Invalidate();
 end;
 
 function MarkModified(ADoc: auto);
@@ -255,6 +339,11 @@ function NewEditor(ADoc: auto): auto;
   var Editor := CodeEditor();
   Editor.UseLinks(^function((ALine, ACol, ADeclLine): Integer, AOpen: Boolean): Boolean;
     Result := FollowLink(ADoc, ALine, ACol, ADeclLine, AOpen);
+  end);
+  Editor.UseOpener(^function(AFile: String, ALine: Integer);
+    RememberPlace();
+    OpenPath(AFile);
+    ShowLine(ALine);
   end);
   Editor.Root.Update(#['Width': '100%', 'FlexGrow': 1, 'FlexShrink': 1, 'FlexBasis': 0, 'MinHeight': 0]);
   ApplyEditorOptions(Editor);
@@ -350,11 +439,62 @@ end;
 
 {** Brings the code of a window up to date with its design. *}
 function Regenerate(ADoc: auto): Boolean;
+  AdoptWiring(ADoc);
   Result := SyncCode(ADoc);
+end;
+
+function IsDialogTarget(ATarget: auto): Boolean;
+  Result := False;
+  try
+    Result := KindIsDialog(String(ATarget.KindId));
+  except of ERuntimeException:
+    Result := False;
+  end;
+end;
+
+{** The name of the procedure of an event, or nothing. *}
+function HandlerOf(ADoc: auto, ATarget: auto, AEvent: String): String;
+  if IsDialogTarget(ATarget) then exit ATarget.Setting(PrettyEventName(AEvent));
+  Result := '';
+  for var Binding in ADoc.Bindings do
+    if (Binding.Target = ATarget) and (Lower(Binding.EventName) = Lower(AEvent)) then Result := Binding.Handler;
+end;
+
+{** Disconnects an event. Its procedure stays in the code. *}
+function ClearHandler(ADoc: auto, ATarget: auto, AEvent: String);
+  if HandlerOf(ADoc, ATarget, AEvent) = '' then exit;
+  if IsDialogTarget(ATarget) then ATarget.SetSetting(PrettyEventName(AEvent), '')
+  else begin
+    var Kept: array of auto := [];
+    for var Binding in ADoc.Bindings do
+      if (Binding.Target <> ATarget) or (Lower(Binding.EventName) <> Lower(AEvent)) then Kept.Add(Binding);
+    ADoc.Bindings := Kept;
+  end;
+  RecordHistory(ADoc);
+  MarkModified(ADoc);
 end;
 
 {** Records a handler for an event, writes its stub and moves the caret into it. *}
 function EditHandler(ADoc: auto, ATarget: auto, AEvent: String);
+  var Kind := '';
+  try
+    Kind := String(ATarget.KindId);
+  except of ERuntimeException:
+    Kind := '';
+  end;
+  {** A dialog of the tray keeps the names of its procedures with its own settings. *}
+  if KindIsDialog(Kind) then begin
+    var Moment := PrettyEventName(AEvent);
+    var Known := ATarget.Setting(Moment);
+    if Known = '' then begin
+      Known := ATarget.Name + Copy(Moment, 2, Length(Moment));
+      ATarget.SetSetting(Moment, Known);
+      RecordHistory(ADoc);
+      MarkModified(ADoc);
+    end;
+    if GoToHandler(ADoc, Known) then Say(Moment + ' → ' + Known + '()');
+    exit;
+  end;
   var Name := TargetName(ADoc, ATarget);
   if Name = '' then exit;
   var Handler := '';
@@ -378,10 +518,12 @@ function GoToHandler(ADoc: auto, AHandler: String): Boolean;
   if not Regenerate(ADoc) then exit;
   ADoc.Mode := 'code';
   Activate(Active);
-  var Line := LineOf(ADoc.Code.Text, 'function ' + AHandler + '(');
+  var Line := HandlerLine(ADoc.Code.Text, AHandler);
   if Line >= 0 then begin
+    var Column := 2;
+    if LineOf(ADoc.Code.Text, 'method ' + AHandler + '(') = Line then Column := 6;
     ADoc.Code.GotoLine(Line + 2);
-    ADoc.Code.SetCaret(Line + 1, 2);
+    ADoc.Code.SetCaret(Line + 1, Column);
   end;
   ADoc.Code.Root.Focus();
   Result := True;
@@ -422,7 +564,7 @@ function NewWindowDocument(APath: String, AWindowText: String, ACode: String): a
   Doc.Code := NewEditor(Doc);
   AddDocument(Doc);
   Designer.OnSelectionChanged := ^function();
-    if DesignActive() and (Current() = Doc) then Inspector.SetTarget(Designer.Selection()[0]);
+    if DesignActive() and (Current() = Doc) then Aim.Ask();
     ActionsChanged();
   end;
   Designer.OnHistory := ^function((ABack): auto);
@@ -451,6 +593,7 @@ function NewWindowDocument(APath: String, AWindowText: String, ACode: String): a
   else Designer.DesignedWindow.Title := Core.IO.ChangeExt(Doc.Title(), '');
   Designer.Rebase();
   Designer.Refresh();
+  RememberWiring(Doc);
   var ProgramFile := '';
   if APath <> '' then ProgramFile := ProgramPath(APath);
   SetSource(Doc, ProgramFile, ACode);
@@ -596,7 +739,7 @@ function AskSavePath(ADoc: auto): String;
   end;
   var Picked := Core.Dialogs.SaveFile(#['Owner': W, 'Title': T('tvide.dialog.saveAs', 'Save as'), 'Filter': Filter,
     'Path': Core.IO.Join(LastFolder(), ADoc.Title()),
-    'DefaultExtension': Extension]);
+    'DefaultExtension': Core.Text.Copy(Extension, 1, Core.Text.Length(Extension) - 1)]);
   if Picked['Accepted'] then Result := Picked['Path'];
 end;
 
@@ -625,6 +768,8 @@ function SaveDocument(ADoc: auto, AAskName: Boolean): Boolean;
     if not WriteFile(Path, WindowText(ADoc)) then exit;
     if not WriteFile(ProgramPath(Path), ADoc.Code.Text) then exit;
     ADoc.Code.FileName := ProgramPath(Path);
+    PrepareWindows(ADoc);
+    OfferWindows(ADoc);
   end else begin
     if not WriteFile(Path, ADoc.Code.Text) then exit;
     ADoc.Path := Path;
@@ -661,6 +806,24 @@ function ConfirmClosing(ADocs: array of auto): Boolean;
   Result := True;
 end;
 
+{** Closed editors are released one close later, when none of their handlers can still be running. *}
+var ClosedEditors: array of auto := [];
+
+function RetireEditor(AEditor: auto);
+  for var Old in ClosedEditors do Old.Dispose();
+  ClosedEditors.Clear();
+  ClosedEditors.Add(AEditor);
+end;
+
+{** Drops the places of a closed document, which would otherwise keep it in memory. *}
+function ForgetPlaces(APlaces: array of auto, ADoc: auto);
+  var I: Integer := APlaces.Size() - 1;
+  while I >= 0 do begin
+    if APlaces[I].Doc = ADoc then APlaces.Remove(I);
+    I -= 1;
+  end;
+end;
+
 function CloseDocument(AIndex: Integer);
   var Doc := Docs[AIndex];
   if not ConfirmDiscard(Doc) then exit;
@@ -668,6 +831,9 @@ function CloseDocument(AIndex: Integer);
   if Doc.IsWindow() then Core.Language.Provide(DesignFile(Doc, Doc.Code.FileName), '');
   DocumentCard.RemoveChild(Doc.Host);
   Docs.Remove(AIndex);
+  RetireEditor(Doc.Code);
+  ForgetPlaces(BackPlaces, Doc);
+  ForgetPlaces(ForwardPlaces, Doc);
   var Next := Active;
   if (AIndex < Active) or (Next >= Docs.Size()) then Next -= 1;
   Active := -1;
@@ -708,7 +874,9 @@ Inspector.OnPropertyChanged := ^function();
     Doc.Code.Text := Doc.Designer.Info.Text;
     MarkModified(Doc);
   end;
+  var Former := Inspector.TakeRename();
   if DesignActive() then begin
+    if Former <> '' then RenameInCode(Current(), Former, String(Inspector.TargetName()));
     Current().Designer.ApplyTitleBarChoice();
     Current().Designer.Refresh();
     RecordHistory(Current());
@@ -718,3 +886,10 @@ end;
 Inspector.OnEventActivated := ^function();
   if DesignActive() then EditHandler(Current(), Current().Designer.Selection()[0], Inspector.LastEvent);
 end;
+Inspector.OnEventCleared := ^function();
+  if DesignActive() then ClearHandler(Current(), Current().Designer.Selection()[0], Inspector.LastEvent);
+end;
+Inspector.UseHandlerNames(^function((ATarget, AEvent): auto): String;
+  Result := '';
+  if DesignActive() then Result := HandlerOf(Current(), ATarget, String(AEvent));
+end);

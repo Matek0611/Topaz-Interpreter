@@ -187,9 +187,11 @@ begin
     GtkBuildingMenu := False;
   end;
   gtk_window_add_accel_group(Window^.Window, Meta^.Accelerators);
-  gtk_box_pack_start(Window^.Box, Meta^.Widget, 0, 0, 0);
-  gtk_box_reorder_child(Window^.Box, Meta^.Widget, 0);
-  gtk_widget_show_all(Meta^.Widget);
+  if AWindow^.Titlebar.Visible then begin
+    gtk_box_pack_start(Window^.Box, Meta^.Widget, 0, 0, 0);
+    gtk_box_reorder_child(Window^.Box, Meta^.Widget, 0);
+    gtk_widget_show_all(Meta^.Widget);
+  end;
   Window^.MenuMeta := Meta;
 end;
 

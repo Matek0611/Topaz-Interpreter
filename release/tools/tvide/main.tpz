@@ -1,4 +1,5 @@
 use Core.GUI(Application as App);
+use Crystal.Editors(UseEditorIcon);
 use Core.Text(Lower);
 use Core.IO;
 use Core.OS;
@@ -28,7 +29,7 @@ use Tvide.ProjectView(FollowProjects);
 use Tvide.ProjectWork(OpenProjectFile, PackageAction);
 use Tvide.Editing(ProjectRequested, PackageActionRequested);
 use Tvide.Layout(ProjectsChanged, ShowProjects);
-use Tvide.Layout(StructureBar, MessageList, DebugView, Root, W, Welcome, Inspector, ModeBar, BottomBar, Say, ApplyLook, ShowBottom, Show, CloseBottom, SideBar, ContextChanged, Bar);
+use Tvide.Layout(StructureBar, MessageList, DebugView, Root, W, Welcome, Inspector, ModeBar, BottomBar, CaretPart, Say, ApplyLook, ShowBottom, Show, CloseBottom, SideBar, ContextChanged, Bar);
 use Tvide.Editing(OpenPath, ConfirmDiscard, RefreshChrome, ShowActive, SetContextHandler, SayDocument);
 use Tvide.Runner(StopRun);
 use Tvide.Commands(RefreshActions, ViewKindChanged, CommandById, Relabel, Restyle, RestartRequested, OpenPalette);
@@ -159,7 +160,7 @@ end;
 // heavy work such as loading a window very slow. So it is done from the first frame of the window.
 {** Opens what was asked for. *}
 function Start();
-  Restyle();
+  ApplyLook();
   Relabel();
   ShowActive();
   ShowBottom(0);
@@ -189,18 +190,36 @@ end);
 var Search := SearchBox();
 var Commander := CommandPalette();
 OpenPalette := ^function();
-  Commander.Open(Root.Retrieve('width'));
+  var Across := Double(Root.Retrieve('width'));
+  var BoxWidth := Double(Search.Root.Retrieve('width'));
+  var BoxHeight := Double(Search.Root.Retrieve('height'));
+  Commander.Open(Across, (Across - BoxWidth) / 2, (Double(Bar.Root.Retrieve('height')) - BoxHeight) / 2, BoxWidth, BoxHeight);
 end;
 Search.OnOpen := ^function(); OpenPalette(); end;
+CaretPart.Handler := 'gotoLine';
+CaretPart.Hint := T('tvide.cmd.gotoLine', 'Line…');
+CaretPart.OnClick := ^function();
+  OpenPalette();
+  Commander.AskForLine();
+end;
 Bar.AddControl(Search);
+{** The icon goes to this window alone, so that the windows the user designs and previews do not take it. *}
+var TopazIcon := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), 'topaz.png');
+try
+  W.Icon := TopazIcon;
+except of ERuntimeException:
+  PrintLine('The icon could not be loaded: ', TopazIcon);
+end;
+UseEditorIcon(TopazIcon);
 Bar.Window := W;
 
+Root.AddChild(Commander.Scrim);
 Root.AddChild(Commander.Root);
 
 App.Name := 'Topaz Visual IDE';
 var StartScreen := SplashScreen();
 StartScreen.Title := 'Topaz Visual IDE';
-StartScreen.Icon := Core.IO.Join(Core.IO.Join(AppDir, 'icons'), 'topaz.png');
+StartScreen.Icon := TopazIcon;
 // The theme is applied while loading, so the screen is told the colour it will end up with.
 StartScreen.Background := $F3F3F3FF;
 if Dark then StartScreen.Background := $1E1F22FF;
@@ -211,6 +230,6 @@ if RestartRequested then begin
   var Arguments: array of String := ['-p', PackagesDir, Core.OS.ScriptPath()];
   for var Doc in Docs do
     if Doc.Path <> '' then Arguments.Add(Doc.Path);
-  var Outcome := Core.OS.Execute(Interpreter, Arguments, Home);
-  if Outcome[0] <> '0' then PrintLine(Outcome[1]);
+  {** Started without waiting: this process still holds its window, which would stop answering. *}
+  if Core.OS.Start(Interpreter, Arguments, Home) < 0 then PrintLine('Topaz Visual IDE could not be restarted.');
 end;

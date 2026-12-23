@@ -3,14 +3,16 @@ module Sliders;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Font);
 use Core.Text(FromCharCode, Lower);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween, MixColor, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, FontSettings, PickColor, Signal, UiTextSize);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, FontSettings, PickColor, Signal, UiTextSize);
 use Crystal.Attributes(Inspectable);
 
 type of
 
-  CrystalSlider = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalSlider = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     public var OnChange: ControlEvent;
     private var FDLeft, FDTop: Double;
@@ -77,6 +79,7 @@ type of
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -162,7 +165,8 @@ type of
       Description := #['default': 'en', 'en': 'The mouse wheel does not change the value.', 'pl': 'Kółko myszy nie zmienia wartości.'])
     property IgnoreWheel: Boolean get Self.FIgnoreWheel set begin Self.FIgnoreWheel := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;

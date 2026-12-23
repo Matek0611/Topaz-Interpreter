@@ -1,0 +1,1469 @@
+module VideoViews;
+
+use Core.GUI(Color, Canvas, CustomControl, Panel, Window, Font, Graphic, VideoView);
+use Core.Media(MediaPlayer);
+use Core.Math(Floor);
+use Core.Text(Copy, Length, Find, Trim, FromCharCode);
+use Core.IO;
+use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade, Tween);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, PickColor, Signal, UiTextSize);
+use Crystal.Attributes(Inspectable);
+use Crystal.Resources(LoadGraphicRef);
+
+type of
+
+  {** One button the program or the designer added to a CrystalVideoView. *}
+  VideoButton = component
+    public var Name, Caption, Place: String;
+    public var Designed: Boolean;
+    public var Action: ControlEvent;
+    public var Icon: array of Graphic;
+    public var IconPath: String;
+  end;
+
+  {** The controls drawn over the picture of a CrystalVideoView. The view creates it. *}
+  VideoControlBar = component(CustomControl)
+    public var Root: Panel;
+    private var FView: auto;
+    private var FDrag: String;
+    private var FWidth, FHeight, FHoverX, FHoverY: Double;
+    private var FFont: Font;
+    private var FShown, FVolumeOpen, FSeekGrow: Tween;
+    private var FInside, FPainted: Boolean;
+    private var FMenu, FMenuPage: String;
+    private var FPressed: String;
+    private var FGlyphNames: array of String;
+    private var FGlyphs: array of Graphic;
+    private var FOpening, FSliding, FLooping, FCaptioning: Tween;
+    private var FFromTop: Double;
+    private var FSlideSide: Integer;
+
+    constructor New(AView: auto);
+      Self.FView := AView;
+      Self.FFont.Size := UiTextSize;
+      Self.FShown.Jump(1);
+      Self.FShown.Duration := 220;
+      Self.FVolumeOpen.Duration := 160;
+      Self.FSeekGrow.Duration := 100;
+      Self.FOpening.Duration := 160;
+      Self.FSliding.Duration := 180;
+      Self.FSliding.Jump(1);
+      Self.FLooping.Duration := 140;
+      Self.FCaptioning.Duration := 140;
+      Self.Root.Update(#['Position': 'absolute', 'Left': 0, 'Top': 0, 'Width': '100%', 'Height': '100%',
+        'CustomPaint': True, 'Focusable': True]);
+      Self.Initialize();
+    end;
+
+    public method Refresh();
+      Self.Invalidate();
+    end;
+
+    // Fades the controls in or out.
+    public method Reveal(AShown: Boolean);
+      var Target: Double := 0;
+      if AShown then Target := 1
+      else Self.SetMenu('');
+      self.Animate(Self.FShown, Target);
+    end;
+
+    private method Animate(ATween: Tween, ATarget: Double);
+      // Nothing was drawn yet, so no frames would come to move the tween.
+      if not Self.FPainted then ATween.Jump(ATarget)
+      else if ATween.Go(ATarget) then Self.Root.RequestAnimationFrame();
+      Self.Invalidate();
+    end;
+
+    public method AnimationFrame();
+      var Active := Self.FShown.Step();
+      if Self.FVolumeOpen.Step() then Active := True;
+      if Self.FSeekGrow.Step() then Active := True;
+      if Self.FOpening.Step() then Active := True;
+      if Self.FSliding.Step() then Active := True;
+      if Self.FLooping.Step() then Active := True;
+      if Self.FCaptioning.Step() then Active := True;
+      Self.Invalidate();
+      if Active then Self.Root.RequestAnimationFrame();
+    end;
+
+    {** Opens the settings menu on a page, moves it to another page or closes it, with an animation. *}
+    private method SetMenu(APage: String);
+      if APage = Self.FMenu then exit;
+      if APage = '' then begin
+        Self.FMenu := '';
+        Self.Animate(Self.FOpening, 0);
+        exit;
+      end;
+      if Self.FMenu = '' then begin
+        Self.FMenu := APage;
+        Self.FMenuPage := APage;
+        Self.FSliding.Jump(1);
+        var On: Double := 0;
+        if Self.FView.Loop then On := 1;
+        Self.FLooping.Jump(On);
+        On := 0;
+        if Self.FView.CaptionsOn then On := 1;
+        Self.FCaptioning.Jump(On);
+        Self.Animate(Self.FOpening, 1);
+        exit;
+      end;
+      Self.FFromTop := Self.MenuTop();
+      Self.FSlideSide := -1;
+      if APage = 'speed' then Self.FSlideSide := 1;
+      Self.FMenu := APage;
+      Self.FMenuPage := APage;
+      Self.FSliding.Jump(0);
+      Self.Animate(Self.FSliding, 1);
+    end;
+
+    private method RowY(): Double;
+      Result := Self.FHeight - Self.FView.BarHeight / 2 + 4;
+    end;
+
+    private method SeekY(): Double;
+      Result := Self.FHeight - Self.FView.BarHeight + 2;
+    end;
+
+    private method PlayRight(): Double;
+      Result := 12;
+      if Self.FView.ShowPlayButton then Result := 20 + Self.FView.ButtonSize;
+    end;
+
+    private method VolumeSpace(): Double;
+      Result := 0;
+      if Self.FView.ShowVolume then Result := Self.FView.ButtonSize + 8 + 76 * Self.FVolumeOpen.Value;
+    end;
+
+    private method VolumeStart(): Double;
+      Result := Self.PlayRight() + Self.FView.ButtonSize + 6;
+    end;
+
+    private method FullLeft(): Double;
+      Result := Self.FWidth - 16;
+      if Self.FView.ShowFullScreen then Result := Result - Self.FView.ButtonSize;
+    end;
+
+    private method OptionsLeft(): Double;
+      Result := Self.FullLeft();
+      if Self.FView.HasOptions() then Result := Result - Self.FView.ButtonSize - 2;
+    end;
+
+    private method CustomWidth(AIndex: Integer): Double;
+      var Item := Self.FView.ButtonAt(AIndex);
+      Result := Self.FView.ButtonSize;
+      if Item.Icon.Size() > 0 then exit;
+      var Wanted := Length(Item.Caption) * 8 + 16;
+      if Wanted > Result then Result := Wanted;
+    end;
+
+    // Buttons of the program stand before the options button, in the order they were added.
+    private method CustomLeft(AIndex: Integer): Double;
+      Result := Self.OptionsLeft();
+      var I := Self.FView.ButtonCount() - 1;
+      while I >= AIndex do begin
+        if Self.FView.ButtonAt(I).Place <> 'menu' then Result := Result - Self.CustomWidth(I) - 2;
+        I -= 1;
+      end;
+    end;
+
+    // Where the group of buttons on the right begins.
+    private method GroupLeft(): Double;
+      Result := Self.OptionsLeft();
+      for var I := 0..Self.FView.ButtonCount() - 1 do
+        if Self.FView.ButtonAt(I).Place <> 'menu' then begin
+          Result := Self.CustomLeft(I);
+          exit;
+        end;
+    end;
+
+    // The rows of the open menu: what each does, its label and its value.
+    private method MenuRows((Ids, Labels, Values): array of String);
+      var View := Self.FView;
+      var Player := View.Player;
+      if Self.FMenuPage = 'speed' then begin
+        Ids.Add('back');
+        Labels.Add(View.Phrase('Speed', 'Szybkość'));
+        Values.Add('');
+        var Speeds := View.Speeds();
+        for var I := 0..Speeds.Size() - 1 do begin
+          Ids.Add('rate' + String(I));
+          var Name := String(Speeds[I]) + 'x';
+          if Speeds[I] = 1 then Name := View.Phrase('Normal', 'Normalna');
+          Labels.Add(Name);
+          var Mark := '';
+          if Speeds[I] = Player.PlaybackRate then Mark := '✓';
+          Values.Add(Mark);
+        end;
+        exit;
+      end;
+      if View.ShowSpeed then begin
+        Ids.Add('speed');
+        Labels.Add(View.Phrase('Speed', 'Szybkość'));
+        var Rate := String(Player.PlaybackRate) + 'x';
+        if Player.PlaybackRate = 1 then Rate := View.Phrase('Normal', 'Normalna');
+        Values.Add(Rate);
+      end;
+      if View.HasCaptions() then begin
+        Ids.Add('captions');
+        Labels.Add(View.Phrase('Subtitles (CC)', 'Napisy (CC)'));
+        Values.Add(View.Switched(View.CaptionsOn));
+      end;
+      if View.ShowLoop then begin
+        Ids.Add('loop');
+        Labels.Add(View.Phrase('Loop', 'Zapętlenie'));
+        Values.Add(View.Switched(View.Loop));
+      end;
+      for var I := 0..View.ButtonCount() - 1 do
+        if View.ButtonAt(I).Place = 'menu' then begin
+          Ids.Add('custom' + String(I));
+          Labels.Add(View.ButtonAt(I).Caption);
+          Values.Add('');
+        end;
+    end;
+
+    private method MenuCount(): Integer;
+      var Ids, Labels, Values: array of String;
+      Ids := [];
+      Labels := [];
+      Values := [];
+      Self.MenuRows(Ids, Labels, Values);
+      Result := Ids.Size();
+    end;
+
+    private method MenuClick(AIndex: Integer);
+      var View := Self.FView;
+      var Ids, Labels, Values: array of String;
+      Ids := [];
+      Labels := [];
+      Values := [];
+      Self.MenuRows(Ids, Labels, Values);
+      if (AIndex < 0) or (AIndex >= Ids.Size()) then begin
+        Self.SetMenu('');
+        exit;
+      end;
+      var Id := Ids[AIndex];
+      if Id = 'speed' then Self.SetMenu('speed')
+      else if Id = 'back' then Self.SetMenu('main')
+      else if Id = 'captions' then begin
+        View.CaptionsOn := not View.CaptionsOn;
+        var On: Double := 0;
+        if View.CaptionsOn then On := 1;
+        Self.Animate(Self.FCaptioning, On);
+      end else if Id = 'loop' then begin
+        View.Loop := not View.Loop;
+        var On: Double := 0;
+        if View.Loop then On := 1;
+        Self.Animate(Self.FLooping, On);
+      end else if Copy(Id, 0, 4) = 'rate' then begin
+        View.PlaybackRate := View.Speeds()[Integer(Copy(Id, 4, Length(Id) - 4))];
+        Self.SetMenu('main');
+      end else begin
+        Self.SetMenu('');
+        View.ClickButton(Integer(Copy(Id, 6, Length(Id) - 6)));
+      end;
+    end;
+
+    private method MenuLeft(): Double;
+      Result := Self.OptionsLeft() + Self.FView.ButtonSize - 244;
+      if Result > Self.FWidth - 252 then Result := Self.FWidth - 252;
+      if Result < 4 then Result := 4;
+    end;
+
+    // The name of the button under the pointer, "" when there is none.
+    private method NameAt((X, Y): Double): String;
+      Result := '';
+      var View := Self.FView;
+      var Half := View.ButtonSize / 2;
+      if (Y < Self.RowY() - Half) or (Y > Self.RowY() + Half) then exit;
+      if View.ShowPlayButton and (X >= 12) and (X < 12 + View.ButtonSize) then exit 'play';
+      var Left := Self.PlayRight();
+      if View.ShowVolume and (X >= Left) and (X < Left + View.ButtonSize) then exit 'mute';
+      if View.ShowFullScreen and (X >= Self.FullLeft()) and (X < Self.FullLeft() + View.ButtonSize) then exit 'full';
+      if View.HasOptions() and (X >= Self.OptionsLeft()) and (X < Self.OptionsLeft() + View.ButtonSize) then exit 'options';
+      for var I := 0..View.ButtonCount() - 1 do
+        if (View.ButtonAt(I).Place <> 'menu') and (X >= Self.CustomLeft(I)) and (X < Self.CustomLeft(I) + Self.CustomWidth(I)) then exit 'custom' + String(I);
+    end;
+
+    private method Rounding(AHeight: Double): Double;
+      Result := Self.FView.ButtonRadius;
+      if Result > AHeight / 2 then Result := AHeight / 2;
+    end;
+
+    // The floating pill behind one button or a group of them.
+    private method Pill(ACanvas: Canvas, (ALeft, AWidth, AAlpha): Double);
+      var Size := Self.FView.ButtonSize;
+      var Fill := Self.FView.GroupColor;
+      var Value: LongInteger := Fill;
+      if Value mod 256 = 0 then exit;
+      ACanvas.FillRect(ALeft, Self.RowY() - Size / 2, AWidth, Size, Fade(Fill, AAlpha), Self.Rounding(Size));
+    end;
+
+    // The background a button gets while the pointer is over it or holds it down.
+    private method Plate(ACanvas: Canvas, AName: String, (ALeft, AWidth, AAlpha): Double);
+      var View := Self.FView;
+      var Fill := View.ButtonColor;
+      if Self.FInside and (Self.NameAt(Self.FHoverX, Self.FHoverY) = AName) then Fill := View.ButtonHoverColor;
+      if (Self.FPressed = AName) or ((Self.FMenu <> '') and (AName = 'options')) then Fill := View.ButtonPressedColor;
+      var Value: LongInteger := Fill;
+      if Value mod 256 = 0 then exit;
+      var High := View.ButtonSize - 6;
+      ACanvas.FillRect(ALeft + 3, Self.RowY() - High / 2, AWidth - 6, High, Fade(Fill, AAlpha), Self.Rounding(High));
+    end;
+
+    // Draws the picture given for an icon; False when the built-in shape should be drawn.
+    private method Picture(ACanvas: Canvas, AName: String, (ACenter, AAlpha): Double): Boolean;
+      Result := Self.FView.HasIcon(AName);
+      if not Result then exit;
+      var Side := Self.FView.ButtonSize * 0.62;
+      ACanvas.DrawImage(Self.FView.IconImage(AName), ACenter - Side / 2, Self.RowY() - Side / 2, Side, Side, AAlpha);
+    end;
+
+    private method Drawing(AName: String): String;
+      if AName = 'play' then exit '<path d="M 5 3.2 L 12.6 8 L 5 12.8 Z" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'pause' then exit '<rect x="4" y="3" width="2.6" height="10" rx="1" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.4" y="3" width="2.6" height="10" rx="1" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'volume' then exit '<path d="M 2 6 H 4.3 L 8 3 V 13 L 4.3 10 H 2 Z" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 10.3 6 Q 11.7 8 10.3 10" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 12.3 4.2 Q 15.4 8 12.3 11.8" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'quiet' then exit '<path d="M 2 6 H 4.3 L 8 3 V 13 L 4.3 10 H 2 Z" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 10.3 6 Q 11.7 8 10.3 10" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'muted' then exit '<path d="M 2 6 H 4.3 L 8 3 V 13 L 4.3 10 H 2 Z" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 10.2 6 L 14.2 10" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 14.2 6 L 10.2 10" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'options' then exit '<circle cx="8" cy="8" r="4.3" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.7" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 8 1.6 V 3.4 M 8 12.6 V 14.4 M 1.6 8 H 3.4 M 12.6 8 H 14.4 M 3.5 3.5 L 4.8 4.8 M 11.2 11.2 L 12.5 12.5 M 12.5 3.5 L 11.2 4.8 M 4.8 11.2 L 3.5 12.5" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'fullscreen' then exit '<path d="M 2.5 6 V 3.5 Q 2.5 2.5 3.5 2.5 H 6 M 10 2.5 H 12.5 Q 13.5 2.5 13.5 3.5 V 6 M 13.5 10 V 12.5 Q 13.5 13.5 12.5 13.5 H 10 M 6 13.5 H 3.5 Q 2.5 13.5 2.5 12.5 V 10" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'exitfullscreen' then exit '<path d="M 6 2.5 V 5 Q 6 6 5 6 H 2.5 M 10 2.5 V 5 Q 10 6 11 6 H 13.5 M 13.5 10 H 11 Q 10 10 10 11 V 13.5 M 6 13.5 V 11 Q 6 10 5 10 H 2.5" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'speed' then exit '<path d="M 2 11.5 A 6 6 0 0 1 14 11.5" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 8 11.5 L 11 7.8" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'captions' then exit '<rect x="1.5" y="3" width="13" height="10" rx="2" fill="#000001" fill-opacity="0.28" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M 7 6.8 Q 4.4 5.6 4.4 8 Q 4.4 10.4 7 9.2 M 11.8 6.8 Q 9.2 5.6 9.2 8 Q 9.2 10.4 11.8 9.2" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      if AName = 'loop' then exit '<path d="M 3 8.5 V 7.5 Q 3 4.8 5.7 4.8 H 12.6 M 10.8 2.8 L 12.8 4.8 L 10.8 6.8 M 13 7.5 V 8.5 Q 13 11.2 10.3 11.2 H 3.4 M 5.2 9.2 L 3.2 11.2 L 5.2 13.2" fill="none" stroke="#000001" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      Result := '';
+    end;
+
+    private method HexPair(AValue: Integer): String;
+      var Digits := '0123456789ABCDEF';
+      Result := Copy(Digits, AValue div 16, 1) + Copy(Digits, AValue mod 16, 1);
+    end;
+
+    {** Draws a built-in line icon in the colour of the controls, centred on a point. *}
+    private method Glyph(ACanvas: Canvas, AName: String, (AX, AY, ASide): Double, AColor: Color);
+      var Value: LongInteger := AColor;
+      var Red := Integer((Value div 16777216) mod 256);
+      var Green := Integer((Value div 65536) mod 256);
+      var Blue := Integer((Value div 256) mod 256);
+      var Ink := '#' + Self.HexPair(Red) + Self.HexPair(Green) + Self.HexPair(Blue);
+      var Key := AName + Ink;
+      var Found := -1;
+      for var I := 0..Self.FGlyphNames.Size() - 1 do
+        if Self.FGlyphNames[I] = Key then Found := I;
+      if Found < 0 then begin
+        var Q := FromCharCode(34);
+        var Body := Self.Drawing(AName);
+        var Mark := Find(Body, '#000001', 0);
+        while Mark >= 0 do begin
+          Body := Copy(Body, 0, Mark) + Ink + Copy(Body, Mark + 7, Length(Body));
+          Mark := Find(Body, '#000001', 0);
+        end;
+        var Made := Graphic();
+        Made.LoadFromText('<svg xmlns=' + Q + 'http://www.w3.org/2000/svg' + Q + ' width=' + Q + '64' + Q + ' height=' + Q + '64' + Q +
+          ' viewBox=' + Q + '0 0 16 16' + Q + '>' + Body + '</svg>');
+        Found := Self.FGlyphs.Size();
+        Self.FGlyphNames.Add(Key);
+        Self.FGlyphs.Add(Made);
+      end;
+      ACanvas.DrawImage(Self.FGlyphs[Found], AX - ASide / 2, AY - ASide / 2, ASide, ASide, (Value mod 256) / 255);
+    end;
+
+    private method OverSeek((X, Y): Double): Boolean;
+      Result := Self.FView.ShowSeekBar and (Y >= Self.SeekY() - 9) and (Y <= Self.SeekY() + 9);
+    end;
+
+    private method Fraction((AX, ALeft, ARight): Double): Double;
+      Result := 0;
+      if ARight > ALeft then Result := (AX - ALeft) / (ARight - ALeft);
+      if Result < 0 then Result := 0;
+      if Result > 1 then Result := 1;
+    end;
+
+    public method Paint(ACanvas: Canvas);
+      var View := Self.FView;
+      var W := ACanvas.Width;
+      var H := ACanvas.Height;
+      Self.FWidth := W;
+      Self.FHeight := H;
+      Self.FPainted := True;
+      var Player := View.Player;
+      var Ink := View.TextColor;
+
+      if View.LastError <> '' then begin
+        ACanvas.FillRect(0, 0, W, H, $000000E0, 0);
+        ACanvas.DrawText(View.LastError, 16, 0, W - 32, H, Ink, Self.FFont.Size, 'center', 'center', Self.FFont);
+        exit;
+      end;
+      if View.PosterShown() then begin
+        var Still := View.PosterImage();
+        var Scale: Double := W / Still.Width;
+        if H / Still.Height < Scale then Scale := H / Still.Height;
+        var IW := Still.Width * Scale;
+        var IH := Still.Height * Scale;
+        ACanvas.FillRect(0, 0, W, H, $000000FF, 0);
+        ACanvas.DrawImage(Still, (W - IW) / 2, (H - IH) / 2, IW, IH, 1);
+      end;
+      var Cue := View.CueText();
+      if Cue <> '' then begin
+        var Lift: Double := 16;
+        if View.Controls and (Self.FShown.Value > 0.01) then Lift := View.BarHeight + 12;
+        Self.DrawCue(ACanvas, Cue, H - Lift);
+      end;
+      if not View.Controls then exit;
+
+      if Player.Paused and (Player.CurrentTime = 0) then begin
+        var CX := W / 2;
+        var CY := H / 2;
+        ACanvas.FillRect(CX - 34, CY - 34, 68, 68, $000000A0, 34);
+        Self.Glyph(ACanvas, 'play', CX + 2, CY, 40, Ink);
+      end;
+
+      var Alpha: Double := Self.FShown.Value;
+      if Alpha <= 0.01 then exit;
+      var Accent := PickColor(View.AccentColor, View.Theme.Accent);
+      var Front := Fade(Ink, Alpha);
+      var Shade := View.BarHeight + 48;
+      var Middle := Floor(H - Shade * 0.5);
+      var Top := Floor(H - Shade);
+      var Tint := Fade(View.BarColor, Alpha * 0.3);
+      ACanvas.FillGradient(0, Top, W, Middle - Top, 180, Fade(View.BarColor, 0), Tint);
+      ACanvas.FillGradient(0, Middle, W, H - Middle, 180, Tint, Fade(View.BarColor, Alpha));
+
+      var Row := Self.RowY();
+      if View.ShowSeekBar then begin
+        var Line := Self.SeekY();
+        var Grow: Double := Self.FSeekGrow.Value;
+        var Thick := View.SeekThickness + 2 * Grow;
+        var Run := W - 24;
+        var Played: Double := 0;
+        if Player.Duration > 0 then Played := Player.CurrentTime / Player.Duration;
+        if Played > 1 then Played := 1;
+        ACanvas.FillRect(12, Line - Thick / 2, Run, Thick, Fade(View.SeekTrackColor, Alpha), Thick / 2);
+        if (Grow > 0) and (Self.FDrag = '') and Self.FInside then
+          ACanvas.FillRect(12, Line - Thick / 2, Run * Self.Fraction(Self.FHoverX, 12, W - 12), Thick, Fade(Ink, Alpha * 0.3), Thick / 2);
+        ACanvas.FillRect(12, Line - Thick / 2, Run * Played, Thick, Fade(Accent, Alpha), Thick / 2);
+        var Knob := 7 * Grow;
+        if Knob > 0.5 then ACanvas.FillRect(12 + Run * Played - Knob, Line - Knob, Knob * 2, Knob * 2, Fade(Accent, Alpha), Knob);
+        if (Player.Duration > 0) and (Self.FDrag <> 'volume') and ((Self.FDrag = 'seek') or (Self.FInside and Self.OverSeek(Self.FHoverX, Self.FHoverY))) then begin
+          var At := Self.Fraction(Self.FHoverX, 12, W - 12);
+          var TipX := 12 + Run * At - 26;
+          if TipX < 8 then TipX := 8;
+          if TipX > W - 60 then TipX := W - 60;
+          ACanvas.FillRect(TipX, Line - 34, 52, 22, Fade($0F0F0FE6, Alpha), 6);
+          ACanvas.DrawText(View.Clock(At * Player.Duration), TipX, Line - 34, 52, 22, Front, Self.FFont.Size, 'center', 'center', Self.FFont);
+        end;
+      end;
+
+      var Size := View.ButtonSize;
+      var Half := Size / 2;
+
+      if View.ShowPlayButton then begin
+        Self.Pill(ACanvas, 12, Size, Alpha);
+        Self.Plate(ACanvas, 'play', 12, Size, Alpha);
+        var C := 12 + Half;
+        var Shown := 'play';
+        if not Player.Paused then Shown := 'pause';
+        if not Self.Picture(ACanvas, Shown, C, Alpha) then Self.Glyph(ACanvas, Shown, C, Row, 22, Front);
+      end;
+
+      var Left := Self.PlayRight();
+      if View.ShowVolume then begin
+        Self.Pill(ACanvas, Left, Self.VolumeSpace() - 8, Alpha);
+        Self.Plate(ACanvas, 'mute', Left, Size, Alpha);
+        var C := Left + Half;
+        var Level: Double := Player.Volume;
+        if Player.Muted then Level := 0;
+        var Name := 'volume';
+        if Player.Muted then Name := 'muted';
+        if not Self.Picture(ACanvas, Name, C, Alpha) then begin
+          var Shown := Name;
+          if (Name = 'volume') and (Level <= 0.5) then Shown := 'quiet';
+          Self.Glyph(ACanvas, Shown, C, Row, 22, Front);
+        end;
+        var Open: Double := Self.FVolumeOpen.Value;
+        if Open > 0.05 then begin
+          var Start := Self.VolumeStart();
+          var Run := 60 * Open;
+          ACanvas.FillRect(Start, Row - 1.5, Run, 3, Fade(Ink, Alpha * 0.3), 1.5);
+          ACanvas.FillRect(Start, Row - 1.5, Run * Level, 3, Front, 1.5);
+          ACanvas.FillRect(Start + Run * Level - 6, Row - 6, 12, 12, Front, 6);
+        end;
+        Left := Left + Self.VolumeSpace();
+      end;
+
+      if View.ShowTime then begin
+        var Text := View.TimeText();
+        var Wide := Length(Text) * 6.5 + 28;
+        Self.Pill(ACanvas, Left, Wide, Alpha);
+        ACanvas.DrawText(Text, Left, Row - Half, Wide, Size, Fade(PickColor(View.TimeColor, Ink), Alpha), Self.FFont.Size, 'center', 'center', Self.FFont);
+      end;
+
+      // The buttons on the right share one pill.
+      var First := Self.GroupLeft();
+      if First < W - 16 then Self.Pill(ACanvas, First - 4, W - 12 - First + 4, Alpha);
+
+      for var I := 0..View.ButtonCount() - 1 do begin
+        var Item := View.ButtonAt(I);
+        if Item.Place = 'menu' then continue;
+        var X := Self.CustomLeft(I);
+        var Wide := Self.CustomWidth(I);
+        Self.Plate(ACanvas, 'custom' + String(I), X, Wide, Alpha);
+        if Item.Icon.Size() > 0 then begin
+          var Side := Size * 0.62;
+          ACanvas.DrawImage(Item.Icon[0], X + (Wide - Side) / 2, Row - Side / 2, Side, Side, Alpha);
+        end else ACanvas.DrawText(Item.Caption, X, Row - Half, Wide, Size, Front, Self.FFont.Size, 'center', 'center', Self.FFont);
+      end;
+
+      if View.HasOptions() then begin
+        Self.Plate(ACanvas, 'options', Self.OptionsLeft(), Size, Alpha);
+        var C := Self.OptionsLeft() + Half;
+        if not Self.Picture(ACanvas, 'options', C, Alpha) then Self.Glyph(ACanvas, 'options', C, Row, 22, Front);
+      end;
+
+      if View.ShowFullScreen then begin
+        Self.Plate(ACanvas, 'full', Self.FullLeft(), Size, Alpha);
+        var C := Self.FullLeft() + Half;
+        var Name := 'fullscreen';
+        if View.FullScreen then Name := 'exitfullscreen';
+        if not Self.Picture(ACanvas, Name, C, Alpha) then Self.Glyph(ACanvas, Name, C, Row, 21, Front);
+      end;
+
+      if (Self.FOpening.Value > 0.01) and (Self.FMenuPage <> '') then Self.DrawMenu(ACanvas, Ink, Accent, Alpha);
+    end;
+
+    private method DrawMenu(ACanvas: Canvas, (Ink, Accent): Color, Alpha: Double);
+      var Ids, Labels, Values: array of String;
+      Ids := [];
+      Labels := [];
+      Values := [];
+      Self.MenuRows(Ids, Labels, Values);
+      var Shown := Self.FOpening.Value;
+      var Fading := Alpha * Shown;
+      var Slide := Self.FSliding.Value;
+      var Rest := Self.MenuTop();
+      var Top := Rest;
+      if Slide < 1 then Top := Self.FFromTop + (Rest - Self.FFromTop) * Slide;
+      var Bottom := Rest + Ids.Size() * 36 + 12;
+      Top := Top + (1 - Shown) * 10;
+      Bottom := Bottom + (1 - Shown) * 10;
+      var X := Self.MenuLeft();
+      var High := Bottom - Top;
+      ACanvas.SetShadow(Fade($00000090, Fading), 18, 0, 6);
+      ACanvas.FillRect(X, Top, 244, High, Fade($1F1F1FF4, Fading), 12);
+      ACanvas.ClearShadow();
+      ACanvas.StrokeRect(X + 0.5, Top + 0.5, 243, High - 1, Fade(Ink, Fading * 0.12), 1, 12);
+      ACanvas.Save();
+      ACanvas.ClipRect(X, Top, 244, High, 12);
+      var Shift := (1 - Slide) * 60 * Self.FSlideSide;
+      var Body := Fading * Slide;
+      for var I := 0..Ids.Size() - 1 do begin
+        var Id := Ids[I];
+        var Y := Top + 6 + I * 36;
+        var Left := X + Shift;
+        if Self.FInside and (Self.FMenu <> '') and (Self.FHoverX >= X) and (Self.FHoverX < X + 244) and (Self.FHoverY >= Y) and (Self.FHoverY < Y + 36) then
+          ACanvas.FillRect(X + 6, Y + 1, 232, 34, Fade(Ink, Body * 0.12), 8);
+        var Front := Fade(Ink, Body);
+        var Quiet := Fade(Ink, Body * 0.62);
+        var Middle := Y + 18;
+        var TextLeft := Left + 46;
+        if Id = 'back' then begin
+          ACanvas.DrawLine(Left + 24, Middle - 5, Left + 19, Middle, Front, 1.6);
+          ACanvas.DrawLine(Left + 19, Middle, Left + 24, Middle + 5, Front, 1.6);
+          ACanvas.DrawLine(X + 10, Y + 36, X + 234, Y + 36, Fade(Ink, Body * 0.14), 1);
+        end else if (Id = 'speed') or (Id = 'captions') or (Id = 'loop') then begin
+          Self.Glyph(ACanvas, Id, Left + 24, Middle, 20, Front);
+        end else if Copy(Id, 0, 4) = 'rate' then begin
+          if Values[I] <> '' then begin
+            ACanvas.DrawLine(Left + 18, Middle, Left + 22, Middle + 4, Fade(Accent, Body), 2);
+            ACanvas.DrawLine(Left + 22, Middle + 4, Left + 30, Middle - 4, Fade(Accent, Body), 2);
+          end;
+        end else
+          ACanvas.FillRect(Left + 21, Middle - 3, 6, 6, Quiet, 3);
+        ACanvas.DrawText(Labels[I], TextLeft, Y, 130, 36, Front, Self.FFont.Size, 'start', 'center', Self.FFont);
+        if (Id = 'captions') or (Id = 'loop') then begin
+          var On := Self.FLooping.Value;
+          if Id = 'captions' then On := Self.FCaptioning.Value;
+          ACanvas.FillRect(Left + 196, Middle - 8, 32, 16, Fade(Ink, Body * 0.3 * (1 - On)), 8);
+          ACanvas.FillRect(Left + 196, Middle - 8, 32, 16, Fade(Accent, Body * On), 8);
+          ACanvas.FillRect(Left + 198 + 16 * On, Middle - 6, 12, 12, Fade($FFFFFFFF, Body), 6);
+        end else if Id = 'speed' then begin
+          ACanvas.DrawText(Values[I], Left + 120, Y, 90, 36, Quiet, Self.FFont.Size, 'end', 'center', Self.FFont);
+          ACanvas.DrawLine(Left + 219, Middle - 4, Left + 223, Middle, Quiet, 1.5);
+          ACanvas.DrawLine(Left + 223, Middle, Left + 219, Middle + 4, Quiet, 1.5);
+        end;
+      end;
+      ACanvas.Restore();
+    end;
+
+    private method DrawCue(ACanvas: Canvas, AText: String, ABottom: Double);
+      var Size := ACanvas.Height / 24;
+      if Size < Self.FFont.Size then Size := Self.FFont.Size;
+      var High := Size * 1.7;
+      var Lines: array of String := [];
+      var Rest := AText;
+      while Rest <> '' do begin
+        var Cut := Find(Rest, FromCharCode(10), 0);
+        if Cut < 0 then begin
+          Lines.Add(Rest);
+          Rest := '';
+        end else begin
+          Lines.Add(Copy(Rest, 0, Cut));
+          Rest := Copy(Rest, Cut + 1, Length(Rest));
+        end;
+      end;
+      var Top := ABottom - Lines.Size() * High;
+      for var I := 0..Lines.Size() - 1 do begin
+        var Wide := Length(Lines[I]) * Size * 0.58 + Size;
+        if Wide > ACanvas.Width - 16 then Wide := ACanvas.Width - 16;
+        var Left := (ACanvas.Width - Wide) / 2;
+        ACanvas.FillRect(Left, Top + I * High, Wide, High, $000000B4, 4);
+        ACanvas.DrawText(Lines[I], Left, Top + I * High, Wide, High, $FFFFFFFF, Size, 'center', 'center', Self.FFont);
+      end;
+    end;
+
+    private method MenuTop(): Double;
+      Result := Self.FHeight - Self.FView.BarHeight - 6 - Self.MenuCount() * 36 - 12;
+      if Result < 4 then Result := 4;
+    end;
+
+    private method DragTo(AX: Double);
+      var View := Self.FView;
+      if Self.FDrag = 'seek' then View.SeekTo(Self.Fraction(AX, 12, Self.FWidth - 12) * View.Player.Duration);
+      if Self.FDrag = 'volume' then begin
+        var Start := Self.VolumeStart();
+        View.Muted := False;
+        View.Volume := Self.Fraction(AX, Start, Start + 60);
+      end;
+      Self.Invalidate();
+    end;
+
+    private method Hover((X, Y): Double);
+      Self.FInside := True;
+      Self.FHoverX := X;
+      Self.FHoverY := Y;
+      var Grow: Double := 0;
+      if Self.OverSeek(X, Y) or (Self.FDrag = 'seek') then Grow := 1;
+      Self.Animate(Self.FSeekGrow, Grow);
+      var Open: Double := 0;
+      if (Self.FDrag = 'volume') or ((Y >= Self.RowY() - 16) and (Y <= Self.RowY() + 16) and (X >= Self.PlayRight()) and (X <= Self.PlayRight() + Self.VolumeSpace() + 8)) then Open := 1;
+      Self.Animate(Self.FVolumeOpen, Open);
+    end;
+
+    public method MouseDown((X, Y, Buttons): Integer);
+      var View := Self.FView;
+      Self.Root.Focus();
+      if View.LastError <> '' then exit;
+      var Hidden := Self.FShown.Target = 0;
+      View.Wake();
+      Self.Hover(X, Y);
+      if Self.FMenu <> '' then begin
+        var Index := Integer(Floor((Y - Self.MenuTop() - 6) / 36));
+        if (X >= Self.MenuLeft()) and (X < Self.MenuLeft() + 244) and (Index >= 0) and (Index < Self.MenuCount()) then Self.MenuClick(Index)
+        else Self.SetMenu('');
+        Self.Invalidate();
+        exit;
+      end;
+      var Low := View.Controls and not Hidden and (Y > Self.SeekY() - 9);
+      if not Low then begin
+        View.PictureClick();
+        exit;
+      end;
+      var Left := Self.PlayRight();
+      var Name := Self.NameAt(X, Y);
+      Self.FPressed := Name;
+      if Self.OverSeek(X, Y) then Self.FDrag := 'seek'
+      else if Name = 'play' then View.TogglePlay()
+      else if Name = 'mute' then View.Muted := not View.Muted
+      else if Name = 'options' then Self.SetMenu('main')
+      else if Name = 'full' then begin
+        Self.FPressed := '';
+        View.ToggleFullScreen();
+        exit;
+      end else if Name <> '' then View.ClickButton(Integer(Copy(Name, 6, Length(Name) - 6)))
+      else if View.ShowVolume and (X >= Left + View.ButtonSize) and (X <= Left + Self.VolumeSpace() + 8) and (Y >= Self.RowY() - 16) then Self.FDrag := 'volume';
+      Self.DragTo(X);
+    end;
+
+    public method MouseMove((X, Y, Buttons): Integer);
+      Self.FView.Wake();
+      if Buttons = 0 then Self.FDrag := '';
+      Self.Hover(X, Y);
+      if Self.FDrag <> '' then Self.DragTo(X);
+    end;
+
+    public method MouseUp((X, Y, Buttons): Integer);
+      Self.FDrag := '';
+      Self.FPressed := '';
+      Self.Invalidate();
+    end;
+
+    public method MouseLeave();
+      Self.FInside := False;
+      Self.FDrag := '';
+      Self.FPressed := '';
+      Self.Animate(Self.FSeekGrow, 0);
+      Self.Animate(Self.FVolumeOpen, 0);
+      Self.FView.Rest();
+    end;
+
+    public method KeyDown(Key: Integer);
+      Self.FView.HandleKey(Key);
+    end;
+  end;
+
+  {** A video view with an HTML5-like control bar. Space or K plays and pauses, the arrows seek and change the volume, M mutes, C toggles the subtitles, F toggles fullscreen and Esc leaves it. *}
+  CrystalVideoView = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
+    public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    public var OnLoaded, OnPlay, OnPause, OnTimeUpdate, OnEnded, OnError: ControlEvent;
+    public var OnButtonClick: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
+    private var FTheme: RibbonTheme;
+
+    private var FScreen: VideoView;
+    private var FPlayer: MediaPlayer;
+    private var FBar: VideoControlBar;
+    private var FSource, FError, FPosterPath: String;
+    private var FPosterImage: array of Graphic;
+    private var FStarted: Boolean;
+    private var FAutoPlay, FDesigning, FControls, FAutoHide, FClickToPlay: Boolean;
+    private var FShowPlay, FShowSeek, FShowTime, FShowVolume, FShowSpeed, FShowFull, FFull: Boolean;
+    private var FShowOptions, FShowLoop, FCaptionsOn: Boolean;
+    private var FSubtitles, FLanguage: String;
+    private var FCueStart, FCueEnd: array of Double;
+    private var FCueText: array of String;
+    private var FButtons: array of VideoButton;
+    private var FInlineBar: VideoControlBar;
+    private var FFullWindow: array of Window;
+    private var FFullScreenView: array of VideoView;
+    private var FFullBar: array of VideoControlBar;
+    private var FBarColor, FTextColor, FAccentColor, FTrackColor, FTimeColor: Color;
+    private var FSeekThickness: Double;
+    private var FBarHeight, FSeekStep, FButtonSize, FButtonRadius: Double;
+    private var FButtonColor, FHoverColor, FPressedColor, FGroupColor: Color;
+    private var FIconNames, FIconPaths: array of String;
+    private var FIconImages: array of Graphic;
+    private var FIdle: Integer;
+
+    constructor();
+      Self.FTheme := SharedTheme();
+      RegisterThemed(^function();
+        Self.FBar.Refresh();
+      end);
+      Self.FControls := True;
+      Self.FAutoHide := True;
+      Self.FClickToPlay := True;
+      Self.FShowPlay := True;
+      Self.FShowSeek := True;
+      Self.FShowTime := True;
+      Self.FShowVolume := True;
+      Self.FShowSpeed := True;
+      Self.FShowFull := True;
+      Self.FShowOptions := True;
+      Self.FShowLoop := True;
+      Self.FCaptionsOn := True;
+      Self.FLanguage := 'en';
+      if Copy(Core.OS.Locale(), 0, 2) = 'pl' then Self.FLanguage := 'pl';
+      Self.FBarColor := $000000A0;
+      Self.FTextColor := $FFFFFFFF;
+      Self.FAccentColor := $3574F0FF;
+      Self.FTrackColor := $FFFFFF47;
+      Self.FSeekThickness := 4;
+      Self.FBarHeight := 66;
+      Self.FSeekStep := 5;
+      Self.FButtonSize := 40;
+      Self.FButtonRadius := 20;
+      Self.FGroupColor := $00000073;
+      Self.FButtonColor := $FFFFFF00;
+      Self.FHoverColor := $FFFFFF2E;
+      Self.FPressedColor := $FFFFFF52;
+      Self.FPlayer := MediaPlayer();
+      Self.FScreen := VideoView();
+      Self.FScreen.Update(#['Width': '100%', 'Height': '100%', 'Focusable': True]);
+      Self.FBar := VideoControlBar.New(Self);
+      Self.FInlineBar := Self.FBar;
+      Self.Root.Update(#['Width': 480, 'Height': 270, 'FlexShrink': 0, 'CustomPaint': True, 'Background': $000000FF, 'Overflow': 'hidden']);
+      Self.Root.AddChild(Self.FScreen);
+      Self.Root.AddChild(Self.FBar.Root);
+      Self.FScreen.Player := Self.FPlayer;
+      Self.Initialize();
+      Self.WireEvents();
+      Self.WireMoreEvents();
+      Self.WireAnnotated();
+      Self.WireScreen();
+    end;
+
+    private method WireScreen();
+      Self.FScreen.Events['loaded'] := ^@VarArgs function(): Boolean;
+        Self.FBar.Refresh();
+        if Self.OnLoaded then Self.OnLoaded(Signal(Self, 'loaded'));
+        Result := False;
+      end;
+      Self.FScreen.Events['play'] := ^@VarArgs function(): Boolean;
+        Self.FStarted := True;
+        Self.Wake();
+        if Self.OnPlay then Self.OnPlay(Signal(Self, 'play'));
+        Result := False;
+      end;
+      Self.FScreen.Events['pause'] := ^@VarArgs function(): Boolean;
+        Self.Wake();
+        if Self.OnPause then Self.OnPause(Signal(Self, 'pause'));
+        Result := False;
+      end;
+      Self.FScreen.Events['timeupdate'] := ^@VarArgs function(): Boolean;
+        Self.Tick();
+        if Self.OnTimeUpdate then Self.OnTimeUpdate(Signal(Self, 'timeupdate'));
+        Result := False;
+      end;
+      Self.FScreen.Events['ended'] := ^@VarArgs function(): Boolean;
+        Self.Wake();
+        if Self.OnEnded then Self.OnEnded(Signal(Self, 'ended'));
+        Result := False;
+      end;
+      Self.FScreen.Events['error'] := ^@VarArgs function(): Boolean;
+        Self.Fail(String(VarArgs[1]['Text']));
+        Result := False;
+      end;
+    end;
+
+    public method ToggleFullScreen();
+      Self.SetFullScreen(not Self.FFull);
+    end;
+
+    // Fullscreen is a window of its own that shows the same player, so the view stays where it was.
+    private method SetFullScreen(AValue: Boolean);
+      if Self.FDesigning or (AValue = Self.FFull) then exit;
+      Self.FFull := AValue;
+      if AValue then begin
+        if Self.FFullWindow.Size() = 0 then Self.BuildFullScreen();
+        Self.FBar := Self.FFullBar[0];
+        var Host := Self.FFullWindow[0];
+        var Screen := Self.FFullScreenView[0];
+        Screen.Player := Self.FPlayer;
+        Host.FullScreen := True;
+        Host.Show();
+        Self.FBar.Root.Focus();
+      end else begin
+        var Host := Self.FFullWindow[0];
+        var Screen := Self.FFullScreenView[0];
+        Host.FullScreen := False;
+        Host.Hide();
+        Screen.Player := MediaPlayer();
+        Self.FBar := Self.FInlineBar;
+      end;
+      Self.Wake();
+    end;
+
+    private method BuildFullScreen();
+      var Host := Window();
+      Host.Title := 'Video';
+      Host.Resize(960, 540);
+      var Page := Panel();
+      Page.Update(#['Width': '100%', 'Height': '100%', 'Background': $000000FF]);
+      var Screen := VideoView();
+      Screen.Update(#['Width': '100%', 'Height': '100%']);
+      var Bar := VideoControlBar.New(Self);
+      Page.AddChild(Screen);
+      Page.AddChild(Bar.Root);
+      Host.AddElement(Page);
+      // Closing the window leaves fullscreen and keeps the window for the next time.
+      Host.Events['closequery'] := ^@VarArgs function(): Boolean;
+        Self.SetFullScreen(False);
+        Result := False;
+      end;
+      Self.FFullWindow.Add(Host);
+      Self.FFullScreenView.Add(Screen);
+      Self.FFullBar.Add(Bar);
+    end;
+
+    private method Add((AName, ACaption, APlace, AIcon): String, ADesigned: Boolean): VideoButton;
+      var Item := VideoButton();
+      Item.Name := AName;
+      Item.Caption := ACaption;
+      Item.Place := APlace;
+      Item.IconPath := AIcon;
+      Item.Designed := ADesigned;
+      Item.Icon := [];
+      if AIcon <> '' then
+        try
+          var Loaded := LoadGraphicRef(AIcon);
+          if Loaded.Width > 0 then Item.Icon.Add(Loaded);
+        except of ERuntimeException:
+          Self.Report(Self.Phrase('Cannot open ', 'Nie można otworzyć ') + AIcon);
+        end;
+      Self.FButtons.Add(Item);
+      Result := Item;
+    end;
+
+    {** Adds a button of your own to the bar and returns its index. *}
+    public method AddButton(ACaption: String, AOnClick: ControlEvent): Integer;
+      Self.Add(ACaption, ACaption, 'bar', '', False).Action := AOnClick;
+      Result := Self.FButtons.Size() - 1;
+      Self.FBar.Refresh();
+    end;
+
+    {** Adds a row of your own to the options menu and returns its index. *}
+    public method AddMenuItem(ACaption: String, AOnClick: ControlEvent): Integer;
+      Self.Add(ACaption, ACaption, 'menu', '', False).Action := AOnClick;
+      Result := Self.FButtons.Size() - 1;
+      Self.FBar.Refresh();
+    end;
+
+    public method SetButtonCaption(AIndex: Integer, ACaption: String);
+      Self.FButtons[AIndex].Caption := ACaption;
+      Self.FBar.Refresh();
+    end;
+
+    public method ClearButtons();
+      Self.FButtons.Clear();
+      Self.FBar.Refresh();
+    end;
+
+    public method ButtonCount(): Integer;
+      Result := Self.FButtons.Size();
+    end;
+
+    public method ButtonAt(AIndex: Integer): VideoButton;
+      Result := Self.FButtons[AIndex];
+    end;
+
+    public method ButtonCaption(AIndex: Integer): String;
+      Result := Self.FButtons[AIndex].Caption;
+    end;
+
+    public method ClickButton(AIndex: Integer);
+      var Item := Self.FButtons[AIndex];
+      var Handler: ControlEvent := Item.Action;
+      if Handler then Handler(Signal(Self, 'click'));
+      if Self.OnButtonClick then begin
+        var E := Signal(Self, 'buttonclick');
+        E.Text := Item.Name;
+        Self.OnButtonClick(E);
+      end;
+    end;
+
+    // The designed buttons as text: one per line, "name|caption|bar or menu|icon".
+    private method ButtonLines(): String;
+      Result := '';
+      for var Item in Self.FButtons do
+        if Item.Designed then begin
+          if Result <> '' then Result := Result + FromCharCode(10);
+          Result := Result + Item.Name + '|' + Item.Caption + '|' + Item.Place + '|' + Item.IconPath;
+        end;
+    end;
+
+    private method SetButtonLines(AText: String);
+      var I := Self.FButtons.Size() - 1;
+      while I >= 0 do begin
+        if Self.FButtons[I].Designed then Self.FButtons.Remove(I);
+        I -= 1;
+      end;
+      for var Line in Self.Pieces(AText, FromCharCode(10)) do begin
+        var Parts := Self.Pieces(Line, '|');
+        while Parts.Size() < 4 do Parts.Add('');
+        var Caption := Parts[1];
+        if Caption = '' then Caption := Parts[0];
+        var Place := 'bar';
+        if Parts[2] = 'menu' then Place := 'menu';
+        if Parts[0] <> '' then Self.Add(Parts[0], Caption, Place, Parts[3], True);
+      end;
+      Self.FBar.Refresh();
+    end;
+
+    private method Pieces((AText, AMark): String): array of String;
+      Result := [];
+      var Rest := AText;
+      while True do begin
+        var Cut := Find(Rest, AMark, 0);
+        if Cut < 0 then break;
+        Result.Add(Copy(Rest, 0, Cut));
+        Rest := Copy(Rest, Cut + 1, Length(Rest));
+      end;
+      Result.Add(Rest);
+    end;
+
+    // Seconds of "01:02:03,500", "02:03.500" and the like.
+    private method Seconds(AText: String): Double;
+      Result := 0;
+      var Text := Trim(AText);
+      var Space := Find(Text, ' ', 0);
+      if Space >= 0 then Text := Copy(Text, 0, Space);
+      var Comma := Find(Text, ',', 0);
+      if Comma >= 0 then Text := Copy(Text, 0, Comma) + '.' + Copy(Text, Comma + 1, Length(Text));
+      for var Part in Self.Pieces(Text, ':') do begin
+        var Value: Double := Double(Part);
+        Result := Result * 60 + Value;
+      end;
+    end;
+
+    private method Plain(AText: String): String;
+      Result := AText;
+      while True do begin
+        var From := Find(Result, '<', 0);
+        if From < 0 then break;
+        var Till := Find(Result, '>', From);
+        if Till < 0 then break;
+        Result := Copy(Result, 0, From) + Copy(Result, Till + 1, Length(Result));
+      end;
+    end;
+
+    // Reads a SubRip (.srt) or WebVTT (.vtt) file.
+    private method LoadSubtitles();
+      Self.FCueStart.Clear();
+      Self.FCueEnd.Clear();
+      Self.FCueText.Clear();
+      if Self.FSubtitles <> '' then
+        try
+          var Open := False;
+          for var Raw in Self.Pieces(Core.IO.ReadText(Self.FSubtitles), FromCharCode(10)) do begin
+            var Line := Trim(Raw);
+            var Arrow := Find(Line, '-->', 0);
+            if Arrow >= 0 then begin
+              Self.FCueStart.Add(Self.Seconds(Copy(Line, 0, Arrow)));
+              Self.FCueEnd.Add(Self.Seconds(Copy(Line, Arrow + 3, Length(Line))));
+              Self.FCueText.Add('');
+              Open := True;
+            end else if Line = '' then Open := False
+            else if Open then begin
+              var Last := Self.FCueText.Size() - 1;
+              if Self.FCueText[Last] <> '' then Self.FCueText[Last] := Self.FCueText[Last] + FromCharCode(10);
+              Self.FCueText[Last] := Self.FCueText[Last] + Self.Plain(Line);
+            end;
+          end;
+        except of ERuntimeException:
+          Self.Report(Self.Phrase('Cannot open ', 'Nie można otworzyć ') + Self.FSubtitles);
+        end;
+      Self.FBar.Refresh();
+    end;
+
+    public method HasCaptions(): Boolean;
+      Result := Self.FCueText.Size() > 0;
+    end;
+
+    {** The subtitle shown at the current position, "" when there is none. *}
+    public method CueText(): String;
+      Result := '';
+      if not Self.FCaptionsOn or (Self.FCueText.Size() = 0) then exit;
+      var Now := Self.FPlayer.CurrentTime;
+      for var I := 0..Self.FCueText.Size() - 1 do
+        if (Now >= Self.FCueStart[I]) and (Now < Self.FCueEnd[I]) then begin
+          if Result <> '' then Result := Result + FromCharCode(10);
+          Result := Result + Self.FCueText[I];
+        end;
+    end;
+
+    public method HasOptions(): Boolean;
+      Result := False;
+      if not Self.FShowOptions then exit;
+      if Self.FShowSpeed or Self.FShowLoop or Self.HasCaptions() then exit True;
+      for var Item in Self.FButtons do
+        if Item.Place = 'menu' then exit True;
+    end;
+
+    public method Phrase((AEnglish, APolish): String): String;
+      if Self.FLanguage = 'pl' then Result := APolish else Result := AEnglish;
+    end;
+
+    public method Switched(AOn: Boolean): String;
+      if AOn then Result := Self.Phrase('On', 'Wł.') else Result := Self.Phrase('Off', 'Wył.');
+    end;
+
+    private method Report(AText: String);
+      if Self.OnError then begin
+        var E := Signal(Self, 'error');
+        E.Text := AText;
+        Self.OnError(E);
+      end;
+    end;
+
+    private method IconSlot(AName: String): Integer;
+      Result := -1;
+      for var I := 0..Self.FIconNames.Size() - 1 do
+        if Self.FIconNames[I] = AName then Result := I;
+    end;
+
+    private method IconPath(AName: String): String;
+      Result := '';
+      var Slot := Self.IconSlot(AName);
+      if Slot >= 0 then Result := Self.FIconPaths[Slot];
+    end;
+
+    private method SetIcon(AName: String, APath: String);
+      var Slot := Self.IconSlot(AName);
+      if Slot >= 0 then begin
+        Self.FIconNames.Remove(Slot);
+        Self.FIconPaths.Remove(Slot);
+        Self.FIconImages.Remove(Slot);
+      end;
+      if APath <> '' then
+        try
+          var Loaded := LoadGraphicRef(APath);
+          if Loaded.Width > 0 then begin
+            Self.FIconNames.Add(AName);
+            Self.FIconPaths.Add(APath);
+            Self.FIconImages.Add(Loaded);
+          end;
+        except of ERuntimeException:
+          if Self.OnError then begin
+            var E := Signal(Self, 'error');
+            E.Text := Self.Phrase('Cannot open ', 'Nie można otworzyć ') + APath;
+            Self.OnError(E);
+          end;
+        end;
+      Self.FBar.Refresh();
+    end;
+
+    public method HasIcon(AName: String): Boolean;
+      Result := Self.IconSlot(AName) >= 0;
+    end;
+
+    public method IconImage(AName: String): Graphic;
+      Result := Self.FIconImages[Self.IconSlot(AName)];
+    end;
+
+    private method Fail(AText: String);
+      Self.FError := AText;
+      if Self.OnError then begin
+        var E := Signal(Self, 'error');
+        E.Text := AText;
+        Self.OnError(E);
+      end;
+    end;
+
+    // Shows the bar again, as after any use of the mouse or a change of state.
+    public method Wake();
+      Self.FIdle := 0;
+      Self.ShowBar(Self.FControls);
+      Self.FBar.Refresh();
+    end;
+
+    private method Tick();
+      Self.FIdle := Self.FIdle + 1;
+      if Self.FAutoHide and (Self.FIdle >= 10) and not Self.FPlayer.Paused then Self.ShowBar(False);
+      Self.FBar.Refresh();
+    end;
+
+    private method ShowBar(AShown: Boolean);
+      Self.FBar.Reveal(AShown);
+    end;
+
+    // Hides the controls at once when the mouse leaves a playing video.
+    public method Rest();
+      if Self.FAutoHide and not Self.FPlayer.Paused then Self.ShowBar(False);
+    end;
+
+    public method PictureClick();
+      if Self.FClickToPlay then Self.TogglePlay();
+      if Self.OnClick then Self.OnClick(Signal(Self, 'click'));
+    end;
+
+    public method Speeds(): array of Double;
+      Result := [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    end;
+
+    public method TogglePlay();
+      if Self.FSource = '' then exit;
+      if Self.FDesigning or (Self.FError <> '') then exit;
+      if Self.FPlayer.Paused then begin
+        Self.FStarted := True;
+        Self.FPlayer.Play();
+      end else Self.FPlayer.Pause();
+      Self.Wake();
+    end;
+
+    public method Play();
+      if (Self.FSource <> '') and not Self.FDesigning and (Self.FError = '') then Self.FPlayer.Play();
+    end;
+
+    public method Pause();
+      if (Self.FSource <> '') and not Self.FDesigning and (Self.FError = '') then Self.FPlayer.Pause();
+    end;
+
+    public method SeekTo(ASeconds: Double);
+      if (Self.FSource = '') or Self.FDesigning or (Self.FError <> '') then exit;
+      var Target := ASeconds;
+      if (Self.FPlayer.Duration > 0) and (Target > Self.FPlayer.Duration) then Target := Self.FPlayer.Duration;
+      if Target < 0 then Target := 0;
+      Self.FStarted := True;
+      Self.FPlayer.CurrentTime := Target;
+      Self.FBar.Refresh();
+    end;
+
+    public method HandleKey(AKey: Integer);
+      if (AKey = 32) or (AKey = 75) then Self.TogglePlay()
+      else if AKey = 77 then Self.Muted := not Self.Muted
+      else if AKey = 67 then Self.CaptionsOn := not Self.CaptionsOn
+      else if AKey = 37 then Self.SeekTo(Self.FPlayer.CurrentTime - Self.FSeekStep)
+      else if AKey = 39 then Self.SeekTo(Self.FPlayer.CurrentTime + Self.FSeekStep)
+      else if AKey = 70 then Self.ToggleFullScreen()
+      else if (AKey = 27) and Self.FFull then Self.SetFullScreen(False)
+      else if AKey = 38 then Self.Volume := Self.Volume + 0.1
+      else if AKey = 40 then Self.Volume := Self.Volume - 0.1;
+      Self.Wake();
+    end;
+
+    public method Clock(ASeconds: Double): String;
+      var Total := Integer(Floor(ASeconds));
+      var Minutes := Integer(Floor(Total / 60));
+      var Seconds := Total - Minutes * 60;
+      Result := String(Minutes) + ':';
+      if Seconds < 10 then Result := Result + '0';
+      Result := Result + String(Seconds);
+    end;
+
+    public method TimeText(): String;
+      Result := Self.Clock(Self.FPlayer.CurrentTime) + ' / ' + Self.Clock(Self.FPlayer.Duration);
+    end;
+
+    // The designer keeps the settings without opening or playing the video.
+    public method SetDesignTime();
+      Self.FDesigning := True;
+    end;
+
+    private method Open();
+      Self.FError := '';
+      Self.FStarted := False;
+      if Self.FDesigning then exit;
+      Self.FPlayer.Close();
+      Self.FScreen.Player := Self.FPlayer;
+      if Self.FSource = '' then exit;
+      try
+        Self.FPlayer.Load(Self.FSource);
+        if Self.FAutoPlay then Self.FPlayer.Play();
+      except of ERuntimeException as E:
+        Self.Fail(Self.Phrase('Cannot open ', 'Nie można otworzyć ') + Self.FSource + FromCharCode(10) + E.&Message);
+      end;
+      Self.Wake();
+    end;
+
+    // The thumbnail stands in for the picture until the video is first played or sought.
+    public method PosterShown(): Boolean;
+      Result := not Self.FStarted and (Self.FPosterImage.Size() > 0);
+    end;
+
+    public method PosterImage(): Graphic;
+      Result := Self.FPosterImage[0];
+    end;
+
+    private method LoadPoster();
+      Self.FPosterImage.Clear();
+      if Self.FPosterPath <> '' then
+        try
+          var Loaded := LoadGraphicRef(Self.FPosterPath);
+          if (Loaded.Width > 0) and (Loaded.Height > 0) then Self.FPosterImage.Add(Loaded);
+        except of ERuntimeException:
+          if Self.OnError then begin
+            var E := Signal(Self, 'error');
+            E.Text := Self.Phrase('Cannot open ', 'Nie można otworzyć ') + Self.FPosterPath;
+            Self.OnError(E);
+          end;
+        end;
+      Self.FBar.Refresh();
+    end;
+
+    public method Resize((Width, Height): Integer);
+      Self.FBar.Refresh();
+    end;
+
+    property FullScreen: Boolean get Self.FFull set Self.SetFullScreen(value);
+    property Player: MediaPlayer get Self.FPlayer;
+    property Screen: VideoView get Self.FScreen;
+    property ControlBar: VideoControlBar get Self.FBar;
+    property LastError: String get Self.FError;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Video source', 'pl': 'Źródło wideo'], Order := 1, Editor := 'video',
+      Description := #['default': 'en', 'en': 'Path or address of the video or music the view plays.', 'pl': 'Ścieżka lub adres filmu albo muzyki odtwarzanej w widoku.'])
+    property VideoSource: String get Self.FSource set begin Self.FSource := value; Self.Open(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Thumbnail', 'pl': 'Miniatura'], Order := 2, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Image shown until the video is first played.', 'pl': 'Obraz widoczny do pierwszego odtworzenia filmu.'])
+    property Poster: String get Self.FPosterPath set begin Self.FPosterPath := value; Self.LoadPoster(); end;
+
+    @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Subtitles', 'pl': 'Napisy'], Order := 3, Editor := 'subtitles',
+      Description := #['default': 'en', 'en': 'SubRip (.srt) or WebVTT (.vtt) file shown over the video.', 'pl': 'Plik SubRip (.srt) lub WebVTT (.vtt) wyświetlany na filmie.'])
+    property Subtitles: String get Self.FSubtitles set begin Self.FSubtitles := value; Self.LoadSubtitles(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Show subtitles', 'pl': 'Pokazuj napisy'], Order := 9,
+      Description := #['default': 'en', 'en': 'Whether the subtitles are shown. The options menu and C switch it.', 'pl': 'Czy napisy są widoczne. Przełącza je menu opcji i klawisz C.'])
+    property CaptionsOn: Boolean get Self.FCaptionsOn set begin Self.FCaptionsOn := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Menu language', 'pl': 'Język menu'], Order := 10, Editor := 'list', Options := 'en|pl',
+      Description := #['default': 'en', 'en': 'Language of the options menu.', 'pl': 'Język menu opcji.'])
+    property Language: String get Self.FLanguage set begin Self.FLanguage := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Auto play', 'pl': 'Odtwarzaj od razu'], Order := 2,
+      Description := #['default': 'en', 'en': 'Starts the video as soon as it is opened.', 'pl': 'Rozpoczyna odtwarzanie zaraz po otwarciu.'])
+    property AutoPlay: Boolean get Self.FAutoPlay set begin Self.FAutoPlay := value; if value then Self.Play(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Loop', 'pl': 'Zapętlenie'], Order := 3,
+      Description := #['default': 'en', 'en': 'Starts over when the video ends.', 'pl': 'Zaczyna od początku po zakończeniu filmu.'])
+    property Loop: Boolean get Self.FPlayer.Loop set Self.FPlayer.Loop := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Muted', 'pl': 'Wyciszony'], Order := 4,
+      Description := #['default': 'en', 'en': 'Plays without sound.', 'pl': 'Odtwarza bez dźwięku.'])
+    property Muted: Boolean get Self.FPlayer.Muted set begin Self.FPlayer.Muted := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Volume', 'pl': 'Głośność'], Order := 5,
+      Description := #['default': 'en', 'en': 'Loudness from 0 to 1.', 'pl': 'Głośność od 0 do 1.'])
+    property Volume: Double get Self.FPlayer.Volume set begin Self.FPlayer.Volume := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Playback rate', 'pl': 'Szybkość odtwarzania'], Order := 6,
+      Description := #['default': 'en', 'en': 'Speed from 0.25 to 4, where 1 is normal.', 'pl': 'Szybkość od 0.25 do 4, gdzie 1 to normalna.'])
+    property PlaybackRate: Double get Self.FPlayer.PlaybackRate set begin Self.FPlayer.PlaybackRate := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Click to play', 'pl': 'Kliknięcie odtwarza'], Order := 7,
+      Description := #['default': 'en', 'en': 'A click on the picture plays and pauses.', 'pl': 'Kliknięcie obrazu wznawia i wstrzymuje odtwarzanie.'])
+    property ClickToPlay: Boolean get Self.FClickToPlay set Self.FClickToPlay := value;
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Seek step', 'pl': 'Krok przewijania'], Order := 8,
+      Description := #['default': 'en', 'en': 'Seconds skipped with the left and right arrows.', 'pl': 'Liczba sekund pomijanych strzałkami w lewo i w prawo.'])
+    property SeekStep: Double get Self.FSeekStep set Self.FSeekStep := value;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Controls', 'pl': 'Kontrolki'], Order := 30,
+      Description := #['default': 'en', 'en': 'Shows the control bar.', 'pl': 'Pokazuje pasek sterowania.'])
+    property Controls: Boolean get Self.FControls set begin Self.FControls := value; Self.Wake(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Auto hide', 'pl': 'Automatyczne ukrywanie'], Order := 31,
+      Description := #['default': 'en', 'en': 'Hides the control bar while playing and the mouse rests.', 'pl': 'Ukrywa pasek sterowania podczas odtwarzania, gdy mysz się nie porusza.'])
+    property AutoHide: Boolean get Self.FAutoHide set begin Self.FAutoHide := value; Self.Wake(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Play button', 'pl': 'Przycisk odtwarzania'], Order := 32,
+      Description := #['default': 'en', 'en': 'Shows the play and pause button.', 'pl': 'Pokazuje przycisk odtwarzania i pauzy.'])
+    property ShowPlayButton: Boolean get Self.FShowPlay set begin Self.FShowPlay := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Time', 'pl': 'Czas'], Order := 33,
+      Description := #['default': 'en', 'en': 'Shows the position and the length.', 'pl': 'Pokazuje pozycję i długość.'])
+    property ShowTime: Boolean get Self.FShowTime set begin Self.FShowTime := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Seek bar', 'pl': 'Pasek przewijania'], Order := 34,
+      Description := #['default': 'en', 'en': 'Shows the bar that moves through the video.', 'pl': 'Pokazuje pasek do przewijania filmu.'])
+    property ShowSeekBar: Boolean get Self.FShowSeek set begin Self.FShowSeek := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Volume control', 'pl': 'Regulacja głośności'], Order := 35,
+      Description := #['default': 'en', 'en': 'Shows the mute button and the volume slider.', 'pl': 'Pokazuje przycisk wyciszenia i suwak głośności.'])
+    property ShowVolume: Boolean get Self.FShowVolume set begin Self.FShowVolume := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Speed option', 'pl': 'Wybór szybkości'], Order := 36,
+      Description := #['default': 'en', 'en': 'Offers the playback speed in the options menu.', 'pl': 'Udostępnia szybkość odtwarzania w menu opcji.'])
+    property ShowSpeed: Boolean get Self.FShowSpeed set begin Self.FShowSpeed := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Fullscreen button', 'pl': 'Przycisk pełnego ekranu'], Order := 37,
+      Description := #['default': 'en', 'en': 'Shows the button that fills the whole screen with the video.', 'pl': 'Pokazuje przycisk wyświetlający film na całym ekranie.'])
+    property ShowFullScreen: Boolean get Self.FShowFull set begin Self.FShowFull := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Options button', 'pl': 'Przycisk opcji'], Order := 38,
+      Description := #['default': 'en', 'en': 'Shows the button that opens the options menu.', 'pl': 'Pokazuje przycisk otwierający menu opcji.'])
+    property ShowOptions: Boolean get Self.FShowOptions set begin Self.FShowOptions := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Controls', DisplayName := #['default': 'en', 'en': 'Loop option', 'pl': 'Opcja zapętlenia'], Order := 39,
+      Description := #['default': 'en', 'en': 'Offers looping in the options menu.', 'pl': 'Udostępnia zapętlenie w menu opcji.'])
+    property ShowLoop: Boolean get Self.FShowLoop set begin Self.FShowLoop := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Custom buttons', 'pl': 'Własne przyciski'], Order := 49, Editor := 'buttons',
+      Description := #['default': 'en', 'en': 'Your buttons on the bar or in the options menu. OnButtonClick gets the name.', 'pl': 'Własne przyciski na pasku lub w menu opcji. OnButtonClick otrzymuje nazwę.'])
+    property Buttons: String get Self.ButtonLines() set Self.SetButtonLines(value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Options icon', 'pl': 'Ikona opcji'], Order := 61, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property OptionsIcon: String get Self.IconPath('options') set Self.SetIcon('options', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Button size', 'pl': 'Rozmiar przycisku'], Order := 50,
+      Description := #['default': 'en', 'en': 'Width and height of a button in pixels.', 'pl': 'Szerokość i wysokość przycisku w pikselach.'])
+    property ButtonSize: Double get Self.FButtonSize set begin Self.FButtonSize := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Button radius', 'pl': 'Zaokrąglenie przycisku'], Order := 51,
+      Description := #['default': 'en', 'en': 'Rounding of the button background.', 'pl': 'Zaokrąglenie tła przycisku.'])
+    property ButtonRadius: Double get Self.FButtonRadius set begin Self.FButtonRadius := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Group color', 'pl': 'Kolor grupy'], Order := 52, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Background of the pills that hold the buttons.', 'pl': 'Tło zaokrąglonych pól z przyciskami.'])
+    property GroupColor: Color get Self.FGroupColor set begin Self.FGroupColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Button color', 'pl': 'Kolor przycisku'], Order := 52, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Background of a button at rest. Transparent by default.', 'pl': 'Tło przycisku w spoczynku. Domyślnie przezroczyste.'])
+    property ButtonColor: Color get Self.FButtonColor set begin Self.FButtonColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Hover color', 'pl': 'Kolor po najechaniu'], Order := 53, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Background of a button under the mouse.', 'pl': 'Tło przycisku pod myszą.'])
+    property ButtonHoverColor: Color get Self.FHoverColor set begin Self.FHoverColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Pressed color', 'pl': 'Kolor po naciśnięciu'], Order := 54, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Background of a button held down.', 'pl': 'Tło wciśniętego przycisku.'])
+    property ButtonPressedColor: Color get Self.FPressedColor set begin Self.FPressedColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Play icon', 'pl': 'Ikona odtwarzania'], Order := 55, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property PlayIcon: String get Self.IconPath('play') set Self.SetIcon('play', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Pause icon', 'pl': 'Ikona pauzy'], Order := 56, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property PauseIcon: String get Self.IconPath('pause') set Self.SetIcon('pause', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Volume icon', 'pl': 'Ikona głośności'], Order := 57, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property VolumeIcon: String get Self.IconPath('volume') set Self.SetIcon('volume', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Muted icon', 'pl': 'Ikona wyciszenia'], Order := 58, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property MutedIcon: String get Self.IconPath('muted') set Self.SetIcon('muted', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Fullscreen icon', 'pl': 'Ikona pełnego ekranu'], Order := 59, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property FullScreenIcon: String get Self.IconPath('fullscreen') set Self.SetIcon('fullscreen', value);
+
+    @Inspectable(Category := 'Buttons', DisplayName := #['default': 'en', 'en': 'Exit fullscreen icon', 'pl': 'Ikona wyjścia z pełnego ekranu'], Order := 60, Editor := 'image',
+      Description := #['default': 'en', 'en': 'Picture that replaces the built-in icon.', 'pl': 'Obraz zastępujący wbudowaną ikonę.'])
+    property ExitFullScreenIcon: String get Self.IconPath('exitfullscreen') set Self.SetIcon('exitfullscreen', value);
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Bar height', 'pl': 'Wysokość paska'], Order := 40,
+      Description := #['default': 'en', 'en': 'Height of the area with the seek line and the buttons.', 'pl': 'Wysokość obszaru z linią przewijania i przyciskami.'])
+    property BarHeight: Double get Self.FBarHeight set begin Self.FBarHeight := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Shade color', 'pl': 'Kolor przyciemnienia'], Order := 41, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the gradient behind the controls.', 'pl': 'Kolor gradientu pod kontrolkami.'])
+    property BarColor: Color get Self.FBarColor set begin Self.FBarColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Icon color', 'pl': 'Kolor ikon'], Order := 42, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the icons and the text on the bar.', 'pl': 'Kolor ikon i tekstu na pasku.'])
+    property TextColor: Color get Self.FTextColor set begin Self.FTextColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Seek bar color', 'pl': 'Kolor paska przewijania'], Order := 43, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the played part. Zero follows the theme.', 'pl': 'Kolor odtworzonej części. Zero oznacza kolor motywu.'])
+    property AccentColor: Color get Self.FAccentColor set begin Self.FAccentColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Seek track color', 'pl': 'Kolor tła paska przewijania'], Order := 44, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the part of the seek bar not yet played.', 'pl': 'Kolor jeszcze nieodtworzonej części paska.'])
+    property SeekTrackColor: Color get Self.FTrackColor set begin Self.FTrackColor := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Seek bar thickness', 'pl': 'Grubość paska przewijania'], Order := 45,
+      Description := #['default': 'en', 'en': 'Height of the seek bar in pixels. It grows under the mouse.', 'pl': 'Wysokość paska w pikselach. Pod myszą się powiększa.'])
+    property SeekThickness: Double get Self.FSeekThickness set begin Self.FSeekThickness := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Time color', 'pl': 'Kolor czasu'], Order := 46, Editor := 'color',
+      Description := #['default': 'en', 'en': 'Color of the position and length text. Zero follows the icon color.', 'pl': 'Kolor tekstu z pozycją i długością. Zero oznacza kolor ikon.'])
+    property TimeColor: Color get Self.FTimeColor set begin Self.FTimeColor := value; Self.FBar.Refresh(); end;
+
+    property Theme: RibbonTheme get Self.FTheme set begin Self.FTheme := value; Self.FBar.Refresh(); end;
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Width', 'pl': 'Szerokość'], Order := 20,
+      Description := #['default': 'en', 'en': 'Width of the control in pixels.', 'pl': 'Szerokość kontrolki w pikselach.'])
+    property Width: Double get Double(Self.Root.Retrieve('width')) set Self.Root.Update(#['Width': value]);
+
+    @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Height', 'pl': 'Wysokość'], Order := 21,
+      Description := #['default': 'en', 'en': 'Height of the control in pixels.', 'pl': 'Wysokość kontrolki w pikselach.'])
+    property Height: Double get Double(Self.Root.Retrieve('height')) set Self.Root.Update(#['Height': value]);
+
+    @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Visible', 'pl': 'Widoczny'], Order := 22,
+      Description := #['default': 'en', 'en': 'Shows or hides the control.', 'pl': 'Pokazuje lub ukrywa kontrolkę.'])
+    property Visible: Boolean get Boolean(Self.Root.Retrieve('visible')) set Self.Root.Update(#['Visible': value]);
+  end;
+
+end;

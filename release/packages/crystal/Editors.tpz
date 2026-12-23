@@ -4,7 +4,7 @@ module Editors;
     size and sits beside the property, and applies its value on OK only. *}
 
 use Core.GUI(Color, Window, Panel);
-use Core.Text(Upper, Copy, Find, FromCharCode);
+use Core.Text(Upper, Copy, Find, Length, FromCharCode);
 use Crystal.Themes(RibbonTheme);
 use Crystal.Buttons(CrystalButton, CrystalCheckBox);
 use Crystal.Boxes(CrystalLabel, CrystalTextBox, CrystalListBox, CrystalComboBox);
@@ -15,27 +15,17 @@ function Phrase((ALanguage, AEnglish, APolish): String): String;
   if ALanguage = 'pl' then Result := APolish else Result := AEnglish;
 end;
 
-var AnchorPanel: auto := nil;
-var AnchorTop: Double := 0;
-var AnchorWidth: Double := 0;
-
-{** Places the editors opened next beside APanel, at ATop from its upper edge. *}
-function AnchorEditors(APanel: auto, (ATop, AWidth): Double);
-  AnchorPanel := APanel;
-  AnchorTop := ATop;
-  AnchorWidth := AWidth;
+{** Every editor opens in the middle of the screen. *}
+function Present(AWindow: auto);
+  AWindow.Center();
+  AWindow.Show();
 end;
 
-function Present(AWindow: auto, AWidth: Integer);
-  if AnchorPanel then
-    AWindow.ShowRelative(AnchorPanel, -AWidth - 8, AnchorTop, AnchorWidth + 8, AnchorTop)
-  else AWindow.Show();
-end;
+var EditorIconPath := '';
 
-{** Shows the editor of a whole structure over the middle of APanel. *}
-function PresentOver(AWindow: auto, APanel: auto, AWidth: Integer);
-  var Left := (Double(APanel.Retrieve('width')) - AWidth) / 2;
-  AWindow.ShowRelative(APanel, Left, 24, Left, 24);
+{** The picture the editors opened from now on show in their title bar. *}
+function UseEditorIcon(APath: String);
+  EditorIconPath := APath;
 end;
 
 {** A window modal to the one it is shown over; small value editors keep their size. *}
@@ -44,9 +34,18 @@ function EditorWindow(ATitle: String, (AWidth, AHeight): Integer): auto;
   Win.Title := ATitle;
   Win.Resize(AWidth, AHeight);
   Win.Modal := True;
+  if EditorIconPath <> '' then
+    try
+      Win.Icon := EditorIconPath;
+    except of ERuntimeException:
+      EditorIconPath := '';
+    end;
   if AWidth <= 700 then begin
     Win.Resizeable := False;
     Win.TitleBar := #['Buttons': 'x'];
+  end else begin
+    Win.MinWidth := 760;
+    Win.MinHeight := 480;
   end;
   Win.Center();
   Result := Win;
@@ -146,7 +145,7 @@ function OpenTextEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage:
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Field.Text); end));
   Win.AddElement(Page);
   Count();
-  Present(Win, 560);
+  Present(Win);
   Result := Win;
 end;
 
@@ -235,7 +234,162 @@ function OpenListEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage:
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(List.ItemsText); end));
   Win.AddElement(Page);
   Show();
-  Present(Win, 520);
+  Present(Win);
+  Result := Win;
+end;
+
+function Split((AText, AMark): String): array of String;
+  Result := [];
+  var Rest := AText;
+  while True do begin
+    var Cut := Find(Rest, AMark, 0);
+    if Cut < 0 then break;
+    Result.Add(Copy(Rest, 0, Cut));
+    Rest := Copy(Rest, Cut + 1, Length(Rest));
+  end;
+  Result.Add(Rest);
+end;
+
+{** An editor for custom buttons, one "name|caption|bar or menu|icon" per line. *}
+function OpenButtonsEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
+  var Win := EditorWindow(ATitle, 560, 520);
+  var Page := EditorPage(ATheme);
+  var Names, Captions, Places, Icons: array of String;
+  Names := [];
+  Captions := [];
+  Places := [];
+  Icons := [];
+  for var Line in Split(AText, FromCharCode(10)) do begin
+    if Line = '' then continue;
+    var Parts := Split(Line, '|');
+    while Parts.Size() < 4 do Parts.Add('');
+    Names.Add(Parts[0]);
+    Captions.Add(Parts[1]);
+    var Place := 'bar';
+    if Parts[2] = 'menu' then Place := 'menu';
+    Places.Add(Place);
+    Icons.Add(Parts[3]);
+  end;
+  var List := CrystalListBox();
+  List.Theme := ATheme;
+  List.Root.Update(#['Width': '100%', 'FlexGrow': 1]);
+  var Fields: array of auto := [];
+  var Labels: array of String := ['Name', 'Caption', 'Icon file'];
+  if ALanguage = 'pl' then Labels := ['Nazwa', 'Napis', 'Plik ikony'];
+  var Rows: array of auto := [];
+  for var I := 0..2 do begin
+    var Field := CrystalTextBox();
+    Field.Theme := ATheme;
+    Field.Root.Update(#['FlexGrow': 1]);
+    var Row := EditorRow(34);
+    Row.AddChild(EditorLabel(Labels[I], ATheme, 90).Root);
+    Row.AddChild(Field.Root);
+    Fields.Add(Field);
+    Rows.Add(Row);
+  end;
+  var InMenu := CrystalCheckBox();
+  InMenu.Theme := ATheme;
+  InMenu.Caption := Phrase(ALanguage, 'In the options menu instead of on the bar', 'W menu opcji zamiast na pasku');
+  InMenu.Root.Update(#['Width': '100%', 'Height': 26, 'FlexShrink': 0]);
+  var Loading := False;
+  var Fill := ^function(AIndex: Integer);
+    Loading := True;
+    var Items: array of String := [];
+    for var I := 0..Names.Size() - 1 do begin
+      var Text := Captions[I];
+      if Text = '' then Text := Names[I];
+      if Places[I] = 'menu' then Text := Text + Phrase(ALanguage, '  (menu)', '  (menu)');
+      Items.Add(Text);
+    end;
+    List.Items := Items;
+    List.SelectedIndex := AIndex;
+    var Picked := (AIndex >= 0) and (AIndex < Names.Size());
+    var Values: array of String := ['', '', ''];
+    if Picked then Values := [Names[AIndex], Captions[AIndex], Icons[AIndex]];
+    for var I := 0..2 do Fields[I].Text := Values[I];
+    var Menu_ := False;
+    if Picked then Menu_ := Places[AIndex] = 'menu';
+    InMenu.Checked := Menu_;
+    Loading := False;
+  end;
+  var Keep := ^function();
+    var Index := List.SelectedIndex;
+    if Loading or (Index < 0) or (Index >= Names.Size()) then exit;
+    Names[Index] := Fields[0].Text;
+    Captions[Index] := Fields[1].Text;
+    Icons[Index] := Fields[2].Text;
+    var Place := 'bar';
+    if InMenu.Checked then Place := 'menu';
+    Places[Index] := Place;
+    var Items := List.Items;
+    var Text := Captions[Index];
+    if Text = '' then Text := Names[Index];
+    if Place = 'menu' then Text := Text + '  (menu)';
+    Items[Index] := Text;
+    List.Items := Items;
+    List.SelectedIndex := Index;
+  end;
+  var Swap := ^function((AFirst, ASecond): Integer);
+    for var Column in [Names, Captions, Places, Icons] do begin
+      var Held := Column[AFirst];
+      Column[AFirst] := Column[ASecond];
+      Column[ASecond] := Held;
+    end;
+  end;
+  var Act := ^function(AWhich: Integer): auto;
+    Result := ^function();
+      var Index := List.SelectedIndex;
+      if AWhich = 0 then begin
+        Names.Add('button' + String(Names.Size() + 1));
+        Captions.Add(Phrase(ALanguage, 'Button', 'Przycisk'));
+        Places.Add('bar');
+        Icons.Add('');
+        Fill(Names.Size() - 1);
+        exit;
+      end;
+      if (Index < 0) or (Index >= Names.Size()) then exit;
+      if AWhich = 1 then begin
+        for var Column in [Names, Captions, Places, Icons] do Column.Remove(Index);
+        if Index >= Names.Size() then Index := Names.Size() - 1;
+        Fill(Index);
+        exit;
+      end;
+      var Other := Index - 1;
+      if AWhich = 3 then Other := Index + 1;
+      if (Other < 0) or (Other >= Names.Size()) then exit;
+      Swap(Index, Other);
+      Fill(Other);
+    end;
+  end;
+  List.OnChange := ^function();
+    if not Loading then Fill(List.SelectedIndex);
+  end;
+  for var I := 0..2 do begin
+    Fields[I].OnChange := ^function(); Keep(); end;
+    Fields[I].OnEscape := ^function(); Win.Hide(); end;
+  end;
+  InMenu.OnChange := ^function(); Keep(); end;
+  var Tools := EditorRow(30);
+  var Buttons: array of String := ['Add', 'Remove', 'Up', 'Down'];
+  if ALanguage = 'pl' then Buttons := ['Dodaj', 'Usuń', 'W górę', 'W dół'];
+  for var I := 0..3 do Tools.AddChild(EditorButton(Buttons[I], ATheme, Act(I)).Host);
+  Page.AddChild(Tools);
+  Page.AddChild(List.Root);
+  for var Row in Rows do Page.AddChild(Row);
+  Page.AddChild(InMenu.Root);
+  Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function();
+    var Text := '';
+    for var I := 0..Names.Size() - 1 do begin
+      if Text <> '' then Text := Text + FromCharCode(10);
+      Text := Text + Names[I] + '|' + Captions[I] + '|' + Places[I] + '|' + Icons[I];
+    end;
+    AApply(Text);
+  end));
+  Win.AddElement(Page);
+  var Start := -1;
+  if Names.Size() > 0 then Start := 0;
+  Fill(Start);
+  Present(Win);
   Result := Win;
 end;
 
@@ -327,7 +481,7 @@ function OpenColorEditor(ATitle: String, AColor: Color, ATheme: RibbonTheme, ALa
   end));
   Win.AddElement(Page);
   Show(Start, False);
-  Present(Win, 440);
+  Present(Win);
   Result := Win;
 end;
 
@@ -408,7 +562,7 @@ function OpenShortcutEditor((ATitle, AText): String, ATheme: RibbonTheme, ALangu
   Page.AddChild(EditorFooter(Win, ATheme, ALanguage, ^function(); AApply(Composed()); end));
   Win.AddElement(Page);
   Show();
-  Present(Win, 440);
+  Present(Win);
   Result := Win;
 end;
 

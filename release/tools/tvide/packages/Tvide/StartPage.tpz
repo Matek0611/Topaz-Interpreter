@@ -114,10 +114,11 @@ type of
       ACanvas.FillRect(X, Y, AWidth, ACTION_HEIGHT - 8, Back, 9);
       if Hot then ACanvas.StrokeRect(X + 0.5, Y + 0.5, AWidth - 1, ACTION_HEIGHT - 9, Fade(Accent, 0.55), 1, 9);
       if Item.HasIcon then ACanvas.DrawImage(Item.Icon, X + 14, Y + 14, 20, 20, 1);
-      var Room := AWidth - 130;
+      var KeysW := ACanvas.MeasureTextSize(Item.Shortcut, Self.FFont)[0] + 6;
+      var Room := AWidth - 68 - KeysW;
       ACanvas.DrawText(Item.Caption, X + 48, Y + 7, Room, 18, Look.Text, 13, 'start', 'center', Self.FBold);
       ACanvas.DrawText(Item.Hint, X + 48, Y + 25, Room, 17, Look.SecondaryText, 12, 'start', 'center', Self.FFont);
-      ACanvas.DrawText(Item.Shortcut, X + AWidth - 86, Y, 74, ACTION_HEIGHT - 8, Look.SecondaryText, 12, 'end', 'center', Self.FFont);
+      ACanvas.DrawText(Item.Shortcut, X + AWidth - 12 - KeysW, Y, KeysW, ACTION_HEIGHT - 8, Look.SecondaryText, 12, 'end', 'center', Self.FFont);
     end;
 
     private method DrawRecent(ACanvas: Canvas, AIndex: Integer, (X, Y, AWidth): Double);

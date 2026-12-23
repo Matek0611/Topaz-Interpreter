@@ -583,7 +583,16 @@ msgstr ""
 msgid "tvide.kind.ribbon"
 msgstr ""
 
+msgid "tvide.kind.formWindow"
+msgstr ""
+
 msgid "tvide.kind.themeManager"
+msgstr ""
+
+msgid "tvide.status.windowNotPrepared"
+msgstr ""
+
+msgid "tvide.status.windowCycle"
 msgstr ""
 
 msgid "tvide.kind.nativeSuffix"
@@ -839,6 +848,9 @@ msgid "tvide.menu.template"
 msgstr ""
 
 msgid "tvide.cmd.closeOthers"
+msgstr ""
+
+msgid "tvide.cmd.exit"
 msgstr ""
 
 msgid "tvide.cmd.closeAll"
@@ -1130,4 +1142,34 @@ msgid "tvide.cmd.folding"
 msgstr ""
 
 msgid "tvide.cmd.blockColors"
+msgstr ""
+
+msgid "tvide.kind.console"
+msgstr ""
+
+msgid "tvide.kind.graphicView"
+msgstr ""
+
+msgid "tvide.kind.videoView"
+msgstr ""
+
+msgid "tvide.kind.openFileDialog"
+msgstr ""
+
+msgid "tvide.kind.saveFileDialog"
+msgstr ""
+
+msgid "tvide.kind.folderDialog"
+msgstr ""
+
+msgid "tvide.kind.colorDialog"
+msgstr ""
+
+msgid "tvide.kind.fontDialog"
+msgstr ""
+
+msgid "tvide.kind.messageDialog"
+msgstr ""
+
+msgid "tvide.kind.printDialog"
 msgstr ""

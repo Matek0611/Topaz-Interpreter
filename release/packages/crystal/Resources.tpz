@@ -1,7 +1,7 @@
 module Resources;
 
 use Core.GUI(Graphic);
-use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower, Upper);
+use Core.Text(Length, Copy, Find, Trim, SplitLines, JoinLines, FromCharCode, Lower, Upper);
 
 function ResHex(AValue: Integer): String;
   Result := Copy('0123456789ABCDEF', AValue, 1);
@@ -12,33 +12,45 @@ function ResHexValue(AChar: String): Integer;
   if Result < 0 then Result := 0;
 end;
 
+{** Images make texts of hundreds of thousands of characters, so these cut the text into pieces and join them once,
+    never growing a result one character at a time. *}
+function Swap(AText: String, AOld: String, ANew: String): String;
+  var Cut := Find(AText, AOld, 0);
+  if Cut < 0 then exit AText;
+  var Pieces: array of String := [];
+  var Start := 0;
+  while Cut >= 0 do begin
+    Pieces.Add(Copy(AText, Start, Cut - Start));
+    Start := Cut + Length(AOld);
+    Cut := Find(AText, AOld, Start);
+  end;
+  Pieces.Add(Copy(AText, Start, Length(AText) - Start));
+  Result := JoinLines(Pieces, ANew);
+end;
+
 function EscapeField(AText: String): String;
-  Result := '';
-  var I := 0;
-  while I < Length(AText) do begin
-    var Ch := Copy(AText, I, 1);
-    if (Ch = '%') or (Ch = '|') or (Ch = ';') or (Ch = '=') or (Ch = FromCharCode(10)) or (Ch = FromCharCode(13)) then begin
-      var Code := Core.Text.CharCode(AText, I);
-      Result := Result + '%' + ResHex(Code div 16) + ResHex(Code mod 16);
-    end else
-      Result := Result + Ch;
-    I += 1;
+  Result := Swap(AText, '%', '%25');
+  for var Special in ['|', ';', '=', FromCharCode(10), FromCharCode(13)] do begin
+    var Code := Core.Text.CharCode(Special, 0);
+    Result := Swap(Result, Special, '%' + ResHex(Code div 16) + ResHex(Code mod 16));
   end;
 end;
 
 function UnescapeField(AText: String): String;
-  Result := '';
-  var I := 0;
-  while I < Length(AText) do begin
-    var Ch := Copy(AText, I, 1);
-    if (Ch = '%') and (I + 2 < Length(AText)) then begin
-      Result := Result + FromCharCode(ResHexValue(Copy(AText, I + 1, 1)) * 16 + ResHexValue(Copy(AText, I + 2, 1)));
-      I += 3;
-    end else begin
-      Result := Result + Ch;
-      I += 1;
-    end;
+  Result := AText;
+  var Cut := Find(AText, '%', 0);
+  if Cut < 0 then exit;
+  var Pieces: array of String := [];
+  var Start := 0;
+  while Cut >= 0 do begin
+    if Cut + 2 >= Length(AText) then break;
+    Pieces.Add(Copy(AText, Start, Cut - Start));
+    Pieces.Add(FromCharCode(ResHexValue(Copy(AText, Cut + 1, 1)) * 16 + ResHexValue(Copy(AText, Cut + 2, 1))));
+    Start := Cut + 3;
+    Cut := Find(AText, '%', Start);
   end;
+  Pieces.Add(Copy(AText, Start, Length(AText) - Start));
+  Result := JoinLines(Pieces, '');
 end;
 
 var ResourceNames: array of String := [];
@@ -193,8 +205,12 @@ end;
 function ImportResourceFile(APath: String): String;
   var Picture := Graphic();
   Picture.Load(APath);
+  var Data := Picture.SaveToBase64();
+  // Picking the same picture again refers to the one already stored.
+  for var I := 0..ResourceNames.Size() - 1 do
+    if (ResourceKinds[I] = 'image') and (ResourceData[I] = Data) then exit 'res:' + ResourceNames[I];
   var Name := UniqueResourceName(BaseNameOf(APath));
-  AddResource(Name, 'image', Picture.SaveToBase64());
+  AddResource(Name, 'image', Data);
   Result := 'res:' + Name;
 end;
 
@@ -231,17 +247,10 @@ end;
 
 function QuoteLiteral(AText: String): String;
   var Q := FromCharCode(39);
-  Result := Q;
-  var I := 0;
-  while I < Length(AText) do begin
-    var Ch := Copy(AText, I, 1);
-    if Ch = Q then Result := Result + Q + ' + #39 + ' + Q
-    else if Ch = FromCharCode(10) then Result := Result + Q + ' + #10 + ' + Q
-    else if Ch = FromCharCode(13) then Result := Result + Q + ' + #13 + ' + Q
-    else Result := Result + Ch;
-    I += 1;
-  end;
-  Result := Result + Q;
+  Result := Swap(AText, Q, Q + ' + #39 + ' + Q);
+  Result := Swap(Result, FromCharCode(10), Q + ' + #10 + ' + Q);
+  Result := Swap(Result, FromCharCode(13), Q + ' + #13 + ' + Q);
+  Result := Q + Result + Q;
 end;
 
 {** Source code that registers every resource, followed by its use clause; embed it at the top of a generated window. *}

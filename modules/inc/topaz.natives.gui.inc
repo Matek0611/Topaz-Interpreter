@@ -6786,8 +6786,12 @@ begin
       Old^.ReleaseReference;
   end else if AArguments[1].Typ.WithoutAlias is TTopazXTypeGUITray then
     PTopazUITray(PTopazXObject(AArguments[1].Data)[0].Data)^.SetMenu(Menu)
+  else if (AArguments[1].Typ.WithoutAlias = TTopazXType(TTopazXVirtualMachine(AVM).Modules[
+    TopazGUIHashModule].Types[Hash('WINDOW')])) and Assigned(AArguments[1].Data) then
+    PTopazUIWindow(PTopazXObject(AArguments[1].Data)[0].Data)^.SetContextMenu(Menu)
   else
-    PTopazUIWindow(PTopazXObject(AArguments[1].Data)[0].Data)^.SetContextMenu(Menu);
+    raise EArgumentException.Create(TopazMessage(tmContextMenuCannotAttach,
+      [UTF8Encode(UnicodeString(AArguments[1].Typ.WithoutAlias.Name))]));
 end;
 
 function GUITrayOf(AObject: TTopazXObject): PTopazUITray;
@@ -8501,6 +8505,14 @@ begin
   PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetTitlebarHeight(PInt64(AArguments[1].Data)^);
 end;
 
+function GUIWindow_SetCaptionAreas(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetCaptionAreas(
+    UnicodeString(AArguments[1].Data));
+end;
+
 function GUIWindow_SetTitlebarCaption(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -8676,7 +8688,7 @@ function GUIWindow_Close(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjec
   var AResult: TTopazXObject): Boolean;
 begin
   Result := True;
-  TopazApplication^.Terminate;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.Close;
 end;
 
 function GUIWindow_Center(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -8784,6 +8796,46 @@ begin
   end;
 end;
 
+function GUIWindow_GetMinWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(PTopazUIWindow(
+    PTopazXObject(AArguments[0].Data)[0].Data)^.MinWidth));
+end;
+
+function GUIWindow_SetMinWidth(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    MinWidth := Max(0, PInt64(AArguments[1].Data)^);
+    if Base.Box.Width < MinWidth then
+      Base.Box.Width := MinWidth;
+    Update([wupBoxBounds]);
+  end;
+end;
+
+function GUIWindow_GetMinHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectLongInteger(PTopazUIWindow(
+    PTopazXObject(AArguments[0].Data)[0].Data)^.MinHeight));
+end;
+
+function GUIWindow_SetMinHeight(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do begin
+    MinHeight := Max(0, PInt64(AArguments[1].Data)^);
+    if Base.Box.Height < MinHeight then
+      Base.Box.Height := MinHeight;
+    Update([wupBoxBounds]);
+  end;
+end;
+
 function GUIWindow_GetModal(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 begin
@@ -8861,11 +8913,34 @@ begin
   end;
 end;
 
+function GUIWindow_GetFullScreen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  AResult := TTopazXObject(AVM.CreateObjectBoolean(PTopazUIWindow(
+    PTopazXObject(AArguments[0].Data)[0].Data)^.IsFullScreen));
+end;
+
+function GUIWindow_SetFullScreen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^.SetFullScreen(Boolean(AArguments[1].Data^));
+end;
+
+function GUIWindow_ToggleFullScreen(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+begin
+  Result := True;
+  with PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data)^ do
+    SetFullScreen(not IsFullScreen);
+end;
+
 function GUIWindow_GetEffects(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 const
   Names: array[Ord(Low(TTopazUIWindowEffect))..Ord(High(TTopazUIWindowEffect))] of UnicodeString =
-    ('Dark', 'Shadow', 'Blur', 'Backdrop', 'TaskbarInvisible', 'NoAnimations');
+    ('Dark', 'Shadow', 'Blur', 'Backdrop', 'TaskbarInvisible', 'NoAnimations', 'NoIcon');
 var
   VM: TTopazXVirtualMachine absolute AVM;
   Wnd: PTopazUIWindow;
@@ -8921,6 +8996,7 @@ begin
       'backdrop': Effect := weBackdrop;
       'taskbarinvisible': Effect := weTaskbarInvisible;
       'noanimations': Effect := weNoAnimations;
+      'noicon': Effect := weNoIcon;
     else
       raise EArgumentException.Create(TopazMessage(tmUnknownWindowEffect, [Name]));
     end;
@@ -9362,6 +9438,50 @@ begin
   );
   Fields.AddField(
     TTopazXTypeComponentField.Create(
+      'MINWIDTH', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETMINWIDTH', @GUIWindow_GetMinWidth,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okInt64)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETMINWIDTH', @GUIWindow_SetMinWidth,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okInt64), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'MINHEIGHT', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETMINHEIGHT', @GUIWindow_GetMinHeight,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okInt64)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETMINHEIGHT', @GUIWindow_SetMinHeight,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okInt64), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
       'MODAL', VM.BasicTypeByKind(okProperty), True,
       TTopazXFunctionInbuiltOverload.Create(
         'GETMODAL', @GUIWindow_GetModal,
@@ -9438,6 +9558,28 @@ begin
       ),
       TTopazXFunctionInbuiltOverload.Create(
         'SETTOPMOST', @GUIWindow_SetTopmost,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          nil, 'VALUE',
+          TTopazFunctionPrototypeParamProperty.Create(
+            VM.BasicTypeByKind(okBoolean), prfConst
+          )
+        )
+      )
+    )
+  );
+  Fields.AddField(
+    TTopazXTypeComponentField.Create(
+      'FULLSCREEN', VM.BasicTypeByKind(okProperty), True,
+      TTopazXFunctionInbuiltOverload.Create(
+        'GETFULLSCREEN', @GUIWindow_GetFullScreen,
+        TTopazFunctionPrototype.Create(
+          [fpfMethod, fpfPublic, fpfInbuilt],
+          VM.BasicTypeByKind(okBoolean)
+        )
+      ),
+      TTopazXFunctionInbuiltOverload.Create(
+        'SETFULLSCREEN', @GUIWindow_SetFullScreen,
         TTopazFunctionPrototype.Create(
           [fpfMethod, fpfPublic, fpfInbuilt],
           nil, 'VALUE',
@@ -9557,7 +9699,9 @@ begin
   NativeMethod(Self, 'BEGINMOVE', @GUIWindow_BeginMove, nil, [], []);
   NativeMethod(Self, 'MINIMIZE', @GUIWindow_Minimize, nil, [], []);
   NativeMethod(Self, 'TOGGLEZOOM', @GUIWindow_ToggleZoom, nil, [], []);
+  NativeMethod(Self, 'TOGGLEFULLSCREEN', @GUIWindow_ToggleFullScreen, nil, [], []);
   NativeMethod(Self, 'SETTITLEBARHEIGHT', @GUIWindow_SetTitlebarHeight, nil, ['HEIGHT'], [VM.BasicTypeByKind(okInt64)]);
+  NativeMethod(Self, 'SETCAPTIONAREAS', @GUIWindow_SetCaptionAreas, nil, ['AREAS'], [VM.BasicTypeByKind(okUnicodeString)]);
   NativeMethod(Self, 'SETTITLEBARCAPTION', @GUIWindow_SetTitlebarCaption, nil, ['SHOW', 'RIGHT'],
     [VM.BasicTypeByKind(okBoolean), VM.BasicTypeByKind(okInt64)]);
   NativeMethod(Self, 'TITLEBARMETRICS', @GUIWindow_TitlebarMetrics, VM.BasicTypeByKind(okUnicodeString),

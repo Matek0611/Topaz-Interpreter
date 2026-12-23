@@ -22,6 +22,8 @@ W.Title := 'Topaz Visual IDE';
 W.Color := $00000000;
 W.Effects := #['Blur': true, 'Dark': Dark];
 W.Titlebar := #['Color': 0];
+W.MinWidth := 940;
+W.MinHeight := 600;
 W.Resize(1320, 840);
 W.Center();
 
@@ -146,6 +148,7 @@ Side.AddChild(Inspector.Root);
 
 var Status := CrystalLabel.New('');
 Status.FontSize := 12;
+Status.Ellipsis := True;
 // The status line and both rows of buttons share one centre line.
 Status.Root.Update(#['Height': 26, 'FlexGrow': 1, 'FlexShrink': 1]);
 BottomBar.Top := 3;
@@ -162,7 +165,7 @@ var StatusInfo := CrystalStatusBar();
 StatusInfo.Clear();
 StatusInfo.ShowBorder := False;
 StatusInfo.ShowBackground := False;
-StatusInfo.Root.Update(#['Width': 460, 'Height': 26, 'FlexGrow': 0, 'FlexShrink': 0]);
+StatusInfo.Root.Update(#['Width': 500, 'Height': 26, 'FlexGrow': 0, 'FlexShrink': 0]);
 var CaretRule := StatusInfo.AddSeparator();
 CaretRule.Far := True;
 var CaretPart := StatusInfo.AddText('');
@@ -317,7 +320,6 @@ end;
 {** Shows or hides the structure of the code on the left. *}
 function ShowLeft(AView: Integer);
   LeftView := AView;
-  StructureDirty := True;
   SyncPanels();
   if OnStructureShown then OnStructureShown();
   ProjectsChanged();

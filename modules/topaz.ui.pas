@@ -29,7 +29,8 @@ uses
   {$ifdef Windows}
   Windows, ComObj, DwmApi, UxTheme, CommCtrl, ActiveX, ShlObj,
   {$endif}
-  Classes, SysUtils, Math, Variants, base64, DOM, XMLRead, Topaz.ErrorMessages, Topaz.Translations;
+  Classes, SysUtils, Math, Variants, base64, DOM, XMLRead, Topaz.ErrorMessages, Topaz.Translations,
+  Topaz.Media;
 
 {$packenum 1}
 {$undef IMPLEMENTATION_SECTION}
@@ -104,7 +105,8 @@ type
     uieContextMenu, uieShow, uieHide, uieBeforePaint, uieAfterPaint,
     uieNativeMessage, uieDrawItem, uieError, uieAnimationFrame,
     uieAnimationEnd,
-    uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd
+    uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd,
+    uieLoaded, uiePlay, uiePause, uieTimeUpdate, uieEnded
   );
 
   TTopazUIEventMouseButton = (
@@ -546,7 +548,15 @@ type
     FHandle: Pointer;
     FFileName: UnicodeString;
     FVector: TObject;
+    FRasters: array of record
+      Handle: Pointer;
+      Width, Height: Integer;
+      Gray: Boolean;
+    end;
+    FRasterNext: Integer;
     procedure ReplaceHandle(AHandle: Pointer);
+    procedure ClearRasters;
+    function Raster(AWidth, AHeight, APen: Integer; AGray: Boolean): Pointer;
   public
     constructor Create; overload;
     constructor Create(const AFileName: UnicodeString); overload;
@@ -987,7 +997,7 @@ type
 
   TTopazUIWindowEffect = (
     weDark = 1, weShadow, weBlur, weBackdrop, weTaskbarInvisible,
-    weNoAnimations
+    weNoAnimations, weNoIcon
   );
   TTopazUIWindowEffects = set of TTopazUIWindowEffect;
 
@@ -1030,9 +1040,14 @@ type
     PPI: UInt16;
     Titlebar: TTopazUIWindowTitlebar;
     TitlebarSpan: Integer;
+    CaptionAreas: array of Integer;
+    ZoomInset: Integer;
+    OwnCaptionButtons: Boolean;
+    MaxButtonLeft, MaxButtonRight: Integer;
     TitlebarRight: Integer;
     TitlebarCaption: Boolean;
     Resizeable: Boolean;
+    MinWidth, MinHeight: Integer;
     Focusable: Boolean;
     PassivePopup: Boolean;
     Modal: Boolean;
@@ -1040,6 +1055,7 @@ type
     ModalHeld: Boolean;
     PassiveClickable: Boolean;
     Topmost: Boolean;
+    FullScreen: Boolean;
     Border: TTopazUIWindowBorder;
     Color: TTopazUIColor;
     Effects: TTopazUIWindowEffects;
@@ -1075,12 +1091,16 @@ type
     procedure SetAnimationOpacity(AOpacity: Byte);
     procedure Hide;
     procedure BeginMove;
+    procedure Close;
     procedure Minimize;
     procedure ToggleZoom;
     procedure SetTitlebarHeight(AHeight: Integer);
+    procedure SetCaptionAreas(const AAreas: UnicodeString);
     function TitlebarMetrics(ACompact: Boolean): UnicodeString;
     procedure SetTitlebarCaption(AShow: Boolean; ARight: Integer);
     function IsZoomed: Boolean;
+    procedure SetFullScreen(AValue: Boolean);
+    function IsFullScreen: Boolean;
     function IsActive: Boolean;
     procedure RequestAnimationFrame;
     procedure RequestDelayedFrame(ADelay: Integer);
@@ -1440,8 +1460,12 @@ type
   function TopazUIImageCanvas(AImage: Pointer): PTopazUIElementCanvas;
   procedure TopazUIImageFlush(AImage: Pointer);
   procedure TopazUISaveImage(AImage: Pointer; const AFileName: UnicodeString);
+  {$ifdef WINDOWS}
+  procedure TopazUIImageSeal(AImage: Pointer);
+  {$endif}
   procedure TopazUIFreeImage(AImage: Pointer);
   function TopazUIImageSize(AImage: Pointer): TPointF;
+  function TopazUIVideoFrame(AGraphic: TTopazUIGraphic; APlayer: TTopazMediaPlayer): Boolean;
   procedure TopazUIApplyDecorations(AElement: PTopazUIElement);
   procedure TopazUIForceDrawn(AElement: PTopazUIElement);
   {$ifdef Unix}
@@ -2931,6 +2955,9 @@ end;
 
 initialization
   InitializeUI;
+  {$ifdef Windows}
+  TopazMediaDevice := @Win32VideoDevice;
+  {$endif}
 
 finalization
   ResetTopazApplication;

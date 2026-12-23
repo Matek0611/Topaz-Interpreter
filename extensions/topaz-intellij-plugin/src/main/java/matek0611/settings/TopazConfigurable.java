@@ -53,7 +53,7 @@ public class TopazConfigurable implements Configurable {
                 .addLabeledComponent("Language server (topaz-lsp):", server)
                 .addLabeledComponent("Packages directory:", packages)
                 .addLabeledComponent("Package set (.zip or folder):", packageSet)
-                .addLabeledComponent("Package manager (tpm.tpz):", tpm)
+                .addLabeledComponent("Package manager (tpm main.tpz):", tpm)
                 .addComponent(hint)
                 .addLabeledComponent("Message language:", language)
                 .addLabeledComponent("Indent width for formatting:", indent)

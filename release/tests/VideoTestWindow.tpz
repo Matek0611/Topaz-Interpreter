@@ -1,0 +1,23 @@
+use module VideoTestWindowDesign(*);
+use Crystal.Design(EventArgs, ControlEvent, EventOf, Signal);
+use Crystal.Forms(Handles, BindHandlers);
+
+type of
+  Window1 = component
+    public var View: VideoTestWindowView;
+
+    constructor();
+      Self.View := VideoTestWindowView();
+      BindHandlers(Self, Self.View);
+    end;
+
+    @Handles('OpenBtn')
+    public method OpenBtnClick(E: EventArgs);
+      if Self.View.OpenDlg.Execute() then
+        Self.View.VideoView1.VideoSource := Self.View.OpenDlg.FileName;
+    end;
+  end;
+end;
+
+var Form := Window1();
+Form.View.Run();

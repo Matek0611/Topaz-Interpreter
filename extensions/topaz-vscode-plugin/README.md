@@ -43,7 +43,7 @@ Packages are taken from `topaz.packagesPath`, or from the `packages` directory n
 | `topaz.packagesPath` | empty | Packages directory. |
 | `topaz.packageSet` | empty | Package set (`.zip` or folder) passed to the interpreter as `--package-set`. |
 | `topaz.packageSources` | empty | Extra folders `tpm` searches when installing. |
-| `topaz.tpmPath` | empty | Path to `tpm.tpz`. |
+| `topaz.tpmPath` | empty | Path to tpm's `main.tpz`. |
 | `topaz.messageLanguage` | `en` | `en`, `pl` or `auto`. |
 | `topaz.useLanguageServer` | `true` | Turn the language server on or off. |
 | `topaz.indentWidth` | `2` | Indent width used by the formatter. |
@@ -91,4 +91,4 @@ code --install-extension dist/topaz-1.0.0.vsix
 
 ## Packages
 
-The **Topaz Packages** view in the Explorer lists installed packages and their requirements. The `Topaz: Install Package...`, `Install Package from Archive...`, `Uninstall Package...`, `Check Package Requirements`, `Pack Package Folder...` and `Add Package Source...` commands run the `tpm` package manager (`release/tools/tpm/tpm.tpz`).
+The **Topaz Packages** view in the Explorer lists installed packages and their requirements. The `Topaz: Install Package...`, `Install Package from Archive...`, `Uninstall Package...`, `Check Package Requirements`, `Pack Package Folder...` and `Add Package Source...` commands run the `tpm` package manager (`release/tools/tpm`).

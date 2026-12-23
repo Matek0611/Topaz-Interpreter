@@ -1632,16 +1632,16 @@ function TTopazXParser.StmtType: TTopazStatement;
     UName := TopazUpperCase(AName.Term);
 
     for i := 0 to AFields.Count - 1 do
-      if TopazUpperCase(TTopazVarConstDeclStatement(AFields[i]).Name.Term) = UName then
+      if TopazSameName(TTopazVarConstDeclStatement(AFields[i]).Name.Term, UName) then
         raise ETopazSyntaxError.Create(AFields[i].StartPos, AFields[i].EndPos, secDuplicateIdentifier, [UName]);
 
     for i := 0 to AMethods.Count - 1 do
-      if TopazUpperCase(TTopazFuncDeclStatement(AMethods[i]).Name.Term) = UName then
+      if TopazSameName(TTopazFuncDeclStatement(AMethods[i]).Name.Term, UName) then
         raise ETopazSyntaxError.Create(AMethods[i].StartPos, AMethods[i].EndPos, secDuplicateIdentifier, [UName]);
 
     if Assigned(AProperties) then
     for i := 0 to AProperties.Count - 1 do
-      if TopazUpperCase(TTopazPropertyDeclStatement(AProperties[i]).Name.Term) = UName then
+      if TopazSameName(TTopazPropertyDeclStatement(AProperties[i]).Name.Term, UName) then
         raise ETopazSyntaxError.Create(AProperties[i].StartPos, AProperties[i].EndPos, secDuplicateIdentifier, [UName]);
   end;
 
@@ -1668,11 +1668,11 @@ function TTopazXParser.StmtType: TTopazStatement;
           UName := TopazUpperCase(UVar.Name);
 
           for i := 0 to FUFields.Count - 1 do
-            if TopazUpperCase(TTopazVarConstDeclStatement(FUFields[i]).Name.Term) = UName then
+            if TopazSameName(TTopazVarConstDeclStatement(FUFields[i]).Name.Term, UName) then
               raise ETopazSyntaxError.Create(FUFields[i].StartPos, FUFields[i].EndPos, secDuplicateIdentifier, [UName]);
 
           for i := 0 to FMethods.Count - 1 do
-            if TopazUpperCase(TTopazFuncDeclStatement(FMethods[i]).Name.Term) = UName then
+            if TopazSameName(TTopazFuncDeclStatement(FMethods[i]).Name.Term, UName) then
               raise ETopazSyntaxError.Create(FMethods[i].StartPos, FMethods[i].EndPos, secDuplicateIdentifier, [UName]);
         end;
         skPack:

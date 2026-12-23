@@ -35,6 +35,7 @@ begin
   AContext.State := Default(TTopazGtkState);
   AContext.State.Opacity := 1;
   AContext.Stack := nil;
+  ACanvas := Default(TTopazUIElementCanvas);
   ACanvas.Context := @AContext;
   ACanvas.Window := AWindow;
   ACanvas.Width := 0;
@@ -583,7 +584,7 @@ begin
       if not Visible then
         continue;
       Size := Font.Size;
-      if Size <= 0 then
+      if IsNan(Size) or IsInfinite(Size) or (Size <= 0) or (Size > 1000) then
         Size := 12;
       Attr := ' font_family="' + GtkEscape(GtkFontFamily(Font.Name)) + '"' +
         ' size="' + UnicodeString(IntToStr(Round(Size * 1024 * 0.75))) + '"' +
@@ -882,6 +883,27 @@ begin
     exit(nil);
   Result := @PTopazGtkImage(AImage)^.Canvas;
   Result^.Active := True;
+end;
+
+function TopazUIUpdateVideoImage(var AHandle: Pointer; APlayer: TTopazMediaPlayer): Boolean;
+var
+  Image: PTopazGtkImage;
+  W, H: Integer;
+begin
+  Result := False;
+  W := APlayer.VideoWidth;
+  H := APlayer.VideoHeight;
+  if (W <= 0) or (H <= 0) then
+    exit;
+  Image := AHandle;
+  if not Assigned(Image) or (cairo_image_surface_get_width(Image^.Surface) <> W) or
+    (cairo_image_surface_get_height(Image^.Surface) <> H) then
+    Image := TopazUICreateImage(W, H);
+  cairo_surface_flush(Image^.Surface);
+  Result := APlayer.CopyFrame(cairo_image_surface_get_data(Image^.Surface),
+    cairo_image_surface_get_stride(Image^.Surface), W, H);
+  cairo_surface_mark_dirty(Image^.Surface);
+  AHandle := Image;
 end;
 
 procedure TopazUIImageFlush(AImage: Pointer);

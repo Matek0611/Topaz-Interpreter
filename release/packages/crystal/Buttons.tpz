@@ -2,15 +2,17 @@ module Buttons;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, BottomEdge, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost, ApplyPanelLayout, FontSettings, PickColor, Signal, UiRounding, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Core.Text(Upper);
 
 type of
 
-  CrystalButton = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalButton = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -50,6 +52,7 @@ type of
       Self.Setup('Button');
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
     end;
 
     constructor New(ACaption: String);
@@ -90,7 +93,7 @@ type of
     property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Toggle', 'pl': 'Przełączanie'],
-      Description := #['default': 'en', 'en': 'Sets the toggle setting.', 'pl': 'Ustawia opcję „Przełącznik”.'])
+      Description := #['default': 'en', 'en': 'The button stays pressed after a click and comes up on the next one. `Checked` holds its state.', 'pl': 'Przycisk pozostaje wciśnięty po kliknięciu i wraca po następnym. Stan przechowuje `Checked`.'])
     property Toggle: Boolean get Self.FToggle set Self.FToggle := value;
 
     @Inspectable(Category := 'Behavior', DisplayName := #['default': 'en', 'en': 'Checked', 'pl': 'Zaznaczony'],
@@ -192,7 +195,8 @@ type of
       Description := #['default': 'en', 'en': 'Does not outline the focused button.', 'pl': 'Nie obrysowuje przycisku z fokusem.'])
     property HideFocus: Boolean get Self.FHideFocus set begin Self.FHideFocus := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;
@@ -395,9 +399,11 @@ type of
     end;
   end;
 
-  CrystalCheckBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  CrystalCheckBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -442,6 +448,7 @@ type of
       Self.Setup('CheckBox');
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -481,7 +488,7 @@ type of
     property Enabled: Boolean get Self.FEnabled set begin Self.FEnabled := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Radio button', 'pl': 'Przycisk opcji'],
-      Description := #['default': 'en', 'en': 'Sets the radio button setting.', 'pl': 'Ustawia opcję „Przycisk opcji”.'])
+      Description := #['default': 'en', 'en': 'Shows a round option button. Checking it clears the other option buttons of the same parent.', 'pl': 'Pokazuje okrągły przycisk opcji. Zaznaczenie go odznacza pozostałe przyciski opcji tego samego rodzica.'])
     property Radio: Boolean get Self.FRadio set begin Self.FRadio := value; Self.Invalidate(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Box size', 'pl': 'Rozmiar pola'], Order := 70,
@@ -551,7 +558,8 @@ type of
       Description := #['default': 'en', 'en': 'Does not outline the focused box.', 'pl': 'Nie obrysowuje pola z fokusem.'])
     property HideFocus: Boolean get Self.FHideFocus set begin Self.FHideFocus := value; Self.Invalidate(); end;
 
-    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44)
+    @Inspectable(Group := True, Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Font', 'pl': 'Czcionka'], Order := 44,
+      Description := #['default': 'en', 'en': 'Size, weight and slant of the text the control draws.', 'pl': 'Rozmiar, grubość i pochylenie tekstu rysowanego przez kontrolkę.'])
     property TextStyle: FontSettings get FontSettings.New(Self);
 
     public method TextFont(): Font;

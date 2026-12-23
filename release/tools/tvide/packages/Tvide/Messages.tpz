@@ -3,7 +3,7 @@ module Messages;
 {** The messages window: problems found by the syntax checker and errors of a run. Clicking one
     opens the place it names. *}
 
-use Core.Text(Copy, Find, Length, Trim);
+use Core.Text(Copy, Find, Length, Trim, FromCharCode);
 use Core.GUI(Canvas, SetClipboardText);
 use Crystal.Themes(SharedTheme);
 use Core.IO;
@@ -13,7 +13,7 @@ use Tvide.Prefs(T);
 use Tvide.Util(SplitText, ReplaceText);
 use Tvide.Documents(Docs, HasDoc, Current);
 use Tvide.Layout(MessageList, PanelHead, BottomBar, Console, OnBottomShown, ShowBottom, Say);
-use Tvide.Editing(OpenPath, ShowLine);
+use Tvide.Editing(OpenPath, ShowLine, Activate);
 
 type of
   Report = component
@@ -121,35 +121,87 @@ function CheckSource(ASource: String, APath: String): Integer;
   end;
 end;
 
-{** Picks the errors out of the output of a run. AShown is the file that ran, AReal the one to open. *}
-function CollectErrors(AOutput: String, AShown: String, AReal: String);
-  var Problem := '';
-  var Last := '';
-  for var Line in SplitText(ReplaceText(AOutput, CR, ''), NL) do begin
-    var Text := Trim(Line);
-    if Text = '' then continue;
-    if Find(Text, '--> ', 0) = 0 then Problem := Last;
-    if Find(Text, '--> ', 0) <> 0 then Last := Text;
-    if (Problem <> '') and (Find(Text, '--> ', 0) = 0) then begin
-      var Parts := SplitText(Copy(Text, 4, Length(Text)), ':');
-      if Parts.Size() >= 3 then begin
-        var Path := Parts[Parts.Size() - 3];
-        if Core.IO.FileName(Path) = Core.IO.FileName(AShown) then Path := AReal;
-        AddMessage(Problem, Path, Integer(Parts[Parts.Size() - 2]) - 1);
-      end;
-      Problem := '';
+{** Text without the control sequences of a terminal, such as colours and the window title. *}
+function PlainText(AText: String): String;
+  var Escape := FromCharCode(27);
+  var Bell := FromCharCode(7);
+  Result := '';
+  var Rest := AText;
+  var At := Find(Rest, Escape, 0);
+  while At >= 0 do begin
+    Result := Result + Copy(Rest, 0, At);
+    var Last := At + 1;
+    if Copy(Rest, Last, 1) = ']' then begin
+      // A title runs up to the bell.
+      while (Last < Length(Rest)) and (Copy(Rest, Last, 1) <> Bell) do Last += 1;
+    end else if Copy(Rest, Last, 1) = '[' then begin
+      Last += 1;
+      while (Last < Length(Rest)) and (Find('0123456789;?', Copy(Rest, Last, 1), 0) >= 0) do Last += 1;
     end;
+    Rest := Copy(Rest, Last + 1, Length(Rest));
+    At := Find(Rest, Escape, 0);
+  end;
+  Result := ReplaceText(Result + Rest, Bell, '');
+end;
+
+{** Lists what the checker finds in every open program, so that warnings and notes show too. *}
+function CheckOpenFiles(): Integer;
+  Result := 0;
+  for var Doc in Docs do begin
+    if not Doc.Code.LanguageService then continue;
+    var Path: String := Doc.Code.FileName;
+    if Path = '' then Path := Doc.Title();
+    Result += CheckSource(Doc.Code.Text, Path);
   end;
 end;
 
-{** Checks the visible program and shows the result. *}
+function IsListed(APath: String, ALine: Integer): Boolean;
+  Result := False;
+  for var Item in Items do
+    if (Item.Kind = 0) and (Item.Line = ALine) and (Item.Path = APath) then Result := True;
+end;
+
+function SeverityOf(AText: String): String;
+  Result := 'error';
+  if (Find(AText, 'Warning', 0) = 0) or (Find(AText, 'Ostrzeżenie', 0) = 0) then Result := 'warning'
+  else if (Find(AText, 'Hint', 0) = 0) or (Find(AText, 'Wskazówka', 0) = 0) then Result := 'hint';
+end;
+
+{** Picks the problems out of the output of a run. AShown is the file that ran, AReal the one to open. *}
+function CollectErrors(AOutput: String, AShown: String, AReal: String);
+  var Problem := '';
+  var Last := '';
+  // A program that was never saved runs from a temporary copy: the tab is named instead.
+  var Real := AReal;
+  if (Core.IO.FileName(Real) = 'tvide-run.tpz') and HasDoc() then begin
+    Real := Current().Code.FileName;
+    if Real = '' then Real := Current().Title();
+  end;
+  for var Line in SplitText(ReplaceText(PlainText(AOutput), CR, ''), NL) do begin
+    var Text := Trim(Line);
+    if Text = '' then continue;
+    if Find(Text, '--> ', 0) <> 0 then begin
+      Last := Text;
+      continue;
+    end;
+    Problem := Last;
+    Last := '';
+    var Parts := SplitText(Copy(Text, 4, Length(Text)), ':');
+    if (Problem = '') or (Parts.Size() < 3) then continue;
+    // A Windows path has a colon of its own after the drive.
+    var Path := Parts[0];
+    for var I := 1..Parts.Size() - 3 do Path := Path + ':' + Parts[I];
+    if Core.IO.FileName(Path) = Core.IO.FileName(AShown) then Path := Real;
+    var Number := Integer(Parts[Parts.Size() - 2]) - 1;
+    if not IsListed(Path, Number) then AddReport(SeverityOf(Problem), Problem, Path, Number);
+  end;
+end;
+
+{** Checks the open programs and shows the result. *}
 function CheckActive();
   if not HasDoc() then exit;
-  var Doc := Current();
   ClearMessages();
-  var Path: String := Doc.Code.FileName;
-  if Path = '' then Path := Doc.Title();
-  var Count := CheckSource(Doc.Code.Text, Path);
+  var Count := CheckOpenFiles();
   ShowBottom(1);
   if Items.Size() = 0 then Say(T('tvide.status.noProblems', 'No problems found.'))
   else Say(T('tvide.status.problems', 'Errors found: ') + String(Count));
@@ -193,6 +245,12 @@ MessageList.OnClick := ^function();
   if Sel.Size() = 0 then exit;
   var Item := Items[Sel[0].Data];
   if Item.Line < 0 then exit;
-  if Core.IO.Exists(Item.Path) then OpenPath(Item.Path);
+  var Known := False;
+  for var I := 0..Docs.Size() - 1 do
+    if not Known and ((Docs[I].Code.FileName = Item.Path) or (Docs[I].Title() = Item.Path)) then begin
+      Activate(I);
+      Known := True;
+    end;
+  if not Known and Core.IO.Exists(Item.Path) then OpenPath(Item.Path);
   ShowLine(Item.Line);
 end;

@@ -168,6 +168,8 @@ type
     State: TTopazWin32CanvasState;
     Canvas: TTopazUIElementCanvas;
     Width, Height: Single;
+    Video: IUnknown;
+    VideoDevice: Pointer;
   end;
 
   PTopazWin32ElementData = ^TTopazWin32ElementData;
@@ -1250,6 +1252,119 @@ begin
   end;
 end;
 
+type
+  ITopazVideoDevice = interface(IUnknown)
+    ['{DB6F6DDB-AC77-4E88-8253-819DF9BBF140}']
+    procedure Skip0; procedure Skip1;
+    function CreateTexture2D(ADesc, AData: Pointer; out ATexture: IUnknown): HResult; stdcall;
+  end;
+
+  ITopazVideoThreads = interface(IUnknown)
+    ['{9B7E4E00-342C-4106-A19F-4F2704F689F0}']
+    procedure Enter; stdcall;
+    procedure Leave; stdcall;
+    function SetMultithreadProtected(AValue: BOOL): BOOL; stdcall;
+  end;
+
+  TTopazVideoTexture = record
+    Width, Height, MipLevels, ArraySize, Format, SampleCount, SampleQuality, Usage,
+      BindFlags, CpuFlags, MiscFlags: UINT;
+  end;
+
+function Win32VideoDevice: Pointer;
+var
+  Threads: ITopazVideoThreads;
+begin
+  Result := Pointer(GlobalD3D11Device);
+  if Assigned(Result) and Supports(IUnknown(Result), ITopazVideoThreads, Threads) then
+    Threads.SetMultithreadProtected(True);
+end;
+
+procedure Win32VideoBitmap(AImage: Pointer; const AContext: ID2D1DeviceContext);
+var
+  Image: PTopazWin32Image;
+  Props: TD2D1_BITMAP_PROPERTIES1;
+  Bitmap: ID2D1Bitmap1;
+begin
+  Image := AImage;
+  if Assigned(Image^.Bitmap) then
+    exit;
+  FillChar(Props{%H-}, SizeOf(Props), 0);
+  Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+  Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_IGNORE;
+  Props.dpiX := 96;
+  Props.dpiY := 96;
+  OleCheck(AContext.CreateBitmapFromDxgiSurface(Image^.Video as IDXGISurface, Props, Bitmap));
+  Image^.Bitmap := Bitmap;
+end;
+
+procedure Win32VideoSnapshot(AImage: Pointer);
+var
+  Image: PTopazWin32Image;
+  Context: ID2D1DeviceContext;
+  Props: TD2D1_BITMAP_PROPERTIES1;
+  Reader: ID2D1Bitmap1;
+  Mapped: TD2D1_MAPPED_RECT;
+  Size: TD2D1_SIZE_U;
+  Wic: IWICBitmap;
+begin
+  Image := AImage;
+  OleCheck(GlobalD2DDevice.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, Context));
+  Win32VideoBitmap(AImage, Context);
+  FillChar(Props{%H-}, SizeOf(Props), 0);
+  Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+  Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_IGNORE;
+  Props.dpiX := 96;
+  Props.dpiY := 96;
+  Props.bitmapOptions := TD2D1_BITMAP_OPTIONS(Ord(D2D1_BITMAP_OPTIONS_CPU_READ) or
+    Ord(D2D1_BITMAP_OPTIONS_CANNOT_DRAW));
+  Size.width := Round(Image^.Width);
+  Size.height := Round(Image^.Height);
+  OleCheck(Context.CreateBitmap(Size, nil, 0, @Props, Reader));
+  OleCheck(Reader.CopyFromBitmap(nil, Image^.Bitmap, nil));
+  OleCheck(Reader.Map(D2D1_MAP_OPTIONS_READ, Mapped));
+  try
+    OleCheck(Win32WICFactory.CreateBitmapFromMemory(Size.width, Size.height, TPZ_GUID_WICPixelFormat32bppPBGRA,
+      Mapped.pitch, Mapped.pitch * Size.height, Mapped.bits, Wic));
+    Image^.Source := Wic;
+    Image^.Writable := Wic;
+  finally
+    Reader.Unmap;
+  end;
+end;
+
+function TopazUIUpdateVideoImage(var AHandle: Pointer; APlayer: TTopazMediaPlayer): Boolean;
+var
+  Image: PTopazWin32Image;
+  W, H: Integer;
+  Desc: TTopazVideoTexture;
+  Texture: IUnknown;
+begin
+  Result := False;
+  W := APlayer.VideoWidth;
+  H := APlayer.VideoHeight;
+  if (W <= 0) or (H <= 0) or not Assigned(APlayer.Device) then
+    exit;
+  Image := AHandle;
+  if not Assigned(Image) or (Round(Image^.Width) <> W) or (Round(Image^.Height) <> H) or
+    (Image^.VideoDevice <> APlayer.Device) then begin
+    FillChar(Desc{%H-}, SizeOf(Desc), 0);
+    Desc.Width := W;
+    Desc.Height := H;
+    Desc.MipLevels := 1;
+    Desc.ArraySize := 1;
+    Desc.Format := 87;
+    Desc.SampleCount := 1;
+    Desc.BindFlags := 8 or 32;
+    OleCheck((IUnknown(APlayer.Device) as ITopazVideoDevice).CreateTexture2D(@Desc, nil, Texture));
+    Image := TopazUICreateImage(W, H);
+    Image^.Video := Texture;
+    Image^.VideoDevice := APlayer.Device;
+  end;
+  Result := APlayer.TransferFrame(Image^.Video, W, H);
+  AHandle := Image;
+end;
+
 function Win32EncoderForExtension(const AExtension: UnicodeString;
   out AFormat: TGUID): Boolean;
 const
@@ -1319,6 +1434,8 @@ begin
   Image := AImage;
   TopazUIImageFlush(AImage);
   Win32EnsureWIC;
+  if Assigned(Image^.Video) then
+    Win32VideoSnapshot(AImage);
   OleCheck(Win32WICFactory.CreateStream(Stream));
   OleCheck(Stream.InitializeFromFilename(PWideChar(AFileName), GENERIC_WRITE));
   OleCheck(Win32WICFactory.CreateEncoder(Format, nil, Encoder));
@@ -1335,6 +1452,21 @@ begin
   OleCheck(Encoder.Commit);
 end;
 
+procedure TopazUIImageSeal(AImage: Pointer);
+var
+  Image: PTopazWin32Image;
+begin
+  if not Assigned(AImage) then
+    exit;
+  TopazUIImageFlush(AImage);
+  Image := PTopazWin32Image(AImage);
+  Image^.Canvas.Active := False;
+  Finalize(Image^.State);
+  FillChar(Image^.State, SizeOf(Image^.State), 0);
+  Image^.RenderTarget := nil;
+  Image^.Writable := nil;
+end;
+
 procedure TopazUIFreeImage(AImage: Pointer);
 begin
   if Assigned(AImage) then begin
@@ -1344,6 +1476,7 @@ begin
     PTopazWin32Image(AImage)^.Writable := nil;
     PTopazWin32Image(AImage)^.Bitmap := nil;
     PTopazWin32Image(AImage)^.Source := nil;
+    PTopazWin32Image(AImage)^.Video := nil;
     PTopazWin32Image(AImage)^.State.StrokeStyle := nil;
     PTopazWin32Image(AImage)^.State.StrokeDashes := nil;
     PTopazWin32Image(AImage)^.State.Target := nil;
@@ -1376,6 +1509,14 @@ begin
   CompositionTarget := nil;
   if Assigned(Window) and Assigned(Window^.Base.Metadata) then
     CompositionTarget := PTopazWin32WindowMetadata(Window^.Base.Metadata)^.DXContext.D2DContext;
+  if Assigned(PTopazWin32Image(AImage)^.Video) then begin
+    if Assigned(CompositionTarget) and (St^.Target = CompositionTarget) then begin
+      Win32VideoBitmap(AImage, St^.Target as ID2D1DeviceContext);
+      St^.Target.DrawBitmap(PTopazWin32Image(AImage)^.Bitmap, PD2D1_RECT_F(@R), AOpacity,
+        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nil);
+    end;
+    exit;
+  end;
   if Assigned(CompositionTarget) and (St^.Target = CompositionTarget) then begin
     if not Assigned(PTopazWin32Image(AImage)^.Bitmap) then
       OleCheck(St^.Target.CreateBitmapFromWicBitmap(
@@ -1640,6 +1781,7 @@ begin
   Result^.ShadowOn := False;
   Result^.Target.SetTransform(Result^.Transform);
 
+  ACanvas := Default(TTopazUIElementCanvas);
   ACanvas.Context := Result;
   ACanvas.Window := AWindow;
   ACanvas.Width := 0;

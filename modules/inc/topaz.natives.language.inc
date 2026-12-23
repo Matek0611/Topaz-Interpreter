@@ -1805,8 +1805,10 @@ var
   I: SizeInt;
 begin
   Result := '';
+  if ATo > High(AToks) then
+    ATo := High(AToks);
   for I := AFrom to ATo do begin
-    if AToks[I].Kind in ['c', 'd'] then
+    if (AToks[I].Kind in ['c', 'd']) or (AToks[I].Text = '') then
       continue;
     if (Result <> '') and not (AToks[I].Text[1] in [',', ';', ')', ']', '.', ':']) and
        not (Result[Length(Result)] in ['(', '[', '.']) and not ((AToks[I].Text = '(') and
@@ -5415,6 +5417,9 @@ begin
   end;
 end;
 
+procedure LangWalkChain(AVM: TTopazXVirtualMachine; const AChain: TStringArray; ALast, ALine: Integer;
+  var ATypeName: UnicodeString; var ASyms: TList; var AToks: TLToks); forward;
+
 function LangAttributeComplete(AVM: TTopazXVirtualMachine; const AText: UnicodeString; ALine, ACol: Integer;
   out AResult: TTopazXObject): Boolean;
 var
@@ -5590,7 +5595,8 @@ var
   Line, Col, P, I, J: Integer;
   AsmParams: TLAsmParams;
   AsmResultReg, AsmResultType: UnicodeString;
-  Syms, Members: TList;
+  Syms, Members, Home: TList;
+  HomeToks: TLToks;
   Out_: TStringList;
   Chain: TStringArray;
   Sym, Owner: TLSym;
@@ -5806,20 +5812,11 @@ begin
                   TypeName := Sym.TypeName;
               end;
             end;
-            for J := 1 to High(Chain) do begin
-              if TypeName = '' then
-                break;
-              LangCollectMembers(Syms, TypeName, Members, 0);
-              TypeName := '';
-              for I := 0 to Members.Count - 1 do
-                if LowerCase(TLSym(Members[I]).Name) = LowerCase(TopazUTF8Decode(Chain[J])) then begin
-                  TypeName := TLSym(Members[I]).TypeName;
-                  break;
-                end;
-              Members.Clear;
-            end;
+            Home := Syms;
+            HomeToks := LangLex(Text);
+            LangWalkChain(TTopazXVirtualMachine(AVM), Chain, High(Chain), Line, TypeName, Home, HomeToks);
             if TypeName <> '' then begin
-              LangCollectMembers(Syms, TypeName, Members, 0);
+              LangCollectMembers(Home, TypeName, Members, 0);
               for I := 0 to Members.Count - 1 do
                 AddSym(TLSym(Members[I]));
             end;
@@ -6519,17 +6516,68 @@ begin
     Result := Sym.TypeName;
 end;
 
-function LangReceiverType(AVM: TTopazXVirtualMachine; ASyms: TList; const AToks: TLToks;
-  const AChain: TStringArray; ALine: Integer; out ANative: TTopazXType): UnicodeString;
+function LangTypeHome(AVM: TTopazXVirtualMachine; var ATypeName: UnicodeString; var ASyms: TList;
+  var AToks: TLToks): Boolean;
+var
+  Depth: Integer;
+  Module, Real, Alias: UnicodeString;
+  Decl: SizeInt;
+  FileName: String;
+begin
+  for Depth := 0 to 8 do begin
+    if ATypeName = '' then
+      break;
+    if LangFindType(ASyms, ATypeName) <> nil then
+      exit(True);
+    if not LangImportEntry(AVM, AToks, -1, ATypeName, Module, Real, Alias, Decl) or
+      SameText(Copy(Module, 1, 5), 'core.') or not LangModuleFile(AVM, Module, FileName) then
+      break;
+    ASyms := LangFileSyms(FileName);
+    AToks := LangLexFile(FileName);
+    ATypeName := Real;
+  end;
+  Result := False;
+end;
+
+procedure LangWalkChain(AVM: TTopazXVirtualMachine; const AChain: TStringArray; ALast, ALine: Integer;
+  var ATypeName: UnicodeString; var ASyms: TList; var AToks: TLToks);
 var
   I, J: SizeInt;
-  Sym, Fn: TLSym;
-  Head, Module: UnicodeString;
-  Func: TTopazXFunction;
   Members: TList;
   Next: UnicodeString;
 begin
+  for I := 1 to ALast do begin
+    if ATypeName = '' then
+      exit;
+    Next := '';
+    ATypeName := LangUnalias(ASyms, ATypeName, ALine);
+    LangTypeHome(AVM, ATypeName, ASyms, AToks);
+    Members := TList.Create;
+    try
+      LangCollectMembers(ASyms, ATypeName, Members, 0);
+      for J := 0 to Members.Count - 1 do
+        if SameText(TLSym(Members[J]).Name, TopazUTF8Decode(AChain[I])) then
+          Next := TLSym(Members[J]).TypeName;
+    finally
+      Members.Free;
+    end;
+    ATypeName := Next;
+  end;
+  ATypeName := LangUnalias(ASyms, ATypeName, ALine);
+  LangTypeHome(AVM, ATypeName, ASyms, AToks);
+end;
+
+function LangReceiverType(AVM: TTopazXVirtualMachine; ASyms: TList; const AToks: TLToks;
+  const AChain: TStringArray; ALine: Integer; out ANative: TTopazXType; out AHome: TList;
+  out AHomeToks: TLToks): UnicodeString;
+var
+  Sym, Fn: TLSym;
+  Head, Module: UnicodeString;
+  Func: TTopazXFunction;
+begin
   Result := '';
+  AHome := ASyms;
+  AHomeToks := AToks;
   ANative := nil;
   if Length(AChain) = 0 then
     exit;
@@ -6563,21 +6611,9 @@ begin
       end;
     end;
   end;
-  for I := 1 to High(AChain) do begin
-    Next := '';
-    Members := TList.Create;
-    try
-      LangCollectMembers(ASyms, LangUnalias(ASyms, Result, ALine), Members, 0);
-      for J := 0 to Members.Count - 1 do
-        if SameText(TLSym(Members[J]).Name, TopazUTF8Decode(AChain[I])) then
-          Next := TLSym(Members[J]).TypeName;
-    finally
-      Members.Free;
-    end;
-    Result := Next;
+  if High(AChain) > 0 then
     ANative := nil;
-  end;
-  Result := LangUnalias(ASyms, Result, ALine);
+  LangWalkChain(AVM, AChain, High(AChain), ALine, Result, AHome, AHomeToks);
 end;
 
 function LangArrayMethodHover(AVM: TTopazVirtualMachineBase; const AName, AElement, AOwner: UnicodeString;
@@ -6636,17 +6672,18 @@ var
   VM: TTopazXVirtualMachine;
   TypeName, Element, Kind, Signature, Params: UnicodeString;
   Native, Returned: TTopazXType;
-  Members, Other: TList;
+  Members, Other, Home: TList;
+  HomeToks: TLToks;
   Sym, Only: TLSym;
   I, Count: SizeInt;
 begin
   Result := False;
   VM := TTopazXVirtualMachine(AVM);
-  TypeName := LangReceiverType(VM, ASyms, AToks, AChain, ALine, Native);
+  TypeName := LangReceiverType(VM, ASyms, AToks, AChain, ALine, Native, Home, HomeToks);
   if TypeName <> '' then begin
     Members := TList.Create;
     try
-      LangCollectMembers(ASyms, TypeName, Members, 0);
+      LangCollectMembers(Home, TypeName, Members, 0);
       for I := 0 to Members.Count - 1 do
         if SameText(TLSym(Members[I]).Name, AName) then begin
           Sym := TLSym(Members[I]);
@@ -6656,7 +6693,7 @@ begin
     finally
       Members.Free;
     end;
-    if LangPackageImport(VM, AToks, TypeName, Element, Only, Other) then begin
+    if LangPackageImport(VM, HomeToks, TypeName, Element, Only, Other) then begin
       Members := TList.Create;
       try
         LangCollectMembers(Other, Only.Name, Members, 0);
@@ -7047,6 +7084,8 @@ var
 
   function Dotted(AToken: SizeInt; const ALow: UnicodeString): SizeInt;
   var
+    Home: TList;
+    HomeToks: TLToks;
     Same, Types: TList;
     Q, At, Only: SizeInt;
     Chain: TStringArray;
@@ -7111,7 +7150,7 @@ var
               LangInferFor(AVM, AText, -1);
               Inferred := True;
             end;
-            Receiver := LangReceiverType(AVM, ASyms, AToks, Chain, Line, Native);
+            Receiver := LangReceiverType(AVM, ASyms, AToks, Chain, Line, Native, Home, HomeToks);
             if (Receiver = '') and (Native <> nil) then
               Receiver := '!';
           end;
@@ -7426,6 +7465,8 @@ var
   Native: TTopazXType;
   Sym, Only: TLSym;
   I, Decl: SizeInt;
+  Home: TList;
+  HomeToks: TLToks;
   Library_: TTopazXModule;
 begin
   Result := True;
@@ -7446,26 +7487,11 @@ begin
     exit;
   end;
   TypeName := '';
-  if SameText(Head, 'self') then begin
-    Sym := LangInnermost(ASyms, ALine, False);
-    if (Sym <> nil) and not Sym.IsType then
-      Sym := LangFindType(ASyms, Sym.Parent);
-    if Sym <> nil then
-      TypeName := Sym.Name;
-    for I := 1 to High(AChain) do begin
-      Only := nil;
-      for Decl := 0 to ASyms.Count - 1 do
-        if SameText(TLSym(ASyms[Decl]).Parent, TypeName) and SameText(TLSym(ASyms[Decl]).Name,
-          TopazUTF8Decode(AChain[I])) then
-          Only := TLSym(ASyms[Decl]);
-      if Only <> nil then
-        TypeName := Only.TypeName
-      else
-        TypeName := '';
-    end;
-  end else if Length(AChain) > 0 then
-    TypeName := LangReceiverType(VM, ASyms, AToks, AChain, ALine, Native);
-  if (TypeName <> '') and LangTypeMember(VM, AToks, ASyms, TypeName, AName, 0, AResult) then
+  Home := ASyms;
+  HomeToks := AToks;
+  if Length(AChain) > 0 then
+    TypeName := LangReceiverType(VM, ASyms, AToks, AChain, ALine, Native, Home, HomeToks);
+  if (TypeName <> '') and LangTypeMember(VM, HomeToks, Home, TypeName, AName, 0, AResult) then
     exit;
   if (Length(AChain) = 1) and LangImportEntry(VM, AToks, -1, Head, Module, Real, Alias, Decl) then begin
     Library_ := VM.Modules.Find(Hash(TopazUpperCase(Module)));
@@ -7966,7 +7992,8 @@ var
   Text, LineText, Params: UnicodeString;
   Line, Col, P, Depth, Active, I: Integer;
   Chain: TStringArray;
-  Syms, Members, Source, Other: TList;
+  Syms, Members, Source, Other, Home: TList;
+  HomeToks: TLToks;
   Holder: TLSym;
   Module: UnicodeString;
   Sym: TLSym;
@@ -8075,8 +8102,11 @@ begin
                   TypeName := Sym.TypeName;
             end;
             Sym := nil;
+            Home := Syms;
+            HomeToks := LangLex(Text);
+            LangWalkChain(TTopazXVirtualMachine(AVM), Chain, High(Chain) - 1, Line, TypeName, Home, HomeToks);
             if TypeName <> '' then begin
-              LangCollectMembers(Syms, TypeName, Members, 0);
+              LangCollectMembers(Home, TypeName, Members, 0);
               for I := 0 to Members.Count - 1 do
                 if LowerCase(TLSym(Members[I]).Name) = LowerCase(TopazUTF8Decode(Chain[High(Chain)])) then begin
                   Sym := TLSym(Members[I]);
@@ -8084,7 +8114,7 @@ begin
                 end;
             end;
           end;
-          Source := Syms;
+          Source := Home;
           if (Sym <> nil) and (Sym.Kind = 'module') then
             Sym := nil;
           if (Sym = nil) and (Length(Chain) = 1) and
@@ -8873,7 +8903,7 @@ begin
     exit('operator');
   if AToken.Raw in TOPAZSOURCELEXER_KEYWORDS_TOKENS_SET then
     exit('keyword');
-  if (AToken.Kind = 'i') and (AToken.Low = 'yield') then
+  if (AToken.Kind = 'i') and ((AToken.Low = 'yield') or (AToken.Low = 'enum')) then
     exit('keyword');
   if AToken.Kind = 'i' then begin
     if ASyms <> nil then begin
@@ -8944,7 +8974,8 @@ var
   Sem: UnicodeString;
 begin
   Sem := LangSemantic(AToks[AIndex], ASyms);
-  if (Sem = 'keyword') or (Sem = 'const') then
+  if (Sem = 'keyword') or (Sem = 'const') or
+     (AToks[AIndex].Raw in [stkDivI, stkMod, stkShl, stkShr, stkNot, stkIn, stkIs, stkAs, stkAnd, stkOr, stkXor]) then
     exit(1);
   if Sem = 'string' then
     exit(2);
@@ -10188,6 +10219,184 @@ begin
   end;
 end;
 
+function LangResolveName(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Text, Name, TypeName, Module, Real, Alias: UnicodeString;
+  Toks, Context: TLToks;
+  Syms, Home: TList;
+  Parts: TStringList;
+  Found, Owner: TLSym;
+  Line, I, N, First: SizeInt;
+  Decl: SizeInt;
+  FileName: String;
+
+  function TopLevel(AList: TList; const AName: UnicodeString): TLSym;
+  var
+    K: SizeInt;
+  begin
+    Result := nil;
+    for K := 0 to AList.Count - 1 do
+      if (TLSym(AList[K]).Parent = '') and (TLSym(AList[K]).Kind <> 'module') and
+        SameText(TLSym(AList[K]).Name, AName) then
+        exit(TLSym(AList[K]));
+  end;
+
+  function MemberIn(AList: TList; const AType, AName: UnicodeString): TLSym;
+  var
+    K: SizeInt;
+    Members: TList;
+  begin
+    Result := nil;
+    Members := TList.Create;
+    try
+      LangCollectMembers(AList, AType, Members, 0);
+      for K := 0 to Members.Count - 1 do
+        if SameText(TLSym(Members[K]).Name, AName) then
+          Result := TLSym(Members[K]);
+    finally
+      Members.Free;
+    end;
+  end;
+
+  function Part(AIndex: SizeInt): UnicodeString;
+  begin
+    Result := TopazUTF8Decode(Parts[AIndex]);
+  end;
+
+  procedure Answer(AList: TList; ASym: TLSym);
+  var
+    K, Col: SizeInt;
+    Where: UnicodeString;
+    Lexed: TLToks;
+  begin
+    Where := '';
+    Lexed := Toks;
+    if (AList <> Syms) and (LangFileCache <> nil) then
+      for K := 0 to LangFileCache.Count - 1 do
+        if TLangFile(LangFileCache.Objects[K]).Syms = AList then begin
+          Where := TopazUTF8Decode(ExpandFileName(LangFileCache[K]));
+          Lexed := LangLexFile(LangFileCache[K]);
+        end;
+    Col := 0;
+    if ASym <> nil then
+      Col := LangNameCol(Lexed, ASym);
+    if ASym = nil then
+      AResult := SysStringArray(AVM, [Where, '0', '0'])
+    else
+      AResult := SysStringArray(AVM, [Where, UnicodeString(IntToStr(ASym.Line)), UnicodeString(IntToStr(Col))]);
+  end;
+
+begin
+  Result := True;
+  VM := TTopazXVirtualMachine(AVM);
+  Text := TextArg(AArguments, 0);
+  Line := Integer(TextInt(AArguments, 1));
+  Name := TextArg(AArguments, 2);
+  AResult := nil;
+  if (Length(Name) > 2) and (Copy(Name, Length(Name) - 1, 2) = '()') then
+    SetLength(Name, Length(Name) - 2);
+  Parts := TStringList.Create;
+  Toks := LangLex(Text);
+  Syms := LangSymbols(Toks);
+  try
+    Parts.StrictDelimiter := True;
+    Parts.Delimiter := '.';
+    Parts.DelimitedText := UTF8Encode(Name);
+    for I := 0 to Parts.Count - 1 do begin
+      if Parts[I] = '' then
+        Parts.Clear;
+      if Parts.Count = 0 then
+        break;
+      for N := 1 to Length(Parts[I]) do
+        if not (Parts[I][N] in ['A'..'Z', 'a'..'z', '0'..'9', '_', '&', '$', #128..#255]) then begin
+          Parts.Clear;
+          break;
+        end;
+      if Parts.Count = 0 then
+        break;
+    end;
+    if Parts.Count > 0 then begin
+      Home := Syms;
+      Context := Toks;
+      Owner := LangInnermost(Syms, Line, False);
+      if (Owner <> nil) and not Owner.IsType then
+        Owner := LangFindType(Syms, Owner.Parent);
+      First := 0;
+      TypeName := '';
+      Found := nil;
+      for I := Parts.Count - 1 downto 1 do begin
+        Module := '';
+        for N := 0 to I do
+          if N = 0 then
+            Module := Part(N)
+          else
+            Module := Module + '.' + Part(N);
+        if LangModuleFile(VM, Module, FileName) then begin
+          Home := LangFileSyms(FileName);
+          Context := LangLexFile(FileName);
+          First := I + 1;
+          break;
+        end;
+      end;
+      if First >= Parts.Count then
+        Answer(Home, nil)
+      else begin
+        if SameText(Part(First), 'self') and (Owner <> nil) then begin
+          TypeName := Owner.Name;
+          Found := Owner;
+        end else begin
+          if (First = 0) and (Owner <> nil) then
+            Found := MemberIn(Syms, Owner.Name, Part(0));
+          if Found = nil then
+            Found := TopLevel(Home, Part(First));
+          if (Found = nil) and (First = 0) and LangImportEntry(VM, Toks, -1, Part(0), Module, Real, Alias,
+            Decl) and LangModuleFile(VM, Module, FileName) then begin
+            Home := LangFileSyms(FileName);
+            Context := LangLexFile(FileName);
+            Found := TopLevel(Home, Real);
+          end;
+          if Found <> nil then
+            if Found.IsType then
+              TypeName := Found.Name
+            else
+              TypeName := Found.TypeName;
+        end;
+        for I := First + 1 to Parts.Count - 1 do begin
+          if Found = nil then
+            break;
+          Found := nil;
+          if (TypeName <> '') and LangTypeHome(VM, TypeName, Home, Context) then begin
+            Found := MemberIn(Home, TypeName, Part(I));
+            if Found <> nil then
+              TypeName := Found.TypeName;
+          end;
+        end;
+        if (Found = nil) and (Parts.Count = 1) then begin
+          N := 0;
+          for I := 0 to Syms.Count - 1 do
+            if (TLSym(Syms[I]).Parent <> '') and (TLSym(Syms[I]).Kind <> 'param') and
+              SameText(TLSym(Syms[I]).Name, Part(0)) then begin
+              Found := TLSym(Syms[I]);
+              Home := Syms;
+              Inc(N);
+            end;
+          if N <> 1 then
+            Found := nil;
+        end;
+        if Found <> nil then
+          Answer(Home, Found);
+      end;
+    end;
+  finally
+    LangFreeSyms(Syms);
+    Parts.Free;
+  end;
+  if AResult = nil then
+    AResult := SysStringArray(AVM, []);
+end;
+
 procedure RegisterStdLanguage(AVM: TTopazVirtualMachineBase);
 var
   VM: TTopazXVirtualMachine;
@@ -10209,6 +10418,7 @@ begin
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'HOVER', @LangHover, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'SIGNATURE', @LangSignature, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'DEFINITION', @LangDefinition, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
+  SysAddFunc(AVM, 'CORE.LANGUAGE', 'RESOLVE', @LangResolveName, ['TEXT', 'LINE', 'NAME'], [S, I, S], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'REFERENCES', @LangReferences, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], SA);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'WORDAT', @LangWord, ['TEXT', 'LINE', 'COLUMN'], [S, I, I], S);
   SysAddFunc(AVM, 'CORE.LANGUAGE', 'FORMAT', @LangFormat, ['TEXT', 'WIDTH'], [S, I], S);

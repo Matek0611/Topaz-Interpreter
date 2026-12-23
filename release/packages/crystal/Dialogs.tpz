@@ -1,0 +1,332 @@
+module Dialogs;
+
+{** The dialogs of the system as components: set the properties, call Execute and read the result,
+    or handle OnAccept and OnCancel. *}
+
+use Core.Dialogs;
+use Core.GUI(Application as App);
+use Core.Text(Copy, Find, Length, FromCharCode);
+
+function ExtractFolder(APath: String): String;
+  Result := APath;
+  var I: Integer := Length(APath) - 1;
+  while I >= 0 do begin
+    var Ch := Copy(APath, I, 1);
+    if (Ch = '/') or (Ch = FromCharCode(92)) then exit Copy(APath, 0, I);
+    I -= 1;
+  end;
+end;
+
+function SplitButtons(AText: String): array of String;
+  Result := [];
+  var Rest := AText;
+  while True do begin
+    var Cut := Find(Rest, '|', 0);
+    if Cut < 0 then break;
+    Result.Add(Copy(Rest, 0, Cut));
+    Rest := Copy(Rest, Cut + 1, Length(Rest));
+  end;
+  Result.Add(Rest);
+end;
+
+type of
+
+  DialogEvent = event function();
+
+  {** Return False to keep the dialog open, as for a name that will not do. *}
+  DialogCheck = event function(): Boolean;
+
+  {** Chooses one or more files to open. *}
+  OpenFileDialog = component
+    public var Title: String;
+    public var Filter, FileName, InitialFolder: String;
+    public var RememberFolder: Boolean;
+    public var MultiSelect: Boolean;
+    public var Files: array of String;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Filter := 'All files|*.*';
+      Self.RememberFolder := True;
+      Self.Files := [];
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        if Self.Filter <> '' then Options['Filter'] := Self.Filter;
+        if Self.MultiSelect then Options['Multiple'] := Self.MultiSelect;
+        var Start := Self.FileName;
+        if Start = '' then Start := Self.InitialFolder;
+        if Start <> '' then Options['Path'] := Start;
+        var Choice := Core.Dialogs.OpenFile(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.FileName := String(Choice['Path']);
+        Self.Files := Choice['Paths'];
+        if Self.RememberFolder then Self.InitialFolder := ExtractFolder(Self.FileName);
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Chooses the name to save a file under. *}
+  SaveFileDialog = component
+    public var Title: String;
+    public var Filter, FileName, InitialFolder: String;
+    public var RememberFolder: Boolean;
+    public var DefaultExtension: String;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Filter := 'All files|*.*';
+      Self.RememberFolder := True;
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        if Self.Filter <> '' then Options['Filter'] := Self.Filter;
+        {** The dialog takes the extension without its dot. *}
+        var Extension := Self.DefaultExtension;
+        if Core.Text.Copy(Extension, 0, 1) = '.' then Extension := Core.Text.Copy(Extension, 1, Core.Text.Length(Extension) - 1);
+        if Extension <> '' then Options['DefaultExtension'] := Extension;
+        var Start := Self.FileName;
+        if Start = '' then Start := Self.InitialFolder;
+        if Start <> '' then Options['Path'] := Start;
+        var Choice := Core.Dialogs.SaveFile(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.FileName := String(Choice['Path']);
+        if Self.RememberFolder then Self.InitialFolder := ExtractFolder(Self.FileName);
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Chooses a folder. *}
+  FolderDialog = component
+    public var Title: String;
+    public var Folder: String;
+    public var MultiSelect: Boolean;
+    public var Folders: array of String;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Folders := [];
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        if Self.Folder <> '' then Options['Path'] := Self.Folder;
+        if Self.MultiSelect then Options['Multiple'] := Self.MultiSelect;
+        var Choice := Core.Dialogs.OpenFolder(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.Folder := String(Choice['Path']);
+        Self.Folders := Choice['Paths'];
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Picks a color. *}
+  ColorDialog = component
+    public var Title: String;
+    public var Color: LongInteger;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Color := $000000FF;
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        Options['Color'] := Self.Color;
+        var Choice := Core.Dialogs.Color(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.Color := Choice['Color'];
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Picks a font. *}
+  FontDialog = component
+    public var Title: String;
+    public var FontName: String;
+    public var FontSize: Double;
+    public var Bold, Italic: Boolean;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.FontName := 'Arial';
+      Self.FontSize := 12;
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        Options['FontName'] := Self.FontName;
+        Options['FontSize'] := Self.FontSize;
+        Options['Bold'] := Self.Bold;
+        Options['Italic'] := Self.Italic;
+        var Choice := Core.Dialogs.Font(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.FontName := String(Choice['FontName']);
+        Self.FontSize := Choice['FontSize'];
+        Self.Bold := Choice['Bold'];
+        Self.Italic := Choice['Italic'];
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Asks a question with buttons of your own. *}
+  MessageDialog = component
+    public var Title: String;
+    public var Text, Detail, Buttons: String;
+    public var DefaultButton, CancelButton, Button: Integer;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Buttons := 'OK|Cancel';
+      if App.Language = 'pl' then Self.Buttons := 'OK|Anuluj';
+      Self.CancelButton := 1;
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        if Self.Text <> '' then Options['Text'] := Self.Text;
+        if Self.Detail <> '' then Options['Detail'] := Self.Detail;
+        var List := SplitButtons(Self.Buttons);
+        Options['Buttons'] := List;
+        var Chosen := Self.DefaultButton;
+        if Chosen >= List.Size() then Chosen := 0;
+        Options['DefaultButton'] := Chosen;
+        var Leave := Self.CancelButton;
+        if Leave >= List.Size() then Leave := -1;
+        Options['CancelButton'] := Leave;
+        var Choice := Core.Dialogs.&Task(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.Button := Choice['Button'];
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+  {** Picks a printer, the copies and the pages. *}
+  PrintDialog = component
+    public var Title: String;
+    public var Printer: String;
+    public var Copies, FromPage, ToPage: Integer;
+    public var Accepted: Boolean;
+    public var OnShow, OnAccept, OnCancel: DialogEvent;
+    public var CanAccept: DialogCheck;
+
+    constructor();
+      Self.Copies := 1;
+      Self.FromPage := 1;
+      Self.ToPage := 1;
+    end;
+
+    {** Shows the dialog and returns True when the user confirms it. *}
+    public method Execute(): Boolean;
+      if Self.OnShow then Self.OnShow();
+      while True do begin
+        var Options := #['Title': Self.Title];
+        Options['Copies'] := Self.Copies;
+        Options['FromPage'] := Self.FromPage;
+        Options['ToPage'] := Self.ToPage;
+        var Choice := Core.Dialogs.Print(Options);
+        Self.Accepted := Choice['Accepted'];
+        if not Self.Accepted then break;
+        Self.Printer := String(Choice['Printer']);
+        Self.Copies := Choice['Copies'];
+        Self.FromPage := Choice['FromPage'];
+        Self.ToPage := Choice['ToPage'];
+        if Self.CanAccept then begin
+          var Check: DialogCheck := Self.CanAccept;
+          if Check() then break;
+        end else break;
+      end;
+      Result := Self.Accepted;
+      if Result then begin
+        if Self.OnAccept then Self.OnAccept();
+      end else if Self.OnCancel then Self.OnCancel();
+    end;
+  end;
+
+end;

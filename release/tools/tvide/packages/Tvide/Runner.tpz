@@ -10,7 +10,7 @@ use Tvide.Prefs(T);
 use Tvide.Documents(HasDoc, Current, ProgramPath);
 use Tvide.CodeGen(WriteDesign);
 use Tvide.Layout(ActionsChanged, Root, Console, ShowBottom, Say);
-use Tvide.Messages(ClearMessages, CollectErrors);
+use Tvide.Messages(ClearMessages, CollectErrors, CheckOpenFiles);
 use Tvide.Util(StripAnsi);
 use Core.Text(Length, Copy, CharCode, FromCharCode);
 use Tvide.Editing(WriteFile, SaveDocument, Regenerate);
@@ -130,6 +130,7 @@ function StartProgramWith(AOptions: array of String, AFile: String, AFolder: Str
   RunFile := AFile;
   SourceFile := ASource;
   ClearMessages();
+  CheckOpenFiles();
   Console.Clear();
   Console.ConvertLineFeeds := not Core.OS.HasTerminal();
   Pending := '';

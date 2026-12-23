@@ -10,11 +10,11 @@ function findTpm(interpreter) {
   const configured = (toolchain.settings().get('tpmPath') || '').trim();
   if (configured) return fs.existsSync(configured) ? configured : undefined;
   const candidates = [];
-  if (process.env.TOPAZ_HOME) candidates.push(path.join(process.env.TOPAZ_HOME, 'tools', 'tpm', 'tpm.tpz'));
-  if (interpreter) candidates.push(path.join(path.dirname(path.dirname(interpreter)), 'tools', 'tpm', 'tpm.tpz'));
+  if (process.env.TOPAZ_HOME) candidates.push(path.join(process.env.TOPAZ_HOME, 'tools', 'tpm', 'main.tpz'));
+  if (interpreter) candidates.push(path.join(path.dirname(path.dirname(interpreter)), 'tools', 'tpm', 'main.tpz'));
   if (vscode.workspace.isTrusted) {
     for (const folder of vscode.workspace.workspaceFolders || []) {
-      if (folder.uri.scheme === 'file') candidates.push(path.join(folder.uri.fsPath, 'release', 'tools', 'tpm', 'tpm.tpz'));
+      if (folder.uri.scheme === 'file') candidates.push(path.join(folder.uri.fsPath, 'release', 'tools', 'tpm', 'main.tpz'));
     }
   }
   return candidates.find((candidate) => fs.existsSync(candidate));
@@ -24,7 +24,7 @@ function context() {
   const interpreter = toolchain.findInterpreter();
   if (!interpreter) return { error: ['interpreter', 'interpreterPath'] };
   const script = findTpm(interpreter);
-  if (!script) return { error: ['package manager (tpm.tpz)', 'tpmPath'] };
+  if (!script) return { error: ['package manager (tpm)', 'tpmPath'] };
   const packages = toolchain.findPackages(interpreter);
   if (!packages) return { error: ['packages folder', 'packagesPath'] };
   return { interpreter, script, packages };

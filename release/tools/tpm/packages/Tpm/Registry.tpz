@@ -1,0 +1,54 @@
+module Registry;
+
+{** The packages that are installed, read from their manifests. *}
+
+use Core.Text(Copy, Length, Lower);
+use Core.IO;
+use Core.OS;
+use Tpm.Env(PackagesDir);
+use Tpm.Types(Installed);
+use Tpm.Versions(Split, ParseRequirement);
+
+function Strip(APath: String): String;
+  Result := APath;
+  while (Length(Result) > 1) and ((Copy(Result, Length(Result) - 1, 1) = '/') or (Copy(Result, Length(Result) - 1, 1) = '\')) do
+    Result := Copy(Result, 0, Length(Result) - 1);
+end;
+
+function ReadInstalled(AManifest: String, AFolder: String): Installed;
+  Result := Installed.New();
+  var Info := Core.OS.PackageInfo(AManifest);
+  if Info.Size() < 6 then exit;
+  Result.Name := Info[0];
+  Result.Version := Info[1];
+  Result.Description := Info[2];
+  Result.Category := Info[3];
+  Result.Keywords := Info[4];
+  Result.Requires := Info[5];
+  Result.Folder := AFolder;
+end;
+
+function AllInstalled(): array of Installed;
+  Result := [];
+  if not Core.IO.Exists(PackagesDir) then exit;
+  for var Folder in Core.IO.ListDirs(PackagesDir) do begin
+    var Manifest := Core.IO.Join(Core.IO.Join(PackagesDir, Folder), 'package.tpk');
+    if Core.IO.Exists(Manifest) then begin
+      var Item := ReadInstalled(Manifest, Folder);
+      if Item.Name <> '' then Result.Add(Item);
+    end;
+  end;
+end;
+
+function FindInstalled(AName: String): Installed;
+  Result := Installed.New();
+  for var Item in AllInstalled() do
+    if Lower(Item.Name) = Lower(AName) then Result := Item;
+end;
+
+function RequiredBy(AName: String): array of String;
+  Result := [];
+  for var Item in AllInstalled() do
+    for var Need in Split(Item.Requires, ',') do
+      if Lower(ParseRequirement(Need)[0]) = Lower(AName) then Result.Add(Item.Name);
+end;

@@ -3,7 +3,7 @@ module Docking;
 use Core.GUI(Color, Canvas, CustomControl, Panel, Window, Font);
 use Core.Text(Length, Copy, Find, Trim, SplitLines, FromCharCode, Lower);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Tween, Fade);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, PickColor, Signal, UiTextSize);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, PickColor, Signal, UiTextSize);
 use Crystal.Attributes(Inspectable);
 use Crystal.Hints(CrystalContextMenu);
 use Crystal.Buttons(CrystalButton);
@@ -159,9 +159,11 @@ type of
     end;
   end;
 
-  DockManager = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  DockManager = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     {** Raised when the active panel changes, a panel is closed or the arrangement changes. Read LastPanel for the subject. *}
     public var OnActivePanelChanged, OnPanelClosed, OnLayoutChanged, OnIdle: ControlEvent;
@@ -264,6 +266,7 @@ type of
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -868,22 +871,22 @@ type of
 
     private method DrawGlyph(ACanvas: Canvas, AKind: String, (X, Y): Double, AInk: Color);
       if AKind = 'close' then begin
-        ACanvas.DrawLine(X - 4, Y - 4, X + 4, Y + 4, AInk, 1.4);
-        ACanvas.DrawLine(X + 4, Y - 4, X - 4, Y + 4, AInk, 1.4);
+        ACanvas.DrawLine(X - 4, Y - 4, X + 4, Y + 4, AInk, 1);
+        ACanvas.DrawLine(X + 4, Y - 4, X - 4, Y + 4, AInk, 1);
       end else if AKind = 'pin' then begin
-        ACanvas.DrawLine(X - 4, Y - 3, X + 4, Y - 3, AInk, 1.4);
-        ACanvas.DrawLine(X - 4, Y - 3, X - 4, Y + 3, AInk, 1.4);
-        ACanvas.DrawLine(X + 4, Y - 3, X + 4, Y + 3, AInk, 1.4);
-        ACanvas.DrawLine(X - 4, Y + 3, X + 4, Y + 3, AInk, 1.4);
-        ACanvas.DrawLine(X, Y + 3, X, Y + 7, AInk, 1.4);
+        ACanvas.DrawLine(X - 4, Y - 3, X + 4, Y - 3, AInk, 1);
+        ACanvas.DrawLine(X - 4, Y - 3, X - 4, Y + 3, AInk, 1);
+        ACanvas.DrawLine(X + 4, Y - 3, X + 4, Y + 3, AInk, 1);
+        ACanvas.DrawLine(X - 4, Y + 3, X + 4, Y + 3, AInk, 1);
+        ACanvas.DrawLine(X, Y + 3, X, Y + 7, AInk, 1);
       end else if AKind = 'unpin' then begin
-        ACanvas.DrawLine(X - 3, Y - 4, X - 3, Y + 4, AInk, 1.4);
-        ACanvas.DrawLine(X - 3, Y - 4, X + 3, Y - 4, AInk, 1.4);
-        ACanvas.DrawLine(X - 3, Y + 4, X + 3, Y + 4, AInk, 1.4);
-        ACanvas.DrawLine(X + 3, Y, X + 8, Y, AInk, 1.4);
+        ACanvas.DrawLine(X - 3, Y - 4, X - 3, Y + 4, AInk, 1);
+        ACanvas.DrawLine(X - 3, Y - 4, X + 3, Y - 4, AInk, 1);
+        ACanvas.DrawLine(X - 3, Y + 4, X + 3, Y + 4, AInk, 1);
+        ACanvas.DrawLine(X + 3, Y, X + 8, Y, AInk, 1);
       end else if AKind = 'menu' then begin
-        ACanvas.DrawLine(X - 4, Y - 2, X, Y + 2, AInk, 1.4);
-        ACanvas.DrawLine(X, Y + 2, X + 4, Y - 2, AInk, 1.4);
+        ACanvas.DrawLine(X - 4, Y - 2, X, Y + 2, AInk, 1);
+        ACanvas.DrawLine(X, Y + 2, X + 4, Y - 2, AInk, 1);
       end;
     end;
 

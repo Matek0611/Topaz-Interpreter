@@ -1,0 +1,45 @@
+use Core.GUI(Window, Panel, VideoView, Application as App);
+use Core.Media(MediaPlayer);
+use Core.OS(Arguments);
+use Core.Diagnostics(*);
+
+var Host := Window();
+Host.Title := 'Video view test';
+Host.Resize(960, 540);
+var Root := Panel();
+Root.Update(#['Display': 'flex', 'Width': '100%', 'Height': '100%']);
+var View := VideoView();
+View.Update(#['Width': '100%', 'Height': '100%']);
+Root.AddChild(View);
+Host.AddElement(Root);
+
+var Ticks := 0;
+var Loads := 0;
+var Frames := false;
+
+if Arguments().Count() > 1 then begin
+  var Player := MediaPlayer();
+  Player.Muted := true;
+  Player.OnLoaded := ^function();
+    Loads += 1;
+  end;
+  Player.OnTimeUpdate := ^function();
+    Ticks += 1;
+    if (Player.CurrentTime > 2) and not Frames then begin
+      Frames := View.Source.Width = Player.VideoWidth;
+      if Arguments().Count() > 2 then View.Source.SaveToFile(Arguments()[2]);
+      PrintLine('frame ', View.Source.Width, 'x', View.Source.Height, ' time ', Player.CurrentTime);
+      Player.Close();
+      App.Terminate();
+    end;
+  end;
+  Player.Load(Arguments()[1]);
+  View.Player := Player;
+  Player.Play();
+  Host.Show();
+  App.Run();
+  AssertTrue((Loads = 1) and (Ticks > 0), 'Events must arrive without Wait or Update.');
+  AssertTrue(Frames, 'The view must receive video frames.');
+end;
+
+PrintLine('video view ok');

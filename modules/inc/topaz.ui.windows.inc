@@ -7831,6 +7831,7 @@ var
   GetThreadDpiAwarenessContext: function: DPI_AWARENESS_CONTEXT; stdcall;
   MonitorFromWindow: function (AHandle: HWND; AFlags: DWORD): HMONITOR; stdcall;
   MonitorFromPoint: function (APoint: TPoint; AFlags: DWORD): HMONITOR; stdcall;
+  SetWindowCompositionAttribute: function (AHandle: HWND; AData: Pointer): BOOL; stdcall;
   GetMonitorInfo: function (AMonitor: HMONITOR; AInfo: Pointer): BOOL; stdcall;
   IsTouchWindow: function (AHandle: HWND; AFlags: PULONG): BOOL; stdcall;
   RegisterTouchWindow: function (AHandle: HWND; AFlags: ULONG): BOOL; stdcall;
@@ -8129,6 +8130,7 @@ const
   WIN_POPUP_WATCH_TIMER_ID = $CC0CC0D1;
   WIN_ANIMATION_FRAME_TIMER_ID = $CC0CC0D0;
   WIN_DELAYED_FRAME_TIMER_ID = $CC0CC0D2;
+  WIN_MODAL_LOOP_TIMER_ID = $CC0CC0D3;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -8222,6 +8224,30 @@ begin
   Result := GetWindowPlacement(AHandle, Plc) and (Plc.showCmd = SW_SHOWMAXIMIZED);
 end;
 
+function Win32CaptionHit(AWindow: PTopazUIWindow): LRESULT;
+var
+  I: SizeInt;
+  X: Integer;
+begin
+  Result := HTCLIENT;
+  if AWindow^.Titlebar.Visible or (AWindow^.TitlebarSpan <= 0) then
+    exit;
+  if AWindow^.MousePosition.Y >= AWindow^.ScaleValue(AWindow^.TitlebarSpan) then
+    exit;
+  X := AWindow^.MousePosition.X;
+  if (AWindow^.MaxButtonRight > AWindow^.MaxButtonLeft) and
+    (X >= AWindow^.ScaleValue(AWindow^.MaxButtonLeft)) and (X < AWindow^.ScaleValue(AWindow^.MaxButtonRight)) and
+    (AWindow^.MousePosition.Y > 0) then
+      exit(HTMAXBUTTON);
+  I := 0;
+  while I < Length(AWindow^.CaptionAreas) do begin
+    if (X >= AWindow^.ScaleValue(AWindow^.CaptionAreas[I])) and
+      (X < AWindow^.ScaleValue(AWindow^.CaptionAreas[I + 1])) then
+        exit(HTCAPTION);
+    Inc(I, 2);
+  end;
+end;
+
 procedure WindowFrameChanged(AHandle: HWND);
 var
   WRect: TRect;
@@ -8290,6 +8316,9 @@ type
     TaskIDs: array of PtrUInt;
     ElementsChanged, HasNativeControls, HasScrollbars: Boolean;
     ScrollAnimations, ScrollbarAnimations: TTopazUIElements;
+    FullScreenApplied: Boolean;
+    FullScreenStyle: LONG_PTR;
+    FullScreenPlacement: WINDOWPLACEMENT;
   public
     procedure Init;
     procedure Done;
@@ -8308,6 +8337,7 @@ begin
   ElementsChanged := True;
   HasNativeControls := False;
   HasScrollbars := False;
+  FullScreenApplied := False;
   ScrollAnimations := nil;
   ScrollbarAnimations := nil;
   ScrollPending := False;
@@ -9079,6 +9109,24 @@ begin
 end;
 
 procedure Win32SyncModal(AWindow: PTopazUIWindow; ALeaving: Boolean); forward;
+procedure Win32LimitMinimumSize(AWindow: PTopazUIWindow; AInfo: PMinMaxInfo); forward;
+
+function Win32FrameMetric(AHandle: HWND; AIndex: Integer): Integer;
+begin
+  if Assigned(GetDpiForWindow) then
+    Result := TopazGetSystemMetricsForDpi(AIndex, GetDpiForWindow(AHandle))
+  else
+    Result := GetSystemMetrics(AIndex);
+end;
+
+const
+  WIN_DISMISS_POPUP_MESSAGE = WM_APP + 71;
+
+function Win32DismissPopup(AWnd: HWND; AParam: LPARAM): BOOL; stdcall;
+begin
+  SendMessageW(AWnd, WIN_DISMISS_POPUP_MESSAGE, 0, AParam);
+  Result := True;
+end;
 
 function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM):
   LRESULT; stdcall;
@@ -9093,6 +9141,9 @@ var
   BgBrush: HBRUSH;
   Padding: LongInt;
   NcParams: PNCCALCSIZEPARAMS;
+  SystemMenu: HMENU;
+  MonitorInfo: TMonitorInfo;
+  NcTrack: TTrackMouseEvent;
   SFrame: TSize;
   WRect: TRect;
   WPoint: TPoint;
@@ -9185,6 +9236,15 @@ begin
       exit(0);
     end;
   end;
+
+  if Assigned(Self) and (not Self^.Titlebar.Visible) and (Self^.Border.Style <> wbsPlain) and
+    Self^.Color.HasTransparency and (not Self^.OwnCaptionButtons) and Assigned(DwmDefWindowProc) and
+    ((AMessage = WM_NCHITTEST) or (AMessage = WM_NCMOUSEMOVE) or (AMessage = WM_NCLBUTTONDOWN) or
+     (AMessage = WM_NCLBUTTONUP) or (AMessage = WM_NCMOUSELEAVE)) and
+    DwmDefWindowProc(AHandle, AMessage, AWParam, ALParam, Result) then
+      exit;
+
+
 
   case AMessage of
     TOPAZ_POPUP_DISMISS_MESSAGE:
@@ -9413,37 +9473,54 @@ begin
 
       exit(0);
     end;
+    WM_NCRBUTTONUP: if Assigned(Self) and (AWParam = HTCAPTION) and (Self^.Border.Style <> wbsPlain) and
+      (not Self^.Titlebar.Visible) then begin
+      SystemMenu := GetSystemMenu(AHandle, False);
+      if SystemMenu <> 0 then begin
+        SetForegroundWindow(AHandle);
+        Padding := LongInt(TrackPopupMenu(SystemMenu, TPM_RETURNCMD or TPM_RIGHTBUTTON, GET_X_LPARAM(ALParam),
+          GET_Y_LPARAM(ALParam), 0, AHandle, nil));
+        if Padding <> 0 then
+          PostMessageW(AHandle, WM_SYSCOMMAND, WPARAM(Padding), 0);
+        exit(0);
+      end;
+    end;
     WM_NCCALCSIZE:
     if (AWParam <> 0) and Assigned(Self) and (Self^.Border.Style <> wbsPlain) and
-      (not Self^.Titlebar.Visible) then begin
+      (not Self^.Titlebar.Visible) and (not Self^.FullScreen) then begin
       Padding := 1;
       NcParams := {%H-}PNCCALCSIZEPARAMS(ALParam);
-      SFrame := TSize.Create(
-        Self^.ScaleValue(GetSystemMetrics(SM_CXFRAME)),
-        Self^.ScaleValue(GetSystemMetrics(SM_CYFRAME))
-      );
 
-      NcParams^.rgrc[0].Right -= Padding;
-      NcParams^.rgrc[0].Left += Padding;
-      NcParams^.rgrc[0].Bottom -= Padding;
-
-      if IsWindowMaximized(AHandle) then
-        NcParams^.rgrc[0].Top += Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      if IsWindowMaximized(AHandle) then begin
+        Padding := Win32FrameMetric(AHandle, SM_CXFRAME) + Win32FrameMetric(AHandle, SM_CXPADDEDBORDER);
+        NcParams^.rgrc[0].Right -= Padding;
+        NcParams^.rgrc[0].Left += Padding;
+        NcParams^.rgrc[0].Bottom -= Padding;
+      end else begin
+        NcParams^.rgrc[0].Right -= Padding;
+        NcParams^.rgrc[0].Left += Padding;
+        NcParams^.rgrc[0].Bottom -= Padding;
+      end;
 
       exit(0);
     end;
     WM_NCHITTEST: if Assigned(Self) then begin
       if Self^.PassivePopup and not Self^.PassiveClickable then
         exit(HTTRANSPARENT);
-      Padding := Self^.ScaleValue(GetSystemMetrics(SM_CXPADDEDBORDER));
+      Padding := Win32FrameMetric(AHandle, SM_CXPADDEDBORDER);
       Self^.MousePosition := TPoint.Create(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
       ScreenToClient(AHandle, Self^.MousePosition);
+
+      if Self^.FullScreen then
+        exit(HTCLIENT);
 
       if Self^.Base.SendEvent(TTopazUIEvent.Create(uieHitTest, Self, @Result)) then
         exit;
 
       if (Self^.Border.Style = wbsPlain) or not Self^.Resizeable then
-        exit(HTCLIENT)
+        exit(Win32CaptionHit(Self))
+      else if IsWindowMaximized(AHandle) and not Self^.Titlebar.Visible then
+        exit(Win32CaptionHit(Self))
       else if Self^.Titlebar.Visible then begin
         if (Self^.Base.Box.Padding.Top > 0) and (Self^.MousePosition.Y < Self^.Base.Box.Padding.Top) and
           (Self^.MousePosition.Y > 0) then
@@ -9453,10 +9530,10 @@ begin
       end;
 
       GetClientRect(AHandle, WRect{%H-});
-      WRect.Left += Self^.ScaleValue(Self^.Base.Box.Padding.Left + GetSystemMetrics(SM_CXFRAME));
-      WRect.Top += Self^.ScaleValue(Self^.Base.Box.Padding.Top + GetSystemMetrics(SM_CYFRAME));
-      WRect.Right -= Self^.ScaleValue(Self^.Base.Box.Padding.Right + GetSystemMetrics(SM_CXFRAME));
-      WRect.Bottom -= Self^.ScaleValue(Self^.Base.Box.Padding.Bottom + GetSystemMetrics(SM_CYFRAME));
+      WRect.Left += Round(Self^.ScaleValue(Self^.Base.Box.Padding.Left)) + Win32FrameMetric(AHandle, SM_CXFRAME);
+      WRect.Top += Round(Self^.ScaleValue(Self^.Base.Box.Padding.Top)) + Win32FrameMetric(AHandle, SM_CYFRAME);
+      WRect.Right -= Round(Self^.ScaleValue(Self^.Base.Box.Padding.Right)) + Win32FrameMetric(AHandle, SM_CXFRAME);
+      WRect.Bottom -= Round(Self^.ScaleValue(Self^.Base.Box.Padding.Bottom)) + Win32FrameMetric(AHandle, SM_CYFRAME);
       WRect.Inflate(-Padding, -Padding);
 
       if Self^.MousePosition.X < WRect.Left then begin
@@ -9478,12 +9555,24 @@ begin
       else if Self^.MousePosition.Y > WRect.Bottom then
         exit(HTBOTTOM)
       else
-        exit(HTCLIENT);
+        exit(Win32CaptionHit(Self));
     end;
     WM_NCMOUSEMOVE, WM_MOUSEMOVE: if Assigned(Self) then begin
       EventEx := TTopazUIEvent.Create(uieMouseMove, Self);
       UpdateEventMousePosition;
       Self^.Base.SendEvent(EventEx);
+
+      if (AMessage = WM_NCMOUSEMOVE) and (Self^.MaxButtonRight > Self^.MaxButtonLeft) and
+        (AWParam = HTMAXBUTTON) then begin
+        WPoint := Point(GET_X_LPARAM(ALParam), GET_Y_LPARAM(ALParam));
+        ScreenToClient(AHandle, WPoint);
+        Win32RouteMouse(Self, uieMouseMove, 0, 0, WPoint.X, WPoint.Y);
+        FillChar(NcTrack, SizeOf(NcTrack), 0);
+        NcTrack.cbSize := SizeOf(NcTrack);
+        NcTrack.dwFlags := TME_LEAVE or TME_NONCLIENT;
+        NcTrack.hwndTrack := AHandle;
+        TopazTrackMouseEvent(NcTrack);
+      end;
 
       if AMessage = WM_MOUSEMOVE then begin
         Win32RouteMouse(Self, uieMouseMove,
@@ -9493,6 +9582,9 @@ begin
         if CapturedPopup = Self then begin
           WPoint := Point(Win32SignedWord(ALParam and $FFFF),
             Win32SignedWord((ALParam shr 16) and $FFFF));
+          if not (GetClientRect(AHandle, WRect) and PtInRect(WRect, WPoint) and
+            Win32ApplyElementCursor(Self)) then
+            SetCursor(LoadCursor(0, IDC_ARROW));
           if not ClientToScreen(AHandle, WPoint) then
             RaiseLastOSError;
           PopupParent := Win32PopupParentAtPoint(Self, WPoint, True);
@@ -9507,6 +9599,14 @@ begin
         end;
       end;
     end;
+    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP: if Assigned(Self) and (AWParam = HTMAXBUTTON) and
+      (Self^.MaxButtonRight > Self^.MaxButtonLeft) and not Self^.Titlebar.Visible then begin
+      if AMessage = WM_NCLBUTTONUP then
+        PostMessageW(AHandle, WM_SYSCOMMAND, specialize IfThen<WPARAM>(IsWindowMaximized(AHandle), SC_RESTORE, SC_MAXIMIZE), 0);
+      exit(0);
+    end;
+    WM_NCMOUSELEAVE: if Assigned(Self) and (Self^.MaxButtonRight > Self^.MaxButtonLeft) then
+      Win32RouteMouse(Self, uieMouseMove, 0, 0, -1, -1);
     WM_NCACTIVATE: begin
       if Assigned(Self) and not Self^.Focusable then
         exit(DefWindowProc(AHandle, AMessage, 1, ALParam));
@@ -9554,18 +9654,31 @@ begin
     end;
     WM_ENTERSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := True;
+      SetTimer(AHandle, WIN_MODAL_LOOP_TIMER_ID, 16, nil);
     end;
     WM_EXITSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := False;
+      KillTimer(AHandle, WIN_MODAL_LOOP_TIMER_ID);
       Win32FlushWindowLayout(Self);
       InvalidateRect(AHandle, nil, False);
     end;
+    WM_ENABLE, WM_ACTIVATEAPP: if Assigned(Self) and (AWParam = 0) then
+      EnumThreadWindows(GetCurrentThreadId, @Win32DismissPopup, 0);
+    WIN_DISMISS_POPUP_MESSAGE: if Assigned(Self) and Self^.PassivePopup and IsWindowVisible(AHandle) then
+      ShowWindow(AHandle, SW_HIDE);
+    WM_ENTERMENULOOP: SetTimer(AHandle, WIN_MODAL_LOOP_TIMER_ID, 16, nil);
+    WM_EXITMENULOOP: KillTimer(AHandle, WIN_MODAL_LOOP_TIMER_ID);
     WM_SIZING: if Assigned(Self) then begin
       EventEx := TTopazUIEvent.Create(uieResizing, Self);
       EventEx.Dimensions := TPoint.Create(Self^.Base.Box.Width, Self^.Base.Box.Height);
       Self^.Base.SendEvent(EventEx);
     end;
     WM_SIZE: if Assigned(Self) and (AWParam <> SIZE_MINIMIZED) then begin
+      if Assigned(GetDpiForWindow) and (GetDpiForWindow(AHandle) <> Self^.PPI) then begin
+        Self^.PPI := GetDpiForWindow(AHandle);
+        if Assigned(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext) then
+          PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
+      end;
       GetClientRect(AHandle, WRect);
 
       InvalidateRect(AHandle, nil, False);
@@ -9615,6 +9728,11 @@ begin
 
     end;
     WM_TIMER: begin
+      if (AWParam = WIN_MODAL_LOOP_TIMER_ID) and Assigned(Self) then begin
+        if Assigned(Self^.Application) then
+          Self^.Application^.Animations.Update;
+        exit(0);
+      end;
       if (AWParam = WIN_DELAYED_FRAME_TIMER_ID) and Assigned(Self) then begin
         KillTimer(AHandle, WIN_DELAYED_FRAME_TIMER_ID);
         PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DelayedFrameDue := 0;
@@ -9770,12 +9888,16 @@ begin
       if Self^.Base.SendEvent(EventEx) then
         exit(0);
     end;
+    WM_GETMINMAXINFO: if Assigned(Self) and ((Self^.MinWidth > 0) or (Self^.MinHeight > 0)) then begin
+      Win32LimitMinimumSize(Self, {%H-}PMinMaxInfo(ALParam));
+      exit(0);
+    end;
     WM_DPICHANGED: if Assigned(Self) then begin
       Self^.PPI := LOWORD(AWParam);
 
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
 
-      if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PopupMode and (ALParam <> 0) then begin
+      if (ALParam <> 0) and not IsIconic(AHandle) and not IsZoomed(AHandle) then begin
         WRect := PRect(ALParam)^;
         if not SetWindowPos(AHandle, 0, WRect.Left, WRect.Top,
           WRect.Right - WRect.Left, WRect.Bottom - WRect.Top,
@@ -9790,6 +9912,14 @@ begin
     end;
     WM_WINDOWPOSCHANGED: begin
       if Assigned(Self) and Self^.Base.Initialized then begin
+        Padding := 0;
+        if (Self^.Border.Style <> wbsPlain) and (not Self^.Titlebar.Visible) and IsWindowMaximized(AHandle) then
+          Padding := Round((Win32FrameMetric(AHandle, SM_CXFRAME) + Win32FrameMetric(AHandle, SM_CXPADDEDBORDER)) *
+            96 / Self^.PPI);
+        if Self^.ZoomInset <> Padding then begin
+          Self^.ZoomInset := Padding;
+          Self^.RequestLayout(nil);
+        end;
         if (PWindowPos(ALParam)^.flags and SWP_NOSIZE) = 0 then begin
           if Assigned(PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext) then
             PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.D2DContext.SetDpi(Self^.PPI, Self^.PPI);
@@ -9954,6 +10084,7 @@ procedure InitializeUI;
       Pointer(GetThreadDpiAwarenessContext) := GetProcAddress(LibH, 'GetThreadDpiAwarenessContext');
       Pointer(MonitorFromWindow) := GetProcAddress(LibH, 'MonitorFromWindow');
       Pointer(MonitorFromPoint) := GetProcAddress(LibH, 'MonitorFromPoint');
+      Pointer(SetWindowCompositionAttribute) := GetProcAddress(LibH, 'SetWindowCompositionAttribute');
       Pointer(GetMonitorInfo) := GetProcAddress(LibH, 'GetMonitorInfoW');
       Pointer(IsTouchWindow) := GetProcAddress(LibH, 'IsTouchWindow');
       Pointer(RegisterTouchWindow) := GetProcAddress(LibH, 'RegisterTouchWindow');
@@ -9971,6 +10102,7 @@ procedure InitializeUI;
       GetDpiForWindow := nil;
       MonitorFromWindow := nil;
       MonitorFromPoint := nil;
+      SetWindowCompositionAttribute := nil;
       GetMonitorInfo := nil;
       IsTouchWindow := nil;
       RegisterTouchWindow := nil;
@@ -10107,6 +10239,8 @@ begin
   Border.Visible := True;
 
   Resizeable := True;
+  MinWidth := 0;
+  MinHeight := 0;
   Focusable := True;
   PassivePopup := False;
   Modal := False;
@@ -10114,6 +10248,7 @@ begin
   ModalHeld := False;
   PassiveClickable := False;
   Topmost := False;
+  FullScreen := False;
   Color := TOPAZ_WINDOW_COLOR;
   MousePosition := TPoint.Zero;
   Effects := [];
@@ -10313,6 +10448,19 @@ var
     DWMWA_SYSTEMBACKDROP_TYPE = 38;
     CS_DROPSHADOW = $00020000;
     DWMWCP_ROUND: DWORD = 2;
+    WCA_ACCENT_POLICY = 19;
+    ACCENT_DISABLED = 0;
+    ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
+  type
+    TAccentPolicy = record
+      State, Flags, Gradient, Animation: DWORD;
+    end;
+    TCompositionData = record
+      Attribute: DWORD;
+      Data: Pointer;
+      Size: SIZE_T;
+    end;
+  const
     FullMargins: TMargins = (cxLeftWidth: -1; cxRightWidth: -1;
       cyTopHeight: -1; cyBottomHeight: -1);
   var
@@ -10320,6 +10468,9 @@ var
     DarkMode, NoAnimations, HostBrush: BOOL;
     Margins: TMargins;
     ShadowClsl, ExStyle, NewExStyle: LONG_PTR;
+    Acrylic: Boolean;
+    Accent: TAccentPolicy;
+    Composition: TCompositionData;
   begin
     if not Assigned(DwmSetWindowAttribute) then
       exit;
@@ -10336,6 +10487,9 @@ var
       if weBackdrop in Effects then
         BackdropValue := 3;
     end;
+    Acrylic := HostBrush and not Focusable and Assigned(SetWindowCompositionAttribute);
+    if Acrylic then
+      BackdropValue := 1;
     Margins.cxLeftWidth := ScaleValue(Base.Box.Padding.Left);
     Margins.cyTopHeight := ScaleValue(Base.Box.Padding.Top);
     Margins.cxRightWidth := ScaleValue(Base.Box.Padding.Right);
@@ -10347,6 +10501,19 @@ var
       DwmExtendFrameIntoClientArea(Base.Handle, @Margins);
 
     DwmSetWindowAttribute(Base.Handle, DWMWA_WINDOW_CORNER_PREFERENCE, @DWMWCP_ROUND, SizeOf(DWMWCP_ROUND));
+
+    if not Focusable and Assigned(SetWindowCompositionAttribute) then begin
+      FillChar(Accent{%H-}, SizeOf(Accent), 0);
+      Accent.State := ACCENT_DISABLED;
+      if Acrylic then begin
+        Accent.State := ACCENT_ENABLE_ACRYLICBLURBEHIND;
+        Accent.Gradient := $01808080;
+      end;
+      Composition.Attribute := WCA_ACCENT_POLICY;
+      Composition.Data := @Accent;
+      Composition.Size := SizeOf(Accent);
+      SetWindowCompositionAttribute(Base.Handle, @Composition);
+    end;
 
     NoAnimations := weNoAnimations in Effects;
     DwmSetWindowAttribute(Base.Handle, DWMWA_TRANSITIONS_FORCEDISABLED, @NoAnimations, SizeOf(NoAnimations));
@@ -10365,8 +10532,12 @@ var
     else
       NewExStyle := (ExStyle and not WS_EX_TOOLWINDOW) or WS_EX_APPWINDOW or
         (TOPAZ_WND_BORDER_EX_STYLES[Border.Style] and WS_EX_TOOLWINDOW);
+    if weNoIcon in Effects then
+      NewExStyle := NewExStyle or WS_EX_DLGMODALFRAME;
     if NewExStyle <> ExStyle then
       SetWindowLongPtrW(Base.Handle, GWL_EXSTYLE, NewExStyle);
+    if weNoIcon in Effects then
+      Win32ApplyApplicationIcon(Base.Handle, 0);
 
     FrameDirty := True;
   end;
@@ -10416,7 +10587,7 @@ begin
   FrameDirty := False;
   Visible := IsWindowVisible(Base.Handle);
 
-  if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
+  if [wupBorderStyle, wupTitlebarButtons, wupResizeable, wupTitlebarVisibility] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
   if wupBoxBounds in AParts then
@@ -10450,8 +10621,10 @@ begin
   if wupOpacity in AParts then
     UpdateOpacity;
 
-  if wupTitlebarVisibility in AParts then
+  if wupTitlebarVisibility in AParts then begin
     FrameDirty := True;
+    MainMenu.Rebuild;
+  end;
 
   if wupTouchMode in AParts then
     UpdateTouchMode;
@@ -10618,10 +10791,54 @@ begin
   end;
 end;
 
+// The smallest size never asks for more room than the monitor has to give.
+procedure Win32LimitMinimumSize(AWindow: PTopazUIWindow; AInfo: PMinMaxInfo);
+var
+  MonitorInfo: TMonitorInfo;
+  Smallest: TPoint;
+begin
+  Smallest := Point(Round(AWindow^.ScaleValue(Double(AWindow^.MinWidth))),
+    Round(AWindow^.ScaleValue(Double(AWindow^.MinHeight))));
+  if Assigned(MonitorFromWindow) and Assigned(GetMonitorInfo) then begin
+    MonitorInfo.cbSize := SizeOf(MonitorInfo);
+    if GetMonitorInfo(MonitorFromWindow(AWindow^.Base.Handle, MONITOR_DEFAULTTONEAREST),
+      @MonitorInfo) then begin
+      Smallest.X := Min(Smallest.X, MonitorInfo.rcWork.Right - MonitorInfo.rcWork.Left);
+      Smallest.Y := Min(Smallest.Y, MonitorInfo.rcWork.Bottom - MonitorInfo.rcWork.Top);
+    end;
+  end;
+  AInfo^.ptMinTrackSize := Smallest;
+end;
+
+// A modal window nobody owns is put over the window in use, so that it cannot get lost behind it.
+procedure Win32OwnByActiveWindow(AWindow: PTopazUIWindow);
+var
+  Candidate: PTopazUIWindow;
+  Active: HWND;
+  I: SizeInt;
+begin
+  if not AWindow^.Modal or Assigned(AWindow^.Parent) or
+    not Assigned(AWindow^.Application) then
+    exit;
+  Active := GetActiveWindow;
+  for I := 0 to High(AWindow^.Application^.Windows) do begin
+    Candidate := AWindow^.Application^.Windows[I];
+    if Assigned(Candidate) and (Candidate <> AWindow) and
+      Candidate^.Base.Initialized and (HWND(Candidate^.Base.Handle) = Active) then begin
+      SetWindowLongPtrW(AWindow^.Base.Handle, GWLP_HWNDPARENT, LONG_PTR(Active));
+      exit;
+    end;
+  end;
+end;
+
+procedure Win32ApplyFullScreen(AWindow: PTopazUIWindow); forward;
+
 procedure TTopazUIWindow.Show;
 begin
-  if not IsWindowVisible(Base.Handle) then
+  if not IsWindowVisible(Base.Handle) then begin
     TopazStampModal(@Self);
+    Win32OwnByActiveWindow(@Self);
+  end;
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode then begin
     LayoutElements;
     Win32RenderBeforeShow(@Self);
@@ -10630,6 +10847,7 @@ begin
     ShowWindow(Base.Handle, SW_SHOW);
     LayoutElements;
   end;
+  Win32ApplyFullScreen(@Self);
   Win32SyncModal(@Self, False);
   if PTopazWin32WindowMetadata(Base.Metadata)^.PopupMode and not PassivePopup then
     Win32CapturePopup(@Self);
@@ -10792,7 +11010,15 @@ begin
   if not Base.Initialized then
     exit;
   ReleaseCapture;
+  if FullScreen then
+    exit;
   SendMessageW(Base.Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+end;
+
+procedure TTopazUIWindow.Close;
+begin
+  if Base.Initialized then
+    PostMessageW(Base.Handle, WM_CLOSE, 0, 0);
 end;
 
 procedure TTopazUIWindow.Minimize;
@@ -10801,9 +11027,80 @@ begin
     ShowWindow(Base.Handle, SW_MINIMIZE);
 end;
 
+procedure Win32FullScreenFrame(AHandle: HWND; AFullScreen: Boolean);
+const
+  BorderColorAttribute = 34;
+  CornerAttribute = 33;
+var
+  Color, Corner: DWORD;
+begin
+  if not Assigned(DwmSetWindowAttribute) then
+    exit;
+  if AFullScreen then begin
+    Color := $FFFFFFFE;
+    Corner := 1;
+  end else begin
+    Color := $FFFFFFFF;
+    Corner := 0;
+  end;
+  DwmSetWindowAttribute(AHandle, BorderColorAttribute, @Color, SizeOf(Color));
+  DwmSetWindowAttribute(AHandle, CornerAttribute, @Corner, SizeOf(Corner));
+end;
+
+procedure Win32ApplyFullScreen(AWindow: PTopazUIWindow);
+var
+  Meta: PTopazWin32WindowMetadata;
+  Info: TMonitorInfo;
+  Handle: HWND;
+begin
+  if not AWindow^.Base.Initialized then
+    exit;
+  Meta := PTopazWin32WindowMetadata(AWindow^.Base.Metadata);
+  Handle := AWindow^.Base.Handle;
+  if AWindow^.FullScreen = Meta^.FullScreenApplied then
+    exit;
+  if AWindow^.FullScreen then begin
+    if not Assigned(MonitorFromWindow) or not Assigned(GetMonitorInfo) then
+      exit;
+    FillChar(Meta^.FullScreenPlacement, SizeOf(Meta^.FullScreenPlacement), 0);
+    Meta^.FullScreenPlacement.length := SizeOf(Meta^.FullScreenPlacement);
+    GetWindowPlacement(Handle, Meta^.FullScreenPlacement);
+    FillChar(Info{%H-}, SizeOf(Info), 0);
+    Info.cbSize := SizeOf(Info);
+    if not GetMonitorInfo(MonitorFromWindow(Handle, MONITOR_DEFAULTTONEAREST), @Info) then
+      exit;
+    Meta^.FullScreenStyle := GetWindowLongPtrW(Handle, GWL_STYLE) and WS_OVERLAPPEDWINDOW;
+    Meta^.FullScreenApplied := True;
+    UpdateWindowStyle(Handle, 0, WS_OVERLAPPEDWINDOW);
+    Win32FullScreenFrame(Handle, True);
+    SetWindowPos(Handle, HWND_TOP, Info.rcMonitor.Left, Info.rcMonitor.Top,
+      Info.rcMonitor.Right - Info.rcMonitor.Left, Info.rcMonitor.Bottom - Info.rcMonitor.Top,
+      SWP_NOOWNERZORDER or SWP_FRAMECHANGED);
+  end else begin
+    Meta^.FullScreenApplied := False;
+    UpdateWindowStyle(Handle, Meta^.FullScreenStyle, WS_OVERLAPPEDWINDOW);
+    Win32FullScreenFrame(Handle, False);
+    if IsWindowVisible(Handle) then
+      SetWindowPlacement(Handle, Meta^.FullScreenPlacement);
+    WindowFrameChanged(Handle);
+  end;
+end;
+
+procedure TTopazUIWindow.SetFullScreen(AValue: Boolean);
+begin
+  FullScreen := AValue;
+  if Base.Initialized and IsWindowVisible(Base.Handle) then
+    Win32ApplyFullScreen(@Self);
+end;
+
+function TTopazUIWindow.IsFullScreen: Boolean;
+begin
+  Result := FullScreen;
+end;
+
 procedure TTopazUIWindow.ToggleZoom;
 begin
-  if not Base.Initialized or not Resizeable then
+  if not Base.Initialized or not Resizeable or FullScreen then
     exit;
   if IsWindowMaximized(Base.Handle) then
     ShowWindow(Base.Handle, SW_RESTORE)
@@ -10814,6 +11111,42 @@ end;
 procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
 begin
   TitlebarSpan := AHeight;
+end;
+
+procedure TTopazUIWindow.SetCaptionAreas(const AAreas: UnicodeString);
+var
+  Start, I, Part: SizeInt;
+  Value: LongInt;
+  Button: array of Integer;
+begin
+  CaptionAreas := nil;
+  Button := nil;
+  Part := 0;
+  OwnCaptionButtons := (Length(AAreas) > 0) and (AAreas[1] = '!');
+  Start := 1 + Ord(OwnCaptionButtons);
+  for I := 1 to Length(AAreas) + 1 do
+    if (I > Length(AAreas)) or (AAreas[I] = ',') or (AAreas[I] = ';') then begin
+      if TryStrToInt(Copy(AAreas, Start, I - Start), Value) then begin
+        if Part = 0 then begin
+          SetLength(CaptionAreas, Length(CaptionAreas) + 1);
+          CaptionAreas[High(CaptionAreas)] := Value;
+        end else begin
+          SetLength(Button, Length(Button) + 1);
+          Button[High(Button)] := Value;
+        end;
+      end;
+      Start := I + 1;
+      if (I <= Length(AAreas)) and (AAreas[I] = ';') then
+        Part := 1;
+    end;
+  if Length(CaptionAreas) mod 2 <> 0 then
+    CaptionAreas := nil;
+  MaxButtonLeft := 0;
+  MaxButtonRight := 0;
+  if Length(Button) = 2 then begin
+    MaxButtonLeft := Button[0];
+    MaxButtonRight := Button[1];
+  end;
 end;
 
 procedure TTopazUIWindow.SetTitlebarCaption(AShow: Boolean; ARight: Integer);
@@ -10906,7 +11239,7 @@ procedure TTopazUIWindow.FadeIn(ADuration: Integer);
 var
   Meta: PTopazWin32WindowMetadata;
   Bounds: TRect;
-  OpacityAnimation: IDCompositionAnimation;
+  OpacityAnimation, SlideAnimation: IDCompositionAnimation;
   Seconds: Double;
 begin
   KillTimer(Base.Handle, WIN_POPUP_FADE_TIMER_ID);
@@ -10925,12 +11258,15 @@ begin
   end;
   Seconds := ADuration / 1000;
   Win32SetFadeOpacity(@Self, 0);
-  if not Meta^.PopupMode and Win32CubicAnimation(0, 1, Seconds, OpacityAnimation) then begin
+  if Win32CubicAnimation(0, 1, Seconds, OpacityAnimation) then begin
     if Assigned(Meta^.FadeVisual) then
       OleCheck(Meta^.FadeVisual.SetOpacityAnimation(OpacityAnimation))
     else
       OleCheck(Meta^.FadeEffect.SetOpacityAnimation(OpacityAnimation));
     Win32ResetFadeOffset(@Self);
+    if Meta^.PopupMode and Win32CubicAnimation(Meta^.PopupSlideDirection * ScaleValue(8), 0, Seconds,
+      SlideAnimation) then
+      OleCheck(Meta^.DXContext.DCompVisual.SetOffsetY(SlideAnimation));
     if not Assigned(ActiveCompositionPainter) then
       OleCheck(GlobalDCompositionDevice.Commit);
     exit;
@@ -11150,7 +11486,7 @@ begin
   Win32ApplyApplicationIcon(Handle, NewIcon);
 
   for I := 0 to High(Windows) do
-    if Windows[I]^.IconImage = nil then
+    if (Windows[I]^.IconImage = nil) and not (weNoIcon in Windows[I]^.Effects) then
       Win32ApplyApplicationIcon(Windows[I]^.Base.Handle, NewIcon);
 
   if FIconImage <> nil then

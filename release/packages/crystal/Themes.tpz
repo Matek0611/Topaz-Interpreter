@@ -155,7 +155,7 @@ type of
       Self.Separator := $D8D8D8FF;
       Self.Accent := $2F80D1FF;
       Self.TintPopup();
-      Self.PopupBackground := $F0F0F070;
+      Self.PopupBackground := $F5F5F5E0;
       Self.PopupBorder := $A5A5A570;
       Self.Surface := $FFFFFFFF;
       Self.SurfaceBorder := $C4C4C4FF;
@@ -310,7 +310,7 @@ type of
       Self.Separator := $444444FF;
       Self.Accent := $4CA0F0FF;
       Self.TintPopup();
-      Self.PopupBackground := $2B2B2BB0;
+      Self.PopupBackground := $2B2B2BE0;
       Self.PopupBorder := $5A5A5A70;
       Self.Surface := $2D2D2DFF;
       Self.SurfaceBorder := $5A5A5AFF;

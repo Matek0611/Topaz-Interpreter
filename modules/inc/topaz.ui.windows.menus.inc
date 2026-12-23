@@ -586,11 +586,13 @@ begin
     exit;
   if (Length(Items) = 0) and not Assigned(Metadata) then
     exit;
+  if not Window^.Titlebar.Visible and not Assigned(Metadata) then
+    exit;
 
   Old := Metadata;
   Replacement := nil;
 
-  if Length(Items) > 0 then
+  if (Length(Items) > 0) and Window^.Titlebar.Visible then
     Replacement := Win32NewMenuMeta(Items, True);
   if Assigned(Replacement) and (weDark in Window^.Effects) then
     try

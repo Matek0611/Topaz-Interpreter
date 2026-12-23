@@ -3,7 +3,7 @@ module Documents;
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Font, GetClipboardText, SetClipboardText, GetClipboardRtf, SetClipboardRich, OpenUrl, KeyPressed);
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, Tween, MixColor, Fade, SharedTheme, RegisterThemed, NamedTheme, ThemeNameOf);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.RichText(*);
 use Crystal.RichLayout(*);
@@ -15,9 +15,11 @@ const RICH_RULER := 22.0;
 
 type of
 
-  RichTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  RichTextBox = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -138,6 +140,7 @@ type of
       end;
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
@@ -146,7 +149,7 @@ type of
     property PageMode: Boolean get Self.FPageMode set begin Self.FPageMode := value; Self.Relayout(); end;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Rulers', 'pl': 'Linijki'],
-      Description := #['default': 'en', 'en': 'Sets the rulers setting.', 'pl': 'Ustawia opcję „Linijki”.'])
+      Description := #['default': 'en', 'en': 'Shows rulers along the page, with the margins and indents.', 'pl': 'Pokazuje linijki przy stronie, z marginesami i wcięciami.'])
     property ShowRulers: Boolean get Self.FRulers set begin Self.FRulers := value; Self.Relayout(); end;
 
     @Inspectable(Category := 'Data', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline',
@@ -1348,10 +1351,10 @@ type of
     end;
 
     private method DrawTabGlyph(ACanvas: Canvas, (X, Y): Double, AKind: String, AInk: Color);
-      ACanvas.DrawLine(X, Y - 7, X, Y, AInk, 1.4);
+      ACanvas.DrawLine(X, Y - 7, X, Y, AInk, 1);
       if AKind = 'left' then ACanvas.DrawLine(X, Y, X + 5, Y, AInk, 1.4)
       else if AKind = 'right' then ACanvas.DrawLine(X - 5, Y, X, Y, AInk, 1.4)
-      else ACanvas.DrawLine(X - 4, Y, X + 4, Y, AInk, 1.4);
+      else ACanvas.DrawLine(X - 4, Y, X + 4, Y, AInk, 1);
       if AKind = 'decimal' then ACanvas.FillRect(X + 2, Y - 5, 2, 2, AInk);
     end;
 

@@ -52,13 +52,13 @@ public final class TopazToolchain {
         List<Path> candidates = new ArrayList<>();
         String home = System.getenv("TOPAZ_HOME");
         if (home != null && !home.isBlank() && toPath(home) != null) {
-            candidates.add(Path.of(home, "tools", "tpm", "tpm.tpz"));
+            candidates.add(Path.of(home, "tools", "tpm", "main.tpz"));
         }
         if (interpreter != null && interpreter.getParent() != null && interpreter.getParent().getParent() != null) {
-            candidates.add(interpreter.getParent().getParent().resolve("tools").resolve("tpm").resolve("tpm.tpz"));
+            candidates.add(interpreter.getParent().getParent().resolve("tools").resolve("tpm").resolve("main.tpz"));
         }
         if (project != null && project.getBasePath() != null && TrustedProjects.isProjectTrusted(project)) {
-            candidates.add(Path.of(project.getBasePath(), "release", "tools", "tpm", "tpm.tpz"));
+            candidates.add(Path.of(project.getBasePath(), "release", "tools", "tpm", "main.tpz"));
         }
 
         for (Path candidate : candidates) {

@@ -32,7 +32,7 @@ public final class TopazPackageManager {
 
         Path script = TopazToolchain.findTpm(project, interpreter);
         if (script == null) {
-            throw new ExecutionException("The package manager tpm.tpz was not found. Set its path in the Topaz settings.");
+            throw new ExecutionException("The package manager tpm was not found. Set its path in the Topaz settings.");
         }
 
         Path packages = TopazToolchain.findPackages(interpreter);

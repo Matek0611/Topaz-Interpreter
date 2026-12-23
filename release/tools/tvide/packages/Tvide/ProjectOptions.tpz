@@ -362,15 +362,15 @@ type of
     property GenericName: String get OptionValue(Self.FFile.Text, 'linux-generic-name') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-generic-name', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Menu categories', 'pl': 'Kategorie menu'], Order := 1102,
-      Description := #['default': 'en', 'en': 'For example Development;Utility;', 'pl': 'Na przykład Development;Utility;'])
+      Description := #['default': 'en', 'en': 'Desktop menu categories, such as Development or Utility. End each name with a semicolon.', 'pl': 'Kategorie menu pulpitu, np. Development lub Utility. Każdą nazwę zakończ średnikiem.'])
     property MenuCategories: String get ValueOr(Self.FFile.Text, 'linux-categories', 'Utility;') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-categories', Unless(value, 'Utility;'), False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'Keywords', 'pl': 'Słowa kluczowe'], Order := 1103,
-      Description := #['default': 'en', 'en': 'Used by search; separate with semicolons.', 'pl': 'Używane przez wyszukiwarkę; rozdziel średnikami.'])
+      Description := #['default': 'en', 'en': 'Words the search matches. Separate them with semicolons.', 'pl': 'Słowa znajdowane przez wyszukiwarkę. Rozdziel je średnikami.'])
     property Keywords: String get OptionValue(Self.FFile.Text, 'linux-keywords') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-keywords', value, False);
 
     @Inspectable(DisplayName := #['default': 'en', 'en': 'File types (MIME)', 'pl': 'Typy plików (MIME)'], Order := 1104,
-      Description := #['default': 'en', 'en': 'For example text/plain;', 'pl': 'Na przykład text/plain;'])
+      Description := #['default': 'en', 'en': 'File types the program opens, such as text/plain. End each type with a semicolon.', 'pl': 'Typy plików otwierane przez program, np. text/plain. Każdy typ zakończ średnikiem.'])
     property MimeTypes: String get OptionValue(Self.FFile.Text, 'linux-mime-types') set Self.FFile.Text := WithOption(Self.FFile.Text, 'linux-mime-types', value, False);
   end;
 

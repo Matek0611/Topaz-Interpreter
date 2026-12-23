@@ -290,6 +290,12 @@ msgstr "Punkty przerwania: "
 msgid "tvide.status.designTaken"
 msgstr "Nie zapisano: Twój własny plik ma nazwę modułu projektu, "
 
+msgid "tvide.status.windowNotPrepared"
+msgstr "Nie można użyć tego okna, popraw jego program: "
+
+msgid "tvide.status.windowCycle"
+msgstr "To okno samo używa bieżącego, więc nie można go dołączyć: "
+
 #. This is not a Topaz Visual IDE window file.
 msgid "tvide.status.badWindow"
 msgstr "To nie jest plik okna Topaz Visual IDE."
@@ -586,6 +592,9 @@ msgstr "Pole liczbowe"
 msgid "tvide.kind.ribbon"
 msgstr "Wstążka"
 
+msgid "tvide.kind.formWindow"
+msgstr "Okno"
+
 msgid "tvide.kind.themeManager"
 msgstr "Menedżer motywów"
 
@@ -844,6 +853,9 @@ msgstr "Wstaw szablon"
 msgid "tvide.cmd.closeOthers"
 msgstr "Zamknij pozostałe karty"
 
+msgid "tvide.cmd.exit"
+msgstr "Zakończ"
+
 msgid "tvide.cmd.closeAll"
 msgstr "Zamknij wszystkie karty"
 
@@ -1055,7 +1067,7 @@ msgid "tvide.start.openProject"
 msgstr "Pracuj nad wieloma projektami naraz"
 
 msgid "tvide.structure.sort"
-msgstr "A–Z"
+msgstr "A-Z"
 
 msgid "tvide.structure.fields"
 msgstr "Pola"
@@ -1127,10 +1139,46 @@ msgid "tvide.status.line"
 msgstr "Wiersz"
 
 msgid "tvide.status.column"
-msgstr "Kol."
+msgstr "Kolumna"
+
+msgid "tvide.palette.gotoLine"
+msgstr "Przejdź do wiersza"
+
+msgid "tvide.palette.typeLine"
+msgstr "Wpisz numer wiersza, opcjonalnie z :kolumną"
 
 msgid "tvide.cmd.folding"
 msgstr "Zwijanie kodu"
 
 msgid "tvide.cmd.blockColors"
 msgstr "Kolorowanie bloków"
+
+msgid "tvide.kind.console"
+msgstr "Konsola"
+
+msgid "tvide.kind.graphicView"
+msgstr "Obraz"
+
+msgid "tvide.kind.videoView"
+msgstr "Widok wideo"
+
+msgid "tvide.kind.openFileDialog"
+msgstr "Okno dialogowe otwierania pliku"
+
+msgid "tvide.kind.saveFileDialog"
+msgstr "Okno dialogowe zapisu pliku"
+
+msgid "tvide.kind.folderDialog"
+msgstr "Okno dialogowe wyboru folderu"
+
+msgid "tvide.kind.colorDialog"
+msgstr "Okno dialogowe wyboru koloru"
+
+msgid "tvide.kind.fontDialog"
+msgstr "Okno dialogowe wyboru czcionki"
+
+msgid "tvide.kind.messageDialog"
+msgstr "Okno dialogowe z pytaniem"
+
+msgid "tvide.kind.printDialog"
+msgstr "Okno dialogowe drukowania"

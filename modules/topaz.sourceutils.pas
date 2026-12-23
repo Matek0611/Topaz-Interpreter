@@ -309,6 +309,7 @@ const
   function CastDoubleToSingle(v: Double): Single; inline;
   function IfThen(const c: Boolean; const t, f: TTopazSourceString): TTopazSourceString; overload;
   function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;
+  function TopazSameName(const A, B: TTopazSourceString): Boolean;
   function TopazLowerCase(const s: TTopazSourceString): TTopazSourceString;
   function TopazCharAt(const s: TTopazSourceString; const APos: SizeInt): TTopazSourceChar;
   function UnicodeEnds(const AText: UnicodeString; const AEndings: array of UnicodeString): Boolean;
@@ -561,6 +562,37 @@ function IfThen(const c: Boolean; const t, f: TTopazSourceString
   ): TTopazSourceString;
 begin
   if c then Result := t else Result := f;
+end;
+
+function TopazSameName(const A, B: TTopazSourceString): Boolean;
+var
+  I: SizeInt;
+  X, Y: Word;
+begin
+  if A = B then
+    exit(True);
+  if Length(A) = Length(B) then begin
+    for I := 1 to Length(A) do begin
+      X := Ord(A[I]);
+      Y := Ord(B[I]);
+      if (X > 127) or (Y > 127) then
+        exit(TopazUpperCase(A) = TopazUpperCase(B));
+      if (X >= 97) and (X <= 122) then
+        Dec(X, 32);
+      if (Y >= 97) and (Y <= 122) then
+        Dec(Y, 32);
+      if X <> Y then
+        exit(False);
+    end;
+    exit(True);
+  end;
+  for I := 1 to Length(A) do
+    if Ord(A[I]) > 127 then
+      exit(TopazUpperCase(A) = TopazUpperCase(B));
+  for I := 1 to Length(B) do
+    if Ord(B[I]) > 127 then
+      exit(TopazUpperCase(A) = TopazUpperCase(B));
+  Result := False;
 end;
 
 function TopazUpperCase(const s: TTopazSourceString): TTopazSourceString;

@@ -29,22 +29,25 @@ end;
 
 {** A menu of command ids; '-' is a separator. *}
 function CommandMenu(AIds: array of String): auto;
-  Result := RibbonPopupWindow();
-  for var Id in AIds do begin
-    if Id = '-' then begin
-      Result.AddItem(RibbonItem.NewSeparator());
-      continue;
+  var Popup := RibbonPopupWindow();
+  Result := Popup;
+  Popup.OnFill := ^function();
+    for var Id in AIds do begin
+      if Id = '-' then begin
+        Popup.AddItem(RibbonItem.NewSeparator());
+        continue;
+      end;
+      var Def := CommandById(Id);
+      var Shortcut := ShortcutLabel(Def.Shortcut);
+      var Entry := MenuEntry(Popup, Def.Caption(), Shortcut, Def.Action);
+      if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
+      Bind(Entry, Id);
+      if Id = 'dark' then Entry.Checked := Dark;
+      if Id = 'minimap' then Entry.Checked := Minimap;
+      if Id = 'animations' then Entry.Checked := Animations;
+      for var Option in EditorOptionIds do
+        if Id = Option then Entry.Checked := EditorOption(Option);
     end;
-    var Def := CommandById(Id);
-    var Shortcut := ShortcutLabel(Def.Shortcut);
-    var Entry := MenuEntry(Result, Def.Caption(), Shortcut, Def.Action);
-    if HasCommandIcon(Def.Icon) then Entry.SetGraphic(CommandIcon(Def.Icon, 16));
-    Bind(Entry, Id);
-    if Id = 'dark' then Entry.Checked := Dark;
-    if Id = 'minimap' then Entry.Checked := Minimap;
-    if Id = 'animations' then Entry.Checked := Animations;
-    for var Option in EditorOptionIds do
-      if Id = Option then Entry.Checked := EditorOption(Option);
   end;
 end;
 
@@ -101,7 +104,7 @@ function FillRecent(AMenu: auto);
   if Files.Size() = 0 then MenuEntry(AMenu, T('tvide.menu.noRecent', 'No recent files'), '', nil).Enabled := False
   else begin
     for var Path in Files do
-      MenuEntry(AMenu, Core.IO.FileName(Path) + '  —  ' + Core.IO.FileName(Core.IO.DirName(Path)), '', OpenAction(Path));
+      MenuEntry(AMenu, Core.IO.FileName(Path) + '  -  ' + Core.IO.FileName(Core.IO.DirName(Path)), '', OpenAction(Path));
     AMenu.AddItem(RibbonItem.NewSeparator());
     MenuEntry(AMenu, T('tvide.menu.clearRecent', 'Clear list'), '', ^function(); ForgetRecentFiles(); end);
   end;
@@ -287,7 +290,7 @@ function BuildTopMenus();
   AddRecent(Files);
   Files.AddItem(RibbonItem.NewSeparator());
   for var Id in ['reopen', 'reload', '-', 'save', 'saveAs', 'saveAll', '-', 'copyPath', 'reveal', '-', 'closeTab',
-    'closeOthers', 'closeAll'] do begin
+    'closeOthers', 'closeAll', '-', 'exit'] do begin
     if Id = '-' then begin
       Files.AddItem(RibbonItem.NewSeparator());
       continue;
@@ -354,7 +357,7 @@ end;
 
 function BuildNativeMenu();
   W.Menu.Clear();
-  AddNativeMenu(T('tvide.group.file', 'File'), ['newFile', 'newWindow', 'open', 'reopen', 'save', 'saveAs', 'copyPath', 'closeTab']);
+  AddNativeMenu(T('tvide.group.file', 'File'), ['newFile', 'newWindow', 'open', 'reopen', 'save', 'saveAs', 'copyPath', 'closeTab', 'exit']);
   var Edit := AddNativeMenu(T('tvide.group.edit', 'Edit'), ['comment', 'format']);
   AddNativeItems(W.Menu.Add(T('tvide.menu.find', 'Find'), nil, Edit), ['find', 'replace', 'findNext', 'findPrevious']);
   AddNativeItems(W.Menu.Add(T('tvide.menu.selection', 'Selection'), nil, Edit), ['selectWord', 'selectLine']);

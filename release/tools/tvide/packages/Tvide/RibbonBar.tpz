@@ -148,14 +148,15 @@ end;
 
 function BuildPalettes(APage: auto);
   Palette(APage, T('tvide.group.controls', 'Controls'),
-    ['CrystalButton', 'CrystalLabel', 'CrystalTextBox', 'CrystalCheckBox', 'CrystalComboBox', 'CrystalListBox', 'CrystalSlider'],
+    ['CrystalButton', 'CrystalLabel', 'CrystalTextBox', 'CrystalCheckBox', 'CrystalComboBox', 'CrystalListBox', 'CrystalSlider', 'CrystalVideoView', 'CrystalGraphicView', 'CrystalTerminal'],
     PALETTE_TILES, 3);
   Palette(APage, T('tvide.group.containers', 'Containers'),
     ['Container', 'Pages', 'Ribbon', 'CrystalToolBar', 'CrystalStatusBar', 'CrystalTitleBar'], PALETTE_TILES, 3);
   Palette(APage, T('tvide.group.data', 'Data'),
     ['ItemView', 'GridView', 'PropertyGrid', 'RichTextBox', 'CodeEditor'], PALETTE_LIST, 1);
   Palette(APage, T('tvide.group.nonVisual', 'Non-visual'),
-    ['MainMenu', 'ContextMenu', 'ActionList', 'ResourceList', 'ThemeManager'], PALETTE_LIST, 1);
+    ['MainMenu', 'ContextMenu', 'ActionList', 'ResourceList', 'ThemeManager', 'FormWindow',
+      'OpenFileDialog', 'SaveFileDialog', 'FolderDialog', 'ColorDialog', 'FontDialog', 'MessageDialog', 'PrintDialog'], PALETTE_LIST, 1);
 
   var NativeKinds: array of String := [];
   for var Name in ['Button', 'Label', 'TextBox', 'CheckBox', 'RadioButton', 'ComboBox', 'ListBox', 'Slider',

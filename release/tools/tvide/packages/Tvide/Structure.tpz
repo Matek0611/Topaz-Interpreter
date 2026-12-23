@@ -93,10 +93,15 @@ end;
 
 function Sorted(AItems: array of auto): array of auto;
   Result := [];
+  var Keys: array of String := [];
   for var Item in AItems do begin
     var At := Result.Size();
-    if ByName then
-      while (At > 0) and (Lower(Item.Name) < Lower(Result[At - 1].Name)) do At -= 1;
+    var Key := '';
+    if ByName then begin
+      Key := Lower(Item.Name);
+      while (At > 0) and (Key < Keys[At - 1]) do At -= 1;
+    end;
+    Keys.Insert(At, Key);
     Result.Insert(At, Item);
   end;
 end;
@@ -144,21 +149,29 @@ function Fill();
   Nodes := [];
   var Query := Lower(Trim(StructureFind.Text));
   var Outer: array of auto := [];
-  var Inner: array of auto := [];
-  var Owners: array of Integer := [];
+  var Groups: array of auto := [];
+  var Lines: array of Integer := [];
   for var Item in Members do begin
     if (not WithPrivate) and Item.Hidden then continue;
     if (not WithFields) and IsField(Item.Kind) then continue;
-    if Item.Depth = 0 then Outer.Add(Item)
-    else if Outer.Size() > 0 then begin
-      Inner.Add(Item);
-      Owners.Add(Outer[Outer.Size() - 1].Line);
-    end;
+    if Item.Depth = 0 then begin
+      Outer.Add(Item);
+      var Group: array of auto := [];
+      Groups.Add(Group);
+      Lines.Add(Item.Line);
+    end else if Outer.Size() > 0 then
+      Groups[Groups.Size() - 1].Add(Item);
   end;
   for var Item in Sorted(Outer) do begin
     var Kids: array of auto := [];
-    for var I := 0..Inner.Size() - 1 do
-      if (Owners[I] = Item.Line) and Matches(Inner[I], Query) then Kids.Add(Inner[I]);
+    var Low := 0;
+    var High := Lines.Size() - 1;
+    while Low < High do begin
+      var Middle := (Low + High + 1) div 2;
+      if Lines[Middle] <= Item.Line then Low := Middle else High := Middle - 1;
+    end;
+    for var Kid in Groups[Low] do
+      if Matches(Kid, Query) then Kids.Add(Kid);
     if (Kids.Size() = 0) and not Matches(Item, Query) then continue;
     var Node := StructureView.Add(Item.Name);
     Dress(Node, Item);
@@ -180,7 +193,7 @@ function Titles();
   StructureHead.Title := T('tvide.panel.structure', 'Structure');
   StructureHead.Actions := ['#expand|' + T('tvide.panel.expandAll', 'Expand all'), '#collapse|' + T('tvide.panel.collapseAll', 'Collapse all')];
   StructureHead.Invalidate();
-  StructureTools.Chips := ['#sort|' + T('tvide.structure.sort', 'A–Z'), '#fields|' + T('tvide.structure.fields', 'Fields'),
+  StructureTools.Chips := ['#sort|' + T('tvide.structure.sort', 'A-Z'), '#fields|' + T('tvide.structure.fields', 'Fields'),
     '#private|' + T('tvide.structure.private', 'Private')];
   StructureTools.ChipInks := [$2F6FEBFF, $D98A0BFF, $8B5CF6FF];
   StructureTools.ChipOn := [ByName, WithFields, WithPrivate];
@@ -245,8 +258,7 @@ Root.AddChild(Watch.Root);
 
 OnStructureShown := ^function();
   if StructureWanted then begin
-    Shown := nil;
-    Refresh();
+    if StructureDirty then Refresh();
     Watch.Root.RequestAnimationFrame();
   end;
 end;

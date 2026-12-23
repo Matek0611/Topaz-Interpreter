@@ -4,10 +4,9 @@ module History;
 
 use Core.Text(Copy, Length);
 use Crystal.Views(DesignWindow, PropertyGrid);
-use Tvide.WindowFile(WindowText, LoadWindow, DefaultWindowLines);
-use Tvide.Util(SplitText, Unpack);
-use Tvide.Env(NL);
+use Tvide.WindowFile(WindowText, LoadWindow, DefaultWindowValues);
 use Tvide.Later(Later);
+use Tvide.CodeGen(RenameInCode);
 
 const HISTORY_LIMIT := 100;
 
@@ -77,10 +76,7 @@ function Restore(ADoc: auto, AText: String);
     var Setter := PropertyGrid();
     Designer.ClearAll();
     Setter.SetTarget(Designer.DesignedWindow);
-    for var Line in SplitText(DefaultWindowLines(ADoc), NL) do begin
-      var Parts := SplitText(Line, '|');
-      if Parts.Size() >= 3 then Setter.ApplyText(Parts[1], Unpack(Parts[2]));
-    end;
+    for var Value in DefaultWindowValues(ADoc) do Setter.ApplyText(Value.Name, Value.Text);
     ADoc.Bindings := [];
     ADoc.DesignFresh := False;
     LoadWindow(ADoc, AText);
@@ -91,16 +87,40 @@ function Restore(ADoc: auto, AText: String);
   ADoc.Modified := AText <> ADoc.SavedDesign;
 end;
 
+function ComponentNames(ADoc: auto): array of String;
+  Result := [];
+  for var I := 0..ADoc.Designer.ControlCount - 1 do Result.Add(ADoc.Designer.ControlAt(I).Name);
+end;
+
+{** Shows the snapshot the history points at. A step that gives one component another name gives it that name
+    in the code too. *}
+function ShowStep(ADoc: auto);
+  var Before := ComponentNames(ADoc);
+  Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
+  var After := ComponentNames(ADoc);
+  if Before.Size() <> After.Size() then exit;
+  var Changed := 0;
+  var Former := '';
+  var Next := '';
+  for var I := 0..Before.Size() - 1 do
+    if Before[I] <> After[I] then begin
+      Changed += 1;
+      Former := Before[I];
+      Next := After[I];
+    end;
+  if Changed = 1 then RenameInCode(ADoc, Former, Next);
+end;
+
 function UndoDesign(ADoc: auto);
   TakeWaiting();
   if not CanUndoDesign(ADoc) then exit;
   ADoc.HistoryAt := ADoc.HistoryAt - 1;
-  Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
+  ShowStep(ADoc);
 end;
 
 function RedoDesign(ADoc: auto);
   TakeWaiting();
   if not CanRedoDesign(ADoc) then exit;
   ADoc.HistoryAt := ADoc.HistoryAt + 1;
-  Restore(ADoc, ADoc.History[ADoc.HistoryAt]);
+  ShowStep(ADoc);
 end;

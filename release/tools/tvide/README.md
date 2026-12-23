@@ -13,10 +13,45 @@ release/bin/topaz release/tools/tvide [files]
   tabs appear only when they apply, and commands that cannot run are greyed.
 - Window designer: `Name.tpzw` holds the design and the event bindings. `NameDesign.tpz` is generated
   from it and replaced on every save; `Name.tpz` is yours and holds the event handlers.
+  See "A window in code" below.
 - Run, check, messages, and a debugger with breakpoints, stepping and a variables tree.
 - English and Polish; the language follows the system unless chosen in the View menu.
 - Component packages can be installed from the Components menu (see `examples/Badge`). A package gives a
   component its palette picture with a `<Component>Icon()` function or `icons/<Component>.svg`.
+
+## A window in code
+
+`NameDesign.tpz` declares `NameView`: every control, menu and dialog is a public field. `Name.tpz` holds the
+form, whose handlers are methods marked with `@Handles` (from `Crystal.Forms`):
+
+```pascal
+type of
+  MainForm = component
+    public var View: MainFormView;
+
+    constructor();
+      Self.View := MainFormView();
+      BindHandlers(Self, Self.View);
+    end;
+
+    @Handles('OkButton')
+    @Handles('', EventName := 'OnShow')
+    public method Refresh(E: EventArgs);
+      Self.View.OkButton.Caption := 'Ready';
+    end;
+  end;
+end;
+
+var Form := MainForm();
+Form.View.Run();
+```
+
+- The first argument names a control; `''` means the window itself and its menus, actions and dialogs.
+  Without `EventName` the event is `OnClick`.
+- A handler must be public and take one `EventArgs`.
+- The designer adds and removes the `@Handles` lines of the bindings made in it. Lines you write yourself stay.
+  One event of a control has one handler.
+- A program written for an earlier version, with `Handle('Name', Name)` lines, keeps that shape.
 
 ## Projects and executables
 

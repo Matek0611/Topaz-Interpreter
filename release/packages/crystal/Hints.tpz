@@ -2,7 +2,7 @@ module Hints;
 
 use Core.GUI(Color, Canvas, Graphic, CustomControl, Panel, Window, Font);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, PopupOutline);
-use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl, LayoutHost, ApplyPanelLayout, PickColor, Signal);
 use Crystal.Attributes(Inspectable);
 use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
 
@@ -73,10 +73,12 @@ type of
     end;
   end;
 
-  RichHint = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
+  RichHint = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, AnnotatedControl, ThemedControl)
     public var Window: Window;
     public var Root: Panel;
     public var OnMouseMove, OnChar, OnDragEnd: ControlEvent;
+    public var OnResize: ControlEvent;
+    private var FUserTag: String;
     public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
     private var FDLeft, FDTop: Double;
     private var FDFill, FDAbsolute: Boolean;
@@ -149,11 +151,12 @@ type of
       Self.FPlacement := HintPlacement.Below;
       Self.WireEvents();
       Self.WireMoreEvents();
+      Self.WireAnnotated();
       Self.WireClick();
     end;
 
     @Inspectable(Category := 'Content', DisplayName := #['default': 'en', 'en': 'Title', 'pl': 'Tytuł'],
-      Description := #['default': 'en', 'en': 'Sets the title setting.', 'pl': 'Ustawia opcję „Tytuł”.'])
+      Description := #['default': 'en', 'en': 'Heading shown in bold at the top of the hint.', 'pl': 'Pogrubiony nagłówek u góry dymka.'])
     property Title: String get Self.FTitle set Self.FTitle := value;
 
     @Inspectable(Category := 'Content', DisplayName := #['default': 'en', 'en': 'Text', 'pl': 'Tekst'], Editor := 'multiline',
@@ -161,11 +164,11 @@ type of
     property Text: String get Self.FText set Self.FText := value;
 
     @Inspectable(Category := 'Content', DisplayName := #['default': 'en', 'en': 'Footer', 'pl': 'Stopka'],
-      Description := #['default': 'en', 'en': 'Sets the footer setting.', 'pl': 'Ustawia opcję „Stopka”.'])
+      Description := #['default': 'en', 'en': 'Small text shown at the bottom of the hint.', 'pl': 'Mały tekst u dołu dymka.'])
     property Footer: String get Self.FFooter set Self.FFooter := value;
 
     @Inspectable(Category := 'Layout', DisplayName := #['default': 'en', 'en': 'Maximum width', 'pl': 'Maksymalna szerokość'],
-      Description := #['default': 'en', 'en': 'Sets the maximum width setting.', 'pl': 'Ustawia opcję „Maksymalna szerokość”.'])
+      Description := #['default': 'en', 'en': 'Widest the hint may grow before its text wraps.', 'pl': 'Największa szerokość dymka, po której tekst się zawija.'])
     property MaxWidth: Double get Self.FMaxWidth set Self.FMaxWidth := value;
 
     @Inspectable(Category := 'Appearance', DisplayName := #['default': 'en', 'en': 'Placement', 'pl': 'Położenie'], Order := 10,

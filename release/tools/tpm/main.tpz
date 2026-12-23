@@ -1,0 +1,93 @@
+use Core.Text(Find, Copy, Length, Lower);
+use Core.IO;
+use Core.OS;
+
+{** tpm, the Topaz package manager.
+
+    Run: topaz release/tools/tpm COMMAND [ARGUMENTS]. See README.md for the commands.
+
+    The manager is the Tpm package in "packages"; this program reads the command line. *}
+
+// A package folder is found from the current folder, so go to ours while loading it.
+var Home := Core.OS.Cwd();
+Core.OS.SetCwd(Core.IO.DirName(Core.IO.Absolute(Core.OS.ScriptPath())));
+use package Tpm in 'packages';
+Core.OS.SetCwd(Home);
+
+use Tpm.Env(PackagesDir, Sources, AsJson, Force);
+use Tpm.Sources(SavedSources);
+use Tpm.Install(CommandInstall);
+use Tpm.Commands(CommandUninstall, CommandList, CommandShow, CommandSearch, CommandCheck, CommandPack, CommandSource);
+
+function PrintHelp();
+  PrintLine('tpm, the Topaz package manager');
+  PrintLine('');
+  PrintLine('Usage: topaz tpm [options] command [arguments]');
+  PrintLine('');
+  PrintLine('Commands:');
+  PrintLine('  install NAME|FILE.tpkg|FOLDER...  install packages and what they require');
+  PrintLine('  uninstall NAME...                 remove packages');
+  PrintLine('  list                              list installed packages');
+  PrintLine('  show NAME                         show one installed package');
+  PrintLine('  search TEXT                       search the sources');
+  PrintLine('  check                             verify the requirements of installed packages');
+  PrintLine('  pack FOLDER [--output=DIR]        create NAME-VERSION.tpkg from a package folder');
+  PrintLine('  source list|add DIR|remove DIR    manage the folders searched by install');
+  PrintLine('');
+  PrintLine('Options:');
+  PrintLine('  --packages=DIR   install into DIR instead of the interpreter packages folder');
+  PrintLine('  --source=DIR     search DIR as well (may be repeated)');
+  PrintLine('  --reinstall      install again even when the package is present');
+  PrintLine('  --force          uninstall even when other packages require it');
+  PrintLine('  --json           print list, show and search results as JSON');
+end;
+
+function Main(): Integer;
+  Result := 0;
+  var All := Core.OS.Arguments();
+  var Words: array of String := [];
+  var Output := '';
+  var Reinstall := False;
+  PackagesDir := Core.OS.PackagesDir();
+  Sources := SavedSources();
+  if All.Size() > 1 then
+    for var I := 1..All.Size() - 1 do begin
+      var Argument := All[I];
+      var Key := Argument;
+      var Value := '';
+      var EqualsAt := Find(Argument, '=', 0);
+      if (EqualsAt >= 0) and (Copy(Argument, 0, 2) = '--') then begin
+        Key := Copy(Argument, 0, EqualsAt);
+        Value := Copy(Argument, EqualsAt + 1, Length(Argument) - EqualsAt - 1);
+      end;
+      if Key = '--packages' then PackagesDir := Value
+      else if Key = '--source' then Sources.Add(Value)
+      else if Key = '--output' then Output := Value
+      else if Key = '--json' then AsJson := True
+      else if Key = '--force' then Force := True
+      else if Key = '--reinstall' then Reinstall := True
+      else Words.Add(Argument);
+    end;
+  if Words.Size() = 0 then begin
+    PrintHelp();
+    exit;
+  end;
+  var Command := Lower(Words[0]);
+  var Rest: array of String := [];
+  if Words.Size() > 1 then
+    for var I := 1..Words.Size() - 1 do Rest.Add(Words[I]);
+  if Command = 'install' then Result := CommandInstall(Rest, Reinstall)
+  else if Command = 'uninstall' then Result := CommandUninstall(Rest)
+  else if Command = 'list' then Result := CommandList()
+  else if Command = 'show' then Result := CommandShow(Rest)
+  else if Command = 'search' then Result := CommandSearch(Rest)
+  else if Command = 'check' then Result := CommandCheck()
+  else if Command = 'pack' then Result := CommandPack(Rest, Output)
+  else if Command = 'source' then Result := CommandSource(Rest)
+  else begin
+    PrintHelp();
+    Result := 2;
+  end;
+end;
+
+exit Main();

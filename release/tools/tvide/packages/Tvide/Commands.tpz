@@ -23,6 +23,7 @@ use Tvide.ProjectView(CurrentProject);
 use Tvide.ProjectWork(DebugContext, NewProject, OpenProjectDialog, CloseProject, ProjectSettings, NewUnit, BuildExecutable, RunContext,
   InstallRequested);
 use Tvide.Layout(ToggleProjects);
+use Core.GUI(Application as App);
 
 // Set by the program that assembles tvide: rebuild the captions, or the colours.
 var Relabel: auto := nil;
@@ -239,7 +240,7 @@ function OfferRestart();
     if not ConfirmDiscard(Doc) then exit;
   for var Doc in Docs do Doc.Modified := False;
   RestartRequested := True;
-  W.Close();
+  App.Terminate();
 end;
 
 function InstallPackage(AManifest: String);
@@ -328,6 +329,7 @@ function CanRun(AId: String): Boolean;
   if AId = 'back' then exit CanGoBack();
   if AId = 'forward' then exit CanGoForward();
   if AId = 'continue' then exit Paused;
+  if AId = 'exit' then exit True;
   if AId = 'saveAll' then begin
     Result := False;
     for var Doc in Docs do
@@ -468,6 +470,8 @@ function DefineCommands();
   AddCommand('saveAs', 'tvide.cmd.saveAs', 'Save as', 'save-as', 'Ctrl+Shift+S', ^function(); SaveActiveAs(); end);
   AddCommand('saveAll', 'tvide.cmd.saveAll', 'Save all', 'save-all', '', ^function(); SaveAll(); end);
   AddCommand('closeTab', 'tvide.cmd.closeTab', 'Close tab', 'close-tab', 'Ctrl+W', ^function(); CloseActive(); end);
+  {** Closing the window asks about unsaved files first. *}
+  AddCommand('exit', 'tvide.cmd.exit', 'Exit', '', 'Alt+F4', ^function(); W.Close(); end);
 
   AddCommand('undo', 'tvide.cmd.undo', 'Undo', 'undo', 'Ctrl+Z', EditorAction('undo'));
   AddCommand('redo', 'tvide.cmd.redo', 'Redo', 'redo', 'Ctrl+Shift+Z', EditorAction('redo'));

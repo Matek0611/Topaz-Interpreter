@@ -1,0 +1,53 @@
+use Core.Media(MediaPlayer);
+use Core.OS(Arguments);
+use Core.Diagnostics(*);
+
+var Missing := false;
+try
+  var Bad := MediaPlayer.New('no-such-file.mp4');
+except of ERuntimeException:
+  Missing := true;
+end;
+AssertTrue(Missing, 'A missing file must raise.');
+
+var Idle := MediaPlayer();
+AssertTrue(Idle.Paused and not Idle.Loaded and (Idle.Duration = 0), 'A new player is idle.');
+Idle.Volume := 5;
+AssertTrue(Idle.Volume = 1, 'Volume is limited to 1.');
+
+if Arguments().Count() > 1 then begin
+  var Loads := 0;
+  var Ticks := 0;
+  var Ends := 0;
+  var Player := MediaPlayer();
+  Player.Muted := true;
+  Player.OnLoaded := ^function();
+    Loads += 1;
+  end;
+  Player.OnTimeUpdate := ^function();
+    Ticks += 1;
+  end;
+  Player.OnEnded := ^function();
+    Ends += 1;
+  end;
+  Player.Load(Arguments()[1]);
+  Player.Play();
+  Player.Wait(1.5);
+  PrintLine('duration ', Player.Duration, ' time ', Player.CurrentTime);
+  PrintLine('size ', Player.VideoWidth, 'x', Player.VideoHeight);
+  AssertTrue((Loads = 1) and (Ticks > 0), 'Loaded and time updates must arrive.');
+  Player.Pause();
+  var Held := Player.CurrentTime;
+  AssertTrue(not Player.Wait(), 'Wait returns at once while paused.');
+  AssertTrue(Player.CurrentTime - Held < 0.2, 'Pause holds the position.');
+  Player.CurrentTime := Player.Duration - 0.5;
+  Player.PlaybackRate := 2;
+  Player.Play();
+  AssertTrue(Player.Wait(10), 'Playback must reach the end.');
+  AssertTrue(Ends = 1, 'onEnded must fire once.');
+  Player.Stop();
+  Player.Close();
+  AssertTrue(Player.Source = '', 'Close releases the source.');
+end;
+
+PrintLine('media ok');

@@ -327,6 +327,7 @@ begin
     App := TopazApplication;
     if App = nil then
       raise Exception.Create(TopazMessage(tmCouldNotInitializeTheTopazUIApplication));
+    Result := GetActiveWindow;
   end;
 end;
 

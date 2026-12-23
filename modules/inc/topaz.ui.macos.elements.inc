@@ -1187,6 +1187,41 @@ begin
   end;
 end;
 
+function TopazUIUpdateVideoImage(var AHandle: Pointer; APlayer: TTopazMediaPlayer): Boolean;
+var
+  Image: PTopazCocoaImage;
+  W, H, Row, Column: Integer;
+  Frame: array of Byte;
+  Source, Target: PByte;
+begin
+  Result := False;
+  W := APlayer.VideoWidth;
+  H := APlayer.VideoHeight;
+  if (W <= 0) or (H <= 0) then
+    exit;
+  Image := AHandle;
+  if not Assigned(Image) or (Round(Image^.Width) <> W) or (Round(Image^.Height) <> H) then
+    Image := TopazUICreateImage(W, H);
+  AHandle := Image;
+  Frame := nil;
+  SetLength(Frame, W * H * 4);
+  Result := APlayer.CopyFrame(@Frame[0], W * 4, W, H);
+  if not Result then
+    exit;
+  Target := CGBitmapContextGetData(Image^.Overlay);
+  for Row := 0 to H - 1 do begin
+    Source := @Frame[(H - 1 - Row) * W * 4];
+    for Column := 0 to W - 1 do begin
+      Target[0] := Source[2];
+      Target[1] := Source[1];
+      Target[2] := Source[0];
+      Target[3] := 255;
+      Inc(Source, 4);
+      Inc(Target, 4);
+    end;
+  end;
+end;
+
 function TopazUIImageCanvas(AImage: Pointer): PTopazUIElementCanvas;
 begin
   if Assigned(AImage) then
@@ -1428,6 +1463,7 @@ begin
   end;
   NSGraphicsContext.setCurrentContext(NSGraphicsContext.graphicsContextWithGraphicsPort_flipped(Ctx, True));
 
+  ACanvas := Default(TTopazUIElementCanvas);
   ACanvas.Context := Ctx;
   ACanvas.Window := AWindow;
   ACanvas.Width := 0;

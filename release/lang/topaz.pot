@@ -5433,6 +5433,54 @@ msgctxt "TL1086"
 msgid "Cannot read the package manifest \"%s\""
 msgstr ""
 
+msgctxt "TL1087"
+msgid "Media playback is not supported on this system yet."
+msgstr ""
+
+msgctxt "TL1088"
+msgid "The system media library is not available. Install Media Foundation (Windows) or GStreamer (Linux)."
+msgstr ""
+
+msgctxt "TL1089"
+msgid "No media is loaded."
+msgstr ""
+
+msgctxt "TL1090"
+msgid "Media file \"%s\" does not exist."
+msgstr ""
+
+msgctxt "TL1091"
+msgid "Cannot play the media \"%s\" (error %s)."
+msgstr ""
+
+msgctxt "TL1092"
+msgid "The media system reported error %s."
+msgstr ""
+
+msgctxt "TL1093"
+msgid "A media player cannot be cloned."
+msgstr ""
+
+msgctxt "TL1094"
+msgid "Cannot play the media \"%s\" (%s). A GStreamer plugin may be missing."
+msgstr ""
+
+msgctxt "TL1095"
+msgid "Public event not found: \"%s\""
+msgstr ""
+
+msgctxt "TL1096"
+msgid "The handler does not fit the event \"%s\""
+msgstr ""
+
+msgctxt "TL1097"
+msgid "Public field not found: \"%s\""
+msgstr ""
+
+msgctxt "TL1098"
+msgid "A context menu can be attached only to a window, a control or a tray icon, not to \"%s\""
+msgstr ""
+
 msgctxt "gui.window"
 msgid "Window"
 msgstr ""

@@ -132,7 +132,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "Path to `tpm.tpz`. Searched in `TOPAZ_HOME/tools/tpm`, next to the interpreter and in `release/tools/tpm` of a trusted workspace when empty."
+          "markdownDescription": "Path to tpm's `main.tpz`. Searched in `TOPAZ_HOME/tools/tpm`, next to the interpreter and in `release/tools/tpm` of a trusted workspace when empty."
         }
       }
     },

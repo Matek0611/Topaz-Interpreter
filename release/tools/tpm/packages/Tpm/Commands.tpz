@@ -1,0 +1,169 @@
+module Commands;
+
+{** Every command but install. *}
+
+use Core.Text(Find, Lower);
+use Core.Json(Quote);
+use Core.IO;
+use Tpm.Env(PackagesDir, Sources, AsJson, Force, Fail);
+use Tpm.Types(Installed);
+use Tpm.Versions(Split, ParseRequirement, Satisfies);
+use Tpm.Registry(Strip, ReadInstalled, AllInstalled, FindInstalled, RequiredBy);
+use Tpm.Sources(SavedSources, SaveSources, ArchiveCandidate);
+
+function CommandUninstall(ATargets: array of String): Integer;
+  Result := 0;
+  if ATargets.Size() = 0 then exit(Fail('uninstall needs a package name'));
+  for var Target in ATargets do begin
+    if Result = 0 then begin
+      var Item := FindInstalled(Target);
+      if Item.Name = '' then Result := Fail('"' + Target + '" is not installed')
+      else begin
+        var Users := RequiredBy(Item.Name);
+        if (Users.Size() > 0) and (not Force) then begin
+          var Text := '';
+          for var User in Users do Text := Text + ' ' + User;
+          Result := Fail('"' + Item.Name + '" is required by:' + Text + ' (use --force to remove it anyway)');
+        end else if Core.IO.RemoveTree(Core.IO.Join(PackagesDir, Item.Folder)) then
+          PrintLine('removed ' + Item.Name + ' ' + Item.Version)
+        else Result := Fail('cannot remove "' + Item.Name + '": ' + Core.IO.LastError());
+      end;
+    end;
+  end;
+end;
+
+function JsonPackage(AItem: Installed): String;
+  var Needs := '';
+  for var Need in Split(AItem.Requires, ',') do begin
+    if Needs <> '' then Needs := Needs + ',';
+    Needs := Needs + Quote(Need);
+  end;
+  Result := '{"name":' + Quote(AItem.Name) + ',"version":' + Quote(AItem.Version) + ',"description":' + Quote(AItem.Description) +
+    ',"category":' + Quote(AItem.Category) + ',"requires":[' + Needs + '],"path":' + Quote(Core.IO.Join(PackagesDir, AItem.Folder)) + '}';
+end;
+
+function CommandList(): Integer;
+  Result := 0;
+  var Items := AllInstalled();
+  if AsJson then begin
+    var Text := '';
+    for var Item in Items do begin
+      if Text <> '' then Text := Text + ',';
+      Text := Text + JsonPackage(Item);
+    end;
+    PrintLine('[' + Text + ']');
+    exit;
+  end;
+  if Items.Size() = 0 then PrintLine('No packages are installed in ' + PackagesDir);
+  for var Item in Items do PrintLine(Item.Name + ' ' + Item.Version + '  ' + Item.Description);
+end;
+
+function CommandShow(ATargets: array of String): Integer;
+  Result := 0;
+  if ATargets.Size() = 0 then exit(Fail('show needs a package name'));
+  var Item := FindInstalled(ATargets[0]);
+  if Item.Name = '' then exit(Fail('"' + ATargets[0] + '" is not installed'));
+  if AsJson then begin
+    PrintLine(JsonPackage(Item));
+    exit;
+  end;
+  PrintLine('Name: ' + Item.Name);
+  PrintLine('Version: ' + Item.Version);
+  PrintLine('Description: ' + Item.Description);
+  PrintLine('Category: ' + Item.Category);
+  PrintLine('Keywords: ' + Item.Keywords);
+  PrintLine('Requires: ' + Item.Requires);
+  PrintLine('Location: ' + Core.IO.Join(PackagesDir, Item.Folder));
+  var Users := '';
+  for var User in RequiredBy(Item.Name) do Users := Users + ' ' + User;
+  PrintLine('Required by:' + Users);
+end;
+
+function CommandSearch(ATargets: array of String): Integer;
+  Result := 0;
+  var Needle := '';
+  if ATargets.Size() > 0 then Needle := Lower(ATargets[0]);
+  var Text := '';
+  for var Root in Sources do begin
+    if Core.IO.Exists(Root) then begin
+      for var Entry in Core.IO.ListFiles(Root) do
+        if Lower(Core.IO.Extension(Entry)) = '.tpkg' then begin
+          var Item := ArchiveCandidate(Root, Entry);
+          if Find(Lower(Item.Name), Needle, 0) >= 0 then begin
+            if AsJson then begin
+              if Text <> '' then Text := Text + ',';
+              Text := Text + '{"name":' + Quote(Item.Name) + ',"version":' + Quote(Item.Version) + ',"source":' + Quote(Root) + '}';
+            end else PrintLine(Item.Name + ' ' + Item.Version + '  (' + Root + ')');
+          end;
+        end;
+      for var Folder in Core.IO.ListDirs(Root) do begin
+        var Manifest := Core.IO.Join(Core.IO.Join(Root, Folder), 'package.tpk');
+        if Core.IO.Exists(Manifest) then begin
+          var Info := ReadInstalled(Manifest, Folder);
+          if (Info.Name <> '') and ((Find(Lower(Info.Name), Needle, 0) >= 0) or (Find(Lower(Info.Description), Needle, 0) >= 0) or (Find(Info.Keywords, Needle, 0) >= 0)) then begin
+            if AsJson then begin
+              if Text <> '' then Text := Text + ',';
+              Text := Text + '{"name":' + Quote(Info.Name) + ',"version":' + Quote(Info.Version) + ',"description":' + Quote(Info.Description) + ',"source":' + Quote(Root) + '}';
+            end else PrintLine(Info.Name + ' ' + Info.Version + '  ' + Info.Description + '  (' + Root + ')');
+          end;
+        end;
+      end;
+    end;
+  end;
+  if AsJson then PrintLine('[' + Text + ']');
+end;
+
+function CommandCheck(): Integer;
+  Result := 0;
+  var Problems := 0;
+  for var Item in AllInstalled() do
+    for var Need in Split(Item.Requires, ',') do begin
+      var Parts := ParseRequirement(Need);
+      var Found := FindInstalled(Parts[0]);
+      if Found.Name = '' then begin
+        PrintLine(Item.Name + ' requires "' + Parts[0] + '", which is not installed');
+        Problems += 1;
+      end else if (Parts[1] <> '') and (not Satisfies(Found.Version, Parts[1], Parts[2])) then begin
+        PrintLine(Item.Name + ' requires ' + Parts[0] + ' ' + Parts[1] + ' ' + Parts[2] + ', but ' + Found.Version + ' is installed');
+        Problems += 1;
+      end;
+    end;
+  if Problems = 0 then PrintLine('All requirements are satisfied') else Result := 1;
+end;
+
+function CommandPack(ATargets: array of String, AOutput: String): Integer;
+  Result := 0;
+  if ATargets.Size() = 0 then exit(Fail('pack needs a package folder'));
+  var Folder := Strip(ATargets[0]);
+  var Info := ReadInstalled(Core.IO.Join(Folder, 'package.tpk'), '');
+  if Info.Name = '' then exit(Fail('"' + Folder + '" has no valid package.tpk'));
+  var Directory := AOutput;
+  if Directory = '' then Directory := '.';
+  Core.IO.CreateDir(Directory);
+  var Archive := Core.IO.Join(Directory, Info.Name + '-' + Info.Version + '.tpkg');
+  if Core.IO.Zip(Folder, Archive, Core.IO.FileName(Folder) + '/') then PrintLine('created ' + Archive)
+  else Result := Fail('cannot create "' + Archive + '": ' + Core.IO.LastError());
+end;
+
+function CommandSource(ATargets: array of String): Integer;
+  Result := 0;
+  var Saved := SavedSources();
+  var Action := 'list';
+  if ATargets.Size() > 0 then Action := ATargets[0];
+  if Action = 'list' then begin
+    for var Item in Saved do PrintLine(Item);
+    exit;
+  end;
+  if ATargets.Size() < 2 then exit(Fail('source ' + Action + ' needs a folder'));
+  var Folder := Core.IO.Absolute(Strip(ATargets[1]));
+  var Next: array of String := [];
+  if Action = 'add' then begin
+    for var Item in Saved do
+      if Item <> Folder then Next.Add(Item);
+    Next.Add(Folder);
+  end else if Action = 'remove' then begin
+    for var Item in Saved do
+      if Item <> Folder then Next.Add(Item);
+  end else exit(Fail('unknown source command "' + Action + '"'));
+  if not SaveSources(Next) then Result := Fail('cannot save the source list: ' + Core.IO.LastError());
+end;

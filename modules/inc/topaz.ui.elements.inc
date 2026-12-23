@@ -27,6 +27,10 @@ end;
 
 var
   TopazUISvgGray: Boolean = False;
+  TopazUISvgOuterScale: Double = 1;
+  TopazUISvgUnit: Double = 1;
+  TopazUISvgPen: Integer = 1;
+  TopazUISvgSnapping: Boolean = False;
 
 function TopazUISvgParseColor(const AValue, ADefault: String): TTopazUIColor;
 var
@@ -414,6 +418,16 @@ begin
   end;
 end;
 
+function TopazUISvgSnap(AValue: Double): Double;
+begin
+  if not TopazUISvgSnapping then
+    exit(AValue);
+  if Odd(TopazUISvgPen) then
+    Result := (Floor(AValue * TopazUISvgUnit + 0.01) + 0.5) / TopazUISvgUnit
+  else
+    Result := Round(AValue * TopazUISvgUnit) / TopazUISvgUnit;
+end;
+
 procedure TopazUISvgPath(var ACanvas: TTopazUIElementCanvas; const AData: String);
 var
   Tokens: TStringArray;
@@ -456,7 +470,7 @@ begin
       'M': begin
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.MoveTo(X, Y);
+        ACanvas.MoveTo(TopazUISvgSnap(X), TopazUISvgSnap(Y));
         StartX := X;
         StartY := Y;
         if Relative then
@@ -467,15 +481,15 @@ begin
       'L': begin
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.LineTo(X, Y);
+        ACanvas.LineTo(TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'H': begin
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
-        ACanvas.LineTo(X, Y);
+        ACanvas.LineTo(TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'V': begin
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.LineTo(X, Y);
+        ACanvas.LineTo(TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'C': begin
         X1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
@@ -484,7 +498,7 @@ begin
         Y2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.CurveTo(X1, Y1, X2, Y2, X, Y);
+        ACanvas.CurveTo(X1, Y1, X2, Y2, TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'S': begin
         if Previous in ['C', 'S', 'c', 's'] then begin
@@ -498,14 +512,14 @@ begin
         Y2 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.CurveTo(X1, Y1, X2, Y2, X, Y);
+        ACanvas.CurveTo(X1, Y1, X2, Y2, TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'Q': begin
         X1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y1 := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.QuadTo(X1, Y1, X, Y);
+        ACanvas.QuadTo(X1, Y1, TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'T': begin
         if Previous in ['Q', 'T', 'q', 't'] then begin
@@ -517,7 +531,7 @@ begin
         end;
         X := TopazUISvgNext(Tokens, I) + IfThen(Relative, X, 0);
         Y := TopazUISvgNext(Tokens, I) + IfThen(Relative, Y, 0);
-        ACanvas.QuadTo(X1, Y1, X, Y);
+        ACanvas.QuadTo(X1, Y1, TopazUISvgSnap(X), TopazUISvgSnap(Y));
       end;
       'A': begin
         RX := TopazUISvgNext(Tokens, I);
@@ -910,6 +924,9 @@ begin
     FontSize := AFontSize;
   Width := TopazUISvgLength(WidthText,
     Math.Min(AViewportWidth, AViewportHeight), FontSize);
+  if (TopazUISvgUnit > 0) and
+    (LowerCase(TopazUISvgStyleValue(ANode, 'vector-effect', '')) = 'non-scaling-stroke') then
+    Width := TopazUISvgPen / TopazUISvgUnit;
   FillOpacity := TopazUISvgOpacity(
     TopazUISvgInheritedValue(ANode, 'fill-opacity', '1'));
   StrokeOpacity := TopazUISvgOpacity(
@@ -1003,6 +1020,12 @@ begin
       AViewportHeight, FontSize);
     Radius := TopazUISvgLength(String(ANode.getAttribute('rx')),
       Math.Min(AViewportWidth, AViewportHeight), FontSize);
+    if TopazUISvgSnapping then begin
+      W := TopazUISvgSnap(X + W) - TopazUISvgSnap(X);
+      H := TopazUISvgSnap(Y + H) - TopazUISvgSnap(Y);
+      X := TopazUISvgSnap(X);
+      Y := TopazUISvgSnap(Y);
+    end;
     if Fill <> 'none' then begin
       Reference := TopazUISvgReference(Fill);
       Target := TopazUISvgFindID(ARoot, Reference);
@@ -1161,9 +1184,11 @@ var
   W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
 begin
   TopazUISvgMeasure(ARoot, W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize);
+  TopazUISvgUnit := TopazUISvgOuterScale;
   if (ViewW > 0) and (ViewH > 0) then begin
     ACanvas.ScaleBy(W / ViewW, H / ViewH);
     ACanvas.Translate(-ViewX, -ViewY);
+    TopazUISvgUnit := TopazUISvgOuterScale * W / ViewW;
   end;
   TopazUIDrawSvgNode(ACanvas, ARoot, ARoot,
     String(ARoot.getAttribute('fill')), String(ARoot.getAttribute('stroke')),
@@ -1223,8 +1248,82 @@ begin
   FHandle := TopazUICreateImage(AWidth, AHeight);
 end;
 
+function TopazUIUpdateVideoImage(var AHandle: Pointer; APlayer: TTopazMediaPlayer): Boolean; forward;
+
+function TopazUIVideoFrame(AGraphic: TTopazUIGraphic; APlayer: TTopazMediaPlayer): Boolean;
+var
+  Handle: Pointer;
+begin
+  Handle := AGraphic.Handle;
+  Result := TopazUIUpdateVideoImage(Handle, APlayer);
+  if Handle <> AGraphic.Handle then
+    AGraphic.ReplaceHandle(Handle);
+end;
+
+procedure TTopazUIGraphic.ClearRasters;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FRasters) do
+    TopazUIFreeImage(FRasters[I].Handle);
+  FRasters := nil;
+  FRasterNext := 0;
+end;
+
+function TTopazUIGraphic.Raster(AWidth, AHeight, APen: Integer; AGray: Boolean): Pointer;
+const
+  Kept = 6;
+var
+  I: Integer;
+  Root: TDOMElement;
+  Canvas: PTopazUIElementCanvas;
+  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
+begin
+  for I := 0 to High(FRasters) do
+    if (FRasters[I].Width = AWidth) and (FRasters[I].Height = AHeight) and
+      (FRasters[I].Gray = AGray) then
+      exit(FRasters[I].Handle);
+
+  Root := TXMLDocument(FVector).DocumentElement;
+  TopazUISvgMeasure(Root, W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize);
+  Result := TopazUICreateImage(AWidth, AHeight);
+  Canvas := TopazUIImageCanvas(Result);
+  Canvas^.Save;
+  TopazUISvgGray := AGray;
+  try
+    Canvas^.ScaleBy(AWidth / W, AHeight / H);
+    TopazUISvgOuterScale := AWidth / W;
+    TopazUISvgPen := APen;
+    TopazUISvgSnapping := Root.getAttribute('data-pixel-snap') = 'true';
+    TopazUIPaintSvg(Canvas^, Root, 1);
+  finally
+    TopazUISvgSnapping := False;
+    TopazUISvgPen := 1;
+    TopazUISvgOuterScale := 1;
+    TopazUISvgGray := False;
+    Canvas^.Restore;
+  end;
+  {$ifdef WINDOWS}
+  TopazUIImageSeal(Result);
+  {$endif}
+
+  if Length(FRasters) < Kept then begin
+    I := Length(FRasters);
+    SetLength(FRasters, I + 1);
+  end else begin
+    I := FRasterNext;
+    FRasterNext := (I + 1) mod Kept;
+    TopazUIFreeImage(FRasters[I].Handle);
+  end;
+  FRasters[I].Handle := Result;
+  FRasters[I].Width := AWidth;
+  FRasters[I].Height := AHeight;
+  FRasters[I].Gray := AGray;
+end;
+
 destructor TTopazUIGraphic.Destroy;
 begin
+  ClearRasters;
   TopazUIFreeImage(FHandle);
   FVector.Free;
 
@@ -1241,6 +1340,7 @@ begin
   if FHandle = AHandle then
     exit;
   TopazUIFreeImage(FHandle);
+  ClearRasters;
   FreeAndNil(FVector);
   FHandle := AHandle;
 end;
@@ -1253,6 +1353,7 @@ begin
   FFileName := ExpandFileName(AFileName);
 
   if LowerCase(ExtractFileExt(String(AFileName))) = '.svg' then begin
+    ClearRasters;
     FreeAndNil(FVector);
     ReadXMLFile(Document, String(AFileName));
     FVector := Document;
@@ -1388,6 +1489,7 @@ begin
   if FHandle = nil then
     raise EInvalidOperation.Create(TopazMessage(tmGraphicIsNotLoaded));
 
+  ClearRasters;
   FreeAndNil(FVector);
   Result := TopazUIImageCanvas(FHandle);
 end;
@@ -1396,7 +1498,8 @@ procedure TTopazUIGraphic.DrawOn(ACanvas: PTopazUIElementCanvas; const ARect: TT
   AOpacity: Double; AGray: Boolean);
 var
   Root: TDOMElement;
-  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize: Double;
+  W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize, Ratio: Double;
+  PixelsWide, PixelsHigh: Integer;
 begin
   if not Assigned(FVector) then begin
     ACanvas^.DrawImage(FHandle, ARect, AOpacity);
@@ -1406,6 +1509,16 @@ begin
   if (ARect.Width <= 0) or (ARect.Height <= 0) then
     exit;
 
+  Ratio := ACanvas^.PixelRatio;
+  PixelsWide := Round(ARect.Width * Ratio);
+  PixelsHigh := Round(ARect.Height * Ratio);
+  if (PixelsWide > 0) and (PixelsHigh > 0) and (PixelsWide <= 256) and (PixelsHigh <= 256) then begin
+    ACanvas^.DrawImage(Raster(PixelsWide, PixelsHigh, Math.Max(1, Trunc(Ratio + 0.25)), AGray),
+      TTopazUIRect.Bounds(Round(ARect.Left * Ratio) / Ratio, Round(ARect.Top * Ratio) / Ratio,
+      PixelsWide / Ratio, PixelsHigh / Ratio), AOpacity);
+    exit;
+  end;
+
   Root := TXMLDocument(FVector).DocumentElement;
   TopazUISvgMeasure(Root, W, H, ViewX, ViewY, ViewW, ViewH, RootFontSize);
   ACanvas^.Save;
@@ -1414,8 +1527,10 @@ begin
     ACanvas^.ClipRect(ARect);
     ACanvas^.Translate(ARect.Left, ARect.Top);
     ACanvas^.ScaleBy(ARect.Width / W, ARect.Height / H);
+    TopazUISvgOuterScale := ARect.Width / W;
     TopazUIPaintSvg(ACanvas^, Root, AOpacity);
   finally
+    TopazUISvgOuterScale := 1;
     TopazUISvgGray := False;
     ACanvas^.Restore;
   end;
@@ -1576,7 +1691,8 @@ const
     'input', 'select', 'scroll', 'contextmenu', 'show', 'hide', 'beforepaint',
     'afterpaint', 'nativemessage', 'drawitem', 'error', 'animationframe',
     'animationend',
-    'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'
+    'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend',
+    'loaded', 'play', 'pause', 'timeupdate', 'ended'
   );
 
   LISTBOX_ROW_HEIGHT = 22;
@@ -4704,6 +4820,15 @@ procedure TTopazUIWindow.InitElements(ASelf: PTopazUIWindow);
 begin
   ElementUpdateDepth := 0;
   LayoutRequested := False;
+  ZoomInset := 0;
+  TitlebarSpan := 0;
+  TitlebarCaption := False;
+  TitlebarRight := 0;
+  CaptionAreas := nil;
+  OwnCaptionButtons := False;
+  MaxButtonLeft := 0;
+  MaxButtonRight := 0;
+  Topmost := False;
   IconImage := nil;
   IconHandle := nil;
   Elements := nil;
@@ -4810,6 +4935,7 @@ begin
   Root.Children := AWindow^.Elements;
   Root.Base.Box.Width := Round(Client.Width);
   Root.Base.Box.Height := Round(Client.Height);
+  Root.Base.Box.Padding.Top := AWindow^.ZoomInset;
   Root.Properties.Style.Display := udBlock;
   if AClear then
     ClearLayoutMeasurements(@Root);

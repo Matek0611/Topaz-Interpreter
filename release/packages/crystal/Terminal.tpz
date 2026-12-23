@@ -10,6 +10,7 @@ use Core.GUI(Color, Canvas, CustomControl, Panel, Font, KeyPressed, GetClipboard
 use Core.Text(*);
 use Crystal.Themes(RibbonTheme, SharedTheme, RegisterThemed, Fade);
 use Crystal.Attributes(Inspectable);
+use Crystal.Design(ControlEvent, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl, Signal);
 
 const TERM_DEFAULT := -1;
 const TERM_RGB := 16777216;
@@ -80,10 +81,24 @@ type of
     end;
   end;
 
-  CrystalTerminal = component(CustomControl)
+  CrystalTerminal = component(CustomControl, Designable, ElementProps, EventSource, ExtendedControl, ThemedControl)
     public var Root: Panel;
+    public var OnMouseMove, OnChar, OnShow, OnHide, OnDragEnd: ControlEvent;
+    public var OnClick, OnDoubleClick, OnMouseDown, OnMouseUp, OnMouseEnter, OnMouseLeave, OnKeyDown, OnKeyUp, OnFocus, OnBlur, OnContextMenu, OnWheel, OnDragStart, OnDragEnter, OnDragOver, OnDragLeave, OnDrop: ControlEvent;
+    private var FDLeft, FDTop: Double;
+    private var FDFill, FDAbsolute: Boolean;
+    private var FCursorFile: String;
+    private var FHotX, FHotY: Double;
+    private var FActionName: String;
+    private var FRuleDock: String;
+    private var FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
     public var OnInput: auto;
     public var OnResize: auto;
+    {** The same two notices as ordinary control events, for handlers wired in a designer. *}
+    public var OnData, OnSizeChange: ControlEvent;
+    private var FLastInput: String;
+    {** What the user typed last. Read it in OnData. *}
+    property LastInput: String get Self.FLastInput;
     public var Borderless: Boolean;
     private var FScreen, FOther, FHistory: array of auto;
     private var FCols, FRows: Integer;
@@ -142,6 +157,8 @@ type of
       end);
       Self.Root.Update(#['Width': 640, 'Height': 240, 'CustomPaint': True, 'Focusable': True, 'Cursor': 'ibeam']);
       Self.Initialize();
+      Self.WireEvents();
+      Self.WireMoreEvents();
     end;
 
     property Columns: Integer get Self.FCols;
@@ -312,6 +329,8 @@ type of
     private method Reply(AText: String);
       var Send: auto := Self.OnInput;
       if Send then Send(AText);
+      Self.FLastInput := AText;
+      if Self.OnData then Self.OnData(Signal(Self, 'data'));
     end;
 
     public method SetScreenSize((ACols, ARows): Integer);
@@ -345,6 +364,7 @@ type of
       Self.FSelected := False;
       var Sized: auto := Self.OnResize;
       if Sized then Sized(ACols, ARows);
+      if Self.OnSizeChange then Self.OnSizeChange(Signal(Self, 'sizechange'));
       Self.Invalidate();
     end;
 

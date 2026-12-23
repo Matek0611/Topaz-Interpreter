@@ -1,0 +1,104 @@
+module Forms;
+
+{** Connects the events of a window to the methods of its form:
+
+      MainForm = component
+        public var View: MainFormView;
+
+        constructor();
+          Self.View := MainFormView();
+          BindHandlers(Self, Self.View);
+        end;
+
+        @Handles('OkButton')
+        @Handles('', EventName := 'OnShow')
+        public method Refresh(E: EventArgs);
+        end;
+      end;
+
+    The view declares its controls as public fields, and its window as "MainWindow". A handler is a public
+    method that takes an EventArgs. *}
+
+use Core.Reflection(TypeName, GetMethodNames, GetMethodAttributes, CallMethod, GetEventNames, GetFieldValue, SetEventHandler);
+use Core.Text(Lower, Copy, Length);
+use Crystal.Design(EventArgs, EventOf);
+
+type of
+  {** Names the event a method handles. ATarget is the name of a control of the view, or empty for the view
+      itself and its window. *}
+  Handles = attribute(method, repeatable)
+    Target: String;
+    EventName: String := 'OnClick';
+  end;
+end;
+
+function HasEventField(AObject: auto, AName: String): Boolean;
+  Result := False;
+  try
+    for var Name in GetEventNames(AObject) do
+      if Lower(Name) = Lower(AName) then Result := True;
+  except of ERuntimeException:
+    Result := False;
+  end;
+end;
+
+{** The name under which a window reports the event AName. *}
+function WindowEventName(AName: String): String;
+  var Name := Lower(AName);
+  if Name = 'oncreate' then exit 'create';
+  if Name = 'onclose' then exit 'destroy';
+  if Name = 'onresize' then exit 'resized';
+  if Name = 'onmove' then exit 'moved';
+  if Name = 'onactivate' then exit 'focus';
+  if Name = 'ondeactivate' then exit 'blur';
+  Result := Copy(Name, 2, Length(Name));
+end;
+
+{** The name under which a system control reports the event AName. *}
+function ControlEventName(AName: String): String;
+  var Name := Lower(AName);
+  if Name = 'ondoubleclick' then exit 'dblclick';
+  Result := Copy(Name, 2, Length(Name));
+end;
+
+function ConnectField(AForm: auto, AMethod: String, ATarget: auto, AEvent: String);
+  SetEventHandler(ATarget, AEvent, ^function(E: EventArgs);
+    CallMethod(AForm, AMethod, E);
+  end);
+end;
+
+{** For windows and system controls, which report events by name instead of through fields. *}
+function ConnectNamed(AForm: auto, AMethod: String, ATarget: auto, AEvent: String);
+  ATarget.Events[AEvent] := ^@VarArgs function(): Boolean;
+    CallMethod(AForm, AMethod, EventOf(ATarget, VarArgs[1]));
+    Result := False;
+  end;
+end;
+
+function Connect(AForm: auto, AView: auto, AMethod: String, AHandles: auto);
+  var Target: String := AHandles.Target;
+  var Wanted: String := AHandles.EventName;
+  if Target = '' then begin
+    if HasEventField(AView, Wanted) then ConnectField(AForm, AMethod, AView, Wanted)
+    else ConnectNamed(AForm, AMethod, GetFieldValue(AView, 'MainWindow'), WindowEventName(Wanted));
+    exit;
+  end;
+  var Control: auto := GetFieldValue(AView, Target);
+  if HasEventField(Control, Wanted) then ConnectField(AForm, AMethod, Control, Wanted)
+  else ConnectNamed(AForm, AMethod, Control, ControlEventName(Wanted));
+end;
+
+{** Connects every method of AForm marked with @Handles to the controls of AView. A target that the view does
+    not have raises an exception. *}
+function BindHandlers(AForm: auto, AView: auto);
+  for var Handler in GetMethodNames(AForm) do begin
+    var Marks: array of auto := [];
+    try
+      for var Mark in GetMethodAttributes(AForm, Handler) do
+        if TypeName(Mark) = 'HANDLES' then Marks.Add(Mark);
+    except of ERuntimeException:
+      Marks := [];
+    end;
+    for var Mark in Marks do Connect(AForm, AView, Handler, Mark);
+  end;
+end;

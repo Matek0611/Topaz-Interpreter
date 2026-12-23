@@ -1,0 +1,72 @@
+module Versions;
+
+{** Splitting, comparing and requiring versions. *}
+
+use Core.Text(Find, Copy, Length, CharCode);
+
+function Split(AText: String, ASeparator: String): array of String;
+  Result := [];
+  if AText = '' then exit;
+  var Start := 0;
+  var At := Find(AText, ASeparator, Start);
+  while At >= 0 do begin
+    Result.Add(Copy(AText, Start, At - Start));
+    Start := At + Length(ASeparator);
+    At := Find(AText, ASeparator, Start);
+  end;
+  Result.Add(Copy(AText, Start, Length(AText) - Start));
+end;
+
+function ToNumber(AText: String): Integer;
+  Result := 0;
+  for var I := 0..Length(AText) - 1 do begin
+    var Code := CharCode(AText, I);
+    if (Code >= 48) and (Code <= 57) then Result := Result * 10 + Code - 48;
+  end;
+end;
+
+function VersionPart(AParts: array of String, AIndex: Integer): Integer;
+  Result := 0;
+  if AIndex < AParts.Size() then
+    if AParts[AIndex] <> '' then Result := ToNumber(AParts[AIndex]);
+end;
+
+{** Compares two versions written as 1.2.3 and returns -1, 0 or 1. *}
+function CompareVersions(A: String, B: String): Integer;
+  Result := 0;
+  var PartsA := Split(A, '.');
+  var PartsB := Split(B, '.');
+  for var I := 0..3 do begin
+    var X := VersionPart(PartsA, I);
+    var Y := VersionPart(PartsB, I);
+    if Result = 0 then begin
+      if X < Y then Result := -1;
+      if X > Y then Result := 1;
+    end;
+  end;
+end;
+
+function Satisfies(AVersion: String, AOperator: String, ARequired: String): Boolean;
+  var Order := CompareVersions(AVersion, ARequired);
+  Result := True;
+  if AOperator = '<' then Result := Order < 0
+  else if AOperator = '<=' then Result := Order <= 0
+  else if AOperator = '>' then Result := Order > 0
+  else if AOperator = '>=' then Result := Order >= 0
+  else if AOperator = '=' then Result := Order = 0
+  else if AOperator = '<>' then Result := Order <> 0;
+end;
+
+function IsOperatorChar(ACode: Integer): Boolean;
+  Result := (ACode = 60) or (ACode = 61) or (ACode = 62);
+end;
+
+{** Splits a requirement such as "stdc>=1.0.0" into its name, operator and version. *}
+function ParseRequirement(AText: String): array of String;
+  var At := 0;
+  var Size := Length(AText);
+  while (At < Size) and (not IsOperatorChar(CharCode(AText, At))) do At += 1;
+  var Stop := At;
+  while (Stop < Size) and IsOperatorChar(CharCode(AText, Stop)) do Stop += 1;
+  Result := [Copy(AText, 0, At), Copy(AText, At, Stop - At), Copy(AText, Stop, Size - Stop)];
+end;

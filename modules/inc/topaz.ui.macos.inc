@@ -1230,7 +1230,10 @@ begin
   Border.Visible := true;
 
   Resizeable := true;
+  MinWidth := 0;
+  MinHeight := 0;
   Topmost := False;
+  FullScreen := False;
   Focusable := True;
   PassivePopup := False;
   Modal := False;
@@ -1430,8 +1433,10 @@ begin
   if [wupBorderStyle, wupTitlebarButtons, wupResizeable] * AParts <> [] then
     UpdateTitlebarAndBorders;
 
-  if wupBoxBounds in AParts then
+  if wupBoxBounds in AParts then begin
+    NSWindow(Base.Handle).setMinSize(NSMakeSize(MinWidth, MinHeight));
     UpdateBoxBounds;
+  end;
 
   if wupBoxPadding in AParts then
     UpdateBoxPadding;
@@ -1542,6 +1547,8 @@ begin
     NSWindow(Base.Handle).makeKeyAndOrderFront(nil);
   NSWindow(Base.Handle).orderFrontRegardless;
   LayoutElements;
+  if FullScreen then
+    CocoaApplyFullScreen(@Self);
 end;
 
 procedure TTopazUIWindow.ShowRelative(AAnchor: PTopazUIElement;
@@ -1635,16 +1642,62 @@ begin
     NSWindow(Base.Handle).topazPerformDrag(Event);
 end;
 
+procedure TTopazUIWindow.Close;
+var
+  Allowed: ObjCBOOL;
+begin
+  if (pthread_main_np = 0) or not Base.Initialized then
+    exit;
+  if (NSWindow(Base.Handle).styleMask and NSClosableWindowMask) <> 0 then
+    NSWindow(Base.Handle).performClose(nil)
+  else begin
+    Allowed := True;
+    Base.SendEvent(TTopazUIEvent.Create(uieCloseQuery, @Self, @Allowed));
+    if Boolean(Allowed) then
+      NSWindow(Base.Handle).close;
+  end;
+end;
+
 procedure TTopazUIWindow.Minimize;
 begin
   if (pthread_main_np <> 0) and Base.Initialized then
     NSWindow(Base.Handle).miniaturize(nil);
 end;
 
+procedure CocoaApplyFullScreen(AWindow: PTopazUIWindow);
+var
+  Window: NSWindow;
+begin
+  Window := NSWindow(AWindow^.Base.Handle);
+  if ((Window.styleMask and NSFullScreenWindowMask) <> 0) = AWindow^.FullScreen then
+    exit;
+  Window.setCollectionBehavior(Window.collectionBehavior or NSWindowCollectionBehaviorFullScreenPrimary);
+  Window.toggleFullScreen(nil);
+end;
+
+procedure TTopazUIWindow.SetFullScreen(AValue: Boolean);
+begin
+  FullScreen := AValue;
+  if (pthread_main_np <> 0) and Base.Initialized and NSWindow(Base.Handle).isVisible then
+    CocoaApplyFullScreen(@Self);
+end;
+
+function TTopazUIWindow.IsFullScreen: Boolean;
+begin
+  if (pthread_main_np <> 0) and Base.Initialized and NSWindow(Base.Handle).isVisible then
+    Result := (NSWindow(Base.Handle).styleMask and NSFullScreenWindowMask) <> 0
+  else
+    Result := FullScreen;
+end;
+
 procedure TTopazUIWindow.ToggleZoom;
 begin
   if (pthread_main_np <> 0) and Base.Initialized and Resizeable then
     NSWindow(Base.Handle).zoom(nil);
+end;
+
+procedure TTopazUIWindow.SetCaptionAreas(const AAreas: UnicodeString);
+begin
 end;
 
 procedure TTopazUIWindow.SetTitlebarHeight(AHeight: Integer);
