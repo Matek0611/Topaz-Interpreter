@@ -844,7 +844,7 @@ begin
   GetLanguageIDs(tmpres, defloc);
   Result := UnicodeString(StringReplace(tmpres, '_', '-', [rfReplaceAll]));
 
-  for c in ['.', '/', '\', ':', '|', ','] do begin
+  for c in UnicodeString('./\:|,') do begin
     p := Pos(c, Result);
     if p > 0 then
       Delete(Result, p, Length(Result));

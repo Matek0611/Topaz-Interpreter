@@ -2885,7 +2885,7 @@ begin
         Match([stkString]);
         Part.Path := FPrevious.Term;
 
-        for C in ['\', '/'] do
+        for C in UnicodeString('\/') do
           FPrevious.Term := UnicodeStringReplace(FPrevious.Term, C, DirectorySeparator, [rfReplaceAll]);
       end;
     until not Match([stkComma]);
