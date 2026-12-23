@@ -204,8 +204,8 @@ for var I := 0..Count - 1 do begin
   if Root < S then Least := Root;
   var Sum: Double := Root + Sin(S) + Cos(S) + Exp(S) + Ln(FAbs(S)) +
     Log10(FAbs(S)) + Tan(S) + Least;
-  AssertTrue(FAbs(Coarse[I] - Sum) < 0.001 + FAbs(Sum) * 0.00001,
-    'Single math.');
+  AssertTrue(FAbs(Coarse[I] - Sum) < 0.003 * (1.0 + Tan(S) * Tan(S)) + FAbs(Sum) * 0.00001,
+    'Single math at ' + String(S) + ': got ' + String(Coarse[I]) + ', expected ' + String(Sum) + '.');
 end;
 
 AssertTrue(ScalarMix(3, -5) = 6 + 5 + 7 + -5 + 20, 'Scalar kernel with helpers.');

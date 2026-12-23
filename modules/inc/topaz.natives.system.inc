@@ -1105,11 +1105,20 @@ function XSleep(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
   Depth: SizeInt;
+  Task: TTopazAsyncTask;
 begin
   Result := True;
   Depth := TTopazXVirtualMachine(AVM).BeginBlocking;
   try
-    TThread.Sleep(UInt32(AArguments[0].Data^));
+    Task := CurrentAsyncTask;
+    if Assigned(Task) then
+      Task.BeginBlockingWait;
+    try
+      TThread.Sleep(UInt32(AArguments[0].Data^));
+    finally
+      if Assigned(Task) then
+        Task.EndBlockingWait;
+    end;
   finally
     TTopazXVirtualMachine(AVM).EndBlocking(Depth);
   end;

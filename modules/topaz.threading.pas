@@ -192,6 +192,10 @@ implementation
 uses Topaz.ByteCode.GC, Topaz.ByteCode.Types, Topaz.NativesAPI,
   Topaz.SourceUtils;
 
+{$ifdef Linux}
+function sysconf(AName: cint): clong; cdecl; external 'c' name 'sysconf';
+{$endif}
+
 threadvar
   ExecutingAsyncTask: TTopazAsyncTask;
 
@@ -276,6 +280,11 @@ var
   size: csize_t;
 {$endif}
 begin
+  {$ifdef Linux}
+  Result := sysconf(84);
+  if Result > 0 then
+    exit;
+  {$endif}
   Result := 1;
   {$ifdef Darwin}
   size := SizeOf(Result);
@@ -860,8 +869,7 @@ begin
   try
     Inc(FWaitingWorkerCount);
     try
-      // Keep at least one worker available for tasks awaited by workers.
-      if not FShutdown and (FWaitingWorkerCount >= Length(FWorkers)) then begin
+      if not FShutdown and (Length(FWorkers) - FWaitingWorkerCount < FWorkerCount) then begin
         Index := Length(FWorkers);
         SetLength(FWorkers, Index + 1);
         try

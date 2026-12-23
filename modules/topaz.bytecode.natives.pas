@@ -56,7 +56,7 @@ implementation
 
 uses Topaz.Assembly, Topaz.ByteCode.Interpreter, Topaz.ByteCode.Emitter, Topaz.ByteCode.GC, Topaz.NativesAPI,
   Topaz.Parser.Common, Topaz.UI, Topaz.TUI, Topaz.Dialogs, base64, Process, DateUtils, md5, sha1, fpjson, jsonparser, Topaz.HTTP, Topaz.TLS, syncobjs, sockets, Topaz.Structure,
-  Topaz.SystemInfo, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
+  Topaz.SystemInfo, Topaz.Threading, Topaz.Value.Primitives, Topaz.Streams, Topaz.LSP,
   Topaz.LSP.Protocol, Topaz.LSP.Rpc, Topaz.LSP.Client, Topaz.Lexer, Topaz.Packages, Topaz.SystemLog, Topaz.Media;
 
 function NewText(AVM: TTopazVirtualMachineBase; const AValue: UnicodeString): TTopazXObject;
