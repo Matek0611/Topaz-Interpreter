@@ -57,9 +57,10 @@ var Status: MEMORYSTATUSEX;
 var Startup: STARTUPINFOW;
 AssertTrue((Status.dwLength = 64) and (Startup.cb = 104), 'Size fields are preset.');
 AssertTrue(GlobalMemoryStatusEx(ref Status) <> 0, 'The preset size is accepted.');
+Core.OS.SetCwd(Core.IO.DirName(Core.IO.Absolute(Core.OS.ScriptPath())));
 var Found: WIN32_FIND_DATAW;
-var Search := FindFirstFileW(CWideString('release\tests\windows-system.tpz'), ref Found);
-AssertTrue(FromWide(Found.cFileName) = 'windows-system.tpz', 'Array fields are readable.');
+var Search := FindFirstFileW(CWideString('system.tpz'), ref Found);
+AssertTrue(FromWide(Found.cFileName) = 'system.tpz', 'Array fields are readable.');
 FindClose(Search);
   |end|
 |end|

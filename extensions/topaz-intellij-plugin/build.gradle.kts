@@ -46,4 +46,11 @@ tasks.prepareSandbox {
 
 tasks.processResources {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
+
+    from("../../LICENSE") {
+        into("META-INF")
+    }
+    from("../../NOTICE") {
+        into("META-INF")
+    }
 }

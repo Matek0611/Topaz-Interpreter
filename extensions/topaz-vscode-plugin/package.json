@@ -2,7 +2,7 @@
   "name": "topaz",
   "displayName": "Topaz",
   "description": "Topaz language support: highlighting, language server features, running scripts and an interactive console.",
-  "version": "1.0.0",
+  "version": "2026.1.0",
   "license": "Apache-2.0",
   "publisher": "Matek0611",
   "icon": "images/icon.png",

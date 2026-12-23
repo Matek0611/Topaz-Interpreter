@@ -1,5 +1,5 @@
 package Linux;
-  version := '1.0.0';
+  version := '2026.1';
   compatibility >= '2026.1';
 
   authors := 'Matek0611';

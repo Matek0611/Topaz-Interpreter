@@ -41,7 +41,7 @@ jobs:
         run: lazbuild -B "interpreter/tpzlsp/topazlsp.lpi"
 
       - name: Test Interpreter
-        run: release/bin/topaz.exe release/tests/workflow.tpz
+        run: release/bin/topaz.exe release/tests/language/smoke.tpz
 
       - name: Heap Info
         if: success() || failure()
@@ -85,7 +85,7 @@ jobs:
       - name: Test Interpreter
         run: |
           ulimit -s unlimited
-          sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/workflow.tpz'
+          sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/language/smoke.tpz'
 
       - name: Heap Info
         if: success() || failure()
@@ -127,7 +127,7 @@ jobs:
         run: lazbuild -B --ws=cocoa "interpreter/tpzlsp/topazlsp.lpi"
 
       - name: Test Interpreter
-        run: ./release/bin/topaz release/tests/workflow.tpz
+        run: ./release/bin/topaz release/tests/language/smoke.tpz
 
       - name: Upload Binaries
         if: success() && matrix.lazarus-versions == 'stable'

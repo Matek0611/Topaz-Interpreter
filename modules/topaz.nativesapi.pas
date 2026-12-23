@@ -1622,10 +1622,31 @@ begin
 end;
 
 function TopazProgramFile(const APath: UnicodeString): UnicodeString;
+var
+  Root, Candidate: UnicodeString;
+
+  function Exists(const AName: UnicodeString): Boolean;
+  begin
+    Result := FileExists(UTF8Encode(AName)) or DirectoryExists(UTF8Encode(AName));
+  end;
+
 begin
   Result := APath;
-  if (APath <> '') and DirectoryExists(UTF8Encode(APath)) then
-    Result := UnicodeString(IncludeTrailingPathDelimiter(AnsiString(UTF8Encode(APath)))) + 'main.tpz';
+  if APath = '' then
+    exit;
+
+  if not Exists(Result) and (ExtractFileDrive(UTF8Encode(APath)) = '') and
+    (APath[1] <> '/') and (APath[1] <> '\') then begin
+    Root := ProgramDirectory + '..' + DirectorySeparator;
+    Candidate := Root + APath;
+    if not Exists(Candidate) then
+      Candidate := Root + 'tools' + DirectorySeparator + APath;
+    if Exists(Candidate) then
+      Result := UnicodeString(ExpandFileName(UTF8Encode(Candidate)));
+  end;
+
+  if DirectoryExists(UTF8Encode(Result)) then
+    Result := UnicodeString(IncludeTrailingPathDelimiter(AnsiString(UTF8Encode(Result)))) + 'main.tpz';
 end;
 
 procedure SetupArguments;

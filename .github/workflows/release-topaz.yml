@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v1.0.0"
+        description: "Release tag, for example v2026.1"
         required: true
       prerelease:
         description: "Mark as pre-release"
@@ -57,14 +57,18 @@ jobs:
         shell: bash
         run: lazbuild -B ${{ matrix.ws }} interpreter/tpzlsp/topazlsp.lpi
 
+      - name: Build Library
+        shell: bash
+        run: lazbuild -B ${{ matrix.ws }} interpreter/tpzlib/topaz.lib.lpi
+
       - name: Smoke Test
         if: matrix.name != 'linux'
         shell: bash
-        run: ./release/bin/topaz${{ matrix.exe }} release/tests/workflow.tpz
+        run: ./release/bin/topaz${{ matrix.exe }} release/tests/language/smoke.tpz
 
       - name: Smoke Test (Linux)
         if: matrix.name == 'linux'
-        run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/workflow.tpz'
+        run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/language/smoke.tpz'
 
       - name: Assemble Archive
         shell: bash
@@ -73,22 +77,21 @@ jobs:
           name="topaz-${TAG}-${{ matrix.name }}"
           mkdir -p "dist/$name/bin"
           cp "release/bin/topaz${{ matrix.exe }}" "release/bin/topaz-lsp${{ matrix.exe }}" "dist/$name/bin/"
-          cp -r release/packages release/lang release/tools "dist/$name/"
-          cp release/LICENSE.txt release/NOTICE.txt README.md "dist/$name/"
-          cd dist
-          if [ "${{ matrix.name }}" = "windows" ]; then
-            7z a -tzip "$name.zip" "$name"
-          else
-            tar -czf "$name.tar.gz" "$name"
-          fi
+          shopt -s nullglob
+          libraries=(release/bin/*topazlib.dll release/bin/*topazlib.so release/bin/*topazlib.dylib)
+          test "${#libraries[@]}" -gt 0
+          cp "${libraries[@]}" "dist/$name/bin/"
+          cp -r release/packages release/lang release/tools release/tests "dist/$name/"
+          cp release/LICENSE.txt release/NOTICE.txt release/README.md "dist/$name/"
+          mkdir -p "dist/$name/stubs"
+          cp release/stubs/README.md "dist/$name/stubs/"
+          tar -C dist -cf "dist/$name.tar" "$name"
 
-      - name: Upload Archive
+      - name: Upload Staging Folder
         uses: actions/upload-artifact@v4
         with:
-          name: archive-${{ matrix.name }}
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
+          name: staging-${{ matrix.name }}
+          path: dist/*.tar
           if-no-files-found: error
 
   vscode-extension:
@@ -110,7 +113,7 @@ jobs:
       - name: Upload VSIX
         uses: actions/upload-artifact@v4
         with:
-          name: vscode-extension
+          name: extension-vscode
           path: extensions/topaz-vscode-plugin/dist/*.vsix
           if-no-files-found: error
 
@@ -140,7 +143,7 @@ jobs:
       - name: Upload Plugin
         uses: actions/upload-artifact@v4
         with:
-          name: intellij-plugin
+          name: extension-intellij
           path: extensions/topaz-intellij-plugin/build/distributions/*.zip
           if-no-files-found: error
 
@@ -148,11 +151,42 @@ jobs:
     needs: [ build, vscode-extension, intellij-plugin ]
     runs-on: ubuntu-latest
     steps:
-      - name: Download Artifacts
+      - name: Download Staging Folders
         uses: actions/download-artifact@v4
         with:
+          pattern: staging-*
+          path: staging
+          merge-multiple: true
+
+      - name: Download Extensions
+        uses: actions/download-artifact@v4
+        with:
+          pattern: extension-*
           path: assets
           merge-multiple: true
+
+      - name: Assemble Archives
+        working-directory: staging
+        run: |
+          set -e
+          for file in *.tar; do tar -xf "$file"; done
+          for dir in topaz-*/; do
+            name="${dir%/}"
+            for target in windows linux macos; do
+              exe=topaz
+              if [ "$target" = "windows" ]; then exe=topaz.exe; fi
+              mkdir -p "$name/stubs/$target"
+              cp "topaz-${TAG}-$target/bin/$exe" "$name/stubs/$target/$exe"
+            done
+          done
+          for dir in topaz-*/; do
+            name="${dir%/}"
+            if [[ "$name" == *-windows ]]; then
+              zip -qr "../assets/$name.zip" "$name"
+            else
+              tar -czf "../assets/$name.tar.gz" "$name"
+            fi
+          done
 
       - name: Checksums
         working-directory: assets

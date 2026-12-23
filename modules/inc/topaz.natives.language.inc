@@ -8083,6 +8083,7 @@ begin
           end;
         end else begin
           Sym := nil;
+          Home := Syms;
           if Length(Chain) = 1 then
             Sym := LangResolve(Syms, TopazUTF8Decode(Chain[0]), Line)
           else begin

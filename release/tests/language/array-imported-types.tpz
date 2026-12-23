@@ -1,4 +1,4 @@
-{** An array literal of values whose component type the module does not import. Run with: topaz release/tests/array-imported-types.tpz *}
+{** An array literal of values whose component type the module does not import. Run with: topaz release/tests/language/array-imported-types.tpz *}
 use Core.Diagnostics(AssertTrue);
 use Core.Text(Find);
 use Core.IO;

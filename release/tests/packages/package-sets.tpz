@@ -1,4 +1,4 @@
-{** Tests --package-set, package requirements and the tpm package manager. Run with: topaz release/tests/package-sets.tpz *}
+{** Tests --package-set, package requirements and the tpm package manager. Run with: topaz release/tests/packages/package-sets.tpz *}
 use Core.Diagnostics(AssertTrue);
 use Core.Text(Find);
 use Core.IO;
@@ -53,7 +53,7 @@ Core.IO.WriteText(Core.IO.Join(Root, 'only-beta/beta/Tool.tpz'), Core.IO.ReadTex
 var NoRequirement := Interp(['--packages=' + Empty, '--package-set=' + Core.IO.Join(Root, 'only-beta')], Script);
 AssertTrue((Find(NoRequirement[1], 'requires', 0) >= 0) or (Find(NoRequirement[1], 'wymaga', 0) >= 0), 'A missing required package is reported: ' + NoRequirement[1]);
 
-var Tpm := Core.IO.Join(Core.IO.DirName(Core.OS.ScriptPath()), '../tools/tpm');
+var Tpm := Core.IO.Join(Core.IO.DirName(Core.OS.ScriptPath()), '../../tools/tpm');
 var Installed := Core.IO.Join(Root, 'installed');
 Core.IO.CreateDir(Installed);
 var Made := Core.OS.Execute(Core.OS.ExePath(), ['--packages=' + Installed, Tpm, 'pack', Core.IO.Join(Root, 'src/alpha'), '--output=' + Core.IO.Join(Root, 'repo')], Root);

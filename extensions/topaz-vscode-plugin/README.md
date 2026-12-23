@@ -86,7 +86,7 @@ The extension is plain JavaScript with no dependencies and no build step.
 Install the package with **Extensions: Install from VSIX...** or:
 
 ```
-code --install-extension dist/topaz-1.0.0.vsix
+code --install-extension dist/topaz-2026.1.0.vsix
 ```
 
 ## Packages

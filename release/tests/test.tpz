@@ -1,9 +1,0 @@
-use Core.GUI(Window, Application as App);
-
-var w := Window();
-w.titlebar := #['Color': $AABB00FF];
-w.Color := $55ffff22;
-w.center(); 
-w.show();
-w.topmost := true;
-app.run();

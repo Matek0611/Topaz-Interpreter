@@ -1,5 +1,5 @@
 package AppKit;
-  version := '0.2.0';
+  version := '2026.1';
   compatibility >= '2026.1';
 
   authors := 'Matek0611';

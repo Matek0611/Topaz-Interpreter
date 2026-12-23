@@ -307,8 +307,8 @@ begin
   TopazHelpInfo[18] := 'Displays basic information about Topaz and exits immediately.';
   TopazHelpInfo[19] := 'file';
   TopazHelpInfo[20] := 'Disassembles the compiled Topaz source code and writes it to file (when a file path is given) or displays it to the console (otherwise).';
-  TopazHelpInfo[21] := 'module file';
-  TopazHelpInfo[22] := 'Opens the specified module source file in the terminal IDE.';
+  TopazHelpInfo[21] := 'file or folder';
+  TopazHelpInfo[22] := 'Runs a .tpz file, or a folder that holds main.tpz. A name not found here is looked up in the Topaz folder and its tools folder. With --tui, opens the file in the terminal IDE instead.';
   TopazHelpInfo[23] := '0-4';
   TopazHelpInfo[24] := 'Sets bytecode optimization level: 0 disables optimization, 1-4 enables the optimizations.';
   TopazHelpInfo[25] := 'Enables or disables Rust-style source snippets in error messages (default: true).';
@@ -620,8 +620,8 @@ begin
   TopazHelpInfo[18] := 'Wyświetla podstawowe informacje o Topazie i natychmiast kończy działanie.';
   TopazHelpInfo[19] := 'plik';
   TopazHelpInfo[20] := 'Wykonuje dezasemblację skompilowanego kodu źródłowego Topaza i zapisuje go do pliku (jeśli podano ścieżkę do pliku) lub wyświetla na konsoli (w przeciwnym wypadku).';
-  TopazHelpInfo[21] := 'plik modułu';
-  TopazHelpInfo[22] := 'Otwiera wskazany plik źródłowy modułu w nowej karcie edytora po uruchomieniu terminalowego IDE.';
+  TopazHelpInfo[21] := 'plik lub folder';
+  TopazHelpInfo[22] := 'Uruchamia plik .tpz lub folder z plikiem main.tpz. Nazwa, której nie ma w bieżącym folderze, jest szukana w folderze Topaza i jego folderze tools. Z opcją --tui otwiera plik w terminalowym IDE.';
   TopazHelpInfo[23] := '0-4';
   TopazHelpInfo[24] := 'Ustawia poziom optymalizacji kodu bajtowego: 0 wyłącza optymalizację, a 1-4 je włącza.';
   TopazHelpInfo[25] := 'Włącza lub wyłącza wycinki kodu źródłowego w komunikatach błędów (domyślnie true).';

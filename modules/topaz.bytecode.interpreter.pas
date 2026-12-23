@@ -16144,7 +16144,7 @@ var
     if AOverload is TTopazXFunctionInbuiltOverload then begin
       if not TTopazXFunctionInbuiltOverload(AOverload).StrictArity then
         exit;
-      FuncLabel := '"' + TTopazXFunctionInbuiltOverload(AOverload).Name + '"';
+      FuncLabel := TTopazXFunctionInbuiltOverload(AOverload).Name;
     end else if AOverload is TTopazXFunctionDefaultOverload then
       FuncLabel := 'this function'
     else

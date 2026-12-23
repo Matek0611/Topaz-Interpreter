@@ -3,7 +3,60 @@
     <img src="./resources/topaz_512.png" width="200">
 </p>
 
-Topaz is a interpreted programming language based on Free Pascal.
+Topaz is an interpreted programming language based on Free Pascal.
+
+### Example
+
+```
+module Hello;
+
+use Core.Text(Upper);
+
+function Greet(Name: String): String;
+  Result := 'Hello, ' + Upper(Name) + '!';
+end;
+
+begin
+  PrintLine(Greet('Topaz'));
+end;
+```
+
+Save it as `hello.tpz` and run `topaz hello.tpz`. It prints `Hello, TOPAZ!`.
+
+### Installation
+
+Download the archive for Windows, Linux or macOS from
+[Releases](https://github.com/Matek0611/Topaz-Interpreter/releases), unpack it
+and add its `bin` folder to your `PATH`. Keep the folders of the archive
+together, because `topaz` looks for `packages` next to `bin`.
+
+### Bundled Tools and Tests
+
+These work from any folder:
+
+```
+topaz -m tpm list
+topaz -m tvide
+topaz -m tests
+```
+
+When a file or folder is not found where you are, `topaz` looks for it in its
+own folder (the one above `bin`) and then in its `tools` folder.
+
+### Building from Source
+
+You need the current stable [Lazarus](https://www.lazarus-ide.org/). From the
+repository folder:
+
+```
+lazbuild --add-package-link package/topazpkg.lpk
+lazbuild -B package/topazpkg.lpk
+lazbuild -B interpreter/tpzx/topazx.lpi
+lazbuild -B interpreter/tpzlsp/topazlsp.lpi
+```
+
+On macOS add `--ws=cocoa` to each command. The binaries are written to
+`release/bin`.
 
 ### Disclaimer
 

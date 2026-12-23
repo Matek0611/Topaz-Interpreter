@@ -5,7 +5,8 @@ use Core.Diagnostics(AssertTrue);
 use Windows.Files(*);
 use Windows.Kernel32(*);
 
-var Path := CWideString('release\packages\windows\package.tpk');
+Core.OS.SetCwd(Core.IO.DirName(Core.IO.Absolute(Core.OS.ScriptPath())));
+var Path := CWideString('..\..\..\packages\windows\package.tpk');
 AssertTrue(GetFileAttributesW(Path) <> INVALID_FILE_ATTRIBUTES,
   'Windows.Files reads attributes of an existing file.');
 AssertTrue(GetFileAttributesW(CWideString('topaz-nonexistent-file-6f83a48d')) = INVALID_FILE_ATTRIBUTES,
@@ -25,7 +26,7 @@ Handle := CreateFileW(CWideString('topaz-nonexistent-file-6f83a48d'),
   GENERIC_READ, FILE_SHARE_READ, nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nil);
 AssertTrue(IsInvalidHandle(Handle), 'Opening a missing file returns INVALID_HANDLE_VALUE.');
 
-var UnicodePath := CWideString('release\tests\topaz-file-6f83a48d-é.tmp');
+var UnicodePath := CWideString('topaz-file-6f83a48d-é.tmp');
 Handle := CreateFileW(UnicodePath, GENERIC_READ, FILE_SHARE_READ, nil, CREATE_NEW,
   FILE_ATTRIBUTE_NORMAL, nil);
 AssertTrue(not IsInvalidHandle(Handle), 'A Unicode path can be created.');

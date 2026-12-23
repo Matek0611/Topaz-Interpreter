@@ -3,10 +3,10 @@
 `tpm` installs, removes and inspects Topaz packages, much like `pip` does for Python. It is written in Topaz and runs on the interpreter. `main.tpz` reads the command line, the modules are the `Tpm` package in `packages`:
 
 ```
-topaz release/tools/tpm [options] command [arguments]
+topaz -m tpm [options] command [arguments]
 ```
 
-The interpreter's packages folder is the target. Pass it with `--packages=DIR` (the default is `../packages` relative to the working folder).
+The interpreter's packages folder is the target. Pass it with `--packages=DIR` (the default is the folder the interpreter loads packages from, normally `packages` beside `bin`).
 
 ## Commands
 
@@ -29,7 +29,7 @@ Other options: `--source=DIR` (search one more folder for this run), `--reinstal
 A source is a folder. It can hold `.tpkg` archives named `Name-Version.tpkg`, and package folders that contain a `package.tpk`. For example `release/packages` is itself a valid source:
 
 ```
-topaz release/tools/tpm --packages=my/packages --source=release/packages install REST
+topaz -m tpm --packages=my/packages --source=release/packages install REST
 ```
 
 A `.tpkg` is a zip archive with one top level folder, the package folder. Create one with `tpm pack`. Archives with absolute paths or `..` entries are rejected.

@@ -4,7 +4,7 @@ use Core.OS;
 
 {** tpm, the Topaz package manager.
 
-    Run: topaz release/tools/tpm COMMAND [ARGUMENTS]. See README.md for the commands.
+    Run: topaz -m tpm COMMAND [ARGUMENTS]. See README.md for the commands.
 
     The manager is the Tpm package in "packages"; this program reads the command line. *}
 
@@ -22,7 +22,7 @@ use Tpm.Commands(CommandUninstall, CommandList, CommandShow, CommandSearch, Comm
 function PrintHelp();
   PrintLine('tpm, the Topaz package manager');
   PrintLine('');
-  PrintLine('Usage: topaz tpm [options] command [arguments]');
+  PrintLine('Usage: topaz -m tpm [options] command [arguments]');
   PrintLine('');
   PrintLine('Commands:');
   PrintLine('  install NAME|FILE.tpkg|FOLDER...  install packages and what they require');

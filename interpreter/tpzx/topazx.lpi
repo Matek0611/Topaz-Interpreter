@@ -24,7 +24,8 @@
     </General>
     <VersionInfo>
       <UseVersionInfo Value="True"/>
-      <MajorVersionNr Value="1"/>
+      <MajorVersionNr Value="2026"/>
+      <MinorVersionNr Value="1"/>
       <StringTable CompanyName="Marcin Stefanowicz"/>
     </VersionInfo>
     <BuildModes>

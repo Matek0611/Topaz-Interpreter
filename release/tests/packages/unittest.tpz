@@ -1,4 +1,4 @@
-{** Self-test of the UnitTest package. It checks the framework with the built-in assertions, so a broken matcher cannot hide itself. Run with: topaz -p release/packages/ release/tests/unittest-package.tpz *}
+{** Self-test of the UnitTest package. It checks the framework with the built-in assertions, so a broken matcher cannot hide itself. Run with: topaz -p release/packages/ release/tests/packages/unittest.tpz *}
 use Core.Diagnostics(AssertTrue);
 use Core.Text(Find);
 use Core.Json(Count);

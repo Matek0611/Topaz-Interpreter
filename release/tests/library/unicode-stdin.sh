@@ -1,5 +1,5 @@
 #!/bin/sh
-TOPAZ=${TOPAZ:-"$(dirname "$0")/../bin/topaz"}
+TOPAZ=${TOPAZ:-"$(dirname "$0")/../../bin/topaz"}
 DIR=$(mktemp -d)
 trap 'rm -rf "$DIR"' EXIT
 printf 'PrintLine(ScanLine());\n' > "$DIR/line.tpz"

@@ -59,11 +59,12 @@ AssertTrue((SystemTimeToFileTime(ref Clock, ref Stamp) <> 0) and (FileTimeToSyst
   and (Back.wYear = Clock.wYear) and (Back.wSecond = Clock.wSecond), 'FILETIME round trip.');
 
 var Details: WIN32_FILE_ATTRIBUTE_DATA;
-AssertTrue((GetFileAttributesExW(CWideString('release\packages\windows\package.tpk'), 0, ref Details) <> 0)
+Core.OS.SetCwd(Core.IO.DirName(Core.IO.Absolute(Core.OS.ScriptPath())));
+AssertTrue((GetFileAttributesExW(CWideString('..\..\..\packages\windows\package.tpk'), 0, ref Details) <> 0)
   and (Details.nFileSizeLow > DWORD(0)), 'File attribute data is filled.');
 
 var Found: WIN32_FIND_DATAW;
-var Search: HANDLE := FindFirstFileW(CWideString('release\packages\windows\*.tpz'), ref Found);
+var Search: HANDLE := FindFirstFileW(CWideString('..\..\..\packages\windows\*.tpz'), ref Found);
 AssertTrue(not IsInvalidHandle(Search), 'WIN32_FIND_DATAW is accepted.');
 AssertTrue(FindNextFileW(Search, ref Found) <> 0, 'The search continues.');
 AssertTrue(FindClose(Search) <> 0, 'The search closes.');

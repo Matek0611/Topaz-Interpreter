@@ -681,6 +681,7 @@ var
     Func := TTopazXFunction.Create(AName);
     Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
     Overload.Prototype := Proto;
+    Overload.StrictArity := True;
     Func.Overloads.Add(Overload);
     Module.AddVariable(Func);
   end;

@@ -6,10 +6,12 @@ from xml.sax.saxutils import escape, quoteattr
 
 root = pathlib.Path(__file__).resolve().parent
 shutil.copyfile(root.parent / "shared" / "topaz.tmLanguage.json", root / "syntaxes" / "topaz.tmLanguage.json")
+for notice in ("LICENSE.txt", "NOTICE.txt"):
+    shutil.copyfile(root.parents[1] / "release" / notice, root / notice)
 
 manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
 
-included = ["package.json", "language-configuration.json", "README.md", "CHANGELOG.md"]
+included = ["package.json", "language-configuration.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "NOTICE.txt"]
 for folder in ("images", "snippets", "src", "syntaxes", "templates"):
     included += sorted(p.relative_to(root).as_posix() for p in (root / folder).rglob("*") if p.is_file())
 
@@ -39,7 +41,7 @@ vsixmanifest = f"""<?xml version="1.0" encoding="utf-8"?>
 """
 
 types = {".json": "application/json", ".js": "application/javascript", ".md": "text/markdown",
-         ".png": "image/png", ".tpz": "text/plain", ".tpk": "text/plain", ".vsixmanifest": "text/xml"}
+         ".png": "image/png", ".tpz": "text/plain", ".tpk": "text/plain", ".vsixmanifest": "text/xml", ".txt": "text/plain"}
 content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                  + "".join(f'<Default Extension="{k}" ContentType="{v}"/>' for k, v in types.items())

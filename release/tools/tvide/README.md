@@ -3,7 +3,7 @@
 A source editor and form designer for Topaz, written in Topaz.
 
 ```bash
-release/bin/topaz release/tools/tvide [files]
+release/bin/topaz -m tvide [files]
 ```
 
 ## What it does

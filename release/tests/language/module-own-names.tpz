@@ -1,4 +1,4 @@
-{** A module's own declarations win over the other names of a module it imports from. Run with: topaz release/tests/module-own-names.tpz *}
+{** A module's own declarations win over the other names of a module it imports from. Run with: topaz release/tests/language/module-own-names.tpz *}
 use Core.Diagnostics(AssertTrue);
 use Core.Text(Find);
 use Core.IO;

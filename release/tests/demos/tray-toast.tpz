@@ -51,7 +51,7 @@ end;
 function ShowDownload();
   var Note := Toast();
   Note.Title := 'Downloading update';
-  Note.Text := 'Topaz 2026.2 installer';
+  Note.Text := 'Topaz 2026.1 installer';
   Note.Progress.Active := true;
   Note.Progress.Title := 'topaz-setup.exe';
   Note.Progress.Status := 'Downloading...';

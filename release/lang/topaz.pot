@@ -406,11 +406,11 @@ msgid "Disassembles the compiled Topaz source code and writes it to file (when a
 msgstr ""
 
 msgctxt "help.21"
-msgid "module file"
+msgid "file or folder"
 msgstr ""
 
 msgctxt "help.22"
-msgid "Opens the specified module source file in the terminal IDE."
+msgid "Runs a .tpz file, or a folder that holds main.tpz. A name not found here is looked up in the Topaz folder and its tools folder. With --tui, opens the file in the terminal IDE instead."
 msgstr ""
 
 msgctxt "help.23"
@@ -5438,7 +5438,7 @@ msgid "Media playback is not supported on this system yet."
 msgstr ""
 
 msgctxt "TL1088"
-msgid "The system media library is not available. Install Media Foundation (Windows) or GStreamer (Linux)."
+msgid "The system media library is not available. Install Media Foundation (Windows) or GStreamer with its good and libav plugins (Linux)."
 msgstr ""
 
 msgctxt "TL1089"

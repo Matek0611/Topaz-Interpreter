@@ -28,7 +28,7 @@
       </Other>
     </CompilerOptions>
     <Description Value="The Topaz Programming Language"/>
-    <Version Major="1"/>
+    <Version Major="2026" Minor="1"/>
     <Files Count="100">
       <Item1>
         <Filename Value="..\modules\topaz.sourceutils.pas"/>
