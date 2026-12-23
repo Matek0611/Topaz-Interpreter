@@ -84,6 +84,21 @@ jobs:
         if: matrix.name == 'linux'
         run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz release/tests/language/smoke.tpz'
 
+      - name: Build Test Library
+        if: matrix.name == 'macos'
+        run: fpc -FErelease/tests/ffi/testdll -otestdllfuncs.dylib release/tests/ffi/testdll/testdllfuncs.lpr
+
+      - name: Full Tests
+        if: matrix.name != 'linux'
+        timeout-minutes: 30
+        shell: bash
+        run: ./release/bin/topaz${{ matrix.exe }} -m tests
+
+      - name: Full Tests (Linux)
+        if: matrix.name == 'linux'
+        timeout-minutes: 30
+        run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz -m tests'
+
       - name: Assemble Archive
         shell: bash
         run: |

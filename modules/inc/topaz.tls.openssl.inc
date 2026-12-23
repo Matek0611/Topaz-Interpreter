@@ -35,7 +35,10 @@ var
   OsslSetPasswd: procedure(C: Pointer; U: Pointer); cdecl;
   OsslErrGet: function: culong; cdecl;
   OsslErrString: procedure(E: culong; Buf: PAnsiChar; Len: csize_t); cdecl;
-  OsslRsaGen: function(Bits: cuint): Pointer; cdecl;
+  OsslKeyContextNew: function(Id: cint; Engine: Pointer): Pointer; cdecl;
+  OsslKeygenInit: TOsslIntFn;
+  OsslKeygen: function(C: Pointer; var K: Pointer): cint; cdecl;
+  OsslKeyContextFree: TOsslFreeFn;
   OsslX509New: TOsslVoidFn;
   OsslX509Free: TOsslFreeFn;
   OsslX509SetVersion: function(X: Pointer; V: clong): cint; cdecl;
@@ -75,12 +78,12 @@ begin
     exit;
   if OsslFailed then
     raise ETopazTls.Create(TopazMessage(tmOpenSSLCouldNotBeLoaded));
-  OsslSsl := OsslTryLoad(['libssl.so.3', 'libssl.so.1.1', 'libssl.so', 'libssl.3.dylib',
-    'libssl.1.1.dylib', 'libssl.dylib', '/opt/homebrew/lib/libssl.3.dylib',
-    '/usr/local/lib/libssl.dylib']);
+  OsslSsl := OsslTryLoad(['libssl.so.3', 'libssl.so.1.1', 'libssl.so',
+    '/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib',
+    '/usr/local/opt/openssl@3/lib/libssl.3.dylib', 'libssl.3.dylib', 'libssl.1.1.dylib']);
   OsslCrypto := OsslTryLoad(['libcrypto.so.3', 'libcrypto.so.1.1', 'libcrypto.so',
-    'libcrypto.3.dylib', 'libcrypto.1.1.dylib', 'libcrypto.dylib',
-    '/opt/homebrew/lib/libcrypto.3.dylib', '/usr/local/lib/libcrypto.dylib']);
+    '/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib',
+    '/usr/local/opt/openssl@3/lib/libcrypto.3.dylib', 'libcrypto.3.dylib', 'libcrypto.1.1.dylib']);
   if (OsslSsl = NilHandle) or (OsslCrypto = NilHandle) then begin
     OsslFailed := True;
     raise ETopazTls.Create(TopazMessage(tmOpenSSLLibsslLibcryptoIsNotInstalled));
@@ -109,7 +112,10 @@ begin
   Pointer(OsslSetPasswd) := OsslSym(OsslSsl, 'SSL_CTX_set_default_passwd_cb_userdata');
   Pointer(OsslErrGet) := OsslSym(OsslCrypto, 'ERR_get_error');
   Pointer(OsslErrString) := OsslSym(OsslCrypto, 'ERR_error_string_n');
-  Pointer(OsslRsaGen) := OsslSym(OsslCrypto, 'EVP_RSA_gen');
+  Pointer(OsslKeyContextNew) := OsslSym(OsslCrypto, 'EVP_PKEY_CTX_new_id');
+  Pointer(OsslKeygenInit) := OsslSym(OsslCrypto, 'EVP_PKEY_keygen_init');
+  Pointer(OsslKeygen) := OsslSym(OsslCrypto, 'EVP_PKEY_keygen');
+  Pointer(OsslKeyContextFree) := OsslSym(OsslCrypto, 'EVP_PKEY_CTX_free');
   Pointer(OsslX509New) := OsslSym(OsslCrypto, 'X509_new');
   Pointer(OsslX509Free) := OsslSym(OsslCrypto, 'X509_free');
   Pointer(OsslX509SetVersion) := OsslSym(OsslCrypto, 'X509_set_version');
@@ -292,14 +298,28 @@ begin
   end;
 end;
 
+function OsslRsaKey: Pointer;
+var
+  Context: Pointer;
+begin
+  Result := nil;
+  Context := OsslKeyContextNew(6, nil);
+  if Context = nil then
+    exit;
+  if (OsslKeygenInit(Context) <= 0) or (OsslKeygen(Context, Result) <= 0) then
+    Result := nil;
+  OsslKeyContextFree(Context);
+end;
+
 function OsslSelfSigned(ACtx: Pointer): Boolean;
 var
   Key, Cert, Name: Pointer;
 begin
   Result := False;
-  if (OsslRsaGen = nil) or (OsslX509New = nil) then
+  if (OsslKeyContextNew = nil) or (OsslKeygenInit = nil) or (OsslKeygen = nil) or
+    (OsslKeyContextFree = nil) or (OsslX509New = nil) then
     raise ETopazTls.Create(TopazMessage(tmGeneratingACertificateNeedsOpenSSL3Pass));
-  Key := OsslRsaGen(2048);
+  Key := OsslRsaKey;
   if Key = nil then
     raise ETopazTls.Create(TopazMessage(tmCannotGenerateAnRSAKey, [OsslLastError]));
   Cert := OsslX509New();

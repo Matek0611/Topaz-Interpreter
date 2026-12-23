@@ -47,6 +47,13 @@ jobs:
         if: success() || failure()
         run: type release/bin/heapinfo.txt
 
+      - name: Build Release Interpreter
+        run: lazbuild -B --bm=Release "interpreter/tpzx/topazx.lpi"
+
+      - name: Full Tests
+        timeout-minutes: 30
+        run: release/bin/topaz.exe -m tests
+
       - name: Upload Binaries
         if: success() && matrix.lazarus-versions == 'stable'
         uses: actions/upload-artifact@v4
@@ -91,6 +98,13 @@ jobs:
         if: success() || failure()
         run: cat release/bin/heapinfo.txt
 
+      - name: Build Release Interpreter
+        run: lazbuild -B --bm=Release "interpreter/tpzx/topazx.lpi"
+
+      - name: Full Tests
+        timeout-minutes: 30
+        run: sudo bash -c 'ulimit -s unlimited; xvfb-run ./release/bin/topaz -m tests'
+
       - name: Upload Binaries
         if: success() && matrix.lazarus-versions == 'stable'
         uses: actions/upload-artifact@v4
@@ -129,6 +143,16 @@ jobs:
 
       - name: Test Interpreter
         run: ./release/bin/topaz release/tests/language/smoke.tpz
+
+      - name: Build Release Interpreter
+        run: lazbuild -B --ws=cocoa --bm=Release "interpreter/tpzx/topazx.lpi"
+
+      - name: Build Test Library
+        run: fpc -FErelease/tests/ffi/testdll -otestdllfuncs.dylib release/tests/ffi/testdll/testdllfuncs.lpr
+
+      - name: Full Tests
+        timeout-minutes: 30
+        run: ./release/bin/topaz -m tests
 
       - name: Upload Binaries
         if: success()

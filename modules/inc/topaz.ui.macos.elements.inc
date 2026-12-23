@@ -2360,8 +2360,6 @@ begin
   Result := E^.Dispatch(@Ev);
 end;
 
-procedure NativeUpdate(AElement: PTopazUIElement); forward;
-
 procedure TTopazCocoaActionTarget.controlTextDidEndEditing(obj: NSNotification);
 var
   E: PTopazUIElement;
@@ -3206,8 +3204,6 @@ begin
     end;
   end;
 end;
-
-procedure NativeFocus(AElement: PTopazUIElement); forward;
 
 procedure NativeUpdate(AElement: PTopazUIElement);
 var
