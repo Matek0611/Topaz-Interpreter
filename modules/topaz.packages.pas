@@ -290,6 +290,7 @@ begin
   end;
 end;
 
+{$push}{$Q-}{$R-}
 function Fnv1a(const AText: String): String;
 var
   H: UInt32;
@@ -300,6 +301,7 @@ begin
     H := (H xor Ord(AText[I])) * 16777619;
   Result := LowerCase(IntToHex(H, 8));
 end;
+{$pop}
 
 { TTopazPackageCompatibility }
 

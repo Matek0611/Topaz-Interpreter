@@ -165,6 +165,7 @@ function BCryptGenRandom(AAlgorithm: Pointer; ABuffer: PByte; ACount: LongWord;
 
 {$push}
 {$Q-}
+{$R-}
 function TopazRotateLeft(AValue: QWord; AShift: Byte): QWord; inline;
 begin
   Result := (AValue shl AShift) or (AValue shr (64 - AShift));
@@ -586,6 +587,7 @@ begin
   Result := True;
 end;
 
+{$push}{$Q-}{$R-}
 function RandomGeneratorNextInt(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -601,6 +603,7 @@ begin
   AResult := SysInt(AVM, Int64(QWord(MinValue) + Offset));
   Result := True;
 end;
+{$pop}
 
 function RandomGeneratorNextFloat(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;

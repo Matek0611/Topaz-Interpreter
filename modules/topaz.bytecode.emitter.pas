@@ -6200,6 +6200,8 @@ end;
 
 procedure TTopazXEmitter.AnalyzeExpressionStatement(const AStmt: TTopazStatement;
   var AState: TTopazXEmitterState);
+var
+  Mark, I: SizeInt;
 begin
   if TTopazExpressionStatement(AStmt).Expression.Kind = ekLiteral then
     exit;
@@ -6207,11 +6209,16 @@ begin
   if EmitAsmStatement(TTopazExpressionStatement(AStmt).Expression, AState) then
     exit;
 
+  Mark := Length(AState.UsedRegisters);
   AState.PushStoredAsArgument(False);
   AnalyzeExpression(TTopazExpressionStatement(AStmt).Expression, AState);
   if Length(AState.Code) > 0 then
     AState.Code[High(AState.Code)].HasBreakpoint := AStmt.Breakpoint;
   AState.PopStoredAsArgument;
+  for I := Mark to High(AState.UsedRegisters) do
+    AState.Registers[AState.UsedRegisters[I]] := False;
+  if Length(AState.UsedRegisters) > Mark then
+    SetLength(AState.UsedRegisters, Mark);
 end;
 
 procedure TTopazXEmitter.AnalyzePackStatement(const AStmt: TTopazStatement; var

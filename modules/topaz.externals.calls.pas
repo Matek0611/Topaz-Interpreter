@@ -148,7 +148,7 @@ procedure TTopazXRegisterCaptureManager.AddInteger(AValue: Int64);
 begin
   {$if defined(CPUX86_64) and defined(Windows)}
   if ArgumentUsage < INTEGER_REGISTERS then begin
-    Registers.Integers[ArgumentUsage] := AValue;
+    Registers.Integers[ArgumentUsage] := PtrUInt(AValue);
     Inc(ArgumentUsage);
   end else begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);
@@ -156,7 +156,7 @@ begin
   end;
   {$else}
   if IntegerUsage < INTEGER_REGISTERS then begin
-    Registers.Integers[IntegerUsage] := AValue;
+    Registers.Integers[IntegerUsage] := PtrUInt(AValue);
     Inc(IntegerUsage);
   end else begin
     SetLength(Registers.Stack, Length(Registers.Stack) + 1);

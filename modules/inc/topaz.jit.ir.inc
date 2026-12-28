@@ -559,6 +559,7 @@ begin
   end;
 
   AData.Typ := AType;
+  AData.Ref := False;
   Result := True;
 end;
 
@@ -988,6 +989,7 @@ begin
   end;
 
   AData.Loc := dlRegister;
+  AData.Ref := False;
 
   for i := 0 to High(Regs^) do
     if not Regs^[i] then begin

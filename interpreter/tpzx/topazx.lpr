@@ -2011,9 +2011,10 @@ begin
   end;
 
   {$if defined(DEBUG)}
-  if FileExists(Location + 'heapinfo.txt') then
-    DeleteFile(Location + 'heapinfo.txt');
-  SetHeapTraceOutput(Location + 'heapinfo.txt');
+  if FileExists(Location + 'heapinfo.txt') and not DeleteFile(Location + 'heapinfo.txt') then
+    SetHeapTraceOutput(Location + 'heapinfo-' + IntToStr(GetProcessID) + '.txt')
+  else
+    SetHeapTraceOutput(Location + 'heapinfo.txt');
   {$endif}
 end;
 
