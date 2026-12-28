@@ -1,8 +1,9 @@
 # Topaz name and logo
 
-The [Apache License 2.0](./LICENSE) covers the source code. It does not give
-permission to use the "Topaz" name as your own brand (section 6). The logo and
-icons are not under that license at all, see [ARTWORK](./ARTWORK.md).
+Not affiliated with other projects named Topaz.
+
+The [Apache License 2.0](./LICENSE) covers the source code. It does not cover
+the logo and icons, see [ARTWORK](./ARTWORK.md).
 
 You may, without asking:
 
@@ -11,6 +12,5 @@ You may, without asking:
 
 Please ask the author first if you want to:
 
-* name a product, fork or service "Topaz" or something easily confused with it,
 * use the Topaz logo as the icon or logo of your own product,
 * suggest that the author endorses or maintains your project.

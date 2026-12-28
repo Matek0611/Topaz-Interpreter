@@ -5,6 +5,8 @@
 
 Topaz is an interpreted programming language based on Free Pascal.
 
+Not affiliated with other projects named Topaz.
+
 ### Example
 
 ```

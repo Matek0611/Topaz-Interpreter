@@ -10,6 +10,7 @@ Copyright (c) 2022-2026 Marcin Stefanowicz. All rights reserved.
 * everything in `resources/` except `README.md`
 * `interpreter/tpzx/topazx.ico`
 * `interpreter/tpzlsp/topazlsp.ico`
+* `release/tools/tvide/icons/topaz.png`
 * `extensions/topaz-vscode-plugin/images/`
 * `extensions/topaz-intellij-plugin/src/main/resources/images/`
 * `extensions/topaz-intellij-plugin/src/main/resources/META-INF/pluginIcon.svg`
