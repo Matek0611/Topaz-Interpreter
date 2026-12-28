@@ -31,7 +31,7 @@ jobs:
           - { name: macos, os: macos-latest, ws: "--ws=cocoa", exe: "" }
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
@@ -50,7 +50,7 @@ jobs:
 
       - name: Install Lazarus
         if: matrix.name != 'macos'
-        uses: gcarreno/setup-lazarus@v3.3.1
+        uses: gcarreno/setup-lazarus@v3.4.1
         with:
           lazarus-version: stable
           with-cache: false
@@ -117,7 +117,7 @@ jobs:
           tar -C dist -cf "dist/$name.tar" "$name"
 
       - name: Upload Staging Folder
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: staging-${{ matrix.name }}
           path: dist/*.tar
@@ -127,12 +127,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.x"
 
@@ -140,7 +140,7 @@ jobs:
         run: python extensions/topaz-vscode-plugin/package.py
 
       - name: Upload VSIX
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: extension-vscode
           path: extensions/topaz-vscode-plugin/dist/*.vsix
@@ -150,18 +150,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Build Plugin
         working-directory: extensions/topaz-intellij-plugin
@@ -170,7 +170,7 @@ jobs:
           ./gradlew --no-daemon buildPlugin -Pversion="${TAG#v}"
 
       - name: Upload Plugin
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: extension-intellij
           path: extensions/topaz-intellij-plugin/build/distributions/*.zip
@@ -181,14 +181,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download Staging Folders
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: staging-*
           path: staging
           merge-multiple: true
 
       - name: Download Extensions
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: extension-*
           path: assets
@@ -222,7 +222,7 @@ jobs:
         run: sha256sum * > SHA256SUMS.txt
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: Topaz ${{ env.TAG }}
