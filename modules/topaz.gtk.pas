@@ -102,6 +102,7 @@ var
   cairo_surface_mark_dirty: procedure(surface: Pointer); cdecl;
   pango_layout_set_spacing: procedure(layout: Pointer; spacing: cint); cdecl;
   pango_layout_get_line_count: function(layout: Pointer): cint; cdecl;
+  pango_layout_index_to_pos: procedure(layout: Pointer; index: cint; pos: pcint); cdecl;
 
   gtk_window_new: function(kind: cint): PGtkWidget; cdecl;
   gtk_window_set_titlebar: procedure(w, titlebar: PGtkWidget); cdecl;

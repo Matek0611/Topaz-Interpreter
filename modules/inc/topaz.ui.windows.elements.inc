@@ -2188,6 +2188,64 @@ end;
 
 procedure Win32SyncScrollbarOverlays(AWindow: PTopazUIWindow); forward;
 
+function Win32ShouldReplay(AElement: PTopazUIElement): Boolean;
+var
+  Meta: PTopazWin32WindowMetadata;
+  Bounds: TTopazUIRect;
+  Resized: Boolean;
+begin
+  Result := False;
+  if not Assigned(AElement^.Window) or not AElement^.Properties.ReplayOnResize then
+    exit;
+  Meta := PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata);
+  if not Assigned(Meta) or not Assigned(Meta^.DXContext.Frame) or Meta^.DXContext.Refreshing or
+    not Meta^.DXContext.Painting then
+      exit;
+  if (AElement^.FShot.Width <= 0) or (AElement^.FShot.Height <= 0) then
+    exit;
+  Bounds := AElement^.AbsoluteBounds;
+  Resized := (Abs(Bounds.Width - AElement^.FShot.Width) > 0.5) or
+    (Abs(Bounds.Height - AElement^.FShot.Height) > 0.5);
+  if Resized and (Meta^.DXContext.InteractiveResize or (GetKeyState(VK_LBUTTON) < 0)) then begin
+    if GetTickCount64 - AElement^.FResizedAt < 200 then
+      Meta^.DXContext.Sizing := True;
+    AElement^.FResizedAt := GetTickCount64;
+  end;
+  Result := Meta^.DXContext.Sizing;
+end;
+
+procedure Win32DrawReplay(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas);
+var
+  Meta: PTopazWin32WindowMetadata;
+  Source, Target: TD2D1_RECT_F;
+  W, H: Double;
+  St: PTopazWin32CanvasState;
+begin
+  Meta := PTopazWin32WindowMetadata(AElement^.Window^.Base.Metadata);
+  W := Math.Min(AElement^.FShot.Width, AElement^.Base.Box.Width);
+  H := Math.Min(AElement^.FShot.Height, AElement^.Base.Box.Height);
+  if (W <= 0) or (H <= 0) then
+    exit;
+  Source := TD2D1_RECT_F.Create(AElement^.FShot.Left, AElement^.FShot.Top, AElement^.FShot.Left + W,
+    AElement^.FShot.Top + H);
+  Target := TD2D1_RECT_F.Create(0, 0, W, H);
+  St := CanvasState(ACanvas);
+  St^.Target.DrawBitmap(Meta^.DXContext.Frame, @Target, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    @Source);
+  Source := TD2D1_RECT_F.Create(AElement^.FShot.Left + Math.Min(3, W / 2), AElement^.FShot.Top + Math.Max(0, H - 10),
+    AElement^.FShot.Left + Math.Min(3, W / 2) + 0.5, AElement^.FShot.Top + Math.Max(0, H - 10) + 0.5);
+  if AElement^.Base.Box.Width > W then begin
+    Target := TD2D1_RECT_F.Create(W, 0, AElement^.Base.Box.Width, H);
+    St^.Target.DrawBitmap(Meta^.DXContext.Frame, @Target, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, @Source);
+  end;
+  if AElement^.Base.Box.Height > H then begin
+    Target := TD2D1_RECT_F.Create(0, H, AElement^.Base.Box.Width, AElement^.Base.Box.Height);
+    St^.Target.DrawBitmap(Meta^.DXContext.Frame, @Target, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, @Source);
+  end;
+  Meta^.DXContext.Replayed := True;
+  SetTimer(AElement^.Window^.Base.Handle, WIN_SIZING_TIMER_ID, WIN_SIZING_PAUSE, nil);
+end;
+
 procedure Win32PaintElements(AWindow: PTopazUIWindow);
 var
   Canvas: TTopazUIElementCanvas;
@@ -2313,8 +2371,9 @@ begin
   Cur := AElement;
 
   while Assigned(Cur) do begin
-    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) then
-      exit(False);
+    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) or
+      Cur^.Properties.NativeHidden then
+        exit(False);
 
     if Cur^.ParentType = eptElement then begin
       if (Cur^.ParentElement^.Properties.Control = ckTabView) and

@@ -533,7 +533,8 @@ var
 begin
   Cur := AElement;
   while Assigned(Cur) do begin
-    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) then
+    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) or
+      Cur^.Properties.NativeHidden then
       exit(False);
     if Cur^.ParentType <> eptElement then
       break;

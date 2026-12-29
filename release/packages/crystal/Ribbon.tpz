@@ -4208,7 +4208,7 @@ type of
         'Height': RIBBON_FULL_HEIGHT,
         'FlexShrink': 0,
         'Background': $00000000,
-        'CustomPaint': True
+        'CustomPaint': True, 'ReplayOnResize': True
       ]);
       Self.Initialize();
       Self.UpdateLayout();

@@ -549,6 +549,28 @@ begin
   Result := True;
 end;
 
+function TextCharCodes(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  VM: TTopazXVirtualMachine;
+  Text: UnicodeString;
+  I: SizeInt;
+  Data: TTopazXTypeArrayData;
+begin
+  VM := TTopazXVirtualMachine(AVM);
+  Text := TextArg(AArguments, 0);
+  AResult := TTopazXObject.New(VM, TTopazXType(VM.GetGlobalType(Hash('ARRAY(INTEGER)'))));
+  VM.GC.AddRoot(AResult);
+  try
+    Data := TTopazXTypeArrayData(AResult.TypData);
+    for I := 1 to Length(Text) do
+      Data.Add(TTopazXObject(NewInteger(VM, Ord(Text[I]))));
+  finally
+    VM.GC.RemoveRoot(AResult);
+  end;
+  Result := True;
+end;
+
 function TextJoinLines(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -642,6 +664,37 @@ begin
   Result := True;
 end;
 
+function TextJoinCells(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
+  var AResult: TTopazXObject): Boolean;
+var
+  Data: TTopazXTypeArrayData;
+  Joined: UnicodeString;
+  From, Count, I: SizeInt;
+  Item: TTopazXObject;
+  C: WideChar;
+begin
+  Data := TTopazXTypeArrayData(AArguments[0].TypData);
+  From := TextInt(AArguments, 1);
+  Count := TextInt(AArguments, 2);
+  Joined := '';
+  if (From >= 0) and (Count > 0) and (From + Count <= Data.Size) then begin
+    SetLength(Joined, Count);
+    for I := 0 to Count - 1 do begin
+      Item := Data[From + I];
+      C := #0;
+      if Assigned(Item) and Assigned(Item.Data) and (Length(UnicodeString(Item.Data)) = 1) then
+        C := UnicodeString(Item.Data)[1];
+      if (C = #0) or ((Ord(C) > 591) and ((Ord(C) < $2500) or (Ord(C) > $259F))) then begin
+        Joined := '';
+        Break;
+      end;
+      Joined[I + 1] := C;
+    end;
+  end;
+  AResult := TextResult(AVM, Joined);
+  Result := True;
+end;
+
 function TextIndent(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -682,6 +735,7 @@ var
     Overload := TTopazXFunctionInbuiltOverload.Create(ACode, AName);
     Overload.Prototype := Proto;
     Overload.StrictArity := True;
+    Overload.DirectScalars := True;
     Func.Overloads.Add(Overload);
     Module.AddVariable(Func);
   end;
@@ -699,11 +753,15 @@ begin
   Add('LOWER', @TextLower, ['TEXT'], [S], S);
   Add('TRIM', @TextTrim, ['TEXT'], [S], S);
   Add('CHARCODE', @TextCharCode, ['TEXT', 'INDEX'], [S, I], I);
+  Add('CHARCODES', @TextCharCodes, ['TEXT'], [S], TTopazXType(VM.GetGlobalType(
+    Hash('ARRAY(INTEGER)'))));
   Add('FROMCHARCODE', @TextFromCharCode, ['CODE'], [I], S);
   Add('SCANCODE', @TextScanCode, ['LINE', 'STATE', 'SPEC'], [S, I, S], S);
   Add('SPLITLINES', @TextSplitLines, ['TEXT'], [S], TTopazXType(VM.GetGlobalType(
     Hash('ARRAY(UNICODESTRING)'))));
   Add('INDENT', @TextIndent, ['LINE'], [S], I);
+  Add('JOINCELLS', @TextJoinCells, ['ITEMS', 'FROM', 'COUNT'], [TTopazXType(
+    VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I], S);
   Add('JOINRANGE', @TextJoinRange, ['ITEMS', 'FROM', 'COUNT', 'MAXCHARS'],
     [TTopazXType(VM.GetGlobalType(Hash('ARRAY(UNICODESTRING)'))), I, I, I], S);
   Add('WORDBLOB', @TextWordBlob, ['ITEMS', 'FROM', 'TO'], [TTopazXType(

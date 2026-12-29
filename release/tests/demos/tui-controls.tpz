@@ -1,0 +1,231 @@
+{** A hand test of Core.TUI: every control, two movable windows, a modal dialog, themes, keyboard and mouse.
+
+    Tab and Shift+Tab move the focus, F10 or Escape asks to quit, dragging a title moves a window. *}
+
+use Core.TUI(Open, Close, Width, Height, Clear, Box, Put, Fill, Line, Shadow, TextBlock, Present, Poll,
+  SetTheme, TuiTheme, TuiEventKind, TuiLineStyle, TuiAlign, TuiVerticalAlign,
+  TuiLabel, TuiButton, TuiCheckBox, TuiTextBox, TuiMemo, TuiListView, TuiProgressBar, Rgb);
+use Core.Text(FromCharCode, Length, Copy);
+
+{** A frame that owns its controls and keeps their places relative to itself. *}
+type of
+  Frame = component
+    public var Title: String;
+    public var X, Y, Width, Height: Integer;
+    public var Controls, Lefts, Tops: array of auto;
+
+    public method Add(AControl: auto);
+      Self.Controls.Add(AControl);
+      Self.Lefts.Add(AControl.X - Self.X);
+      Self.Tops.Add(AControl.Y - Self.Y);
+    end;
+
+    public method MoveTo((AX, AY): Integer);
+      Self.X := AX;
+      Self.Y := AY;
+      for var I := 0..Self.Controls.Size() - 1 do begin
+        var Item := Self.Controls[I];
+        Item.SetBounds(AX + Self.Lefts[I], AY + Self.Tops[I], Item.Width, Item.Height);
+      end;
+    end;
+
+    public method Draw(AActive: Boolean);
+      var Style := TuiLineStyle.Single;
+      if AActive then Style := TuiLineStyle.Double;
+      Shadow(Self.X, Self.Y, Self.Width, Self.Height, Rgb0());
+      Fill(Self.X, Self.Y, Self.Width, Self.Height, ' ');
+      Box(Self.X, Self.Y, Self.Width, Self.Height, Style);
+      Put(Self.X + 2, Self.Y, ' ' + Self.Title + ' ');
+      for var Item in Self.Controls do Item.Draw();
+    end;
+
+    public method Holds((AX, AY): Integer): Boolean;
+      Result := (AX >= Self.X) and (AX < Self.X + Self.Width) and (AY >= Self.Y) and (AY < Self.Y + Self.Height);
+    end;
+  end;
+end;
+
+function Rgb0(): auto;
+  Result := Rgb(0, 0, 0);
+end;
+
+function Inside(AControl: auto, (AX, AY): Integer): Boolean;
+  Result := (AX >= AControl.X) and (AX < AControl.X + AControl.Width) and
+    (AY >= AControl.Y) and (AY < AControl.Y + AControl.Height);
+end;
+
+{** Gives the focus to one control and takes it from the others. *}
+function FocusOn(AOrder: array of auto, AIndex: Integer): Integer;
+  for var Item in AOrder do Item.Focused := False;
+  AOrder[AIndex].Focused := True;
+  Result := AIndex;
+end;
+
+var Themes: array of auto := [TuiTheme.Dark, TuiTheme.Light, TuiTheme.Dracula, TuiTheme.Nord,
+  TuiTheme.Monokai, TuiTheme.HighContrast];
+var ThemeNames: array of String := ['Dark', 'Light', 'Dracula', 'Nord', 'Monokai', 'HighContrast'];
+var ThemeAt := 0;
+var Running := True;
+var Asking := False;
+var Status := 'Ready';
+
+if not Open() then begin
+  PrintLine('This program needs a terminal.');
+  exit;
+end;
+
+try
+  SetTheme(Themes[0]);
+
+  var Form := Frame();
+  Form.Title := 'Form';
+  Form.X := 2;
+  Form.Y := 2;
+  Form.Width := 40;
+  Form.Height := 17;
+
+  var Caption := TuiLabel.New(4, 3, 10, 1, 'Name:');
+  var Name := TuiTextBox.New(4, 4, 34, 3, 'Topaz');
+  var Fast := TuiCheckBox.New(4, 8, 20, 1, 'Step by two');
+  var Notes := TuiMemo.New(4, 9, 34, 5, 'First line' + FromCharCode(10) + 'Second line');
+  var Advance := TuiButton.New(4, 15, 12, 3, 'Advance');
+  var Reset := TuiButton.New(18, 15, 10, 3, 'Reset');
+  var Theme := TuiButton.New(30, 15, 10, 3, 'Theme');
+  for var Item in [Caption, Name, Fast, Notes, Advance, Reset, Theme] do Form.Add(Item);
+
+  var Side := Frame();
+  Side.Title := 'List';
+  Side.X := 45;
+  Side.Y := 2;
+  Side.Width := 30;
+  Side.Height := 17;
+
+  var Items := TuiListView.New(47, 3, 26, 8);
+  for var I := 1..30 do Items.Add('Item ' + String(I));
+  var AddItem := TuiButton.New(47, 12, 7, 3, 'Add');
+  var Empty := TuiButton.New(55, 12, 9, 3, 'Clear');
+  var Quit := TuiButton.New(65, 12, 8, 3, 'Quit');
+  var Progress := TuiProgressBar.New(47, 16, 26, 1, 10);
+  for var Item in [Items, AddItem, Empty, Quit, Progress] do Side.Add(Item);
+
+  var Yes := TuiButton.New(0, 0, 10, 3, 'Yes');
+  var No := TuiButton.New(0, 0, 10, 3, 'No');
+
+  var Order: array of auto := [Name, Fast, Notes, Advance, Reset, Theme, Items, AddItem, Empty, Quit];
+  var Focus := 0;
+  var Front := Form;
+  var Back := Side;
+  var Dragging := False;
+  var GrabX := 0;
+  var GrabY := 0;
+
+  Focus := FocusOn(Order, 0);
+
+  while Running do begin
+    Clear();
+    Put(2, 0, 'Core.TUI test - Tab moves, Enter/Space press, F10 or Esc quits, drag a title to move');
+    Back.Draw(False);
+    Front.Draw(True);
+    Line(0, Height() - 2, Width() - 1, Height() - 2, '-');
+    Put(1, Height() - 1, Status + '  |  theme ' + ThemeNames[ThemeAt] + '  |  ' + String(Width()) + 'x' +
+      String(Height()) + '  |  items ' + String(Items.Count));
+
+    if Asking then begin
+      var Left := (Width() - 36) div 2;
+      var Top := (Height() - 9) div 2;
+      Yes.SetBounds(Left + 6, Top + 5, 10, 3);
+      No.SetBounds(Left + 20, Top + 5, 10, 3);
+      Shadow(Left, Top, 36, 9, Rgb0());
+      Fill(Left, Top, 36, 9, ' ');
+      Box(Left, Top, 36, 9, TuiLineStyle.Heavy);
+      TextBlock('Quit? Tab picks, Enter confirms', Left + 1, Top + 1, 34, 3, TuiAlign.Center, TuiVerticalAlign.Center);
+      Yes.Draw();
+      No.Draw();
+    end;
+    Present();
+
+    const Input := Poll(-1);
+    if Input.Kind = TuiEventKind.Closed then break;
+
+    if Asking then begin
+      Yes.Handle(Input);
+      No.Handle(Input);
+      if (Input.Kind = TuiEventKind.Key) and (Input.Key = 27) then Asking := False;
+      if (Input.Kind = TuiEventKind.Key) and (Input.Key = 9) then begin
+        Yes.Focused := not Yes.Focused;
+        No.Focused := not Yes.Focused;
+      end;
+      if Yes.Clicked then Running := False;
+      if No.Clicked then Asking := False;
+      continue;
+    end;
+
+    var Used := False;
+    if Input.Kind = TuiEventKind.Key then begin
+      if (Input.Key = 27) or (Input.Key = 63242) then begin
+        Asking := True;
+        Yes.Focused := True;
+        No.Focused := False;
+        continue;
+      end;
+      if Input.Key = 9 then begin
+        var Step := 1;
+        if Input.Shift then Step := Order.Size() - 1;
+        Focus := FocusOn(Order, (Focus + Step) mod Order.Size());
+        Used := True;
+      end;
+      Status := 'key ' + String(Input.Key) + ' "' + Input.Character + '"';
+    end else if Input.Kind = TuiEventKind.MouseDown then begin
+      Status := 'mouse ' + String(Input.X) + ',' + String(Input.Y);
+      if not Front.Holds(Input.X, Input.Y) and Back.Holds(Input.X, Input.Y) then begin
+        var Swap := Front;
+        Front := Back;
+        Back := Swap;
+      end;
+      if Front.Holds(Input.X, Input.Y) and (Input.Y = Front.Y) then begin
+        Dragging := True;
+        GrabX := Input.X - Front.X;
+        GrabY := Input.Y - Front.Y;
+        Used := True;
+      end else
+        for var I := 0..Order.Size() - 1 do
+          if Inside(Order[I], Input.X, Input.Y) then Focus := FocusOn(Order, I);
+    end else if (Input.Kind = TuiEventKind.MouseMove) and Dragging then begin
+      Front.MoveTo(Input.X - GrabX, Input.Y - GrabY);
+      Used := True;
+    end else if Input.Kind = TuiEventKind.MouseUp then
+      Dragging := False
+    else if Input.Kind = TuiEventKind.Resize then
+      Status := 'resized';
+
+    if not Used then
+      for var Item in Order do Item.Handle(Input);
+
+    if Advance.Clicked then begin
+      var Step := 1;
+      if Fast.Checked then Step := 2;
+      Progress.Value := Progress.Value + Step;
+      Status := 'Advance: ' + String(Progress.Value) + '/' + String(Progress.Maximum);
+    end;
+    if Reset.Clicked then begin
+      Progress.Value := 0;
+      Name.Text := 'Topaz';
+      Status := 'Reset';
+    end;
+    if Theme.Clicked then begin
+      ThemeAt := (ThemeAt + 1) mod Themes.Size();
+      SetTheme(Themes[ThemeAt]);
+    end;
+    if AddItem.Clicked then begin
+      Items.Add(Name.Text + ' ' + String(Items.Count + 1));
+      Items.SelectedIndex := Items.Count - 1;
+    end;
+    if Empty.Clicked then Items.Clear();
+    if Quit.Clicked then Asking := True;
+    if Items.Count > 0 then
+      if (Items.SelectedIndex >= 0) and Items.Focused then Status := 'selected: ' + Items.SelectedItem;
+  end;
+finally
+  Close();
+end;
+PrintLine('Bye, ', 'the program ended cleanly.');

@@ -1861,6 +1861,7 @@ type
     FName: TTopazSourceString;
     FCodePtr: TTopazXFunctionOverloadCodePtr;
     FStrictArity: Boolean;
+    FDirectScalars: Boolean;
   public
     constructor Create(ACodePtr: TTopazXFunctionOverloadCodePtr;
       AName: TTopazSourceString = 'INBUILT FUNCTION'); reintroduce;
@@ -1872,6 +1873,7 @@ type
 
     property CodePtr: TTopazXFunctionOverloadCodePtr read FCodePtr;
     property StrictArity: Boolean read FStrictArity write FStrictArity;
+    property DirectScalars: Boolean read FDirectScalars write FDirectScalars;
     property Name: TTopazSourceString read FName write FName;
   end;
 
@@ -2428,7 +2430,7 @@ type
     procedure PerformMOV(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformTEST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformTESTNIL(var AState: TTopazXVirtualMachineRunState); virtual;
-    procedure PerformTESTSHORTCIRCUIT(var AState: TTopazXVirtualMachineRunState); virtual;
+    procedure PerformTESTSC(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformAUTOVARCONST(var AState: TTopazXVirtualMachineRunState); virtual;
     procedure PerformOPU(var AState: TTopazXVirtualMachineRunState); virtual;
@@ -13941,6 +13943,7 @@ function TTopazXFunctionInbuiltOverload.Clone: TTopazXFunctionOverload;
 begin
   Result := TTopazXFunctionInbuiltOverload.Create(FName, FCodePtr, FPrototype);
   TTopazXFunctionInbuiltOverload(Result).FStrictArity := FStrictArity;
+  TTopazXFunctionInbuiltOverload(Result).FDirectScalars := FDirectScalars;
   Result.InternalCode := InternalCode;
   CopyHintsTo(Result);
 end;
@@ -15744,6 +15747,8 @@ function TTopazXVirtualMachine.TryFastStringOperation(
   const ACode: TTopazXVirtualCode): Boolean;
 var
   Left, Right, Joined: TTopazXObject;
+  Code: LongInt;
+  Equal: Boolean;
 
   function Peek(AID: UInt32; AMode: TTopazXVirtualInstructionMode): TTopazXObject;
   var
@@ -15772,8 +15777,10 @@ var
         Result := TTopazXConstant(V).Value;
     if Assigned(Result) and
        (not Assigned(Result.TargetType) or (Result.ObjectKind = okProperty) or
-        (Result.TargetType.ClassType <> TTopazXTypeString) or
-        (Result.TargetType.CurrentKind <> okUnicodeString)) then
+        (((Result.TargetType.ClassType <> TTopazXTypeString) or
+          (Result.TargetType.CurrentKind <> okUnicodeString)) and
+         ((ACode.Instruction = viAdd) or
+          (Result.TargetType.ClassType <> TTopazXTypeChar)))) then
       Result := nil;
   end;
 
@@ -15787,10 +15794,31 @@ begin
   if not Assigned(Right) or AState.PendingException or
      AState.ControlTransferred then
     exit;
-  if ACode.Instruction <> viAdd then
+  if ACode.Instruction <> viAdd then begin
+    if Left.TargetType.ClassType = TTopazXTypeChar then begin
+      Joined := Left;
+      Left := Right;
+      Right := Joined;
+    end;
+    if Left.TargetType.ClassType = TTopazXTypeChar then
+      exit;
+    if Right.TargetType.ClassType = TTopazXTypeChar then begin
+      if Right.TargetType.CurrentKind = okWideChar then
+        Code := Ord(PWideChar(Right.FData)^)
+      else begin
+        Code := Ord(PAnsiChar(Right.FData)^);
+        if Code > 127 then
+          exit;
+      end;
+      if Code = 0 then
+        exit;
+      Equal := (Length(UnicodeString(Left.FData)) = 1) and
+        (Ord(UnicodeString(Left.FData)[1]) = Code);
+    end else
+      Equal := UnicodeString(Left.FData) = UnicodeString(Right.FData);
     exit(StoreFastResult(AState, ACode, okBoolean,
-      Ord((UnicodeString(Left.FData) = UnicodeString(Right.FData)) =
-        (ACode.Instruction = viEq))));
+      Ord(Equal = (ACode.Instruction = viEq))));
+  end;
 
   if (ACode.Modes[msDestination] <> rmRegister) or
      (TopazInbuiltOperators.Results[stkPlus, okUnicodeString,
@@ -16457,7 +16485,11 @@ var
     I: SizeInt;
     Obj: TTopazXObject = nil;
     Offset: Byte = 0;
+    DirectScalars: Boolean;
   begin
+    DirectScalars := (AOverload is TTopazXFunctionInbuiltOverload) and
+      TTopazXFunctionInbuiltOverload(AOverload).DirectScalars;
+
     if fpfMethod in Prototype^.Flags then
       Offset := 1;
 
@@ -16466,6 +16498,16 @@ var
         (AArgs[I].Typ.WithoutAlias =
           TTopazXType(Prototype^.Params.Properties[I - Offset].XType).WithoutAlias) then
         continue;
+
+      if DirectScalars then
+        case TTopazXType(Prototype^.Params.Properties[I - Offset].XType).Kind of
+          okUnicodeString:
+            if AArgs[I].Typ.Kind in [okAnsiString, okWideString, okUnicodeString] then
+              continue;
+          okInt64:
+            if AArgs[I].Typ.Kind in [okShortInt, okSmallInt, okLongInt, okInt64] then
+              continue;
+        end;
 
       if TTopazXType(Prototype^.Params.Properties[I - Offset].XType).IsAuto and
          (AArgs[I].Typ.WithoutAlias.Kind = okInstance) then
@@ -16510,20 +16552,28 @@ var
       Insert(Prototype^.Params.Properties[I].DefaultValue, AArgs, Length(AArgs));
   end;
 
+  procedure RaiseMissingArguments(ANeeded, AProvided: SizeInt);
+  var
+    FuncLabel: String;
+  begin
+    if AOverload is TTopazXFunctionInbuiltOverload then
+      FuncLabel := TTopazXFunctionInbuiltOverload(AOverload).Name
+    else
+      FuncLabel := 'this function';
+    InternalRaiseTopazException(AState, recMissingArguments,
+      [FuncLabel, IntToStr(ANeeded), IntToStr(AProvided)]);
+  end;
+
   procedure CheckArity;
   var
     Needed, Provided: SizeInt;
-    FuncLabel: String;
   begin
     if Prototype^.Flags * [fpfVariadic, fpfMappedArgs, fpfKernel, fpfGenerator] <> [] then
       exit;
     if AOverload is TTopazXFunctionInbuiltOverload then begin
       if not TTopazXFunctionInbuiltOverload(AOverload).StrictArity then
         exit;
-      FuncLabel := TTopazXFunctionInbuiltOverload(AOverload).Name;
-    end else if AOverload is TTopazXFunctionDefaultOverload then
-      FuncLabel := 'this function'
-    else
+    end else if not (AOverload is TTopazXFunctionDefaultOverload) then
       exit;
     Provided := Length(AArgs);
     if fpfMethod in Prototype^.Flags then
@@ -16532,8 +16582,7 @@ var
     while (Needed > 0) and Assigned(Prototype^.Params.Properties[Needed - 1].DefaultValue) do
       Dec(Needed);
     if Provided < Needed then
-      InternalRaiseTopazException(AState, recMissingArguments,
-        [FuncLabel, IntToStr(Needed), IntToStr(Provided)]);
+      RaiseMissingArguments(Needed, Provided);
   end;
 
   procedure ApplyHook;
@@ -17849,6 +17898,24 @@ begin
 
   if (FOptimizationLevel >= tlO1) and
      (AState.Code[AState.Position].Modes[msFirstSource] = rmRegister) and
+     (AState.Code[AState.Position].Modes[msDestination] in [rmReference, rmLocal]) and
+     not AState.Code[AState.Position].StoredAsArgument then begin
+    Obj := AState.Registers[AState.ActiveStackFrame.Chunk.RegistersOffset +
+      AState.Code[AState.Position].Source.First];
+    if Assigned(Obj) and (Obj.FTyp = FBasicTypes[okInt64]) and
+       Assigned(Obj.FData) and (PInt64(Obj.FData)^ >= Low(LongInt)) and
+       (PInt64(Obj.FData)^ <= High(LongInt)) and
+       TryStoreUnboxedToVariable(AState,
+         AState.Code[AState.Position].Destination,
+         AState.Code[AState.Position].Modes[msDestination], okLongInt,
+         PDWord(Obj.FData)^) then
+      exit;
+    if AState.PendingException or AState.ControlTransferred then
+      exit;
+  end;
+
+  if (FOptimizationLevel >= tlO1) and
+     (AState.Code[AState.Position].Modes[msFirstSource] = rmRegister) and
      (AState.Code[AState.Position].Modes[msDestination] = rmRegister) and
      not AState.Code[AState.Position].StoredAsArgument and
      AState.Registers.TryGetUnboxedInteger(
@@ -17931,7 +17998,7 @@ begin
   AState.Registers.C := Obj.IsNil;
 end;
 
-procedure TTopazXVirtualMachine.PerformTESTSHORTCIRCUIT(
+procedure TTopazXVirtualMachine.PerformTESTSC(
   var AState: TTopazXVirtualMachineRunState);
 var
   Obj: TTopazXObject;
@@ -21044,7 +21111,7 @@ begin
   InstructionMethods[viMov] := @PerformMOV;
   InstructionMethods[viTest] := @PerformTEST;
   InstructionMethods[viTestNil] := @PerformTESTNIL;
-  InstructionMethods[viTestShortCircuit] := @PerformTESTSHORTCIRCUIT;
+  InstructionMethods[viTestSC] := @PerformTESTSC;
   InstructionMethods[viVar] := @PerformVARCONST;
   InstructionMethods[viConst] := @PerformVARCONST;
   InstructionMethods[viAutoVar] := @PerformAUTOVARCONST;
@@ -22236,7 +22303,7 @@ begin
 
   FLastError.Clear;
   FVerbosity := vmvModerate;
-  FOptimizationLevel := tlO1;
+  FOptimizationLevel := tlO3;
 
   FAsyncPool := TTopazAsyncPool.Create();
 

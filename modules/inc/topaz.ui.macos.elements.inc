@@ -816,6 +816,7 @@ var
   Y, Free, X1, X2, Baseline, WaveX, WaveStep, WaveY, DeviceScale: Double;
   Offs: TPointF;
   BasePart, I, J, Start, Last, Glyph, LineEnd, G, VisibleLength, RangeEnd: SizeInt;
+  Row: TTopazUIRect;
   Decoration: TTopazUIElementTextDecoration;
   Dashes: array[0..1] of CGFloat;
   Font: NSFont;
@@ -894,12 +895,25 @@ begin
             break;
           Slice := NSMakeRange(Glyph, LineEnd - Glyph);
           LineBounds := Layout.boundingRectForGlyphRange_inTextContainer(Slice, Container);
+          Row := TTopazUIRect.Bounds(Round(ARect.Left + Offs.X + LineBounds.origin.x),
+            Round(Y + Offs.Y + Fragment.origin.y + ABlock.Selection.Inset),
+            Round(LineBounds.size.width),
+            Round(Fragment.size.height - 2 * ABlock.Selection.Inset));
+          if ABlock.Selection.Inset > 0 then begin
+            Row.Left := Round((Row.Left + Row.Right - Row.Height) / 2);
+            Row.Right := Row.Left + Row.Height;
+          end;
+          if ABlock.Selection.BorderColor <> 0 then begin
+            CGSetFill(CGContextRef(Context), ABlock.Selection.BorderColor);
+            CGContextBeginPath(CGContextRef(Context));
+            CGAddRoundRect(CGContextRef(Context), TTopazUIRect.Create(Row.Left + 1, Row.Top + 1,
+              Row.Right - 1, Row.Bottom), ABlock.Selection.Rounding);
+            CGContextFillPath(CGContextRef(Context));
+            Row := TTopazUIRect.Create(Row.Left + 2, Row.Top + 2, Row.Right - 2, Row.Bottom - 2);
+          end;
           CGSetFill(CGContextRef(Context), ABlock.Selection.BackgroundColor);
           CGContextBeginPath(CGContextRef(Context));
-          CGAddRoundRect(CGContextRef(Context),
-            TTopazUIRect.Bounds(ARect.Left + Offs.X + LineBounds.origin.x,
-              Y + Offs.Y + Fragment.origin.y, LineBounds.size.width, Fragment.size.height),
-            ABlock.Selection.Rounding);
+          CGAddRoundRect(CGContextRef(Context), Row, ABlock.Selection.Rounding);
           CGContextFillPath(CGContextRef(Context));
           Glyph := LineEnd;
         end;
@@ -2148,7 +2162,8 @@ begin
   Cur := AElement;
 
   while Assigned(Cur) do begin
-    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) then
+    if not Cur^.Properties.Visible or (Cur^.Properties.Style.Display = udNone) or
+      Cur^.Properties.NativeHidden then
       exit(False);
 
     if Cur^.ParentType = eptElement then begin

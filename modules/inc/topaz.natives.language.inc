@@ -4431,6 +4431,8 @@ var
     K := TokenOf(ASym.Line, ASym.Col);
     if (K >= 0) and (At(K + 1) = ':=') and (K + 2 < ACount) and ((At(K + 3) = ';') or (At(K + 3) = '')) then
       Result := LangLiteralCategory(AToks[K + 2]);
+    if (Result = 'c') and (ASym.Kind = 'var') then
+      Result := 's';
   end;
 
   function Visible(const AName: UnicodeString; ALine: Integer): TLSym;
@@ -6067,9 +6069,102 @@ begin
   end;
 end;
 
+procedure LangImportedItems(AVM: TTopazXVirtualMachine; const AToks: TLToks; AOut: TStringList);
+var
+  I, K, Stop, J: SizeInt;
+  Path, Real, Alias: UnicodeString;
+  Found, Taken: TStringList;
+  Loaded: Boolean;
+
+  procedure Offer(const AReal, AAlias: UnicodeString);
+  var
+    N: SizeInt;
+    Fields: TStringArray;
+    Name, Insert: UnicodeString;
+  begin
+    if Taken.IndexOf(UTF8Encode(LowerCase(AAlias))) >= 0 then
+      exit;
+    if not Loaded then begin
+      LangModuleExports(AVM, Path, Found);
+      Loaded := True;
+    end;
+    for N := 0 to Found.Count - 1 do begin
+      Fields := SplitString(Found[N], '|');
+      if (Length(Fields) < 2) or not SameText(TopazUTF8Decode(Fields[1]), AReal) then
+        continue;
+      Taken.Add(UTF8Encode(LowerCase(AAlias)));
+      if AReal = AAlias then
+        AOut.Add(Found[N])
+      else begin
+        Insert := AAlias;
+        if (Length(Fields) > 4) and (Pos('(', Fields[4]) > 0) then
+          Insert := AAlias + '(';
+        Name := '';
+        if Length(Fields) > 3 then
+          Name := TopazUTF8Decode(Fields[3]);
+        AOut.Add(UTF8Encode(LangItem(TopazUTF8Decode(Fields[0]), AAlias, Path + '.' + AReal, Name, Insert)));
+      end;
+      exit;
+    end;
+  end;
+
+begin
+  Found := TStringList.Create;
+  Taken := TStringList.Create;
+  try
+    for J := 0 to AOut.Count - 1 do
+      Taken.Add(LowerCase(SplitString(AOut[J], '|')[1]));
+    I := 0;
+    while I < Length(AToks) do begin
+      if (AToks[I].Low <> 'use') or LangIsDependency(AToks, I) then begin
+        Inc(I);
+        continue;
+      end;
+      K := LangUseStart(AToks, I);
+      Path := '';
+      while (K < Length(AToks)) and ((AToks[K].Kind = 'i') or (AToks[K].Text = '.')) do begin
+        Path := Path + AToks[K].Text;
+        Inc(K);
+      end;
+      Stop := K;
+      while (Stop < Length(AToks)) and (AToks[Stop].Text <> ';') do
+        Inc(Stop);
+      if (K < Stop) and (AToks[K].Text = '(') then begin
+        Found.Clear;
+        Loaded := False;
+        Inc(K);
+        while (K < Stop) and (AToks[K].Text <> ')') do begin
+          if AToks[K].Text = '*' then begin
+            LangModuleExports(AVM, Path, Found);
+            Loaded := True;
+            for J := 0 to Found.Count - 1 do begin
+              Real := TopazUTF8Decode(SplitString(Found[J], '|')[1]);
+              Offer(Real, Real);
+            end;
+          end else if AToks[K].Kind = 'i' then begin
+            Real := AToks[K].Text;
+            Alias := Real;
+            if (K + 2 < Stop) and (AToks[K + 1].Low = 'as') then begin
+              Alias := AToks[K + 2].Text;
+              Inc(K, 2);
+            end;
+            Offer(Real, Alias);
+          end;
+          Inc(K);
+        end;
+      end;
+      I := Stop + 1;
+    end;
+  finally
+    Taken.Free;
+    Found.Free;
+  end;
+end;
+
 procedure LangCompleteCompute(AVM: TTopazVirtualMachineBase; const AText: UnicodeString; ALine, ACol: Integer;
   out AItems: TLangStrings);
 var
+  Imported: TStringList;
   UsePath: UnicodeString;
   InList: Boolean;
   Listed: TStringList;
@@ -6104,6 +6199,47 @@ var
          ((N = AAt) or ((ALabel[N] >= 'A') and (ALabel[N] <= 'Z')) or (ALabel[N - 1] = '_')) then
         if Humps(ALabel, AFrom + 1, N + 1) then
           exit(True);
+  end;
+
+  function TakesFunctionItself: Boolean;
+  var
+    N, Depth, Last: SizeInt;
+  begin
+    Result := False;
+    N := LangLineStart(Text, Line) + P - 1;
+    Depth := 0;
+    while N > 0 do begin
+      case Text[N] of
+        ')', ']': Inc(Depth);
+        '[': Dec(Depth);
+        '(': if Depth = 0 then
+               break
+             else
+               Dec(Depth);
+        ',', ';': if Depth = 0 then
+                    exit;
+      end;
+      Dec(N);
+    end;
+    Dec(N);
+    while (N > 0) and (Text[N] <= ' ') do
+      Dec(N);
+    Last := N;
+    while (N > 0) and LangIsIdent(Text[N]) do
+      Dec(N);
+    Result := SameText(Copy(Text, N + 1, Last - N), 'GetFunctionCode');
+  end;
+
+  procedure InsertBareNames;
+  var
+    N: Integer;
+    Item: String;
+  begin
+    for N := 0 to Out_.Count - 1 do begin
+      Item := Out_[N];
+      if (Item <> '') and (Item[Length(Item)] = '(') then
+        Out_[N] := Copy(Item, 1, Length(Item) - 1);
+    end;
   end;
 
   function Matches(const ALabel: UnicodeString): Boolean;
@@ -6345,6 +6481,16 @@ begin
         end;
         AddSym(Sym);
       end;
+      Imported := TStringList.Create;
+      try
+        Imported.Assign(Out_);
+        LangImportedItems(TTopazXVirtualMachine(AVM), LangLex(Text), Imported);
+        for I := Out_.Count to Imported.Count - 1 do
+          if Matches(TopazUTF8Decode(SplitString(Imported[I], '|')[1])) then
+            Out_.Add(Imported[I]);
+      finally
+        Imported.Free;
+      end;
       for Word in SplitString(UTF8Encode(LangKeywordList), ' ') do
         if Matches(TopazUTF8Decode(Word)) and (Seen.IndexOf('kw' + LowerCase(Word)) < 0) then begin
           Seen.Add('kw' + LowerCase(Word));
@@ -6361,6 +6507,8 @@ begin
       for I := 0 to Syms.Count - 1 do
         if (TLSym(Syms[I]).Kind = 'module') and Matches('') then ;
     end;
+    if TakesFunctionItself then
+      InsertBareNames;
     SetLength(AItems, Out_.Count);
     for I := 0 to Out_.Count - 1 do
       AItems[I] := TopazUTF8Decode(Out_[I]);

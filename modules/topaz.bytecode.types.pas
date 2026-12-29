@@ -43,7 +43,7 @@ type
     viFuncDecl, viFuncImpl, viFuncAddr, viFuncExt, viFuncHint, viFuncAttr,
     viUse, viLength, viCollectionGet, viIteratorNext, viIteratorLength,
     viTryEnter, viTryLeave, viCatchTest, viCatch, viRethrow, viRaise,
-    viTestShortCircuit, viDropSF, viFuncCode, viLoopNative
+    viTestSC, viDropSF, viFuncCode, viLoopNative
   );
 
   TTopazXVirtualInstructionModeSpace = (
@@ -497,7 +497,7 @@ begin
       Result += ' ' + ImmToString(rmReference) + ': ' + AddrToString(msDestination);
     viTest, viTestNil:
       Result += ' ' + AddrToString(msFirstSource);
-    viTestShortCircuit:
+    viTestSC:
       Result += ' ' + AddrToString(msDestination) + ', ' +
         AddrToString(msFirstSource) + ', ' + IntToStr(Metadata);
     viJump, viJumpT, viJumpF, viJumpNil:

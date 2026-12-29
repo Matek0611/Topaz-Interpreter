@@ -1982,6 +1982,9 @@ begin
   OwnFontWeight := 0;
   OwnFontItalic := False;
   NativeBorder := True;
+  OpaqueInsets := Default(TTopazUIRect);
+  NativeHidden := False;
+  ReplayOnResize := False;
   Text.Init;
   Draggable := False;
   DragData := '';
@@ -2190,6 +2193,9 @@ begin
   FLayoutHeight := 0;
   FSizedWidth := 0;
   FSizedHeight := 0;
+  FShot := TTopazUIRect.Empty;
+  FResizedAt := 0;
+  FSizingInPaint := False;
   Base.Reset;
   Name := '';
   Window := nil;
@@ -2370,7 +2376,7 @@ var
   R: TTopazUIRect;
   Cur: PTopazUIElement;
 begin
-  if not Assigned(Window) or (Window^.Base.Handle = 0) then
+  if not Assigned(Window) or (Window^.Base.Handle = 0) or FSizingInPaint then
     exit;
   if Window^.ElementUpdateDepth > 0 then
     exit;
@@ -2408,7 +2414,7 @@ begin
     raise EInvalidOperation.Create(TopazMessage(tmInvalidElementInvalidationArea));
 
   if not Assigned(Window) or (Window^.Base.Handle = 0) or
-    (Window^.ElementUpdateDepth > 0) then
+    (Window^.ElementUpdateDepth > 0) or FSizingInPaint then
     exit;
   if Properties.Kind = ekNative then begin
     Invalidate;
@@ -4284,6 +4290,32 @@ begin
   end;
 end;
 
+{ The last child that hides everything changed: what lies under its opaque part need not be painted. }
+function FirstUncovered(const AKids: TTopazUIElements; const ADirty: TTopazUIRect): SizeInt;
+var
+  I: SizeInt;
+  E: PTopazUIElement;
+begin
+  if (ADirty.Width > 0) and (ADirty.Height > 0) then
+    for I := High(AKids) downto 1 do begin
+      E := AKids[I];
+      if (E^.Properties.OpaqueInsets.Left <= 0) or not E^.Properties.Visible or
+        (E^.Properties.Style.Display = udNone) or (E^.Properties.Style.Opacity < 1) then
+          continue;
+      with E^.Properties.OpaqueInsets do
+        if (ADirty.Left >= E^.Base.Box.Left + Left) and (ADirty.Top >= E^.Base.Box.Top + Top) and
+          (ADirty.Right <= E^.Base.Box.Left + E^.Base.Box.Width - Right) and
+          (ADirty.Bottom <= E^.Base.Box.Top + E^.Base.Box.Height - Bottom) then
+            exit(I);
+    end;
+  Result := 0;
+end;
+
+{$IFDEF Windows}
+function Win32ShouldReplay(AElement: PTopazUIElement): Boolean; forward;
+procedure Win32DrawReplay(AElement: PTopazUIElement; var ACanvas: TTopazUIElementCanvas); forward;
+{$ENDIF}
+
 procedure TTopazUIElement.Paint(var ACanvas: TTopazUIElementCanvas;
   const ADirty: TTopazUIRect);
 var
@@ -4296,6 +4328,7 @@ var
   ChildDirty, ChildBounds: TTopazUIRect;
   PaintSelf: Boolean;
   Under: Boolean;
+  Replayed: Boolean;
 begin
   if not Properties.Visible or (Properties.Style.Display = udNone) then
     exit;
@@ -4315,13 +4348,25 @@ begin
   Canvas.HasDirtyRect := True;
   Canvas.DirtyRect := ADirty;
 
-  if Properties.CustomPaint and Base.Handlers.Has('resized') and
+  Replayed := False;
+  {$IFDEF Windows}
+  if PaintSelf and Properties.CustomPaint and (Properties.Kind <> ekNative) and Base.Handlers.Has('paint') then
+    Replayed := Win32ShouldReplay(@Self);
+  {$ENDIF}
+
+  if not Replayed and Properties.CustomPaint and Base.Handlers.Has('resized') and
     ((FSizedWidth <> Round(Base.Box.Width)) or (FSizedHeight <> Round(Base.Box.Height))) then begin
     FSizedWidth := Round(Base.Box.Width);
     FSizedHeight := Round(Base.Box.Height);
     Ev := TTopazUIEvent.Create(uieResized, @Self);
     Ev.Dimensions := Point(FSizedWidth, FSizedHeight);
-    Base.Handlers.Fire('resized', @Ev);
+    FSizingInPaint := (ADirty.Left <= 0) and (ADirty.Top <= 0) and
+      (ADirty.Right >= Base.Box.Width) and (ADirty.Bottom >= Base.Box.Height);
+    try
+      Base.Handlers.Fire('resized', @Ev);
+    finally
+      FSizingInPaint := False;
+    end;
   end;
 
   Canvas.Save;
@@ -4353,6 +4398,12 @@ begin
   Canvas.OwnFontItalic := Properties.OwnFontItalic;
 
   Handled := not PaintSelf;
+  {$IFDEF Windows}
+  if Replayed then begin
+    Win32DrawReplay(@Self, Canvas);
+    Handled := True;
+  end else
+  {$ENDIF}
   if PaintSelf and Base.Handlers.Has('paint') then begin
     Ev := TTopazUIEvent.Create(uiePaint, @Self);
     Ev.DirtyRect := ADirty;
@@ -4367,6 +4418,10 @@ begin
     finally
       Canvas.Restore;
     end;
+    {$IFDEF Windows}
+    if Properties.CustomPaint then
+      FShot := AbsoluteBounds;
+    {$ENDIF}
   end;
 
   if not Handled and not Under and (Properties.Kind <> ekNative) then
@@ -4414,7 +4469,7 @@ begin
 
   Kids := SortedChildren(@Self);
 
-  for I := 0 to High(Kids) do begin
+  for I := FirstUncovered(Kids, ChildDirty) to High(Kids) do begin
     if (Kids[I]^.Properties.Kind = ekNative) and (Kids[I]^.Base.Handle <> 0) and
       not Kids[I]^.Properties.Container then
       continue;

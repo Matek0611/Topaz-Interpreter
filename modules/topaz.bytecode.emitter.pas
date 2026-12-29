@@ -2965,6 +2965,66 @@ function TTopazXParser.AsmBlockStatements(const AStart: TTopazSourcePosition;
         Result := 'auto';
   end;
 
+  function Listing(const ASource: UnicodeString): UnicodeString;
+  var
+    Line: UnicodeString = '';
+    Quote: WideChar = #0;
+    InBrace: Boolean = False;
+    Count: SizeInt = 0;
+    I: SizeInt = 1;
+    C: WideChar;
+
+    procedure Flush;
+    begin
+      Line := Trim(Line);
+      if Line <> '' then begin
+        if Result <> '' then
+          Result := Result + LineEnding;
+        if Line[Length(Line)] = ':' then
+          Result := Result + Line
+        else begin
+          Result := Result + '  ' + UnicodeString(IntToStr(Count)) + ': ' + Line;
+          Inc(Count);
+        end;
+      end;
+      Line := '';
+      Quote := #0;
+    end;
+
+  begin
+    Result := '';
+    while I <= Length(ASource) do begin
+      C := ASource[I];
+      if (C = #10) or (C = #13) then begin
+        InBrace := False;
+        Flush;
+      end else if InBrace then
+        InBrace := C <> '}'
+      else if Quote <> #0 then begin
+        Line := Line + C;
+        if (C = '\') and (Quote = '"') and (I < Length(ASource)) then begin
+          Inc(I);
+          Line := Line + ASource[I];
+        end else if C = Quote then
+          Quote := #0;
+      end else if C = '{' then
+        InBrace := True
+      else if (C = '/') and (I < Length(ASource)) and (ASource[I + 1] = '/') then begin
+        while (I < Length(ASource)) and (ASource[I + 1] <> #10) do
+          Inc(I);
+      end else if C <= ' ' then begin
+        if (Line <> '') and (Line[Length(Line)] <> ' ') then
+          Line := Line + ' ';
+      end else begin
+        if (C = '''') or (C = '"') then
+          Quote := C;
+        Line := Line + C;
+      end;
+      Inc(I);
+    end;
+    Flush;
+  end;
+
 var
   Code, Generated, FileName: TTopazSourceString;
   Context: TTopazAsmContext;
@@ -3001,8 +3061,10 @@ begin
 
   try
     Generated := TopazAsmAssemble(Code, Context, Words, Native);
-    if AIsFunction then
+    if AIsFunction then begin
       TTopazFuncDeclStatement(ADeclaration).NativeCode := Native;
+      TTopazFuncDeclStatement(ADeclaration).AsmListing := Listing(Code);
+    end;
   except
     on E: ETopazAsm do begin
       Position := AStart;
@@ -5110,7 +5172,7 @@ function TTopazXEmitter.AnalyzeBinaryExpression(const AExpr: TTopazExpression;
       AState.AddVirtualCode(Code);
 
       Code.Reset;
-      Code.Instruction := viTestShortCircuit;
+      Code.Instruction := viTestSC;
       Code.Destination := ResultRegister;
       Code.Modes[msDestination] := rmRegister;
       Code.Source.First := ResultRegister;
@@ -7351,6 +7413,9 @@ var
   Name: TTopazSourceString;
   NameHash: UInt32;
   Local: TTopazXEmitterStateLocal;
+  Value: TTopazExpression;
+  Text: TTopazXLiteralExpression;
+  Obj: Pointer;
 begin
   AnalyzeDocPos(TTopazVarConstDeclStatement(AStmt).Name.StartPos, AState);
 
@@ -7368,8 +7433,30 @@ begin
   AState.LocalsStack[High(AState.LocalsStack)].AddLocal(Local);
 
   if Assigned(TTopazVarConstDeclStatement(AStmt).Expression) then begin
+    Value := TTopazVarConstDeclStatement(AStmt).Expression;
+    Text := nil;
+    if not TTopazVarConstDeclStatement(AStmt).IsConst and not Assigned(TTopazVarConstDeclStatement(AStmt).Typ) and
+      (Value.Kind = ekLiteral) then begin
+      Obj := FVM.GetLiteralEx(Value);
+      if Assigned(Obj) then
+        case TTopazObjectKind(FVM.GetObjectKind(Obj)) of
+          okChar:
+            Text := TTopazXLiteralExpression.Create(TTopazXLiteralExpression(Value).Identifier,
+              FVM.CreateObjectUnicode(UnicodeString(AnsiString(PAnsiChar(FVM.GetObjectDataPtr(Obj))^))));
+          okWideChar:
+            Text := TTopazXLiteralExpression.Create(TTopazXLiteralExpression(Value).Identifier,
+              FVM.CreateObjectUnicode(UnicodeString(PWideChar(FVM.GetObjectDataPtr(Obj))^)));
+        else
+        end;
+    end;
+    if Assigned(Text) then
+      Value := Text;
     AState.PushStoredAsArgument(False);
-    VRes := AnalyzeExpression(TTopazVarConstDeclStatement(AStmt).Expression, AState);
+    try
+      VRes := AnalyzeExpression(Value, AState);
+    finally
+      Text.Free;
+    end;
     AState.PopStoredAsArgument;
   end;
 
@@ -7929,6 +8016,9 @@ var
     SetLength(ExCodes, Length(ExCodes) + 1);
     ExCodes[High(ExCodes)] := VirtualCode;
     VirtualCode.Reset;
+    if (Length(S.NativeCode) > 0) and (FuncProto.Flags = []) then
+      AddInternalCodeMetadata('; Topaz assembly: ' +
+        TopazUpperCase(S.Name.Term) + LineEnding + S.AsmListing);
     {$endif}
   end;
 
@@ -8005,8 +8095,11 @@ var
       on E: EInvalidOperation do exit;
     end;
 
-    if (Length(S.NativeCode) > 0) and (FuncProto.Flags = [fpfNative]) then
+    if (Length(S.NativeCode) > 0) and (FuncProto.Flags = [fpfNative]) then begin
       Code := TTopazJITCode(S.NativeCode);
+      Listing := '; Topaz assembly: ' + TopazUpperCase(S.Name.Term) +
+        LineEnding + S.AsmListing;
+    end;
 
     if Length(Code) < 1 then
       exit;
@@ -9490,6 +9583,62 @@ var
     Result := ATarget <= Length(OriginalCode);
   end;
 
+  procedure RemoveUnreachable;
+  var
+    IsTarget: array of Boolean;
+    I, J: SizeInt;
+    Removable: set of TTopazXVirtualInstruction;
+
+    procedure Mark(AIndex: SizeInt);
+    begin
+      if (AIndex >= 0) and (AIndex <= High(IsTarget)) then
+        IsTarget[AIndex] := True;
+    end;
+
+  begin
+    Removable := [viJump];
+    if FVM.OptimizationLevel >= tlO4 then
+      Removable := Removable + [viMov, viStore, viNop, viReturn, viExit];
+
+    IsTarget := nil;
+    SetLength(IsTarget, Length(OriginalCode) + 1);
+    for I := 0 to High(OriginalCode) do
+      case OriginalCode[I].Instruction of
+        viJump, viJumpF, viJumpT, viJumpNil:
+          Mark(RegionBases[I] + SizeInt(OriginalCode[I].Source.Immediate));
+        viPushSF:
+          Mark(I + SizeInt(OriginalCode[I].Destination));
+        viFuncImpl, viEventImpl: begin
+          Mark(I + 1);
+          Mark(I + 1 + SizeInt(OriginalCode[I].Source.Immediate));
+        end;
+        viLoopNative:
+          Mark(RegionBases[I] + SizeInt(OriginalCode[I].Destination));
+        viTryEnter: begin
+          Mark(RegionBases[I] + SizeInt(OriginalCode[I].Destination));
+          Mark(RegionBases[I] + SizeInt(OriginalCode[I].Source.First));
+          Mark(RegionBases[I] + SizeInt(OriginalCode[I].Source.Second));
+        end;
+      end;
+
+    for I := 0 to High(OriginalCode) do begin
+      if not Keep[I] or (OriginalCode[I].Instruction <> viJump) then
+        continue;
+      J := I + 1;
+      while J <= High(OriginalCode) do begin
+        if IsTarget[J] or OriginalCode[J].HasBreakpoint then
+          break;
+        if Keep[J] then begin
+          if not (OriginalCode[J].Instruction in Removable) then
+            break;
+          Keep[J] := False;
+          Changed := True;
+        end;
+        Inc(J);
+      end;
+    end;
+  end;
+
 begin
   if FVM.OptimizationLevel = tlO0 then
     exit;
@@ -9592,7 +9741,9 @@ begin
 
     if FVM.OptimizationLevel >= tlO1 then
       for I := 0 to High(OriginalCode) do
-        if (OriginalCode[I].Instruction = viJump) and
+        if ((OriginalCode[I].Instruction = viJump) or
+          ((FVM.OptimizationLevel >= tlO3) and
+          (OriginalCode[I].Instruction in [viJumpF, viJumpT, viJumpNil]))) and
           GetJumpTarget(I, Target) then
           while (Target > I) and (Target < Length(OriginalCode)) and
             (RegionBases[Target] = RegionBases[I]) and
@@ -9612,6 +9763,9 @@ begin
 
     if not Valid then
       exit;
+
+    if FVM.OptimizationLevel >= tlO3 then
+      RemoveUnreachable;
 
     SetLength(Positions, Length(OriginalCode) + 1);
     NewCount := 0;

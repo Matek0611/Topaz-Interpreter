@@ -401,6 +401,7 @@ procedure __clear_cache(begin_addr: Pointer; end_addr: Pointer); cdecl; external
 {$endif}
 
 {$i inc/topaz.jit.ir.inc}
+{$i inc/topaz.jit.opt.inc}
 {$i inc/topaz.jit.shadermath.inc}
 {$i inc/topaz.jit.reflection.inc}
 {$i inc/topaz.jit.auto.inc}

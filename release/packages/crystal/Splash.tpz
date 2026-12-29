@@ -80,7 +80,8 @@ type of
         if Self.OnFinished then Self.OnFinished();
         exit;
       end;
-      AContent.Update(#['Opacity': 0]);
+      {** Controls of the platform do not fade with their parent, so they stay away until the screen is gone. *}
+      AContent.Update(#['Opacity': 0, 'NativeHidden': True]);
       AWindow.AddElement(Self.Root);
       AWindow.Show();
       Self.FShownAt := Integer(System.Ticks());
@@ -148,6 +149,7 @@ type of
 
     private method Dismiss();
       Self.FDone := True;
+      Self.FContent.Update(#['NativeHidden': False]);
       Self.Root.Update(#['Display': 'none']);
       Self.FWindow.RemoveElement(Self.Root);
     end;

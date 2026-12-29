@@ -127,7 +127,9 @@ begin
     Code := Overload.InternalCode;
     if Code = '' then
       raise EInvalidOperation.Create(TopazMessage(tmNativeCodeListingIsUnavailable));
-  end else if Overload is TTopazXFunctionDefaultOverload then
+  end else if Pos(UnicodeString('; Topaz assembly: '), Overload.InternalCode) = 1 then
+    Code := Overload.InternalCode
+  else if Overload is TTopazXFunctionDefaultOverload then
     Code := ByteCodeToString(
       TTopazXFunctionDefaultOverload(Overload).RuntimeCode)
   else

@@ -462,6 +462,9 @@ type
   private
     FCaption: UnicodeString;
     procedure SetCaption(const AValue: UnicodeString);
+  protected
+    procedure HandleKey(AKey: UnicodeChar; AShiftState: TShiftState); override;
+    function IsHandledKey(AKey: UnicodeChar): Boolean; override;
   public
     constructor Create(const ATerminal: TTUITerminal;
       const ACaption: UnicodeString = 'Button'); reintroduce;
@@ -3624,6 +3627,16 @@ begin
   if Parent is TTUIToolBar then
     TTUIToolBar(Parent).UpdateLayout;
   Invalidate;
+end;
+
+function TTUIButton.IsHandledKey(AKey: UnicodeChar): Boolean;
+begin
+  Result := (AKey = #10) or (AKey = #13) or (AKey = ' ');
+end;
+
+procedure TTUIButton.HandleKey(AKey: UnicodeChar; AShiftState: TShiftState);
+begin
+  Activate;
 end;
 
 procedure TTUIButton.Paint(constref ASurface: TTUISurface);

@@ -3463,6 +3463,8 @@ begin
     case Key of
       'foreground', 'foregroundcolor': ABlock.Selection.ForegroundColor := CanvasOptionColor(AVM, Item);
       'background', 'backgroundcolor': ABlock.Selection.BackgroundColor := CanvasOptionColor(AVM, Item);
+      'inset': ABlock.Selection.Inset := Math.Max(0, CanvasOptionNumber(AVM, Item));
+      'border', 'bordercolor': ABlock.Selection.BorderColor := CanvasOptionColor(AVM, Item);
       'rounding':
         begin
           Value := CanvasOptionNumber(AVM, Item);
@@ -3890,10 +3892,31 @@ begin
   end;
 end;
 
+{ "left top right bottom" as written for OpaqueInsets. }
+function GUIInsets(const AText: UnicodeString): TTopazUIRect;
+var
+  Parts: TStringList;
+  V: array[0..3] of Integer;
+  I: Integer;
+begin
+  FillChar(V, SizeOf(V), 0);
+  Parts := TStringList.Create;
+  try
+    Parts.Delimiter := ' ';
+    Parts.DelimitedText := String(AText);
+    for I := 0 to 3 do
+      if I < Parts.Count then
+        V[I] := StrToIntDef(Parts[I], 0);
+  finally
+    Parts.Free;
+  end;
+  Result := TTopazUIRect.Create(V[0], V[1], V[2], V[3]);
+end;
+
 function ElPaintOnlyKey(const AKey: UnicodeString): Boolean;
 begin
   case AKey of
-    'name', 'enabled', 'focusable', 'custompaint', 'checked', 'password',
+    'name', 'enabled', 'focusable', 'custompaint', 'opaqueinsets', 'nativehidden', 'replayonresize', 'checked', 'password',
     'value', 'min', 'max', 'step', 'placeholder', 'group', 'scrollbarcolor',
     'zindex', 'opacity', 'background', 'bordercolor', 'gradient', 'color',
     'cursor', 'cursorhotx', 'cursorhoty', 'draggable', 'dragdata', 'hittransparent',
@@ -4259,6 +4282,15 @@ begin
           AEl^.Properties.Focusable := B;
         'custompaint': if ObjBool(AVM, Obj, B) then
           AEl^.Properties.CustomPaint := B;
+        'opaqueinsets': if ObjStr(AVM, Obj, S) then
+          AEl^.Properties.OpaqueInsets := GUIInsets(S);
+        'replayonresize': if ObjBool(AVM, Obj, B) then
+          AEl^.Properties.ReplayOnResize := B;
+        'nativehidden': if ObjBool(AVM, Obj, B) then begin
+          AEl^.Properties.NativeHidden := B;
+          NeedUpdate := True;
+          NeedLayout := True;
+        end;
         'ownsurface': if ObjBool(AVM, Obj, B) then begin
           AEl^.Properties.OwnSurface := B;
           NeedUpdate := True;

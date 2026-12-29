@@ -121,6 +121,8 @@ type of
     {** The rows of Flat as plain text, used to measure how tall the rendered comment is. *}
     public var Shown: array of String;
     public var Flat: PartList;
+    {** Where the keycaps of Flat are. *}
+    public var Keys: array of auto;
     {** Folder that relative picture paths start from. *}
     public var BaseDir: String;
     {** Pictures of the laid out comment: the row each starts at, its height in rows and the picture. *}
@@ -135,14 +137,17 @@ type of
     public var ImgR: Double;
     public var AtStart, AtEnd, AtStamp, AtDark: Integer;
     public var ImgW, ImgH: Integer;
-    public var Regular, Bold, Italic, Code, CodeBold: Font;
+    public var Regular, Bold, Italic, Code, CodeBold, Heading, KeyFont: Font;
     {** Colours of the syntax kinds in fenced code. Without them the code stays plain. *}
     public var CodeInks: array of LongInteger;
     private var FInk, FDim, FAccent, FCodeInk: LongInteger;
+    {** The face of a keycap, opaque so that its edge does not show through. *}
+    public var FCap: LongInteger;
     private var FPitch: Double;
     private var FMode: Integer;
-    private var FCur, FName, FTag, FLastLabel: String;
+    private var FCur, FName, FTag, FLastLabel, FMarker: String;
     private var FSeenParam: Boolean;
+    private var FListBase: Integer;
 
     constructor();
       var Face := 'Menlo';
@@ -153,6 +158,7 @@ type of
       Self.CodeBold.Name := Face;
       Self.CodeBold.Weight := 700;
       Self.Bold.Weight := 700;
+      Self.Heading.Weight := 700;
       Self.Italic.Style := 'italic';
       Self.Kinds := [];
       Self.Blocks := [];
@@ -315,7 +321,7 @@ type of
           if (Side = 1) and (Used[At] < Room) then Left := Left + (Room - Used[At]) / 2;
           if (Side = 2) and (Used[At] < Room) then Left := Left + Room - Used[At];
           var Run: PartList := Parts[At];
-          if Run.Size() > 0 then ACanvas.DrawRichText(Run, Left, AY + R * ARow + 2, Widths[C] - 12, ARow - 2);
+          if Run.Size() > 0 then Self.DrawParts(ACanvas, Run, Self.KeyRanges(Run), Left, AY + R * ARow + 2, Widths[C] - 12, ARow - 2);
         end;
         X += Widths[C];
       end;
@@ -336,8 +342,12 @@ type of
       Self.Italic.Size := ASize;
       Self.Code.Size := ASize - 0.5;
       Self.CodeBold.Size := ASize - 0.5;
+      Self.Heading.Size := ASize + 1.5;
+      Self.KeyFont.Name := Self.Code.Name;
+      Self.KeyFont.Size := ASize - 2;
       Self.FPitch := APitch;
       Self.FInk := AInk;
+      Self.FCap := MixColor(SharedTheme().Surface, AInk, 0.06);
       Self.FDim := ADim;
       Self.FAccent := AAccent;
       Self.FCodeInk := ACodeInk;
@@ -358,71 +368,249 @@ type of
       Result := #['text': AText, 'color': Ink, 'font': Face, 'valign': 'top', 'overflow': '', 'lineheight': Self.FPitch];
     end;
 
-    private method PlainOf(AText: String): String;
-      Result := '';
-      var I := 0;
-      var Size := Length(AText);
-      while I < Size do begin
-        var C := CharCode(AText, I);
-        if (C <> 42) and (C <> 96) then Result := Result + Copy(AText, I, 1);
-        I += 1;
-      end;
+    private method HasAt((AText, AWord): String, AFrom: Integer): Boolean;
+      Result := Lower(Copy(AText, AFrom, Length(AWord))) = AWord;
     end;
 
-    private method Markup(AText: String): PartList;
+    private method IsKeyChar(ACode: Integer): Boolean;
+      Result := ((ACode >= 48) and (ACode <= 57)) or ((ACode >= 65) and (ACode <= 90)) or ((ACode >= 97) and (ACode <= 122)) or ((ACode >= 8592) and (ACode <= 8595));
+    end;
+
+    {** The length of the modifier and its plus sign starting at AFrom, or 0. *}
+    private method ModifierAt(AText: String, AFrom: Integer): Integer;
+      Result := 0;
+      var C := CharCode(AText, AFrom);
+      if not (C in [67, 65, 83, 77, 87]) then exit;
+      for var Name in ['Ctrl+', 'Alt+', 'Shift+', 'Cmd+', 'Meta+', 'Win+'] do
+        if Copy(AText, AFrom, Length(Name)) = Name then exit Length(Name);
+    end;
+
+    {** Where a written shortcut such as Ctrl+Shift+P that starts at AFrom ends, or AFrom when there is none. *}
+    private method ShortcutEnd(AText: String, AFrom: Integer): Integer;
+      Result := AFrom;
+      var Size := Length(AText);
+      if AFrom > 0 then
+        if Self.IsKeyChar(CharCode(AText, AFrom - 1)) then exit;
+      var I := AFrom;
+      while I < Size do begin
+        var Skip := Self.ModifierAt(AText, I);
+        if Skip = 0 then break;
+        I += Skip;
+      end;
+      if (I = AFrom) or (I >= Size) then exit;
+      var J := I;
+      while J < Size do begin
+        if not Self.IsKeyChar(CharCode(AText, J)) then break;
+        J += 1;
+      end;
+      if J = I then begin
+        if CharCode(AText, I) <= 32 then exit;
+        J := I + 1;
+      end;
+      Result := J;
+    end;
+
+    private method AddRun(ARuns: array of auto, AKind: Integer, AText: String);
+      if AText <> '' then ARuns.Add(#['kind': AKind, 'text': AText]);
+    end;
+
+    {** One keycap per key of a shortcut, with plus signs between them. *}
+    private method AddKeys(ARuns: array of auto, AText: String);
+      var Pad := FromCharCode(160);
+      var Start := 0;
+      var Size := Length(AText);
+      var I := 1;
+      while I <= Size do begin
+        var Cut := I = Size;
+        if not Cut then Cut := (CharCode(AText, I) = 43) and (I > Start);
+        if Cut then begin
+          if Start > 0 then Self.AddRun(ARuns, 5, '+');
+          Self.AddRun(ARuns, 6, Pad + Trim(Copy(AText, Start, I - Start)) + Pad);
+          Start := I + 1;
+          I += 2;
+        end else
+          I += 1;
+      end;
+      if (Size = 1) and (Start = 0) then Self.AddRun(ARuns, 6, Pad + AText + Pad);
+    end;
+
+    {** Splits one paragraph into runs of a single style. Kinds: 0 text, 1 bold, 2 italic, 3 code,
+        4 {@link} name, 5 plus sign between keys, 6 keycap, 7 struck out, 8 web link.
+
+        @param AText the Markdown of a paragraph *}
+    public method Runs(AText: String): array of auto;
       Result := [];
       var Size := Length(AText);
       var I := 0;
       var Start := 0;
       while I < Size do begin
         var C := CharCode(AText, I);
-        var Kind := 0;
-        var Take := 0;
-        var Hide := 0;
+        var Kind := -1;
+        var Upto := I;
+        var Body := '';
         if (C = 123) and (Copy(AText, I, 7) = '{@link ') then begin
           var Close := Find(AText, '}', I + 7);
           if Close > I + 7 then begin
-            var Body := Trim(Copy(AText, I + 7, Close - I - 7));
+            Body := Trim(Copy(AText, I + 7, Close - I - 7));
             var Space := Find(Body, ' ', 0);
             if Space > 0 then Body := Trim(Copy(Body, Space + 1, Length(Body)));
-            if I > Start then Result.Add(Self.Piece(Copy(AText, Start, I - Start), 0));
-            Result.Add(Self.Piece(Body, 4));
-            I := Close + 1;
-            Start := I;
-            continue;
-          end;
-        end;
-        if (C = 42) and (I + 2 < Size) and (CharCode(AText, I + 1) = 42) and (CharCode(AText, I + 2) <> 32) then begin
-          var Close := Find(AText, '**', I + 2);
-          if Close > I + 2 then begin
-            Kind := 1;
-            Take := Close + 2 - I;
-            Hide := 2;
+            Kind := 4;
+            Upto := Close + 1;
           end;
         end else if C = 96 then begin
           var Close := Find(AText, '`', I + 1);
           if Close > I + 1 then begin
             Kind := 3;
-            Take := Close + 1 - I;
-            Hide := 1;
+            Body := Copy(AText, I + 1, Close - I - 1);
+            Upto := Close + 1;
+          end;
+        end else if (C = 60) and Self.HasAt(AText, '<kbd>', I) then begin
+          var Close := Find(AText, '</', I + 5);
+          if (Close > I + 5) and Self.HasAt(AText, '</kbd>', Close) then begin
+            Kind := 6;
+            Body := Trim(Copy(AText, I + 5, Close - I - 5));
+            Upto := Close + 6;
+          end;
+        end else if (C = 42) and (I + 2 < Size) and (CharCode(AText, I + 1) = 42) and (CharCode(AText, I + 2) <> 32) then begin
+          var Close := Find(AText, '**', I + 2);
+          if Close > I + 2 then begin
+            Kind := 1;
+            Body := Copy(AText, I + 2, Close - I - 2);
+            Upto := Close + 2;
           end;
         end else if (C = 42) and (I + 1 < Size) and (CharCode(AText, I + 1) <> 32) and (CharCode(AText, I + 1) <> 42) then begin
           var Close := Find(AText, '*', I + 1);
           if (Close > I + 1) and (CharCode(AText, Close - 1) <> 32) then begin
             Kind := 2;
-            Take := Close + 1 - I;
-            Hide := 1;
+            Body := Copy(AText, I + 1, Close - I - 1);
+            Upto := Close + 1;
+          end;
+        end else if (C = 126) and (Copy(AText, I, 2) = '~~') then begin
+          var Close := Find(AText, '~~', I + 2);
+          if Close > I + 2 then begin
+            Kind := 7;
+            Body := Copy(AText, I + 2, Close - I - 2);
+            Upto := Close + 2;
+          end;
+        end else if C = 91 then begin
+          var Middle := Find(AText, '](', I + 1);
+          if Middle > I + 1 then begin
+            var Close := Find(AText, ')', Middle + 2);
+            var Label := Copy(AText, I + 1, Middle - I - 1);
+            if (Close > Middle + 2) and (Find(Label, '[', 0) < 0) then begin
+              Kind := 8;
+              Body := Label;
+              Upto := Close + 1;
+            end;
+          end;
+        end else if (C = 104) and ((Copy(AText, I, 7) = 'http://') or (Copy(AText, I, 8) = 'https://')) then begin
+          var J := I;
+          while J < Size do begin
+            var D := CharCode(AText, J);
+            if (D <= 32) or (D = 41) or (D = 62) then break;
+            J += 1;
+          end;
+          while CharCode(AText, J - 1) in [44, 46, 58, 59] do J -= 1;
+          Kind := 8;
+          Body := Copy(AText, I, J - I);
+          Upto := J;
+        end else begin
+          var Stop := Self.ShortcutEnd(AText, I);
+          if Stop > I then begin
+            Kind := 6;
+            Body := Copy(AText, I, Stop - I);
+            Upto := Stop;
           end;
         end;
-        if Kind > 0 then begin
-          if I > Start then Result.Add(Self.Piece(Copy(AText, Start, I - Start), 0));
-          Result.Add(Self.Piece(Copy(AText, I + Hide, Take - Hide * 2), Kind));
-          I += Take;
+        if Kind >= 0 then begin
+          if I > Start then Self.AddRun(Result, 0, Copy(AText, Start, I - Start));
+          if Kind = 6 then Self.AddKeys(Result, Body)
+          else Self.AddRun(Result, Kind, Body);
+          I := Upto;
           Start := I;
         end else
           I += 1;
       end;
-      if Start < Size then Result.Add(Self.Piece(Copy(AText, Start, Size - Start), 0));
+      if Start < Size then Self.AddRun(Result, 0, Copy(AText, Start, Size - Start));
+    end;
+
+    private method PlainOf(AText: String): String;
+      Result := '';
+      for var Run in Self.Runs(AText) do Result := Result + String(Run['text']);
+    end;
+
+    private method Markup(AText: String): PartList;
+      Result := [];
+      for var Run in Self.Runs(AText) do begin
+        var Kind: Integer := Run['kind'];
+        var Style := Kind;
+        if Kind = 4 then Style := 4
+        else if Kind = 5 then Style := 5
+        else if Kind = 6 then Style := 3
+        else if Kind = 7 then Style := 5
+        else if Kind = 8 then Style := 0;
+        var Part := Self.Piece(String(Run['text']), Style);
+        if Kind = 6 then begin
+          Part['font'] := Self.KeyFont;
+          Part['offsety'] := -1.0;
+        end;
+        if Kind = 7 then
+          Part['decoration'] := [#['offset': -Self.FPitch * 0.3, 'thickness': 1.0, 'color': Self.FDim]];
+        if Kind = 8 then begin
+          Part['color'] := Self.FAccent;
+          Part['decoration'] := [#['thickness': 1.0, 'color': Fade(Self.FAccent, 0.6)]];
+        end;
+        Result.Add(Part);
+      end;
+    end;
+
+    {** The ranges of the keycaps in a list of parts, for drawing their backgrounds. *}
+    public method KeyRanges(AParts: PartList): array of auto;
+      Result := [];
+      var At := 0;
+      for var Part in AParts do begin
+        var Text := String(Part['text']);
+        var Size := Length(Text);
+        if Size > 2 then
+          if (CharCode(Text, 0) = 160) and (CharCode(Text, Size - 1) = 160) then Result.Add([At, At + Size]);
+        At += Size;
+      end;
+    end;
+
+    {** The ranges of the check boxes of a list of parts, ticked or empty. *}
+    private method BoxRanges(AParts: PartList, ATicked: Boolean): array of auto;
+      Result := [];
+      var At := 0;
+      for var Part in AParts do begin
+        var Text := String(Part['text']);
+        var Size := Length(Text);
+        if Size = 3 then
+          if (CharCode(Text, 0) = 8202) and (CharCode(Text, 1) = 10003) then
+            if (Part['color'] = $FFFFFFFF) = ATicked then Result.Add([At, At + Size]);
+        At += Size;
+      end;
+    end;
+
+    {** Paints only the frames behind some ranges, by drawing the same text once more without ink. *}
+    private method Backing(ACanvas: Canvas, AParts: PartList, ALook: auto, (AX, AY, AW, AH): Double);
+      var Ghost: PartList := [];
+      for var Part in AParts do begin
+        var Copy1 := #['text': Part['text'], 'color': $00000000, 'font': Part['font'], 'valign': 'top', 'overflow': '', 'lineheight': Part['lineheight']];
+        Ghost.Add(Copy1);
+      end;
+      ACanvas.DrawRichText(Ghost, AX, AY, AW, AH, ALook);
+    end;
+
+    {** Draws rich text with a cap behind every key and a frame for every task. *}
+    public method DrawParts(ACanvas: Canvas, AParts: PartList, ARanges: array of auto, (AX, AY, AW, AH): Double);
+      var Ticked := Self.BoxRanges(AParts, True);
+      var Empty := Self.BoxRanges(AParts, False);
+      if Ticked.Size() > 0 then
+        Self.Backing(ACanvas, AParts, #['foreground': $00000000, 'background': Self.FAccent, 'rounding': 3, 'inset': 3, 'ranges': Ticked], AX, AY, AW, AH);
+      if Empty.Size() > 0 then
+        Self.Backing(ACanvas, AParts, #['foreground': $00000000, 'background': Self.FCap, 'border': Self.FDim, 'rounding': 3, 'inset': 3, 'ranges': Empty], AX, AY, AW, AH);
+      if ARanges.Size() = 0 then ACanvas.DrawRichText(AParts, AX, AY, AW, AH)
+      else ACanvas.DrawRichText(AParts, AX, AY, AW, AH, #['foreground': Self.FInk, 'background': Self.FCap, 'border': Fade(Self.FDim, 0.75), 'rounding': 4, 'ranges': ARanges]);
     end;
 
     private method LinesOf(AText: String): array of String;
@@ -523,9 +711,34 @@ type of
         Self.Names[Self.Names.Size() - 1] := Self.FTag;
       end else if Self.FMode = 1 then begin
         var Row: PartList := [];
-        Row.Add(Self.Piece(FromCharCode(8226) + ' ', 5));
+        var Last := CharCode(Self.FMarker, Length(Self.FMarker) - 1);
+        if (Last = 9744) or (Last = 9745) then begin
+          {** A task is drawn as a check box: the part only reserves the room, ticked ones hold the tick. *}
+          Row.Add(Self.Piece(Copy(Self.FMarker, 0, Length(Self.FMarker) - 1), 5));
+          var Part := Self.Piece(FromCharCode(8202) + FromCharCode(10003) + FromCharCode(8202), 1);
+          {** An empty box holds the same tick without ink, so both kinds are equally wide. *}
+          if Last = 9745 then Part['color'] := $FFFFFFFF
+          else Part['color'] := $FFFFFF00;
+          Row.Add(Part);
+          Row.Add(Self.Piece('  ', 0));
+        end else
+          Row.Add(Self.Piece(Self.FMarker + ' ', 5));
         for var Part in Self.Markup(Self.FCur) do Row.Add(Part);
-        Self.AddBlock(1, Row, '- ' + Self.PlainOf(Self.FCur));
+        Self.AddBlock(1, Row, Self.FMarker + ' ' + Self.PlainOf(Self.FCur));
+        Self.Names[Self.Names.Size() - 1] := Self.FMarker;
+      end else if Self.FMode = 5 then begin
+        var Row: PartList := [];
+        var Bar := Self.Piece(FromCharCode(9614) + ' ', 0);
+        Bar['color'] := Fade(Self.FAccent, 0.7);
+        Row.Add(Bar);
+        for var Part in Self.Markup(Self.FCur) do begin
+          if Part['font'] = Self.Regular then begin
+            Part['font'] := Self.Italic;
+            Part['color'] := Self.FDim;
+          end;
+          Row.Add(Part);
+        end;
+        Self.AddBlock(9, Row, '  ' + Self.PlainOf(Self.FCur));
       end else
         Self.AddBlock(0, Self.Markup(Self.FCur), Self.PlainOf(Self.FCur));
       Self.FCur := '';
@@ -548,6 +761,7 @@ type of
       Self.FTag := '';
       Self.FLastLabel := '';
       Self.FSeenParam := False;
+      Self.FListBase := -1;
       var InCode := False;
       var Block := '';
       var Tagged := '';
@@ -621,10 +835,54 @@ type of
             else Self.FTag := Upper(Copy(Tag, 0, 1)) + Copy(Tag, 1, Length(Tag));
             Self.FCur := Rest;
           end;
-        end else if ((CharCode(T, 0) = 45) or (CharCode(T, 0) = 42)) and (Length(T) > 1) and (CharCode(T, 1) = 32) then begin
+        end else if Self.IsRule(T) then begin
+          Self.Flush();
+          var Line := '';
+          for var N := 1..24 do Line += FromCharCode(9472);
+          var Row: PartList := [];
+          var Drawn := Self.Piece(Line, 0);
+          Drawn['color'] := Fade(Self.FDim, 0.45);
+          Row.Add(Drawn);
+          Self.AddBlock(10, Row, Line);
+        end else if Self.HeadingLevel(T) > 0 then begin
+          Self.Flush();
+          var Level := Self.HeadingLevel(T);
+          var Title := Trim(Copy(T, Level, Length(T)));
+          var Row: PartList := [];
+          for var Part in Self.Markup(Title) do begin
+            if Level < 3 then Part['font'] := Self.Heading else Part['font'] := Self.Bold;
+            if Level = 1 then Part['color'] := Self.FAccent;
+            Row.Add(Part);
+          end;
+          Self.AddBlock(8, Row, Self.PlainOf(Title));
+          Self.Raws[Self.Raws.Size() - 1] := Title;
+        end else if CharCode(T, 0) = 62 then begin
+          if Self.FMode <> 5 then Self.Flush();
+          var Said := Trim(Copy(T, 1, Length(T)));
+          if Self.FCur <> '' then Self.FCur := Self.FCur + ' ' + Said
+          else Self.FCur := Said;
+          Self.FMode := 5;
+        end else if Self.MarkerLength(T) > 0 then begin
           Self.Flush();
           Self.FMode := 1;
-          Self.FCur := Trim(Copy(T, 2, Length(T)));
+          var Skip := Self.MarkerLength(T);
+          var Item := Trim(Copy(T, Skip, Length(T)));
+          var Mark := Trim(Copy(T, 0, Skip));
+          if (Mark = '-') or (Mark = '*') or (Mark = '+') then begin
+            Mark := FromCharCode(8226);
+            var Box := Lower(Copy(Item, 0, 4));
+            if (Box = '[ ] ') or (Box = '[x] ') then begin
+              if Box = '[x] ' then Mark := FromCharCode(9745) else Mark := FromCharCode(9744);
+              Item := Trim(Copy(Item, 4, Length(Item)));
+            end;
+          end;
+          var Depth := 0;
+          while (Depth < Length(Raw)) and (CharCode(Raw, Depth) <= 32) do Depth += 1;
+          if (Self.FListBase < 0) or (Depth < Self.FListBase) then Self.FListBase := Depth;
+          for var N := 1..Depth - Self.FListBase do
+            if N <= 12 then Mark := ' ' + Mark;
+          Self.FMarker := Mark;
+          Self.FCur := Item;
         end else begin
           if Self.FCur <> '' then Self.FCur := Self.FCur + ' ' + T
           else Self.FCur := T;
@@ -637,6 +895,38 @@ type of
       if Table.Size() > 0 then Self.AddTable(Table);
       Self.Flush();
       Self.Arrange(Self.LinesOf(ADoc).Size());
+    end;
+
+    private method IsRule(ALine: String): Boolean;
+      Result := False;
+      if Length(ALine) < 3 then exit;
+      var First := CharCode(ALine, 0);
+      if not (First in [45, 42, 95]) then exit;
+      for var I := 1..Length(ALine) - 1 do
+        if CharCode(ALine, I) <> First then exit;
+      Result := True;
+    end;
+
+    {** The number of # signs opening a heading line, or 0. *}
+    private method HeadingLevel(ALine: String): Integer;
+      Result := 0;
+      var I := 0;
+      while (I < Length(ALine)) and (CharCode(ALine, I) = 35) do I += 1;
+      if (I > 0) and (I < Length(ALine) - 1) then
+        if CharCode(ALine, I) = 32 then Result := I;
+    end;
+
+    {** How many characters of a line form a list marker: a dash, star, plus or a number. *}
+    private method MarkerLength(ALine: String): Integer;
+      Result := 0;
+      var Size := Length(ALine);
+      if Size < 3 then exit;
+      var C := CharCode(ALine, 0);
+      if (C in [45, 42, 43]) and (CharCode(ALine, 1) = 32) then exit 1;
+      var I := 0;
+      while (I < Size) and (CharCode(ALine, I) >= 48) and (CharCode(ALine, I) <= 57) do I += 1;
+      if (I = 0) or (I > 3) or (I + 2 > Size) then exit;
+      if (CharCode(ALine, I) in [46, 41]) and (CharCode(ALine, I + 1) = 32) then Result := I + 1;
     end;
 
     {** Whether the block at AIndex starts a new part of the comment: a further paragraph, or the first tag. *}
@@ -675,6 +965,7 @@ type of
       if Count > 0 then Span := 1 + (ARoom - Used) div Count;
       if Span > 10 then Span := 10;
       Self.Flat := [];
+      Self.Keys := [];
       Self.Shown := [];
       Self.PictureRow := [];
       Self.PictureSpan := [];
@@ -714,6 +1005,7 @@ type of
         end else if (Kind <> 2) or (Self.Kinds.Size() + Gaps <= ARoom) then begin
           var Lead := '';
           if (Kind = 1) or (Kind = 3) then Lead := '   ';
+          if Kind = 9 then Lead := ' ';
           if Lead <> '' then Self.Flat.Add(Self.Piece(Lead, 0));
           for var Part in Self.Blocks[Index] do Self.Flat.Add(Part);
           Self.Flat.Add(Self.Piece(NL, 0));
@@ -721,6 +1013,7 @@ type of
         end;
         Index += 1;
       end;
+      Self.Keys := Self.KeyRanges(Self.Flat);
     end;
   end;
 
@@ -887,6 +1180,34 @@ type of
       end;
     end;
 
+    {** The check box of a task. *}
+    public method Check(AX: Double, ATicked: Boolean);
+      if ATicked then begin
+        Self.Box(AX, Self.FY + 3, 13, 13, Self.Link, 3);
+        Self.Put(FromCharCode(10003), AX + 2, 13, 0, $FFFFFFFF);
+      end else begin
+        Self.Box(AX, Self.FY + 3, 13, 13, Self.Dim, 3);
+        Self.Box(AX + 1, Self.FY + 4, 11, 11, SharedTheme().Surface, 2);
+      end;
+    end;
+
+    {** A keyboard key: a face inside an edge that is thicker at the bottom. *}
+    public method Cap(AText: String, AInk: LongInteger, ASpace: Boolean);
+      var Wide := Length(AText) * Self.FCodeW + 10;
+      if Wide < 19 then Wide := 19;
+      var Space := 0.0;
+      if ASpace and (Self.FX > Self.FLeft) then Space := Self.FSpace;
+      if (Self.FX + Space + Wide > Self.FRight) and (Self.FX > Self.FLeft) then begin
+        Self.NewLine();
+        Space := 0;
+      end;
+      var X := Self.FX + Space;
+      Self.Box(X, Self.FY + 1, Wide, 18, Fade(Self.Dim, 0.75), 4);
+      Self.Box(X + 1, Self.FY + 2, Wide - 2, 15, MixColor(SharedTheme().Surface, AInk, 0.06), 3);
+      Self.Put(AText, X + (Wide - Length(AText) * Self.FCodeW) / 2, Wide, 3, AInk);
+      Self.FX += Space + Wide;
+    end;
+
     public method Chip(AText: String, (AInk, AFill): LongInteger, ARadius: Double, ASpace: Boolean);
       var Wide := Length(AText) * Self.FCodeW;
       var Space := 0.0;
@@ -964,81 +1285,29 @@ type of
       end;
     end;
 
-    {** Flows text with **bold**, *italic* and `code` markers. *}
+    {** Flows the inline Markdown of a paragraph. *}
     public method Markdown(AText: String, AInk: LongInteger);
-      var Size := Length(AText);
-      var I := 0;
-      var Start := 0;
-      var Face := 0;
+      var Reader := DocLayout();
       var Spaced := Self.FX > Self.FLeft;
-      while I <= Size do begin
-        var C := 0;
-        if I < Size then C := CharCode(AText, I);
-        var Take := 0;
-        var Next := Face;
-        if I = Size then Take := 1
-        else if C = 96 then begin
-          var Close := Find(AText, '`', I + 1);
-          if Close > I + 1 then begin
-            if I > Start then begin
-              var Before := Copy(AText, Start, I - Start);
-              Self.Words(Before, Face, AInk, Spaced);
-              Spaced := CharCode(Before, Length(Before) - 1) = 32;
-            end;
-            Self.Chip(Copy(AText, I + 1, Close - I - 1), AInk, Fade(AInk, 0.09), 3, Spaced);
-            I := Close + 1;
-            Start := I;
-            Spaced := False;
-            if I < Size then Spaced := CharCode(AText, I) = 32;
-            continue;
-          end;
-        end else if (C = 123) and (Copy(AText, I, 7) = '{@link ') then begin
-          var Close := Find(AText, '}', I + 7);
-          if Close > I + 7 then begin
-            if I > Start then begin
-              var Before := Copy(AText, Start, I - Start);
-              Self.Words(Before, Face, AInk, Spaced);
-              Spaced := CharCode(Before, Length(Before) - 1) = 32;
-            end;
-            var Body := Trim(Copy(AText, I + 7, Close - I - 7));
-            var Gap := Find(Body, ' ', 0);
-            if Gap > 0 then Body := Trim(Copy(Body, Gap + 1, Length(Body)));
-            Self.Chip(Body, Self.Link, Fade(Self.Link, 0.12), 3, Spaced);
-            I := Close + 1;
-            Start := I;
-            Spaced := False;
-            if I < Size then Spaced := CharCode(AText, I) = 32;
-            continue;
-          end;
-        end else if C = 42 then begin
-          var Twice := False;
-          if I + 1 < Size then Twice := CharCode(AText, I + 1) = 42;
-          if Twice then begin
-            Take := 2;
-            if Face = 1 then Next := 0 else Next := 1;
-          end else begin
-            var Opens := False;
-            if I + 1 < Size then Opens := CharCode(AText, I + 1) <> 32;
-            if Face = 2 then begin
-              Take := 1;
-              Next := 0;
-            end else if Opens and (Find(AText, '*', I + 1) > I) then begin
-              Take := 1;
-              Next := 2;
-            end;
-          end;
-        end;
-        if Take > 0 then begin
-          if I > Start then begin
-            var Part := Copy(AText, Start, I - Start);
-            Self.Words(Part, Face, AInk, Spaced);
-            Spaced := CharCode(Part, Length(Part) - 1) = 32;
-          end;
-          Face := Next;
-          I += Take;
-          Start := I;
-        end else
-          I += 1;
+      var Pad := FromCharCode(160);
+      for var Run in Reader.Runs(AText) do begin
+        var Kind: Integer := Run['kind'];
+        var Text := String(Run['text']);
+        var Size := Length(Text);
+        var Ahead := Spaced or (CharCode(Text, 0) = 32);
+        if Kind = 3 then Self.Chip(Text, AInk, Fade(AInk, 0.09), 3, Ahead)
+        else if Kind = 4 then Self.Chip(Text, Self.Link, Fade(Self.Link, 0.12), 3, Ahead)
+        else if Kind = 6 then Self.Cap(Trim(Copy(Text, 1, Size - 2)), AInk, Ahead)
+        else if Kind = 7 then begin
+          var Line := Self.FY;
+          var From := Self.FX;
+          Self.Words(Text, 0, Fade(Self.Dim, 0.7), Ahead);
+          if Self.FY = Line then Self.Box(From, Line + 10, Self.FX - From, 1, Self.Dim, 0);
+        end
+        else if Kind = 8 then Self.Words(Text, 0, Self.Link, Ahead)
+        else if Kind = 5 then Self.Word(Text, 0, Self.Dim, True)
+        else Self.Words(Text, Kind, AInk, Ahead);
+        Spaced := (Kind = 5) or (CharCode(Text, Size - 1) = 32);
       end;
     end;
 
@@ -1164,10 +1433,30 @@ type of
         if (K = 0) and (ALay.Names[I] = '') then begin
           Self.Markdown(ALay.Raws[I], Self.Ink);
           Self.Gap(6);
-        end else if K = 1 then begin
-          Self.Word(FromCharCode(8226), 0, Self.Dim, False);
+        end else if K = 8 then begin
+          if Self.FX > Self.FLeft then Self.NewLine();
+          Self.Words(ALay.Raws[I], 1, Self.Ink, False);
+          Self.Gap(6);
+        end else if K = 9 then begin
+          var Top := Self.FY;
           Self.Indent(26);
           Self.FX := 26;
+          Self.Markdown(ALay.Raws[I], Self.Dim);
+          Self.Gap(0);
+          Self.Box(15, Top, 3, Self.FY - Top, Fade(Self.Link, 0.7), 1);
+          Self.FY += 6;
+          Self.FLeft := 14;
+          Self.FX := 14;
+        end else if K = 10 then begin
+          Self.Rule();
+        end else if K = 1 then begin
+          var Mark := ALay.Names[I];
+          var Kind := CharCode(Mark, Length(Mark) - 1);
+          if (Kind = 9744) or (Kind = 9745) then Self.Check(Self.FX + 6 * (Length(Mark) - 1), Kind = 9745)
+          else Self.Word(Mark, 0, Self.Dim, False);
+          var Margin := 34.0 + 6 * (Length(ALay.Names[I]) - 1);
+          Self.Indent(Margin);
+          Self.FX := Margin;
           Self.Markdown(ALay.Raws[I], Self.Ink);
           Self.Gap(2);
           Self.FLeft := 14;
@@ -2343,6 +2632,7 @@ type of
     private var FDocOpen, FDocEdit, FSyncStamp, FSyncLine, FSyncSize: Integer;
     private var FSyncWidth, FSyncCell: Double;
     private var FSyncRender, FTyping, FSelShown: Boolean;
+    private var FMoving: Boolean;
     private var FHealDue, FShownLine: Integer;
     private var FRowCache: auto;
     private var FRowCount: Integer;
@@ -2447,6 +2737,8 @@ type of
     private var FPopupSel: Integer;
     private var FPrefix, FCursorName: String;
     private var FWidth, FHeight, FCharW, FLineH, FSpacerW, FSpacerH: Double;
+    private var FSpacerDue, FDocDue: Integer;
+    private var FDocAsked: String;
     private var FGlideFromX, FGlideFromY, FGlideToX, FGlideToY: Double;
     private var FGlideStart: Integer;
     private var FGliding, FSmoothCaret, FLigatures: Boolean;
@@ -2569,7 +2861,7 @@ type of
       Self.FScrollT.Duration := 160;
       Self.SetupFonts();
       Self.SetupKinds();
-      Self.Root.Update(#['Width': 600, 'Height': 400, 'FlexShrink': 0, 'CustomPaint': True,
+      Self.Root.Update(#['Width': 600, 'Height': 400, 'FlexShrink': 0, 'CustomPaint': True, 'ReplayOnResize': True,
         'Overflow': 'scroll', 'ScrollBars': True, 'Radius': 8]);
       Self.FSpacer.Update(#['Width': 1, 'Height': 1]);
       Self.Root.AddChild(Self.FSpacer);
@@ -2828,6 +3120,7 @@ type of
     property SmoothScroll: Boolean get Self.FSmoothWheel set Self.FSmoothWheel := value;
 
     public method Wheel((DeltaX, DeltaY): Double): Boolean;
+      Self.FlushSpacer();
       Result := False;
       if Self.FWheelZoom and KeyPressed(17) then begin
         Result := True;
@@ -3895,7 +4188,7 @@ type of
       if not ACanvas.IntersectsDirty(Left, Top, Wd + 8, H) then exit;
       ACanvas.FillRect(Left, Top + 1, Wd + 8, H - 2, MixColor(Self.FTheme.Surface, Self.FTheme.Accent, 0.032), 5);
       ACanvas.FillRect(Left, Top + 3, 3, H - 6, Fade(Self.FTheme.Accent, 0.55), 1);
-      ACanvas.DrawRichText(Lay.Flat, Left + 10, Top, Wd - 8, H);
+      Lay.DrawParts(ACanvas, Lay.Flat, Lay.Keys, Left + 10, Top, Wd - 8, H);
       for var K := 0..Lay.Placed.Size() - 1 do begin
         var Across := Integer((Wd - 8) / Self.FCharW);
         if Across < 16 then Across := 16;
@@ -3926,16 +4219,20 @@ type of
     end;
 
     private method DrawDocBlocks(ACanvas: Canvas, (TextX, SY, ClipW): Double, (FirstRow, LastRow): Integer);
-      var Row := FirstRow;
-      while Row <= LastRow do begin
-        var Line := Self.VisLine(Row);
-        var S := Self.DocBlock(Line);
-        if S >= 0 then begin
-          var E := Self.FBlockEnd;
-          if (Self.FLine < S) or (Self.FLine > E) then Self.PaintDocBlock(ACanvas, TextX, SY, ClipW, S, E, Self.RowOf(S));
-          while (Row <= LastRow) and (Self.VisLine(Row) <= E) do Row += 1;
-        end else
-          Row += 1;
+      {** The comments are already known, so only the ones on the screen are visited. *}
+      Self.SyncDocs();
+      if Self.FDocStart.Size() = 0 then exit;
+      var From := Self.VisLine(FirstRow);
+      var Upto := Self.VisLine(LastRow);
+      for var K := 0..Self.FDocStart.Size() - 1 do begin
+        var S := Self.FDocStart[K];
+        var E := Self.FDocEnd[K];
+        if (E < From) or (S > Upto) then continue;
+        if (Self.FLine >= S) and (Self.FLine <= E) then continue;
+        var Row := Self.RowOf(S);
+        {** A comment inside a folded block is not on the screen. *}
+        if (Self.FFoldCount > 0) and (Self.VisLine(Row) <> S) then continue;
+        Self.PaintDocBlock(ACanvas, TextX, SY, ClipW, S, E, Row);
       end;
     end;
 
@@ -4636,7 +4933,7 @@ type of
 
     {** A letter that keeps the number of lines only changes its own row, so only that row is painted again. *}
     private method Redraw();
-      var Local := Self.FTyping and (not Self.FSelShown) and (not Self.FRenaming) and
+      var Local := (Self.FTyping or Self.FMoving) and (not Self.FSelShown) and (not Self.FRenaming) and
         (Self.FLinkLen = 0) and (Self.FHoverTitle = '') and not Self.HasSelection();
       if Self.FHintOn and (Self.FHintBottom <= Self.FHintTop) then Local := False;
       if not Local then begin
@@ -5713,6 +6010,13 @@ type of
       while Self.FCoverRunning do Self.CoverStep(1000);
     end;
 
+    {** Brings a scroll range that is still waiting for the dragging to pause up to date. *}
+    private method FlushSpacer();
+      if Self.FSpacerDue = 0 then exit;
+      Self.FSpacerDue := 0;
+      Self.UpdateSpacer();
+    end;
+
     private method UpdateSpacer();
       var Width := Self.Gutter() + Self.FMaxLen * Self.FCharW + 40;
       if Self.FUsageLens or Self.FInlayHints then Width += 26 * Self.FCharW;
@@ -5889,7 +6193,19 @@ type of
         if (Self.FLine >= 0) and (Self.FLine < Self.FLines.Size()) then
           Touched := (Self.FDocOpen >= 0) or (Find(Self.FLines[Self.FLine], '{**', 0) >= 0) or Self.EndsComment(Self.FLines[Self.FLine]);
       end;
-      if Self.FDocStale or (Seen <> Self.FDocSeen) then begin
+      {** In a long file a new width alone waits until the dragging pauses: laying the comments out again reads
+          every line. *}
+      var Waits := not Self.FDocStale and (Self.FLines.Size() > 1500) and (Seen <> '') and (Self.FDocSeen <> '') and
+        (Seen <> Self.FDocSeen);
+      if Waits then begin
+        if Seen <> Self.FDocAsked then begin
+          Self.FDocAsked := Seen;
+          Self.FDocDue := Integer(System.Ticks()) + 150;
+          Self.Root.RequestAnimationFrame(150);
+        end;
+        Waits := Integer(System.Ticks()) < Self.FDocDue;
+      end;
+      if Self.FDocStale or ((Seen <> Self.FDocSeen) and not Waits) then begin
         Self.FDocStale := False;
         Self.FDocResize := False;
         Self.FDocSeen := Seen;
@@ -6627,6 +6943,7 @@ type of
 
     {** Keeps the caret in view with a line to spare. A far jump puts its line in the middle. *}
     private method Reveal();
+      Self.FlushSpacer();
       var Row := Self.RowOf(Self.FLine);
       if Row < 0 then exit;
       Self.UpdateSpacer();
@@ -6642,6 +6959,7 @@ type of
       if (Target - Scroll > View / 2) or (Scroll - Target > View / 2) then Target := Top - View / 2;
       if Target < 0 then Target := 0;
       if Target <> Scroll then begin
+        Self.FMoving := False;
         Self.FWheelOn := False;
         Self.FScrollT.Jump(Target);
         Self.ScrollAt(Target);
@@ -6655,15 +6973,41 @@ type of
     end;
 
     public method Resize((Width, Height): Integer);
+      var First := Self.FSpacerH <= 0;
       Self.FWidth := Width;
       Self.FHeight := Height;
-      if Self.FCharW > 0 then Self.UpdateSpacer();
+      {** Changing the scroll range asks for one more repaint of the whole window, so while the size is being
+          dragged it waits until the drag pauses. *}
+      if Self.FCharW > 0 then
+        if First then Self.UpdateSpacer()
+        else begin
+        Self.FSpacerDue := Integer(System.Ticks()) + 120;
+        Self.Root.RequestAnimationFrame(120);
+      end;
     end;
 
     public method AnimationFrame();
       var Active := False;
       var Repaint := False;
       var Blinked := False;
+      if Self.FDocDue <> 0 then begin
+        var Wait := Self.FDocDue - Integer(System.Ticks());
+        if Wait <= 0 then begin
+          Self.FDocDue := 0;
+          Self.FSyncWidth := -1;
+          Self.UpdateSpacer();
+          Self.Invalidate();
+        end else
+          Self.Root.RequestAnimationFrame(Wait);
+      end;
+      if Self.FSpacerDue <> 0 then begin
+        var Left := Self.FSpacerDue - Integer(System.Ticks());
+        if Left <= 0 then begin
+          Self.FSpacerDue := 0;
+          Self.UpdateSpacer();
+        end else
+          Self.Root.RequestAnimationFrame(Left);
+      end;
       if Self.FWheelOn then begin
         var Now := Integer(System.Ticks());
         var Elapsed := Now - Self.FWheelTick;
@@ -6777,7 +7121,16 @@ type of
         if Self.FCoverRunning then Active := True
         else Repaint := True;
       end;
-      if Self.FGliding then Repaint := True;
+      {** A gliding caret changes only the rows between where it was drawn and where it goes. *}
+      if Self.FGliding and (Self.FWidth > 0) then begin
+        var High := Self.FSmoothY;
+        var Low := Self.FGlideToY;
+        if Low < High then begin
+          High := Self.FGlideToY;
+          Low := Self.FSmoothY;
+        end;
+        Self.Root.InvalidateArea(0, High - 2, Self.FWidth, Low - High + Self.FLineH + 4);
+      end;
       if Self.FPopupT.Step() then Active := True;
       if Self.FZoomT.Running then begin
         if Self.FZoomT.Step() then Active := True;
@@ -7608,9 +7961,11 @@ type of
 
     private method DrawDiagnostics(ACanvas: Canvas, (TextX, SY): Double, (FirstRow, LastRow): Integer);
       var I := 0;
+      var From := Self.VisLine(FirstRow);
+      var Upto := Self.VisLine(LastRow);
       while I < Self.FDiagLine.Size() do begin
         var Line := Self.FDiagLine[I];
-        if Line < Self.FLines.Size() then begin
+        if (Line >= From) and (Line <= Upto) and (Line < Self.FLines.Size()) then begin
           var Row := Self.RowOf(Line);
           var Shown := (Row >= FirstRow) and (Row <= LastRow);
           if Shown then Shown := Self.VisLine(Row) = Line;
@@ -8709,7 +9064,10 @@ type of
       Self.FBlink := Integer(System.Ticks());
       Self.Unfold(ALine);
       Self.UpdateHint();
+      {** A caret that stays on screen changes only the rows it leaves and enters. *}
+      Self.FMoving := True;
       Self.Reveal();
+      Self.FMoving := False;
     end;
 
     private method VisibleStep(AStep: Integer): Integer;
@@ -8910,13 +9268,9 @@ type of
           Self.Invalidate();
           exit;
         end;
-        {** A list that opened on its own, with nothing typed and no item chosen, leaves Enter and Tab to the text. *}
         if (Key = 13) or ((Key = 9) and not KeyPressed(16)) then begin
-          if (Self.FPrefix <> '') or (Self.FPopupSel <> 0) or (Self.FPopMode <> 'complete') then begin
-            Self.AcceptCompletion();
-            exit;
-          end;
-          Self.ClosePopup();
+          Self.AcceptCompletion();
+          exit;
         end;
         if Key = 27 then begin
           Self.ClosePopup();

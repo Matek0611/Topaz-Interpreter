@@ -1,0 +1,26 @@
+{** A variable declared from a one-character literal is a String, so it can grow. *}
+use Core.Diagnostics(AssertTrue);
+
+var Bar := '|';
+Bar += 'ab';
+AssertTrue(Bar = '|ab', 'A global variable grows.');
+
+var Code := #65;
+Code += 'b';
+AssertTrue(Code = 'Ab', 'A character code literal gives a String too.');
+
+function Local(): String;
+  var Text := 'x';
+  Text += ' y';
+  Result := Text;
+end;
+
+AssertTrue(Local() = 'x y', 'A local variable grows.');
+
+const Mark := '+';
+var Joined := Mark + Mark;
+AssertTrue(Joined = '++', 'Character constants still join.');
+
+var Letter: Char := 'z';
+AssertTrue(Letter = 'z', 'A declared Char stays a Char.');
+PrintLine('char literal variables: ok');

@@ -394,8 +394,8 @@ type
 
   TTopazUIElementTextSelection = packed record
   public
-    ForegroundColor, BackgroundColor: TTopazUIColor;
-    Rounding: Single;
+    ForegroundColor, BackgroundColor, BorderColor: TTopazUIColor;
+    Rounding, Inset: Single;
     Positions: array of TTopazUIElementTextSelectionPositionRange;
   public
     procedure Init;
@@ -753,6 +753,9 @@ type
     ColorScheme: ShortInt;
     Hovered, Pressed, Focused: Boolean;
     CustomPaint: Boolean;
+    OpaqueInsets: TTopazUIRect;
+    NativeHidden: Boolean;
+    ReplayOnResize: Boolean;
     OwnSurface, OwnFrame, OwnRadius: Boolean;
     OwnFontName: UnicodeString;
     OwnFontSize: Double;
@@ -826,6 +829,9 @@ type
     FLayoutValid, FLayoutAutoHeight: Boolean;
     FLayoutWidth, FLayoutHeight: Double;
     FSizedWidth, FSizedHeight: Integer;
+    FSizingInPaint: Boolean;
+    FShot: TTopazUIRect;
+    FResizedAt: QWord;
     FFactoryOwned: Boolean;
     FFactoryPrevious, FFactoryNext: PTopazUIElement;
   public
@@ -1810,6 +1816,8 @@ begin
   BackgroundColor := TTopazUIColor.Selection;
   Positions := nil;
   Rounding := 3;
+  BorderColor := 0;
+  Inset := 0;
 end;
 
 procedure TTopazUIElementTextSelection.Select(AFrom, ATo: SizeInt);

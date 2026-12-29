@@ -6655,7 +6655,7 @@ var
   StartPos, Len: SizeInt;
   MetricsCount: UINT32;
   Metrics: array of TDWRITE_HIT_TEST_METRICS = nil;
-  BGBrush: ID2D1SolidColorBrush;
+  BGBrush, EdgeBrush: ID2D1SolidColorBrush;
   R: TD2D1_RECT_F;
   RoundR: TD2D1_ROUNDED_RECT;
 begin
@@ -6665,6 +6665,11 @@ begin
   if not Succeeded(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ASelection.BackgroundColor), nil,
     BGBrush)) then
     exit;
+
+  EdgeBrush := nil;
+  if (ASelection.BorderColor <> 0) and
+    Failed(FRenderTarget.CreateSolidColorBrush(TopazColorToD2DColor(ASelection.BorderColor), nil, EdgeBrush)) then
+      EdgeBrush := nil;
 
   for I := 0 to High(ASelection.Positions) do begin
     StartPos := ASelection.Positions[I].From;
@@ -6684,10 +6689,27 @@ begin
           R.left := AOriginX + Metrics[J].left;
           R.top := AOriginY + Metrics[J].top;
           R.right := R.left + Metrics[J].width;
-          R.bottom := R.top + Metrics[J].height;
+          R.bottom := R.top + Metrics[J].height - ASelection.Inset;
+          R.top := R.top + ASelection.Inset;
+          if ASelection.Inset > 0 then begin
+            R.left := Round((R.left + R.right - (R.bottom - R.top)) / 2);
+            R.right := R.left + (R.bottom - R.top);
+          end;
           RoundR.rect := R;
           RoundR.radiusX := ASelection.Rounding;
           RoundR.radiusY := ASelection.Rounding;
+
+          if Assigned(EdgeBrush) then begin
+            RoundR.rect.left := R.left + 1;
+            RoundR.rect.right := R.right - 1;
+            RoundR.rect.top := R.top + 1;
+            RoundR.rect.bottom := R.bottom;
+            FRenderTarget.FillRoundedRectangle(RoundR, EdgeBrush);
+            RoundR.rect.left := R.left + 2;
+            RoundR.rect.right := R.right - 2;
+            RoundR.rect.top := R.top + 2;
+            RoundR.rect.bottom := R.bottom - 2;
+          end;
 
           FRenderTarget.FillRoundedRectangle(RoundR, BGBrush);
         end;
@@ -6695,6 +6717,7 @@ begin
     end;
   end;
 
+  EdgeBrush := nil;
   BGBrush := nil;
 end;
 
@@ -7907,7 +7930,12 @@ type
     Painting: Boolean;
     PreviousPainter: PTopazWin32DXContext;
     InteractiveResize: Boolean;
+    Frame: ID2D1Bitmap1;
+    FrameWidth, FrameHeight: SizeInt;
+    SurfaceOffset: TPoint;
+    Sizing, Replayed, Refreshing: Boolean;
   public
+    procedure KeepFrame;
     procedure Init(const AHWND: THandle; const AParent: IDCompositionVisual2 = nil);
     procedure Done;
 
@@ -7976,6 +8004,11 @@ begin
   DCompTarget := nil;
   DCompVisual := nil;
   D2DTarget := nil;
+  Frame := nil;
+  FrameWidth := 0;
+  FrameHeight := 0;
+  Sizing := False;
+  Refreshing := False;
   SolidBrushCache := Default(TTopazWin32SolidBrushCache);
   D2DContext := nil;
   BufferWidth := 0;
@@ -8095,8 +8128,54 @@ begin
     D2DContext.Clear(TopazColorToD2DColor(WindowData^.Color))
   else
     D2DContext.Clear(ColorF(0, 0, 0, 0));
+  SurfaceOffset := Offset;
+  Replayed := False;
   Painting := True;
   Result := True;
+end;
+
+{ A copy of what is on screen, so that components can be shown from it while their size is being dragged. }
+procedure TTopazWin32DXContext.KeepFrame;
+var
+  Props: TD2D1_BITMAP_PROPERTIES1;
+  Size: TD2D1_SIZE_U;
+  DpiX, DpiY: Single;
+  Source: TD2D1_RECT_U;
+  Point: TD2D1_POINT_2U;
+begin
+  if Assigned(DCompParent) then
+    exit;
+  if (FrameWidth <> BufferWidth) or (FrameHeight <> BufferHeight) then begin
+    if (PaintRect.Width < BufferWidth) or (PaintRect.Height < BufferHeight) then
+      exit;
+    FillChar(Props{%H-}, SizeOf(Props), 0);
+    D2DContext.GetDpi(DpiX, DpiY);
+    Props.pixelFormat.format := DXGI_FORMAT_B8G8R8A8_UNORM;
+    Props.pixelFormat.alphaMode := D2D1_ALPHA_MODE_PREMULTIPLIED;
+    Props.dpiX := DpiX;
+    Props.dpiY := DpiY;
+    Size.width := BufferWidth;
+    Size.height := BufferHeight;
+    Frame := nil;
+    FrameWidth := 0;
+    FrameHeight := 0;
+    if Failed(D2DContext.CreateBitmap(Size, nil, 0, @Props, Frame)) then
+      exit;
+    FrameWidth := BufferWidth;
+    FrameHeight := BufferHeight;
+  end;
+  Point.x := PaintRect.Left;
+  Point.y := PaintRect.Top;
+  Source.left := SurfaceOffset.X;
+  Source.top := SurfaceOffset.Y;
+  Source.right := SurfaceOffset.X + PaintRect.Width;
+  Source.bottom := SurfaceOffset.Y + PaintRect.Height;
+  if Failed(Frame.CopyFromRenderTarget(Point, D2DContext, Source)) then
+    Frame := nil;
+  if not Assigned(Frame) then begin
+    FrameWidth := 0;
+    FrameHeight := 0;
+  end;
 end;
 
 procedure TTopazWin32DXContext.EndPaint;
@@ -8108,6 +8187,9 @@ begin
     exit;
 
   D2DContext.PopAxisAlignedClip;
+  if not Replayed then
+    KeepFrame;
+  Refreshing := False;
   DrawResult := D2DContext.EndDraw();
   D2DContext.SetTarget(nil);
   D2DTarget := nil;
@@ -8139,6 +8221,8 @@ const
   WIN_ANIMATION_FRAME_TIMER_ID = $CC0CC0D0;
   WIN_DELAYED_FRAME_TIMER_ID = $CC0CC0D2;
   WIN_MODAL_LOOP_TIMER_ID = $CC0CC0D3;
+  WIN_SIZING_TIMER_ID = $CC0CC0D4;
+  WIN_SIZING_PAUSE = 100;
 
   MONITOR_DEFAULTTONULL = 0;
   MONITOR_DEFAULTTOPRIMARY = 1;
@@ -9764,6 +9848,9 @@ begin
     WM_EXITSIZEMOVE: if Assigned(Self) then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.InteractiveResize := False;
       KillTimer(AHandle, WIN_MODAL_LOOP_TIMER_ID);
+      KillTimer(AHandle, WIN_SIZING_TIMER_ID);
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Sizing := False;
+      PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Refreshing := True;
       Win32FlushWindowLayout(Self);
       InvalidateRect(AHandle, nil, False);
     end;
@@ -9836,6 +9923,14 @@ begin
       if (AWParam = WIN_MODAL_LOOP_TIMER_ID) and Assigned(Self) then begin
         if Assigned(Self^.Application) then
           Self^.Application^.Animations.Update;
+        exit(0);
+      end;
+      if (AWParam = WIN_SIZING_TIMER_ID) and Assigned(Self) then begin
+        KillTimer(AHandle, WIN_SIZING_TIMER_ID);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Sizing := False;
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Refreshing := True;
+        GetClientRect(AHandle, WRect);
+        PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.Invalidate(WRect);
         exit(0);
       end;
       if (AWParam = WIN_DELAYED_FRAME_TIMER_ID) and Assigned(Self) then begin
@@ -10112,17 +10207,25 @@ procedure EnsureDirectX;
   );
   var
   i: SizeInt;
+  Video: Boolean;
+  Flags: LongWord;
   begin
   if GlobalDirectXReady then
     exit;
   GlobalDirectXReady := True;
 
-  for i := Low(DriverTypes) to High(DriverTypes) do
-    if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0,
-      Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT) or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT),
-      nil, 0, D3D11_SDK_VERSION, GlobalD3D11DeviceRaw,
-      @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContextRaw)) then
+  for i := Low(DriverTypes) to High(DriverTypes) do begin
+    for Video := True downto False do begin
+      Flags := Ord(D3D11_CREATE_DEVICE_BGRA_SUPPORT);
+      if Video then
+        Flags := Flags or Ord(D3D11_CREATE_DEVICE_VIDEO_SUPPORT);
+      if Succeeded(D3D11CreateDevice(nil, DriverTypes[i], 0, Flags, nil, 0, D3D11_SDK_VERSION,
+        GlobalD3D11DeviceRaw, @GlobalD3D11FeatureLevelSupported, GlobalD3D11DeviceContextRaw)) then
+          break;
+    end;
+    if Assigned(GlobalD3D11DeviceRaw) then
       break;
+  end;
 
   if not Assigned(GlobalD3D11DeviceRaw) then
     exit;

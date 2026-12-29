@@ -743,4 +743,26 @@ var Described: String := '';
 for var Entry in Offered do Described := Described + Entry;
 AssertTrue(Find(Described, 'parameter count: Integer', 0) >= 0, 'Completion marks registers that carry parameters.');
 
+{** Divides two integers, raising on a zero divisor. *}
+@Assembly
+function CaughtQuotient(a: Integer, b: Integer): Integer;
+    sdiv    w0, w0, w1
+end;
+
+{** A second assembly function declared before the failing call. *}
+@Assembly
+function CaughtRemainder(a: Integer, b: Integer): Integer;
+    srem    w0, w0, w1
+end;
+
+AssertTrue(CaughtRemainder(-7, 2) = -1, 'Remainder.');
+var DivisionMessage := '';
+try
+    CaughtQuotient(1, 0);
+except
+    DivisionMessage := exception.&Message;
+end;
+AssertTrue(DivisionMessage = 'EDivByZero: Division by zero',
+    'Division by zero in assembly: ' + DivisionMessage);
+
 PrintLine('Assembly tests passed.');

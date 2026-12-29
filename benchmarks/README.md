@@ -20,4 +20,4 @@ To add a benchmark, drop the pair of files into `cases/`. A kernel prints `inter
 
 A `gpu/` pair prints `native|...`, `asm|...` and `gpu|...` from Topaz, and `python|...`, `numba|...` and `parallel|...` (Numba with `prange`) from Python. Numba compile time is not counted.
 
-The comparison columns are by speed: "200% faster" is three times the speed, "100% slower" takes twice the time.
+Comparisons are written as factors: "3.0× faster" takes a third of the time, "3.0× slower" takes three times the time, and "on par" means within 5%.

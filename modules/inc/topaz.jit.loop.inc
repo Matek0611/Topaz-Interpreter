@@ -556,7 +556,7 @@ begin
             TTopazIRData.Create(dtInt32, dlImmediate, I), Buffer.Data, Variable));
         end;
 
-      Context.Optimize;
+      Context.Optimize(AVM.OptimizationLevel);
 
       Emitter := TTopazNativeEmitter.Create(AVM);
       try

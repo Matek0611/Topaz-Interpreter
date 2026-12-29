@@ -22,6 +22,8 @@ const TERM_INVERSE := 16;
 const TERM_HIDDEN := 32;
 const TERM_STRIKE := 64;
 
+const TERM_ROOMY := 8192;
+
 const TERM_GROUND := 0;
 const TERM_ESCAPE := 1;
 const TERM_CSI := 2;
@@ -53,6 +55,41 @@ type of
     public var Cells: array of String;
     public var Fore, Back, Flags: array of Integer;
     public var Wrapped: Boolean;
+    {** The line laid out for drawing, the look it was made for and whether the cells are still the same. *}
+    public var Laid: auto;
+    public var LaidLook: String;
+    public var LaidReady, LaidWhole: Boolean;
+    {** The backgrounds to fill under the text, each as the first column, the width and the colour. *}
+    public var Marks: array of auto;
+    {** An old history line keeps its characters as one string: a string object for each cell costs
+        many times more memory than the text and the colours together. *}
+    public var Frozen: Boolean;
+    private var FText: String;
+
+    public method Freeze();
+      if Self.Frozen then exit;
+      var Cells := Self.Cells;
+      var Text := '';
+      for var I := 0..Cells.Size() - 1 do begin
+        var Cell := Cells[I];
+        if Length(Cell) <> 1 then exit;
+        Text := Text + Cell;
+      end;
+      Self.FText := Text;
+      Self.Cells := [];
+      Self.Marks := [];
+      Self.Laid := [];
+      Self.LaidReady := False;
+      Self.Frozen := True;
+    end;
+
+    public method Thaw();
+      if not Self.Frozen then exit;
+      var Text := Self.FText;
+      for var I := 0..Length(Text) - 1 do Self.Cells.Add(Copy(Text, I, 1));
+      Self.FText := '';
+      Self.Frozen := False;
+    end;
 
     public method Pad(ACount: Integer);
       while Self.Cells.Size() < ACount do begin
@@ -65,6 +102,7 @@ type of
 
     public method Put(AColumn: Integer, AText: String, (AFore, ABack, AFlags): Integer);
       if AColumn >= Self.Cells.Size() then Self.Pad(AColumn + 1);
+      Self.LaidReady := False;
       Self.Cells[AColumn] := AText;
       Self.Fore[AColumn] := AFore;
       Self.Back[AColumn] := ABack;
@@ -117,7 +155,10 @@ type of
     property LastInput: String get Self.FLastInput;
     public var Borderless: Boolean;
     private var FScreen, FOther, FHistory: array of auto;
+    private var FThawed: array of auto;
+    private var FGlyphs: array of String;
     private var FCols, FRows: Integer;
+    private var FPainting: Boolean;
     private var FCol, FRow, FSavedCol, FSavedRow, FMainCol, FMainRow: Integer;
     private var FTop, FBottom: Integer;
     private var FFore, FBack, FFlags: Integer;
@@ -175,7 +216,7 @@ type of
         Self.FTheme := SharedTheme();
         Self.Invalidate();
       end);
-      Self.Root.Update(#['Width': 640, 'Height': 240, 'CustomPaint': True, 'Focusable': True, 'Cursor': 'ibeam']);
+      Self.Root.Update(#['Width': 640, 'Height': 240, 'CustomPaint': True, 'ReplayOnResize': True, 'Focusable': True, 'Cursor': 'ibeam']);
       Self.Initialize();
       Self.WireEvents();
       Self.WireMoreEvents();
@@ -306,6 +347,7 @@ type of
       Self.FScreen := [];
       Self.FOther := [];
       Self.FHistory := [];
+      Self.FThawed := [];
       for var I := 0..Self.FRows - 1 do Self.FScreen.Add(Self.NewLine());
       Self.FCol := 0;
       Self.FRow := 0;
@@ -373,11 +415,9 @@ type of
       Self.FCols := ACols;
       Self.FRows := ARows;
       while Self.FScreen.Size() < ARows do Self.FScreen.Add(Self.NewLine());
-      for var Line in Self.FScreen do Line.Pad(ACols);
       if Self.FAlternate then begin
         while Self.FOther.Size() > ARows do Self.FOther.Remove(0);
         while Self.FOther.Size() < ARows do Self.FOther.Add(Self.NewLine());
-        for var Line in Self.FOther do Line.Pad(ACols);
       end;
       Self.FTop := 0;
       Self.FBottom := ARows - 1;
@@ -388,11 +428,13 @@ type of
       var Sized: auto := Self.OnResize;
       if Sized then Sized(ACols, ARows);
       if Self.OnSizeChange then Self.OnSizeChange(Signal(Self, 'sizechange'));
-      Self.Invalidate();
+      if not Self.FPainting then Self.Invalidate();
     end;
 
     private method Remember(ALine: auto);
       Self.FHistory.Add(ALine);
+      {** The newest lines stay as they are, being the ones usually on screen. *}
+      if Self.FHistory.Size() > 200 then Self.FHistory[Self.FHistory.Size() - 201].Freeze();
       if Self.FHistory.Size() > Self.FHistoryLimit + 200 then
         while Self.FHistory.Size() > Self.FHistoryLimit do begin
           Self.FHistory.Remove(0);
@@ -794,51 +836,189 @@ type of
       end else if AFinal = 'c' then Self.Reply(FromCharCode(27) + '[?1;2c');
     end;
 
-    {** Writes plain ASCII straight into the cells of the cursor line, which is many times faster than one
-        call a character. Stops before anything that needs more thought and returns where it stopped. *}
-    private method PutPlain(AText: String, (AFrom, ASize): Integer): Integer;
+    {** One string for each character the fast pass writes, made once: the first 768, then the box and
+        block characters. Taking them from here costs far less than cutting them out of the text. *}
+    private method Glyphs(): array of String;
+      if Self.FGlyphs.Size() = 0 then begin
+        for var Code := 0..767 do Self.FGlyphs.Add(FromCharCode(Code));
+        for var Code := 9472..9631 do Self.FGlyphs.Add(FromCharCode(Code));
+      end;
+      Result := Self.FGlyphs;
+    end;
+
+    {** The common output written in one pass: printable characters of one column and the sequences that
+        colour, move and erase. Everything is held in local variables, because a field or a method call
+        costs far more than a local. Returns where it stopped, at the first thing that needs more care. *}
+    private method Run(AText: String, ACodes: array of Integer, (AFrom, ASize): Integer): Integer;
+      Result := AFrom;
+      if Self.FWrapPending or Self.FGraphics or Self.FInsert then exit;
       var I := AFrom;
-      var Line: TerminalLine := Self.FScreen[Self.FRow];
-      var Upto := Self.FCol + ASize - AFrom;
-      if Upto > Self.FCols then Upto := Self.FCols;
-      Line.Pad(Upto);
+      var Column := Self.FCol;
+      var Row := Self.FRow;
+      var Cols := Self.FCols;
+      var Rows := Self.FRows;
+      var Last := Cols - 1;
+      var Ink := Self.FFore;
+      var Paper := Self.FBack;
+      var Style := Self.FFlags;
+      var Line: TerminalLine := Self.FScreen[Row];
       var Cells := Line.Cells;
       var Fore := Line.Fore;
       var Back := Line.Back;
       var Flags := Line.Flags;
-      var Column := Self.FCol;
-      var Last := Self.FCols - 1;
-      var Ink := Self.FFore;
-      var Paper := Self.FBack;
-      var Style := Self.FFlags;
-      while (I < ASize) and (Column < Last) do begin
-        var Code := CharCode(AText, I);
-        if (Code < 32) or (Code > 126) then break;
-        Cells[Column] := Copy(AText, I, 1);
-        Fore[Column] := Ink;
-        Back[Column] := Paper;
-        Flags[Column] := Style;
-        Column += 1;
-        I += 1;
+      var Have := Cells.Size();
+      var Clean := True;
+      var Printed := '';
+      var Glyphs := Self.Glyphs();
+      while I < ASize do begin
+        var Code := ACodes[I];
+        if ((Code >= 32) and (Code < 127)) or ((Code >= 160) and (Code < 768)) or ((Code >= 9472) and (Code < 9632)) then begin
+          if Column >= Last then break;
+          if Clean then begin
+            Clean := False;
+            Line.LaidReady := False;
+          end;
+          {** The cursor may have been moved past what the line holds. *}
+          if Column > Have then begin
+            Line.Pad(Column);
+            Have := Cells.Size();
+          end;
+          if Code < 768 then Printed := Glyphs[Code]
+          else Printed := Glyphs[Code - 8704];
+          if Column < Have then begin
+            Cells[Column] := Printed;
+            if Fore[Column] <> Ink then Fore[Column] := Ink;
+            if Back[Column] <> Paper then Back[Column] := Paper;
+            if Flags[Column] <> Style then Flags[Column] := Style;
+          end else begin
+            Cells.Add(Printed);
+            Fore.Add(Ink);
+            Back.Add(Paper);
+            Flags.Add(Style);
+            Have += 1;
+          end;
+          Column += 1;
+          I += 1;
+          continue;
+        end;
+        if Code = 13 then begin
+          Column := 0;
+          I += 1;
+          continue;
+        end;
+        if (Code <> 27) or (I + 2 >= ASize) then break;
+        if ACodes[I + 1] <> 91 then break;
+        var At := I + 2;
+        var First := 0;
+        var Second := 0;
+        var Third := 0;
+        var Fourth := 0;
+        var Fifth := 0;
+        var Count := 1;
+        var Final := 0;
+        while At < ASize do begin
+          var Next := ACodes[At];
+          if (Next >= 48) and (Next <= 57) then begin
+            if Count = 1 then First := First * 10 + Next - 48
+            else if Count = 2 then Second := Second * 10 + Next - 48
+            else if Count = 3 then Third := Third * 10 + Next - 48
+            else if Count = 4 then Fourth := Fourth * 10 + Next - 48
+            else if Count = 5 then Fifth := Fifth * 10 + Next - 48;
+          end else if Next = 59 then Count += 1
+          else begin
+            Final := Next;
+            break;
+          end;
+          At += 1;
+        end;
+        if Final = 109 then begin
+          {** m, the colours: one plain number, or one colour of 256 or of 24 bits. *}
+          if Count = 1 then begin
+            if First = 0 then begin
+              Ink := TERM_DEFAULT;
+              Paper := TERM_DEFAULT;
+              Style := 0;
+            end else if (First >= 30) and (First <= 37) then Ink := First - 30
+            else if (First >= 90) and (First <= 97) then Ink := First - 82
+            else if First = 39 then Ink := TERM_DEFAULT
+            else if (First >= 40) and (First <= 47) then Paper := First - 40
+            else if (First >= 100) and (First <= 107) then Paper := First - 92
+            else if First = 49 then Paper := TERM_DEFAULT
+            else break;
+          end else if ((First = 38) or (First = 48)) and (((Count = 5) and (Second = 2)) or ((Count = 3) and (Second = 5))) then begin
+            var Value := Third mod 256;
+            if Count = 5 then Value := TERM_RGB + Value * 65536 + (Fourth mod 256) * 256 + (Fifth mod 256);
+            if First = 38 then Ink := Value else Paper := Value;
+          end else
+            break;
+        end else if Final = 67 then begin
+          if Count > 1 then break;
+          if First = 0 then First := 1;
+          Column += First;
+          if Column > Last then Column := Last;
+        end else if (Final = 72) and (Count <= 2) then begin
+          Row := First - 1;
+          if Row < 0 then Row := 0;
+          if Row >= Rows then Row := Rows - 1;
+          Column := Second - 1;
+          if Column < 0 then Column := 0;
+          if Column > Last then Column := Last;
+          Line := Self.FScreen[Row];
+          Cells := Line.Cells;
+          Fore := Line.Fore;
+          Back := Line.Back;
+          Flags := Line.Flags;
+          Have := Cells.Size();
+          Clean := True;
+        end else if ((Final = 88) or (Final = 75)) and (Count = 1) then begin
+          var Upto := Cols;
+          if Final = 88 then begin
+            if First = 0 then First := 1;
+            Upto := Column + First;
+            if Upto > Cols then Upto := Cols;
+          end else if First <> 0 then break;
+          if Paper <> TERM_DEFAULT then begin
+            Line.Pad(Upto);
+            Have := Cells.Size();
+          end;
+          if Upto > Have then Upto := Have;
+          if Column < Upto then begin
+            Clean := False;
+            Line.LaidReady := False;
+          end;
+          for var J := Column..Upto - 1 do begin
+            if Cells[J] <> ' ' then Cells[J] := ' ';
+            if Fore[J] <> TERM_DEFAULT then Fore[J] := TERM_DEFAULT;
+            if Back[J] <> Paper then Back[J] := Paper;
+            if Flags[J] <> 0 then Flags[J] := 0;
+          end;
+        end else
+          break;
+        I := At + 1;
       end;
-      if I > AFrom then Self.FLastPrinted := Copy(AText, I - 1, 1);
       Self.FCol := Column;
+      Self.FRow := Row;
+      Self.FFore := Ink;
+      Self.FBack := Paper;
+      Self.FFlags := Style;
+      if Printed <> '' then Self.FLastPrinted := Printed;
       Result := I;
     end;
 
     public method Feed(AText: String);
       var Size := Length(AText);
       var I := 0;
+      var Codes := CharCodes(AText);
       while I < Size do begin
-        var Code := CharCode(AText, I);
+        if Self.FState = TERM_GROUND then begin
+          I := Self.Run(AText, Codes, I, Size);
+          if I >= Size then break;
+        end;
+        var Code := Codes[I];
         var State := Self.FState;
         if State = TERM_GROUND then begin
           if Code < 32 then Self.Control(Code)
           else if Code <> 127 then begin
-            if (Code < 127) and not Self.FWrapPending and not Self.FGraphics and not Self.FInsert and (Self.FCol < Self.FCols - 1) then begin
-              I := Self.PutPlain(AText, I, Size);
-              continue;
-            end;
             var Char1 := Copy(AText, I, 1);
             if (Code >= 55296) and (Code <= 56319) then
               Self.FHigh := Char1
@@ -849,6 +1029,7 @@ type of
               if Self.FCol > 0 then begin
                 var Line := Self.FScreen[Self.FRow];
                 Line.Pad(Self.FCol);
+                Line.LaidReady := False;
                 Line.Cells[Self.FCol - 1] := Line.Cells[Self.FCol - 1] + Char1;
               end;
             end else if (Code <> 65039) and (Code <> 8205) then begin
@@ -883,7 +1064,19 @@ type of
     end;
 
     private method LineAt(AIndex: Integer): auto;
-      if AIndex < Self.FHistory.Size() then exit Self.FHistory[AIndex];
+      if AIndex < Self.FHistory.Size() then begin
+        var Line := Self.FHistory[AIndex];
+        if Line.Frozen then begin
+          Line.Thaw();
+          Self.FThawed.Add(Line);
+          if Self.FThawed.Size() > 300 then
+            while Self.FThawed.Size() > 150 do begin
+              Self.FThawed[0].Freeze();
+              Self.FThawed.Remove(0);
+            end;
+        end;
+        exit Line;
+      end;
       Result := Self.FScreen[AIndex - Self.FHistory.Size()];
     end;
 
@@ -1108,10 +1301,21 @@ type of
       Self.FDragX := X;
       Self.FDragY := Y;
       if ((Y < 0) or (Y > Self.FViewH)) and not Self.FAlternate then Self.Root.RequestAnimationFrame();
-      Self.FHeadLine := Self.FirstVisible() + Self.RowAt(Y);
-      Self.FHeadCol := Self.ColumnAt(X + Integer(Self.FCharW / 2));
-      Self.FSelected := (Self.FHeadLine <> Self.FAnchorLine) or (Self.FHeadCol <> Self.FAnchorCol);
-      Self.Invalidate();
+      var Line := Self.FirstVisible() + Self.RowAt(Y);
+      var Column := Self.ColumnAt(X + Integer(Self.FCharW / 2));
+      if (Line = Self.FHeadLine) and (Column = Self.FHeadCol) then exit;
+      var From := Self.FHeadLine;
+      var Upto := Line;
+      if Upto < From then begin
+        From := Line;
+        Upto := Self.FHeadLine;
+      end;
+      Self.FHeadLine := Line;
+      Self.FHeadCol := Column;
+      Self.FSelected := (Line <> Self.FAnchorLine) or (Column <> Self.FAnchorCol);
+      {** Only the rows the selection passed over change. *}
+      Self.Root.InvalidateArea(0, 2 + (From - Self.FirstVisible()) * Self.FLineH, Self.FViewW,
+        (Upto - From + 1) * Self.FLineH);
     end;
 
     public method MouseUp((X, Y, Buttons): Integer);
@@ -1295,6 +1499,64 @@ type of
         ACanvas.FillRect(X, Y + Self.FLineH / 2, ACells * Self.FCharW, 1, AInk);
     end;
 
+    {** The backgrounds of the line, found once so that drawing does not walk every cell. *}
+    private method MarkLine(ALine: TerminalLine, ACount: Integer, (AInk, APaper): LongInteger, ADark: Boolean): array of auto;
+      Result := [];
+      var Fores := ALine.Fore;
+      var Backs := ALine.Back;
+      var Styles := ALine.Flags;
+      var Start := 0;
+      while Start < ACount do begin
+        var Back := Backs[Start];
+        var Inverse := (Styles[Start] div TERM_INVERSE) mod 2 = 1;
+        var Fore := Fores[Start];
+        var Stop := Start + 1;
+        while (Stop < ACount) and (Backs[Stop] = Back) and
+          (((Styles[Stop] div TERM_INVERSE) mod 2 = 1) = Inverse) and (not Inverse or (Fores[Stop] = Fore)) do Stop += 1;
+        if Inverse or (Back <> TERM_DEFAULT) then begin
+          var Paint: LongInteger := 0;
+          if Inverse then Paint := Self.Shade(Fore, AInk, ADark) else Paint := Self.Shade(Back, APaper, ADark);
+          Result.Add([Start, Stop - Start, Paint]);
+        end;
+        Start := Stop;
+      end;
+    end;
+
+    {** The line as one piece of rich text, which the system lays out once and then only moves. A line with
+        wide characters or with lines under or through the text is left to be drawn run by run. *}
+    private method LayLine(ALine: TerminalLine, ACount: Integer, (AInk, APaper): LongInteger, ADark: Boolean): auto;
+      ALine.LaidWhole := False;
+      var Parts: auto := [];
+      var Cells := ALine.Cells;
+      var Fores := ALine.Fore;
+      var Backs := ALine.Back;
+      var Styles := ALine.Flags;
+      var Column := 0;
+      while Column < ACount do begin
+        var Fore := Fores[Column];
+        var Back := Backs[Column];
+        var Flags := Styles[Column];
+        if ((Flags div TERM_UNDERLINE) mod 2 = 1) or ((Flags div TERM_STRIKE) mod 2 = 1) then exit;
+        var Stop := Column + 1;
+        while (Stop < ACount) and (Fores[Stop] = Fore) and (Backs[Stop] = Back) and (Styles[Stop] = Flags) do Stop += 1;
+        {** Empty where a cell is not one character of one column, the box and block characters included. *}
+        var Text := JoinCells(Cells, Column, Stop - Column);
+        if Text = '' then exit;
+        var Shown: LongInteger := Self.Shade(Fore, AInk, ADark);
+        if (Flags div TERM_INVERSE) mod 2 = 1 then Shown := Self.Shade(Back, APaper, ADark);
+        if (Flags div TERM_FAINT) mod 2 = 1 then Shown := Fade(Shown, 0.6);
+        if (Flags div TERM_HIDDEN) mod 2 = 1 then Shown := Fade(Shown, 0.0);
+        var Used := Self.FFont;
+        if (Flags div TERM_BOLD) mod 2 = 1 then Used := Self.FBoldFont
+        else if (Flags div TERM_ITALIC) mod 2 = 1 then Used := Self.FItalicFont;
+        Parts.Add(#['text': Text, 'color': Shown, 'font': Used, 'wrap': 'none', 'overflow': '', 'valign': 'top',
+          'lineheight': Self.FLineH]);
+        Column := Stop;
+      end;
+      ALine.LaidWhole := True;
+      Result := Parts;
+    end;
+
     public method Paint(ACanvas: Canvas);
       if Self.FCharW <= 0 then begin
         var Sample := 'MMMMMMMMMMMMMMMMMMMM';
@@ -1305,8 +1567,10 @@ type of
       var H := ACanvas.Height;
       Self.FViewW := W;
       Self.FViewH := H;
+      Self.FPainting := True;
       if (W > 40) and (H > 20) then
         Self.SetScreenSize(Integer((W - Self.FInset * 2) / Self.FCharW - 0.5), Integer((H - 4) / Self.FLineH - 0.5));
+      Self.FPainting := False;
 
       var IsDark := Self.Dark();
       var Paper: LongInteger := $FFFFFFFF;
@@ -1337,24 +1601,28 @@ type of
         if Index >= Self.LineTotal() then break;
         var Line := Self.LineAt(Index);
         var Y := 2 + R * Self.FLineH;
-        var Count := Line.Cells.Size();
+        if not ACanvas.IntersectsDirty(0, Y, W, Self.FLineH) then continue;
+        var Cells := Line.Cells;
+        var Fores := Line.Fore;
+        var Backs := Line.Back;
+        var Styles := Line.Flags;
+        var Count := Cells.Size();
         if Count > Self.FCols then Count := Self.FCols;
 
-        var Start := 0;
-        while Start < Count do begin
-          var Back := Line.Back[Start];
-          var Inverse := (Line.Flags[Start] div TERM_INVERSE) mod 2 = 1;
-          var Fore := Line.Fore[Start];
-          var Stop := Start + 1;
-          while (Stop < Count) and (Line.Back[Stop] = Back) and
-            (((Line.Flags[Stop] div TERM_INVERSE) mod 2 = 1) = Inverse) and (not Inverse or (Line.Fore[Stop] = Fore)) do Stop += 1;
-          if Inverse then
-            ACanvas.FillRect(Self.FInset + Start * Self.FCharW, Y, (Stop - Start) * Self.FCharW + 0.5, Self.FLineH,
-              Self.Shade(Fore, Ink, IsDark))
-          else if Back <> TERM_DEFAULT then
-            ACanvas.FillRect(Self.FInset + Start * Self.FCharW, Y, (Stop - Start) * Self.FCharW + 0.5, Self.FLineH,
-              Self.Shade(Back, Paper, IsDark));
-          Start := Stop;
+        var Look := String(Count) + ':' + String(Ink) + ':' + String(Paper) + ':' + String(Integer(IsDark)) + ':' +
+          Self.FFontName + ':' + String(Self.FSize) + ':' + String(Self.FLineH) + ':' + String(Integer(Self.FBoldText));
+        var Row: TerminalLine := Line;
+        if not Row.LaidReady or (Row.LaidLook <> Look) then begin
+          Row.Laid := Self.LayLine(Row, Count, Ink, Paper, IsDark);
+          Row.Marks := Self.MarkLine(Row, Count, Ink, Paper, IsDark);
+          Row.LaidLook := Look;
+          Row.LaidReady := True;
+        end;
+        for var Mark in Row.Marks do begin
+          {** The array keeps a colour as a signed 32-bit number. *}
+          var Paint: LongInteger := Mark[2];
+          if Paint < 0 then Paint := Paint + 4294967296;
+          ACanvas.FillRect(Self.FInset + Mark[0] * Self.FCharW, Y, Mark[1] * Self.FCharW + 0.5, Self.FLineH, Paint);
         end;
 
         if Self.FSelected and (Index >= Lower1) and (Index <= Upper1) then begin
@@ -1371,16 +1639,20 @@ type of
         end;
 
         var Column := 0;
+        if Row.LaidWhole then begin
+          if Row.Laid.Size() > 0 then ACanvas.DrawRichText(Row.Laid, Self.FInset, Y, TERM_ROOMY, Self.FLineH + 2);
+          Column := Count;
+        end;
         while Column < Count do begin
-          var Fore := Line.Fore[Column];
-          var Back := Line.Back[Column];
-          var Flags := Line.Flags[Column];
-          var Text := Line.Cells[Column];
+          var Fore := Fores[Column];
+          var Back := Backs[Column];
+          var Flags := Styles[Column];
+          var Text := Cells[Column];
           var Stop := Column + 1;
           var Alone := (Length(Text) <> 1) or (CharCode(Text, 0) > 591);
           if not Alone then
-            while (Stop < Count) and (Line.Fore[Stop] = Fore) and (Line.Back[Stop] = Back) and (Line.Flags[Stop] = Flags) do begin
-              var Next := Line.Cells[Stop];
+            while (Stop < Count) and (Fores[Stop] = Fore) and (Backs[Stop] = Back) and (Styles[Stop] = Flags) do begin
+              var Next := Cells[Stop];
               if (Length(Next) <> 1) or (CharCode(Next, 0) > 591) then break;
               Text := Text + Next;
               Stop += 1;
@@ -1389,9 +1661,9 @@ type of
             var Shown: LongInteger := Self.Shade(Fore, Ink, IsDark);
             if (Flags div TERM_INVERSE) mod 2 = 1 then Shown := Self.Shade(Back, Paper, IsDark);
             if (Flags div TERM_FAINT) mod 2 = 1 then Shown := Fade(Shown, 0.6);
-            var Cells := Stop - Column;
-            if Alone and (Column + 1 < Count) and (Line.Cells[Column + 1] = '') then Cells := 2;
-            if Text <> '' then Self.DrawRun(ACanvas, Text, Column, Cells, Y, Shown, Flags);
+            var Wide := Stop - Column;
+            if Alone and (Column + 1 < Count) and (Cells[Column + 1] = '') then Wide := 2;
+            if Text <> '' then Self.DrawRun(ACanvas, Text, Column, Wide, Y, Shown, Flags);
           end;
           Column := Stop;
         end;

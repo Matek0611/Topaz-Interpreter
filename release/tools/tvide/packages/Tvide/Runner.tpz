@@ -19,6 +19,8 @@ var Running := -1;
 var RunText := '';
 {** Output read from the program and not yet shown. *}
 var Backlog := '';
+var ShownAt := 0;
+var HeardAt: Integer := 0;
 // The file that runs and the one its errors belong to.
 var RunFile := '';
 var SourceFile := '';
@@ -79,9 +81,18 @@ type of
         RunText := RunText + StripAnsi(Chunk);
         if Length(RunText) > 200000 then RunText := Copy(RunText, Length(RunText) - 100000, 100000);
       end;
-      ShowOutput();
-      if Alive or (Backlog <> '') then
-        Self.Root.RequestAnimationFrame()
+      {** A short answer, as to a key or the mouse, is shown at once. A flood is shown a few times a
+          second, so that the window stays free for typing in between. *}
+      if Chunk <> '' then HeardAt := Integer(System.Ticks());
+      if (Length(Backlog) < 24000) or (Integer(System.Ticks()) - ShownAt >= 50) then begin
+        ShowOutput();
+        ShownAt := Integer(System.Ticks());
+      end;
+      if Alive or (Backlog <> '') then begin
+        {** A program that has just said something, or was just told something, is watched every frame. *}
+        if Integer(System.Ticks()) - HeardAt < 400 then Self.Root.RequestAnimationFrame()
+        else Self.Root.RequestAnimationFrame(30);
+      end
       else begin
         Say(T('tvide.status.exited', 'Process finished with exit code ') + String(Core.OS.ExitCode(Running)));
         Core.OS.Release(Running);
@@ -104,6 +115,8 @@ Console.OnInput := ^function(AText: String);
   if Running < 0 then exit;
   if Core.OS.HasTerminal() then begin
     Core.OS.WriteInput(Running, AText);
+    HeardAt := Integer(System.Ticks());
+    RunPump.Root.RequestAnimationFrame();
     exit;
   end;
   var Code := CharCode(AText, 0);

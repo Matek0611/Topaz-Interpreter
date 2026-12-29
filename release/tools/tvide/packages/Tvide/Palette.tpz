@@ -23,17 +23,16 @@ var PALETTE_WIDTH := 600;
 var PALETTE_EDGE := 28;
 var PALETTE_TOP := 6;
 
-{** Whether the letters of AQuery appear in AText in this order; lower is better, -1 is no match. *}
+{** Whether the letters of AQuery appear in AText in this order; lower is better, -1 is no match.
+    Both are given in lower case, so that a list is prepared once and not at every keystroke. *}
 function MatchRank(AText: String, AQuery: String): Integer;
   if AQuery = '' then exit 0;
-  var Text := Lower(AText);
-  var Query := Lower(AQuery);
-  var At := Find(Text, Query, 0);
+  var At := Find(AText, AQuery, 0);
   if At = 0 then exit 0;
   if At > 0 then exit 1;
   var From := 0;
-  for var I := 0..Length(Query) - 1 do begin
-    var Next := Find(Text, Copy(Query, I, 1), From);
+  for var I := 0..Length(AQuery) - 1 do begin
+    var Next := Find(AText, Copy(AQuery, I, 1), From);
     if Next < 0 then exit -1;
     From := Next + 1;
   end;
@@ -52,12 +51,12 @@ type of
   end;
 end;
 
-var SKIPPED := ['.git', 'node_modules', 'bin', 'obj', 'lib', '.idea', '.vscode'];
+var SKIPPED_NAMES := ['.git', 'node_modules', 'bin', 'obj', 'lib', '.idea', '.vscode'];
 
 function Skipped(AName: String): Boolean;
   Result := False;
   if Copy(AName, 0, 1) = '.' then exit True;
-  for var Name in SKIPPED do
+  for var Name in SKIPPED_NAMES do
     if Name = AName then exit True;
 end;
 
@@ -102,10 +101,15 @@ type of
     private var FFont: Font;
     // Scrolling moves the list by whole rows, so the pixels left over wait for the next event.
     private var FScroll: Double;
+    private var FHigh: Integer;
     private var FMouseX, FMouseY: Integer;
     private var FFilter: Integer;
     private var FRoot: String;
     private var FFiles: array of String;
+    private var FFileNames: array of String;
+    private var FDefs: array of auto;
+    private var FCaptions, FLowCaptions, FLowEnglish: array of String;
+    private var FListed: Boolean;
     private var FPaths, FTexts: array of String;
     private var FIndexed, FScanned: Boolean;
 
@@ -116,7 +120,8 @@ type of
       Self.FFont.Size := 13;
       Self.FFound := [];
       Self.Root.Update(#['Position': 'absolute', 'ZIndex': 200, 'Left': 0, 'Top': 0, 'Width': PALETTE_WIDTH + 2 * PALETTE_EDGE,
-        'Height': PALETTE_HEAD, 'CustomPaint': True, 'Focusable': True, 'Display': 'none']);
+        'Height': PALETTE_HEAD, 'CustomPaint': True, 'Focusable': True, 'Display': 'none',
+        'OpaqueInsets': '28 9 28 30']);
       Self.Initialize();
       Self.FGrow.Duration := 200;
       Self.FGrow.Jump(1);
@@ -139,8 +144,7 @@ type of
       Self.FromTop := AFromY;
       Self.FromWidth := AFromWidth;
       Self.FromHeight := AFromHeight;
-      Self.FGrow.Jump(0);
-      Self.FGrow.Go(1);
+      Self.FGrow.Jump(1);
       Self.Scrim.Update(#['Display': 'flex']);
       Self.Show(AWindowWidth);
       Self.Root.RequestAnimationFrame();
@@ -151,7 +155,9 @@ type of
       Self.FOpen := True;
       Self.FIndexed := False;
       Self.FScanned := False;
+      Self.FListed := False;
       Self.FFiles := [];
+      Self.FFileNames := [];
       Self.FRoot := '';
       if HasDoc() and (Current().Path <> '') then Self.FRoot := Core.IO.DirName(Current().Path);
       var Left := (AWindowWidth - PALETTE_WIDTH) / 2 - PALETTE_EDGE;
@@ -184,37 +190,86 @@ type of
       Self.FFound.Add(Item);
     end;
 
+    {** The commands that can run now, with their captions, taken once each time the palette opens. *}
+    private method List();
+      if Self.FListed then exit;
+      Self.FListed := True;
+      Self.FDefs := [];
+      Self.FCaptions := [];
+      Self.FLowCaptions := [];
+      Self.FLowEnglish := [];
+      for var Def in All do begin
+        if (Def.Id = 'palette') or not CanRun(Def.Id) then continue;
+        var Caption := Def.Caption();
+        Self.FDefs.Add(Def);
+        Self.FCaptions.Add(Caption);
+        Self.FLowCaptions.Add(Lower(Caption));
+        Self.FLowEnglish.Add(Lower(Def.English));
+      end;
+    end;
+
     private method SearchCommands(ALimit: Integer);
+      Self.List();
+      var Query := Lower(Self.FQuery);
+      var Second, Third: array of Integer := [];
       var Count := 0;
-      for var Rank := 0..2 do
-        for var Def in All do begin
-          if (Def.Id = 'palette') or not CanRun(Def.Id) then continue;
-          var Best := MatchRank(Def.Caption(), Self.FQuery);
-          if Best < 0 then Best := MatchRank(Def.English, Self.FQuery);
-          if (Best = Rank) and (Count < ALimit) then begin
-            Self.AddHit('command', Def.Caption(), '', '', -1, -1, Def);
-            Count += 1;
-          end;
-        end;
+      for var I := 0..Self.FDefs.Size() - 1 do begin
+        if Count >= ALimit then break;
+        var Rank := MatchRank(Self.FLowCaptions[I], Query);
+        if Rank < 0 then Rank := MatchRank(Self.FLowEnglish[I], Query);
+        if Rank = 0 then begin
+          Self.AddHit('command', Self.FCaptions[I], '', '', -1, -1, Self.FDefs[I]);
+          Count += 1;
+        end else if Rank = 1 then Second.Add(I)
+        else if Rank = 2 then Third.Add(I);
+      end;
+      for var I in Second do begin
+        if Count >= ALimit then break;
+        Self.AddHit('command', Self.FCaptions[I], '', '', -1, -1, Self.FDefs[I]);
+        Count += 1;
+      end;
+      for var I in Third do begin
+        if Count >= ALimit then break;
+        Self.AddHit('command', Self.FCaptions[I], '', '', -1, -1, Self.FDefs[I]);
+        Count += 1;
+      end;
     end;
 
     private method Scan();
       if Self.FScanned then exit;
       Self.FScanned := True;
       if Self.FRoot <> '' then Collect(Self.FRoot, 0, Self.FFiles);
+      for var Path in Self.FFiles do Self.FFileNames.Add(Lower(Core.IO.FileName(Path)));
+    end;
+
+    private method AddFile(APath: String);
+      Self.AddHit('file', Core.IO.FileName(APath), Self.Relative(APath), APath, -1, -1, nil);
     end;
 
     private method SearchFiles(ALimit: Integer);
       Self.Scan();
+      var Query := Lower(Self.FQuery);
+      var Second, Third: array of Integer := [];
       var Count := 0;
-      for var Rank := 0..2 do
-        for var Path in Self.FFiles do begin
-          if Count >= ALimit then break;
-          if MatchRank(Core.IO.FileName(Path), Self.FQuery) = Rank then begin
-            Self.AddHit('file', Core.IO.FileName(Path), Self.Relative(Path), Path, -1, -1, nil);
-            Count += 1;
-          end;
-        end;
+      for var I := 0..Self.FFiles.Size() - 1 do begin
+        if Count >= ALimit then break;
+        var Rank := MatchRank(Self.FFileNames[I], Query);
+        if Rank = 0 then begin
+          Self.AddFile(Self.FFiles[I]);
+          Count += 1;
+        end else if Rank = 1 then Second.Add(I)
+        else if Rank = 2 then Third.Add(I);
+      end;
+      for var I in Second do begin
+        if Count >= ALimit then break;
+        Self.AddFile(Self.FFiles[I]);
+        Count += 1;
+      end;
+      for var I in Third do begin
+        if Count >= ALimit then break;
+        Self.AddFile(Self.FFiles[I]);
+        Count += 1;
+      end;
     end;
 
     private method Index();
@@ -302,8 +357,20 @@ type of
       var Rows := Self.FFound.Size();
       if Rows > PALETTE_ROWS then Rows := PALETTE_ROWS;
       if Rows < 1 then Rows := 1;
-      Self.Root.Update(#['Height': PALETTE_TOP + PALETTE_HEAD + Rows * PALETTE_ROW + 6 + PALETTE_EDGE]);
-      Self.Invalidate();
+      var High: Integer := PALETTE_TOP + PALETTE_HEAD + Rows * PALETTE_ROW + 6 + PALETTE_EDGE;
+      if High = Self.FHigh then
+        Self.Root.InvalidateArea(31, 12, PALETTE_WIDTH + 2 * PALETTE_EDGE - 62, High - 45)
+      else begin
+        Self.FHigh := High;
+        Self.Root.Update(#['Height': High]);
+        Self.Invalidate();
+      end;
+    end;
+
+    {** Repaints ACount rows of the list, starting at the visible row ARow. *}
+    private method Touch((ARow, ACount): Integer);
+      Self.Root.InvalidateArea(31, PALETTE_TOP + PALETTE_HEAD + ARow * PALETTE_ROW,
+        PALETTE_WIDTH + 2 * PALETTE_EDGE - 62, ACount * PALETTE_ROW);
     end;
 
     private method Choose(AIndex: Integer);
@@ -335,12 +402,18 @@ type of
     private method Move(ASelected: Integer);
       var Last := Self.FFound.Size() - 1;
       if Last < 0 then exit;
+      var Before := Self.FSelected;
+      var Shown := Self.FFirst;
       Self.FSelected := ASelected;
       if Self.FSelected < 0 then Self.FSelected := Last;
       if Self.FSelected > Last then Self.FSelected := 0;
       if Self.FSelected < Self.FFirst then Self.FFirst := Self.FSelected;
       if Self.FSelected >= Self.FFirst + PALETTE_ROWS then Self.FFirst := Self.FSelected - PALETTE_ROWS + 1;
-      Self.Invalidate();
+      if Self.FFirst <> Shown then Self.Touch(0, PALETTE_ROWS)
+      else begin
+        Self.Touch(Before - Shown, 1);
+        Self.Touch(Self.FSelected - Shown, 1);
+      end;
     end;
 
     public method KeyPress(AText: String);
@@ -399,8 +472,11 @@ type of
       end;
       var Index := Self.RowAt(X, Y);
       if (Index >= 0) and (Index <> Self.FSelected) then begin
+        var Before := Self.FSelected;
         Self.FSelected := Index;
-        Self.Invalidate();
+        {** Two rows change: nothing else is repainted while the pointer moves. *}
+        if Before >= Self.FFirst then Self.Touch(Before - Self.FFirst, 1);
+        Self.Touch(Index - Self.FFirst, 1);
       end;
     end;
 
@@ -432,7 +508,7 @@ type of
       if Under >= 0 then Self.FSelected := Under
       else if Self.FSelected < First then Self.FSelected := First
       else if Self.FSelected >= First + PALETTE_ROWS then Self.FSelected := First + PALETTE_ROWS - 1;
-      Self.Invalidate();
+      Self.Touch(0, PALETTE_ROWS);
     end;
 
     public method LostFocus();

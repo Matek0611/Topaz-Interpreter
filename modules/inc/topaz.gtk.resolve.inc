@@ -41,6 +41,7 @@ begin
   Resolve(cairo_surface_mark_dirty, 'cairo_surface_mark_dirty');
   Resolve(pango_layout_set_spacing, 'pango_layout_set_spacing');
   Resolve(pango_layout_get_line_count, 'pango_layout_get_line_count');
+  Resolve(pango_layout_index_to_pos, 'pango_layout_index_to_pos');
   Resolve(gtk_window_new, 'gtk_window_new');
   Resolve(gtk_window_set_titlebar, 'gtk_window_set_titlebar');
   Resolve(gtk_icon_theme_get_default, 'gtk_icon_theme_get_default');

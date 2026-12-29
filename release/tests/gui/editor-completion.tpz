@@ -48,4 +48,24 @@ Wait(1500);
 E.KeyDown(13);
 PrintLine(Copy(E.Text, Length(E.Text) - 12, 13));
 AssertTrue(Find(E.Text, NL + 'AlphaValue', 0) >= 0, 'Enter takes the completion that arrived.');
+{** A list with an empty prefix, opened inside a call, takes Enter and Tab too. *}
+for var Key in [13, 9] do begin
+  E.Text := 'function Saturate(): Integer;' + NL + '  Result := 1;' + NL + 'end;' + NL + 'PrintLine(' + NL;
+  E.SetCaret(3, 10);
+  E.UpdatePopup();
+  E.KeyDown(Key);
+  var At := Find(E.Text, 'PrintLine(', 0) + 10;
+  var Rest := Copy(E.Text, At, Length(E.Text) - At);
+  AssertTrue(CharCode(Rest, 0) <> 10, 'Key ' + String(Key) + ' inserts the chosen entry.');
+  PrintLine('PrintLine(', Copy(Rest, 0, Find(Rest, NL, 0)));
+end;
+
+{** GetFunctionCode takes the function itself, so its name goes in without a call. *}
+E.Text := 'use Core.Reflection(GetFunctionCode);' + NL + 'function Saturate(): Integer;' + NL + '  Result := 1;' + NL + 'end;' + NL +
+  'PrintLine(GetFunctionCode(Satu));' + NL;
+E.SetCaret(4, 30);
+E.UpdatePopup();
+E.KeyDown(13);
+AssertTrue(Find(E.Text, 'GetFunctionCode(Saturate));', 0) >= 0, 'Only the name is inserted inside GetFunctionCode.');
+
 PrintLine('Editor completion tests passed.');

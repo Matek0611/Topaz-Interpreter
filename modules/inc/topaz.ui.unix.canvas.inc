@@ -556,6 +556,8 @@ end;
 
 function GtkColorAttribute(AColor: TTopazUIColor): UnicodeString;
 begin
+  if AColor and $FF = 0 then
+    AColor := AColor or 1;
   Result := '#' + UnicodeString(IntToHex(Int64(AColor), 8));
 end;
 
@@ -574,11 +576,47 @@ end;
 
 function GtkMarkup(constref ABlock: TTopazUIElementTextBlock): UnicodeString;
 var
-  I, J: SizeInt;
+  I, J, At: SizeInt;
   Attr: UnicodeString;
   Size: Double;
+
+  function Chosen(AOffset: SizeInt): Boolean;
+  var
+    K: SizeInt;
+  begin
+    for K := 0 to High(ABlock.Selection.Positions) do
+      if (AOffset >= ABlock.Selection.Positions[K].From) and
+        (AOffset < ABlock.Selection.Positions[K].&To) then
+          exit(True);
+    Result := False;
+  end;
+
+  function Body(const AText: UnicodeString): UnicodeString;
+  var
+    From, Upto: SizeInt;
+    Inside: Boolean;
+  begin
+    if Length(ABlock.Selection.Positions) = 0 then
+      exit(GtkEscape(AText));
+    Result := '';
+    From := 1;
+    while From <= Length(AText) do begin
+      Inside := Chosen(At + From - 1);
+      Upto := From + 1;
+      while (Upto <= Length(AText)) and (Chosen(At + Upto - 1) = Inside) do
+        Inc(Upto);
+      if Inside then
+        Result += '<span foreground="' + GtkColorAttribute(ABlock.Selection.ForegroundColor) + '">' +
+          GtkEscape(Copy(AText, From, Upto - From)) + '</span>'
+      else
+        Result += GtkEscape(Copy(AText, From, Upto - From));
+      From := Upto;
+    end;
+  end;
+
 begin
   Result := '';
+  At := 0;
   for I := 0 to High(ABlock.Parts) do
     with ABlock.Parts[I] do begin
       if not Visible then
@@ -600,7 +638,10 @@ begin
       if LetterSpacing <> 0 then
         Attr += ' letter_spacing="' + UnicodeString(IntToStr(Round(LetterSpacing * 1024))) + '"';
       for J := 0 to High(Decoration) do
-        if Decoration[J].Offset < 0 then
+        if (Decoration[J].Offset < 0) and (Decoration[J].Offset > -Size * 0.6) then
+          Attr += ' strikethrough="true" strikethrough_color="' +
+            Copy(GtkColorAttribute(Decoration[J].Color), 1, 7) + '"'
+        else if Decoration[J].Offset < 0 then
           Attr += ' overline="single"'
         else if Decoration[J].Style = tdsDouble then
           Attr += ' underline="double"'
@@ -608,8 +649,94 @@ begin
           Attr += ' underline="error"'
         else
           Attr += ' underline="single"';
-      Result += '<span' + Attr + '>' + GtkEscape(Content) + '</span>';
+      Result += '<span' + Attr + '>' + Body(Content) + '</span>';
+      Inc(At, Length(Content));
     end;
+end;
+
+procedure GtkSelectionBackgrounds(const ACanvas: TTopazUIElementCanvas; ACr: PCairo;
+  ALayout: Pointer; constref ABlock: TTopazUIElementTextBlock; ALead: Double);
+var
+  I, At, Upto, Offset: SizeInt;
+  Text: UnicodeString;
+  Pos: array[0..3] of cint;
+  Row: TTopazUIRect;
+  Left, Right, Top, Height, RowTop: Double;
+  Open: Boolean;
+  Bytes: cint;
+
+  procedure Fill(const ARect: TTopazUIRect; AColor: TTopazUIColor);
+  begin
+    cairo_new_path(ACr);
+    GtkRoundRectPath(ACr, ARect, ABlock.Selection.Rounding);
+    GtkSource(ACanvas, AColor);
+    cairo_fill(ACr);
+  end;
+
+  procedure Flush;
+  begin
+    if not Open then
+      exit;
+    Open := False;
+    Row := TTopazUIRect.Create(Round(Left), Round(Top + ABlock.Selection.Inset), Round(Right),
+      Round(Top + Height - ABlock.Selection.Inset));
+    if ABlock.Selection.Inset > 0 then begin
+      Row.Left := Round((Row.Left + Row.Right - Row.Height) / 2);
+      Row.Right := Row.Left + Row.Height;
+    end;
+    if ABlock.Selection.BorderColor <> 0 then begin
+      Fill(TTopazUIRect.Create(Row.Left + 1, Row.Top + 1, Row.Right - 1, Row.Bottom),
+        ABlock.Selection.BorderColor);
+      Fill(TTopazUIRect.Create(Row.Left + 2, Row.Top + 2, Row.Right - 2, Row.Bottom - 2),
+        ABlock.Selection.BackgroundColor);
+    end else
+      Fill(Row, ABlock.Selection.BackgroundColor);
+  end;
+
+begin
+  if Length(ABlock.Selection.Positions) = 0 then
+    exit;
+  Text := '';
+  for I := 0 to High(ABlock.Parts) do
+    if ABlock.Parts[I].Visible then
+      Text += ABlock.Parts[I].Content;
+  for I := 0 to High(ABlock.Selection.Positions) do begin
+    At := Math.Max(0, ABlock.Selection.Positions[I].From);
+    Upto := Math.Min(Length(Text), ABlock.Selection.Positions[I].&To);
+    Open := False;
+    if At >= Upto then
+      continue;
+    Bytes := Length(UTF8Encode(Copy(Text, 1, At)));
+    for Offset := At to Upto - 1 do begin
+      if (Ord(Text[Offset + 1]) >= $DC00) and (Ord(Text[Offset + 1]) <= $DFFF) then
+        continue;
+      if (Ord(Text[Offset + 1]) >= $D800) and (Ord(Text[Offset + 1]) <= $DBFF) then begin
+        pango_layout_index_to_pos(ALayout, Bytes, @Pos[0]);
+        Inc(Bytes, 4);
+      end else begin
+        pango_layout_index_to_pos(ALayout, Bytes, @Pos[0]);
+        Inc(Bytes, Length(UTF8Encode(Copy(Text, Offset + 1, 1))));
+      end;
+      if Text[Offset + 1] = #10 then
+        continue;
+      RowTop := Pos[1] / 1024 - ALead;
+      if Open and (Abs(RowTop - Top) > 0.5) then
+        Flush;
+      if not Open then begin
+        Open := True;
+        Top := RowTop;
+        Left := Pos[0] / 1024;
+        Right := Left;
+        if ABlock.Parts[0].LineHeight > 0 then
+          Height := ABlock.Parts[0].LineHeight
+        else
+          Height := Pos[3] / 1024;
+      end;
+      Left := Math.Min(Left, Math.Min(Pos[0], Pos[0] + Pos[2]) / 1024);
+      Right := Math.Max(Right, Math.Max(Pos[0], Pos[0] + Pos[2]) / 1024);
+    end;
+    Flush;
+  end;
 end;
 
 function GtkTextLayout(ACr: PCairo; constref ABlock: TTopazUIElementTextBlock;
@@ -787,6 +914,10 @@ begin
     cairo_rotate(Cr, DegToRad(ABlock.Parts[0].Angle));
   cairo_new_path(Cr);
   cairo_move_to(Cr, 0, 0);
+  GtkSelectionBackgrounds(Self, Cr, Layout, ABlock, Lead);
+  cairo_new_path(Cr);
+  cairo_move_to(Cr, 0, 0);
+  cairo_set_source_rgba(Cr, 0, 0, 0, 1);
   if ABlock.Parts[0].Outline.Size > 0 then begin
     pango_cairo_layout_path(Cr, Layout);
     cairo_set_line_width(Cr, ABlock.Parts[0].Outline.Size * 2);

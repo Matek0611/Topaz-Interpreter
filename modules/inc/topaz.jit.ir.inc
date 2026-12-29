@@ -82,6 +82,8 @@ type
 
   TTopazIRInstructions = class(specialize TTopazList<TTopazIRInstruction>);
 
+  TTopazIRCode = array of TTopazIRInstruction;
+
   { TTopazIRVariable }
 
   TTopazIRVariable = record
@@ -135,7 +137,10 @@ type
       AParams: TTopazIRParams; AName: UnicodeString = '');
     destructor Destroy; override;
 
-    procedure Optimize;
+    procedure Optimize(ALevel: TTopazOptimizationLevel);
+    procedure Peephole;
+    function OptimizeFlow(ALevel: TTopazOptimizationLevel): Boolean;
+    procedure Compact(const ACode: TTopazIRCode);
 
     function GetVar(AName: TTopazSourceString; AElmt: TTopazAbstractElement): TTopazIRVariable;
     function HasVar(AName: TTopazSourceString): Boolean; overload;
@@ -686,7 +691,7 @@ begin
   inherited Destroy;
 end;
 
-procedure TTopazIRFunctionContext.Optimize;
+procedure TTopazIRFunctionContext.Peephole;
 const
   JUMPS = [opJump, opJumpEqual, opJumpNotEqual, opJumpGreater,
     opJumpGreaterEqual, opJumpLess, opJumpLessEqual];
@@ -808,9 +813,6 @@ var
   end;
 
 begin
-  for I := 0 to FSubcontexts.Count - 1 do
-    FSubcontexts[I].Optimize;
-
   Count := FInstructions.Size;
   if Count < 2 then
     exit;
@@ -4160,5 +4162,5 @@ begin
   CompileFunc(AFuncStmt, ACtx);
 
   if Assigned(ACtx) and not FKernel then
-    ACtx.Optimize;
+    ACtx.Optimize(FVM.OptimizationLevel);
 end;

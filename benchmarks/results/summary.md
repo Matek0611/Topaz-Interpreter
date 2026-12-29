@@ -1,63 +1,77 @@
-# Topaz benchmark summary
+# Topaz benchmarks
 
-System: windows x64. Best of 3 runs.
+windows x64 · Python 3.13.14 · best of 3 runs · 2026-12-29
 
-"A vs B" compares the speed of A with that of B: "200% faster" is three times the speed,
-"100% slower" takes twice the time. A dash means there is no measurement.
+Times are in milliseconds, lower is better. **3.0× faster** means a third of the time,
+**3.0× slower** means three times the time, and **on par** means within 5%.
 
-## Programs (whole process in ms, including startup)
+## Summary
 
-Starting an empty program takes 154.58 ms in Python and 61.82 ms in Topaz; both are part of every time below.
+The typical result is the median of the cases in each group.
 
-| Case | Python | Topaz | Topaz vs Python | Topaz no auto-compile | No auto-compile vs Python | Output |
-|---|---:|---:|---:|---:|---:|---|
-| array | 233.05 | 61.61 | 278% faster | 420.34 | 80% slower | ok |
-| calls | 185.93 | 61.70 | 201% faster | 478.19 | 157% slower | ok |
-| fib | 153.85 | 61.52 | 150% faster | 434.66 | 183% slower | ok |
-| float | 230.44 | 62.19 | 271% faster | 279.43 | 21% slower | ok |
-| forrange | 453.61 | 78.70 | 476% faster | 1662.80 | 267% slower | ok |
-| generator | 231.68 | 77.54 | 199% faster | 1668.56 | 620% slower | ok |
-| integer-loop | 154.45 | 62.06 | 149% faster | 76.75 | 101% faster | ok |
-| loop | 357.33 | 61.06 | 485% faster | 511.00 | 43% slower | ok |
-| string | 217.98 | 77.17 | 182% faster | 75.73 | 188% faster | ok |
+| Comparison | Typical | Worst case | Best case | Topaz faster in |
+|---|---:|---:|---:|---:|
+| Whole programs: Topaz vs Python | 3.0× faster | 2.3× faster | 5.6× faster | 9 of 9 |
+| Functions: Topaz @Native vs Python | 7.9× faster | 2.0× faster | 24.0× faster | 5 of 5 |
+| Functions: Topaz @Native vs Numba | 2.0× slower | 86.1× slower | 11.9× faster | 1 of 5 |
+| Parallel kernels: Topaz GPU vs Python | 792× faster | 9.2× faster | 1393× faster | 4 of 4 |
+| Parallel kernels: Topaz GPU vs Numba parallel | 2.8× faster | 16.0× slower | 11.2× faster | 3 of 4 |
 
-## Function modes (repeated calls timed inside the program, in ms)
+## Whole programs
 
-| Case | Python | Numba | Topaz plain | Topaz @Native | Topaz asm | Topaz @Kernel | Output |
-|---|---:|---:|---:|---:|---:|---:|---|
-| add | 8.58 | 16.17 | 1.48 | 1.45 | 2.03 | 1.50 | ok |
-| arraysum | 38.55 | 0.07 | 5.80 | 6.17 | 0.55 | 7.18 | ok |
-| fib | 4.37 | 0.11 | 0.93 | 0.92 | 1.14 | 0.90 | ok |
-| floatloop | 78.62 | 1.63 | 4.23 | 4.21 | 0.92 | 4.23 | ok |
-| intloop | 60.73 | 1.17 | 3.80 | 4.20 | 2.54 | 3.62 | ok |
+Total run time of a process, including its startup (Python 172 ms, Topaz 63.8 ms).
 
-| Case | Plain vs Python | @Native vs Python | @Kernel vs Python | @Native vs Numba | asm vs Numba | asm vs @Native |
+| Program | Python | Topaz | Topaz vs Python | Topaz, no auto-compile | No auto-compile vs Python | Output |
 |---|---:|---:|---:|---:|---:|---:|
-| add | 480% faster | 493% faster | 472% faster | 1018% faster | 697% faster | 40% slower |
-| arraysum | 565% faster | 525% faster | 437% faster | 9207% slower | 732% slower | 1018% faster |
-| fib | 370% faster | 377% faster | 386% faster | 733% slower | 934% slower | 24% slower |
-| floatloop | 1758% faster | 1767% faster | 1759% faster | 158% slower | 77% faster | 357% faster |
-| intloop | 1498% faster | 1345% faster | 1578% faster | 260% slower | 117% slower | 66% faster |
+| array | 235 | 62.6 | 3.8× faster | 456 | 1.9× slower | ✓ |
+| calls | 189 | 62.8 | 3.0× faster | 469 | 2.5× slower | ✓ |
+| fib | 157 | 63.0 | 2.5× faster | 397 | 2.5× slower | ✓ |
+| float | 235 | 62.0 | 3.8× faster | 281 | 1.2× slower | ✓ |
+| forrange | 442 | 78.2 | 5.6× faster | 1719 | 3.9× slower | ✓ |
+| generator | 253 | 93.6 | 2.7× faster | 1732 | 6.9× slower | ✓ |
+| integer-loop | 142 | 61.7 | 2.3× faster | 77.9 | 1.8× faster | ✓ |
+| loop | 347 | 63.8 | 5.4× faster | 651 | 1.9× slower | ✓ |
+| string | 252 | 94.5 | 2.7× faster | 94.1 | 2.7× faster | ✓ |
 
-## GPU parallel kernels (time per call in ms, compilation excluded)
+## Single functions
 
-| Case | Python | Numba | Numba parallel | Topaz @Native | Topaz asm | Topaz GPU | Output |
-|---|---:|---:|---:|---:|---:|---:|---|
-| heavy | 420.98 | 43.59 | 5.46 | 67.25 | 37.09 | 0.50 | ok |
-| light | 24.42 | 0.77 | 0.23 | 4.18 | 1.39 | 3.04 | ok |
-| mandelbrot | 2752.32 | 25.16 | 4.68 | 149.12 | 66.81 | 2.54 | ok |
-| map | 1243.37 | 100.66 | 12.21 | 168.06 | 63.70 | 3.40 | ok |
+Repeated calls of one function, timed inside the program.
 
-| Case | @Native vs Numba | GPU vs @Native | GPU vs Numba parallel | asm vs Numba | asm vs @Native |
-|---|---:|---:|---:|---:|---:|
-| heavy | 54% slower | 13374% faster | 994% faster | 18% faster | 81% faster |
-| light | 444% slower | 38% faster | 1205% slower | 81% slower | 200% faster |
-| mandelbrot | 493% slower | 5770% faster | 84% faster | 166% slower | 123% faster |
-| map | 67% slower | 4843% faster | 259% faster | 58% faster | 164% faster |
+| Function | Python | Numba | Topaz plain | @Native | @Kernel | @Assembly | Output |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| add | 10.2 | 19.7 | 1.64 | 1.66 | 1.67 | 2.33 | ✓ |
+| arraysum | 49.6 | 0.07 | 6.40 | 6.31 | 5.82 | 0.45 | ✓ |
+| fib | 4.35 | 0.11 | 2.25 | 2.21 | 2.25 | 2.73 | ✓ |
+| floatloop | 79.7 | 1.66 | 3.42 | 3.32 | 3.44 | 0.92 | ✓ |
+| intloop | 66.2 | 1.74 | 3.92 | 3.51 | 3.09 | 3.14 | ✓ |
 
-## Result
+| Function | Plain vs Python | @Native vs Python | @Native vs Numba | Fastest Topaz vs Numba |
+|---|---:|---:|---:|---:|
+| add | 6.2× faster | 6.1× faster | 11.9× faster | 12.0× faster |
+| arraysum | 7.8× faster | 7.9× faster | 86.1× slower | 6.1× slower |
+| fib | 1.9× faster | 2.0× faster | 20.3× slower | 20.3× slower |
+| floatloop | 23.3× faster | 24.0× faster | 2.0× slower | 1.8× faster |
+| intloop | 16.9× faster | 18.8× faster | 2.0× slower | 1.8× slower |
 
-- Topaz is faster than Python in 9 of 9 programs.
-- Topaz @Native is faster than single-threaded Numba in 1 of 9 function cases.
-- Numba compile time is excluded; each case is warmed up first.
-- Cases with wrong or missing output: 0.
+## Parallel kernels
+
+Time of one call over an array, without compilation.
+
+| Kernel | Python | Numba | Numba parallel | Topaz @Native | Topaz @Assembly | Topaz GPU | Output |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| heavy | 553 | 57.8 | 5.06 | 64.0 | 39.8 | 0.45 | ✓ |
+| light | 33.0 | 0.83 | 0.22 | 5.05 | 1.58 | 3.57 | ✓ |
+| mandelbrot | 3653 | 36.7 | 4.14 | 178 | 105 | 2.62 | ✓ |
+| map | 1527 | 133 | 17.4 | 206 | 118 | 4.28 | ✓ |
+
+| Kernel | GPU vs Python | GPU vs Numba parallel | @Native vs Numba | @Assembly vs Numba |
+|---|---:|---:|---:|---:|
+| heavy | 1226× faster | 11.2× faster | 1.1× slower | 1.5× faster |
+| light | 9.2× faster | 16.0× slower | 6.1× slower | 1.9× slower |
+| mandelbrot | 1393× faster | 1.6× faster | 4.8× slower | 2.9× slower |
+| map | 357× faster | 4.1× faster | 1.6× slower | 1.1× faster |
+
+## Notes
+
+Numba compile time is excluded, each case is warmed up first. A dash means there is no measurement.
+Cases with wrong or missing output: 0.

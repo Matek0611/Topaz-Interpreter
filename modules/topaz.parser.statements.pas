@@ -112,6 +112,7 @@ type
     FBody: TTopazStatement;
     FPrototype: TTopazFunctionPrototypeDecl;
     FNativeCode: TBytes;
+    FAsmListing: UnicodeString;
   protected
     FName: TTopazSourceToken;
   public
@@ -125,6 +126,7 @@ type
     property Prototype: TTopazFunctionPrototypeDecl read FPrototype write FPrototype;
     property Body: TTopazStatement read FBody write FBody;
     property NativeCode: TBytes read FNativeCode write FNativeCode;
+    property AsmListing: UnicodeString read FAsmListing write FAsmListing;
   end;
 
   TTopazVarConstDeclStatements = specialize TTopazObjectList<TTopazVarConstDeclStatement>;
@@ -1014,6 +1016,7 @@ begin
   Result.FPrototype.Assign(FPrototype);
   Result.FBody := SafeClone(FBody);
   Result.FNativeCode := FNativeCode;
+  Result.FAsmListing := FAsmListing;
   CloneBasics(Result);
 end;
 
