@@ -671,7 +671,7 @@ var
   Joined: UnicodeString;
   From, Count, I: SizeInt;
   Item: TTopazXObject;
-  C: WideChar;
+  C: System.WideChar;
 begin
   Data := TTopazXTypeArrayData(AArguments[0].TypData);
   From := TextInt(AArguments, 1);
