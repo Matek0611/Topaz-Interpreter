@@ -5937,7 +5937,7 @@ begin
       Package := LangPackageName(Search.Name);
       Units := TStringList.Create;
       try
-        LangPackageUnits(Root + Package, Units, 0);
+        LangPackageUnits(Root + Search.Name, Units, 0);
         for K := 0 to Units.Count - 1 do
           AOut.Add(Package + '.' + Units[K]);
       finally

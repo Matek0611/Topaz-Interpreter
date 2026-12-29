@@ -6,6 +6,7 @@ use Core.Diagnostics(AssertTrue);
 
 |if def(MACOS)|
   |if def(CPU64)|
+use StdC.Memory(AddressOf);
 use ObjC.Language(*);
 use ObjC.Runtime(*);
 use ObjC.Messages(MsgSendInteger, MsgSendBool);
