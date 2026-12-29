@@ -1,0 +1,103 @@
+module Termios;
+
+|if def(WINDOWS)|
+  |error Unix.Termios is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Termios requires a 64-bit target.|
+|end|
+
+use Unix.Types(size_t);
+use StdC.Memory(Alloc, ReadUInt16);
+use StdC.StdLib(free);
+
+|if def(LINUX)|
+  |define LIB_UNIX_TERMIOS := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_TERMIOS := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+|if def(LINUX)|
+type termios = record(
+  (c_iflag, c_oflag, c_cflag, c_lflag): Natural;
+  c_line: TinyNatural;
+  c_cc: TinyNatural[32];
+  (c_ispeed, c_ospeed): Natural;
+);
+const TCSANOW := 0;
+const TCSADRAIN := 1;
+const TCSAFLUSH := 2;
+const ECHO := Natural(8);
+const ICANON := Natural(2);
+const ISIG := Natural(1);
+const VMIN := 6;
+const VTIME := 5;
+const TIOCGWINSZ := 21523;
+|else|
+type termios = record(
+  (c_iflag, c_oflag, c_cflag, c_lflag): LongNatural;
+  c_cc: TinyNatural[20];
+  (c_ispeed, c_ospeed): LongNatural;
+);
+const TCSANOW := 0;
+const TCSADRAIN := 1;
+const TCSAFLUSH := 2;
+const ECHO := LongNatural(8);
+const ICANON := LongNatural(256);
+const ISIG := LongNatural(128);
+const VMIN := 16;
+const VTIME := 17;
+const TIOCGWINSZ := 1074295912;
+|end|
+
+@External(|value LIB_UNIX_TERMIOS|)
+function tcgetattr(fd: Integer, ref settings: termios): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function tcsetattr(fd: Integer, when: Integer, ref settings: termios): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function cfmakeraw(ref settings: termios);
+
+@External(|value LIB_UNIX_TERMIOS|)
+function cfsetispeed(ref settings: termios, speed: size_t): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function cfsetospeed(ref settings: termios, speed: size_t): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function tcflush(fd: Integer, queue: Integer): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function tcdrain(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function posix_openpt(flags: Integer): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function grantpt(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function unlockpt(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_TERMIOS|)
+function ptsname(fd: Integer): Pointer;
+
+@VarArgs
+@External(|value LIB_UNIX_TERMIOS|)
+function ioctl(fd: Integer, request: size_t): Integer;
+
+{** Returns the size of the terminal on a descriptor.
+
+    @param fd the descriptor
+    @return [columns, rows], or [0, 0] when it is not a terminal *}
+function TerminalSize(fd: Integer := 1): Array of Integer;
+  Result := [0, 0];
+  var Size := Alloc(8);
+  try
+    if ioctl(fd, size_t(TIOCGWINSZ), Size) = 0 then
+      Result := [Integer(ReadUInt16(Size, 2)), Integer(ReadUInt16(Size, 0))];
+  finally
+    free(Size);
+  end;
+end;

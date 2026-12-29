@@ -14,9 +14,12 @@ topaz -m tests gui           the window tests
 | `ffi` | External libraries. `testdll` holds the source of the test library |
 | `library` | `Core` modules |
 | `packages` | Bundled packages and `tpm` |
-| `platform` | Operating system bindings |
+| `platform` | Operating system bindings, one folder per system |
 | `gui` | Windows and dialogs, not run by default |
 | `demos` | Programs to try by hand |
+
+`gui/crystal.tpz`, `gui/dialogs-native.tpz`, `gui/full-suite.tpz` and `gui/ribbon.tpz` are tried by hand:
+each opens a window and waits until it is closed.
 
 ## Adding a test
 

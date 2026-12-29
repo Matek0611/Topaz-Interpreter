@@ -153,7 +153,10 @@ function strerror(errorNumber: Integer): Pointer;
 @External(|value LIB_STDC_STRINGS|)
 function strxfrm(target: Pointer, source: CString, count: LongNatural): LongNatural;
 
-{** A String of ACount spaces, used to size output buffers. *}
+{** Creates a string of spaces, used to size output buffers.
+
+    @param ACount the number of spaces
+    @return the string *}
 function Blank(ACount: Integer): String;
   Result := '';
   var I := 0;

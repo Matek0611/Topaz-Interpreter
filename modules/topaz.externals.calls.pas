@@ -119,11 +119,15 @@ type
     RecordCopies: array of TByteArray;
     IntegerUsage, FloatUsage: Byte;
     ArgumentUsage: Byte;
+    StackBytes: SizeInt;
   public
     procedure Init;
 
-    procedure AddInteger(AValue: Int64);
-    procedure AddNatural(AValue: UInt64);
+    procedure PushStack(ASource: Pointer; ASize, AAlignment: SizeInt);
+    procedure PushScalar(AValue: UInt64; ASize: SizeInt);
+
+    procedure AddInteger(AValue: Int64; ASize: SizeInt = 8);
+    procedure AddNatural(AValue: UInt64; ASize: SizeInt = 8);
     procedure AddFloat(AValue: Double);
     procedure AddSingle(AValue: Single);
     procedure AddRecord(AValue: Pointer; ASize: SizeInt;
@@ -144,44 +148,62 @@ begin
   FillChar(Self, SizeOf(Self), 0);
 end;
 
-procedure TTopazXRegisterCaptureManager.AddInteger(AValue: Int64);
+procedure TTopazXRegisterCaptureManager.PushStack(ASource: Pointer; ASize,
+  AAlignment: SizeInt);
+begin
+  {$if not (defined(Darwin) and defined(CPUAARCH64))}
+  AAlignment := SizeOf(Pointer);
+  {$endif}
+  StackBytes := (StackBytes + AAlignment - 1) and not (AAlignment - 1);
+  SetLength(Registers.Stack,
+    (StackBytes + ASize + SizeOf(Pointer) - 1) div SizeOf(Pointer));
+  Move(ASource^, (PByte(@Registers.Stack[0]) + StackBytes)^, ASize);
+  Inc(StackBytes, ASize);
+end;
+
+procedure TTopazXRegisterCaptureManager.PushScalar(AValue: UInt64;
+  ASize: SizeInt);
+begin
+  {$if not (defined(Darwin) and defined(CPUAARCH64))}
+  ASize := SizeOf(AValue);
+  {$endif}
+  PushStack(@AValue, ASize, ASize);
+end;
+
+procedure TTopazXRegisterCaptureManager.AddInteger(AValue: Int64; ASize: SizeInt);
 begin
   {$if defined(CPUX86_64) and defined(Windows)}
   if ArgumentUsage < INTEGER_REGISTERS then begin
     Registers.Integers[ArgumentUsage] := PtrUInt(AValue);
     Inc(ArgumentUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushScalar(UInt64(AValue), ASize);
   end;
   {$else}
   if IntegerUsage < INTEGER_REGISTERS then begin
     Registers.Integers[IntegerUsage] := PtrUInt(AValue);
     Inc(IntegerUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushScalar(UInt64(AValue), ASize);
   end;
   {$endif}
 end;
 
-procedure TTopazXRegisterCaptureManager.AddNatural(AValue: UInt64);
+procedure TTopazXRegisterCaptureManager.AddNatural(AValue: UInt64; ASize: SizeInt);
 begin
   {$if defined(CPUX86_64) and defined(Windows)}
   if ArgumentUsage < INTEGER_REGISTERS then begin
     Registers.Integers[ArgumentUsage] := AValue;
     Inc(ArgumentUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PUInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushScalar(AValue, ASize);
   end;
   {$else}
   if IntegerUsage < INTEGER_REGISTERS then begin
     Registers.Integers[IntegerUsage] := AValue;
     Inc(IntegerUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PUInt64(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushScalar(AValue, ASize);
   end;
   {$endif}
 end;
@@ -193,16 +215,14 @@ begin
     Registers.Floats[ArgumentUsage] := AValue;
     Inc(ArgumentUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushStack(@AValue, SizeOf(AValue), SizeOf(AValue));
   end;
   {$else}
   if FloatUsage < FLOAT_REGISTERS then begin
     Registers.Floats[FloatUsage] := AValue;
     Inc(FloatUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    PDouble(@Registers.Stack[High(Registers.Stack)])^ := AValue;
+    PushStack(@AValue, SizeOf(AValue), SizeOf(AValue));
   end;
   {$endif}
 end;
@@ -217,16 +237,14 @@ begin
     PUInt64(@Registers.Floats[ArgumentUsage])^ := Bits;
     Inc(ArgumentUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    Registers.Stack[High(Registers.Stack)] := Pointer(PtrUInt(Bits));
+    PushScalar(Bits, SizeOf(Bits));
   end;
   {$else}
   if FloatUsage < FLOAT_REGISTERS then begin
     PUInt64(@Registers.Floats[FloatUsage])^ := Bits;
     Inc(FloatUsage);
   end else begin
-    SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-    Registers.Stack[High(Registers.Stack)] := Pointer(PtrUInt(Bits));
+    PushScalar(Bits, SizeOf(Bits));
   end;
   {$endif}
 end;
@@ -244,8 +262,7 @@ var
       sv := 0;
       ChunkSize := Min(SizeOf(sv), ASize - Offset);
       Move((PByte(AValue) + Offset)^, sv, ChunkSize);
-      SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-      Registers.Stack[High(Registers.Stack)] := Pointer(sv);
+      PushStack(@sv, SizeOf(sv), SizeOf(sv));
       Inc(Offset, ChunkSize);
     end;
   end;
@@ -316,8 +333,14 @@ begin
         Move(sv, Registers.Floats[FloatUsage], SizeOf(sv));
         Inc(FloatUsage);
       end
-    else
+    else begin
+      FloatUsage := FLOAT_REGISTERS;
+      {$if defined(Darwin)}
+      PushStack(AValue, ASize, AHFAElementSize);
+      {$else}
       AddRecordChunksToStack;
+      {$endif}
+    end;
   end else if ASize <= PTR_SIZE * 2 then begin
     if IntegerUsage + (ASize + PTR_SIZE - 1) div PTR_SIZE <= INTEGER_REGISTERS then begin
       Offset := 0;
@@ -328,8 +351,10 @@ begin
         AddNatural(sv);
         Inc(Offset, ChunkSize);
       end;
-    end else
+    end else begin
+      IntegerUsage := INTEGER_REGISTERS;
       AddRecordChunksToStack;
+    end;
   end else
     AddIndirectRecord;
   {$else}
@@ -348,30 +373,31 @@ end;
 
 procedure TTopazXRegisterCaptureManager.AddValueOnStack(AValue: Pointer; ASize:
   SizeInt; AKind: TTopazObjectKind; AFlags: UInt64);
+var
+  Item: Pointer;
 begin
-  SetLength(Registers.Stack, Length(Registers.Stack) + 1);
-
   case AKind of
     okNone..okPointer, okAnsiString..okPWideChar, okRecord..High(TTopazObjectKind):
-      Registers.Stack[High(Registers.Stack)] := AValue;
+      Item := AValue;
     okRange:
       case (AFlags and 30) of
         tefpIntegerRange:
-          Registers.Stack[High(Registers.Stack)] := Pointer(PInt64(AValue)^);
+          Item := Pointer(PInt64(AValue)^);
         tefpFloatRange:
-          Registers.Stack[High(Registers.Stack)] := Pointer(PDouble(AValue)^);
+          Item := Pointer(PDouble(AValue)^);
         tefpCharRange:
-          Registers.Stack[High(Registers.Stack)] := Pointer(PUInt16(AValue)^);
-        else Registers.Stack[High(Registers.Stack)] := AValue;
+          Item := Pointer(PUInt16(AValue)^);
+        else Item := AValue;
       end;
     else case ASize of
-      1: Registers.Stack[High(Registers.Stack)] := Pointer(UInt8(AValue^));
-      2: Registers.Stack[High(Registers.Stack)] := Pointer(UInt16(AValue^));
-      4: Registers.Stack[High(Registers.Stack)] := Pointer(UInt32(AValue^));
-      8: Registers.Stack[High(Registers.Stack)] := Pointer(UInt64(AValue^));
-      else Registers.Stack[High(Registers.Stack)] := AValue;
+      1: Item := Pointer(UInt8(AValue^));
+      2: Item := Pointer(UInt16(AValue^));
+      4: Item := Pointer(UInt32(AValue^));
+      8: Item := Pointer(UInt64(AValue^));
+      else Item := AValue;
     end;
   end;
+  PushStack(@Item, SizeOf(Item), SizeOf(Item));
 end;
 
 procedure TTopazXRegisterCaptureManager.AlignStack;
@@ -609,21 +635,29 @@ begin
         cmanager.AddPointer(AInfo.Parameters[i].Value)
       else case AInfo.Parameters[i].Kind of
         okByte, okChar, okBoolean:
-          cmanager.AddNatural(PUInt8(AInfo.Parameters[i].Value)^);
+          cmanager.AddNatural(PUInt8(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okWord, okWideChar:
-          cmanager.AddNatural(PUInt16(AInfo.Parameters[i].Value)^);
+          cmanager.AddNatural(PUInt16(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okLongWord:
-          cmanager.AddNatural(PUInt32(AInfo.Parameters[i].Value)^);
+          cmanager.AddNatural(PUInt32(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okQWord:
-          cmanager.AddNatural(PUInt64(AInfo.Parameters[i].Value)^);
+          cmanager.AddNatural(PUInt64(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okShortInt:
-          cmanager.AddInteger(PInt8(AInfo.Parameters[i].Value)^);
+          cmanager.AddInteger(PInt8(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okSmallInt:
-          cmanager.AddInteger(PInt16(AInfo.Parameters[i].Value)^);
+          cmanager.AddInteger(PInt16(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okLongInt:
-          cmanager.AddInteger(PInt32(AInfo.Parameters[i].Value)^);
+          cmanager.AddInteger(PInt32(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okInt64, okEnum:
-          cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^);
+          cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
         okSingle:
           {$if not (defined(Darwin) and defined(CPUAARCH64))}
           if i >= AInfo.VariadicStart then
@@ -653,7 +687,8 @@ begin
         okRange:
           case (AInfo.Parameters[i].Flags and 30) of
             tefpIntegerRange:
-              cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^);
+              cmanager.AddInteger(PInt64(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
             tefpFloatRange:
               {$if not (defined(Darwin) and defined(CPUAARCH64))}
               if i >= AInfo.VariadicStart then
@@ -662,7 +697,8 @@ begin
               {$endif}
               cmanager.AddFloat(PDouble(AInfo.Parameters[i].Value)^);
             tefpCharRange:
-              cmanager.AddNatural(PUInt16(AInfo.Parameters[i].Value)^);
+              cmanager.AddNatural(PUInt16(AInfo.Parameters[i].Value)^,
+            AInfo.Parameters[i].Size);
             else cmanager.AddPointer(AInfo.Parameters[i].Value);
           end;
 

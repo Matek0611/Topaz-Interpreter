@@ -1,0 +1,54 @@
+{** Values that must survive passing: large integer literals, pointers sent
+    through reflection and methods that come from features. *}
+
+use Core.Diagnostics(AssertTrue);
+use Core.Reflection(CallMethod, GetMethodNames, GetMethodAttributes);
+use StdC.Memory(Alloc, AddressOf);
+use StdC.StdLib(free);
+
+type of
+
+  Mark = attribute(method)
+    Name: String;
+  end;
+
+  Greets = feature
+    @Mark('hello')
+    public method Greet(Who: String): String;
+      Result := 'hi ' + Who;
+    end;
+
+    public method Kind(Value: Integer): String;
+      Result := 'feature';
+    end;
+  end;
+
+  Box = component(Greets)
+    public method Same(Value: Pointer): Pointer;
+      Result := Value;
+    end;
+
+    public method Kind(Value: Integer): String;
+      Result := 'component';
+    end;
+  end;
+end;
+
+var Highest: LongNatural := 18446744073709551615;
+AssertTrue(Highest = LongNatural(-1), 'The largest literal keeps its value.');
+var Above: LongNatural := 9223372036854775808;
+AssertTrue(Above - LongNatural(1) = LongNatural(9223372036854775807),
+  'A literal above the signed range keeps its value.');
+
+var Subject: Box;
+var Memory := Alloc(8);
+AssertTrue(CallMethod(Subject, 'Same', Memory) = Memory, 'A pointer is passed by reflection.');
+var Nothing: Pointer := nil;
+AssertTrue(CallMethod(Subject, 'Same', Nothing) = Nothing, 'A nil pointer is passed by reflection.');
+free(Memory);
+
+var Names := GetMethodNames(Subject);
+AssertTrue(Names.Size() = 3, 'Methods of features are listed once.');
+AssertTrue(GetMethodAttributes(Subject, 'Greet')[0].Name = 'hello', 'Attributes of a feature method are read.');
+AssertTrue(CallMethod(Subject, 'Greet', 'you') = 'hi you', 'A feature method is called.');
+AssertTrue(CallMethod(Subject, 'Kind', 0) = 'component', 'The component method wins.');

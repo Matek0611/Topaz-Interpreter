@@ -211,8 +211,11 @@ end;
 var CustomKinds: array of String := [];
 var CustomFactories: array of auto := [];
 
-{** Makes a component from an installed package available to the designer.
-    AFactory returns a new instance; the kind name is the component's type name. *}
+{** Makes a component from an installed package available to the designer. The kind name is the type name of the
+    component.
+
+    @param AKind the type name
+    @param AFactory returns a new instance *}
 function RegisterDesignComponent(AKind: String, AFactory: auto);
   CustomKinds.Add(AKind);
   CustomFactories.Add(AFactory);
@@ -318,7 +321,11 @@ function MakeControl(AKind: String): auto;
   exit Container();
 end;
 
-{** A part of a line written as "Text | width". *}
+{** Returns a part of a line written as "Text | width".
+
+    @param ALine the line
+    @param AIndex the part
+    @return the part *}
 function PartText(ALine: String, AIndex: Integer): String;
   var Parts := BarParts(ALine);
   Result := '';
@@ -336,7 +343,11 @@ function PartWidth(ALine: String): Integer;
   if Result <= 0 then Result := 120;
 end;
 
-{** The cells of a line, exactly as many as there are columns. *}
+{** Splits a line into cells, exactly as many as there are columns.
+
+    @param ALine the line
+    @param ACount the number of columns
+    @return the cells *}
 function RowCells(ALine: String, ACount: Integer): array of String;
   Result := [];
   for var I := 0..ACount - 1 do Result.Add(PartText(ALine, I));
@@ -405,7 +416,12 @@ function ActionNamesOf(AText: String): array of String;
   for var Line in ActionLines(AText) do Result.Add(EntryPart(Line, 0));
 end;
 
-{** AText with every binding to the action AOld moved to ANew; an empty ANew drops the binding. *}
+{** Moves every binding of an action to another one.
+
+    @param AText the text with the bindings
+    @param AOld the action to replace
+    @param ANew the new action, or empty to drop the binding
+    @return the changed text *}
 function RetargetAction(AText: String, (AOld, ANew): String): String;
   var Token := 'action=' + AOld;
   var Put := '';
@@ -1047,7 +1063,9 @@ type of
       end;
     end;
 
-    {** Selects AItem and scrolls to it, without reporting a selection. *}
+    {** Selects an item and scrolls to it, without reporting a selection.
+
+        @param AItem the item *}
     public method Reveal(AItem: auto);
       Self.Reflow();
       for var I := 0..Self.FRows.Size() - 1 do
@@ -3440,15 +3458,18 @@ type of
     end;
 
     {** Lets the host say what the selected object is called; '' keeps the class name. *}
-    {** Lets the host name the procedure of each event. AProvider takes the target and the name of the event
-        and returns the name, or nothing when the event has no procedure. *}
+    {** Lets the host name the procedure of each event.
+
+        @param AProvider takes the target and the event name, and returns the procedure name or nothing *}
     public method UseHandlerNames(AProvider: auto);
       Self.FHandlerNames := AProvider;
       Self.FHasHandlerNames := True;
       Self.Invalidate();
     end;
 
-    {** Turns to the events and selects the one named AName. *}
+    {** Turns to the events and selects one.
+
+        @param AName the name of the event *}
     public method ShowEvent(AName: String);
       Self.ShowEvents := True;
       for var I := 0..Self.FRowKinds.Size() - 1 do
@@ -3898,13 +3919,17 @@ type of
       end;
     end;
 
-    {** The former name of the target when the last change renamed it, once; otherwise nothing. *}
+    {** Returns the former name of the target once, when the last change renamed it.
+
+        @return the former name, or nothing *}
     public method TakeRename(): String;
       Result := Self.FRenamedFrom;
       Self.FRenamedFrom := '';
     end;
 
-    {** The name of what the grid shows, as it is now; empty when it has none. *}
+    {** Returns the name of what the grid shows, as it is now.
+
+        @return the name, or an empty string *}
     public method TargetName(): String;
       Result := '';
       if Self.FTarget.Size() = 0 then exit;
@@ -5379,7 +5404,9 @@ type of
       Description := #['default': 'en', 'en': 'Image shown on the splash screen. Without one, the first letter of the title.', 'pl': 'Obraz na ekranie startowym. Bez niego pierwsza litera tytułu.'])
     property SplashIcon: String get Self.FSplashIcon set Self.FSplashIcon := value;
 
-    {** The panel settings beyond layout and background, as name and value pairs. *}
+    {** Returns the panel settings beyond layout and background.
+
+        @return name and value pairs *}
     public method PanelStyle(): array of auto;
       var Pairs: array of auto := [];
       if Self.FContentJustify <> 'default' then Pairs.Add(['JustifyContent', Self.FContentJustify]);
@@ -6083,7 +6110,10 @@ type of
       end;
     end;
 
-    {** The code that fills the control the way ApplyModel does; the buttons get names to hang handlers on. *}
+    {** Returns the code that fills the control the way ApplyModel does. The buttons get names to hang handlers on.
+
+        @param AName the name of the control
+        @return the code *}
     public method ModelCode(AName: String): String;
       var NL := FromCharCode(10);
       Result := '';
@@ -6976,7 +7006,9 @@ type of
       Result := Color(Number);
     end;
 
-    {** The statements that create the dialog of a tray component. *}
+    {** Returns the statements that create the dialog of a tray component.
+
+        @return the code *}
     public method DialogDeclaration(): String;
       var NL := FromCharCode(10);
       var Q := FromCharCode(39);
@@ -7968,7 +8000,9 @@ type of
       end;
     end;
 
-    {** Shows the procedure of the chosen action or menu item, naming it first when it has none. *}
+    {** Shows the procedure of the chosen action or menu item, naming it first when it has none.
+
+        @param AUpdate whether to open the update handler *}
     public method OpenHandler(AUpdate: Boolean);
       if not Self.FHasCurrent or ((Self.FMode <> 'actions') and (Self.FMode <> 'menu')) then exit;
       var Name := '';
@@ -8774,7 +8808,10 @@ type of
       Result := Self.FAll[AIndex];
     end;
 
-    {** Index of the control that contains control AIndex, or -1 when it sits directly on the window. *}
+    {** Returns the control that contains another one.
+
+        @param AIndex the index of the control
+        @return the index of its container, or -1 when it sits directly on the window *}
     public method OwnerIndexAt(AIndex: Integer): Integer;
       Result := -1;
       var Owner: auto := Self.FOwners[AIndex];
@@ -8785,7 +8822,13 @@ type of
       end;
     end;
 
-    {** Adds a control inside another control (AOwnerIndex) or on the window (-1). Used when a saved window is loaded. *}
+    {** Adds a control inside another one or on the window. It is used when a saved window is loaded.
+
+        @param AKind the type of the control
+        @param AOwnerIndex the index of the container, or -1 for the window
+        @param X the left edge
+        @param Y the top edge
+        @return the control *}
     public method AddElementTo(AKind: String, AOwnerIndex: Integer, (X, Y): Double): auto;
       if AOwnerIndex < 0 then Result := Self.AddInto(AKind, Self.FDesign, X, Y)
       else Result := Self.AddInto(AKind, Self.FAll[AOwnerIndex], X, Y);
@@ -8808,7 +8851,9 @@ type of
       while Self.FTray.Size() > 0 do Self.RemoveTray(Self.FTray[0]);
     end;
 
-    {** Selects the controls that have these names; the window when none of them does. *}
+    {** Selects the controls that have these names, or the window when none of them does.
+
+        @param ANames the names *}
     public method SelectNamed(ANames: array of String);
       Self.FSel.Clear();
       for var Name in ANames do
@@ -8819,7 +8864,9 @@ type of
       if Self.OnSelectionChanged then Self.OnSelectionChanged(Signal(Self, 'selectionchanged'));
     end;
 
-    {** The arrange actions of the context menu, for the menus of a host. *}
+    {** Runs an arrange action of the context menu, for the menus of a host.
+
+        @param AOperation the action *}
     public method Arrange(AOperation: String);
       if Self.SelectedControls().Size() = 0 then exit;
       if AOperation = 'bringToFront' then Self.OrderSelected(True)
@@ -8847,7 +8894,7 @@ type of
       Result := Self.HasBarControl() and not Self.FDesign.SystemTitleBar;
     end;
 
-    {** Adds the bar asked for by switching the custom title bar on in a window that has none. *}
+    {** Adds the title bar asked for by switching the custom title bar on in a window that has none. *}
     public method ApplyTitleBarChoice();
       if not Self.FDesign.BarWanted then exit;
       Self.FDesign.BarWanted := False;
@@ -8898,7 +8945,9 @@ type of
       Self.Invalidate();
     end;
 
-    {** The palette component waiting to be placed; empty while the pointer selects. *}
+    {** Returns the palette component waiting to be placed.
+
+        @return its name, or an empty string while the pointer selects *}
     public method Armed(): String;
       Result := Self.FArmed;
     end;
@@ -9091,14 +9140,18 @@ type of
       end;
     end;
 
-    {** The look of system controls on the window itself. *}
+    {** Returns the look of system controls on the window itself.
+
+        @return the colour scheme *}
     public method ContentScheme(): String;
       var Ground: LongInteger := Self.FLook.Surface;
       Result := 'light';
       if (Integer(Ground shr 24) and 255) < 128 then Result := 'dark';
     end;
 
-    {** Whether the window of the window takes the dark variant of the system frame. *}
+    {** Checks whether the window takes the dark variant of the system frame.
+
+        @return True for a dark frame *}
     public method DarkWindow(): Boolean;
       var Ground: LongInteger := Self.FLook.Surface;
       Result := Self.FDesign.DarkMode or ((Integer(Ground shr 24) and 255) < 128);
@@ -9744,7 +9797,9 @@ type of
       if Self.OnChange then Self.OnChange(Signal(Self, 'change'));
     end;
 
-    {** Whether something has been copied that can be pasted. *}
+    {** Checks whether something has been copied that can be pasted.
+
+        @return True when Paste does something *}
     public method CanPaste(): Boolean;
       Result := Self.FClip.Size() > 0;
     end;
@@ -9898,7 +9953,9 @@ type of
       end;
     end;
 
-    {** Gives non-visual components their pictures: a function of the kind and size. *}
+    {** Gives non-visual components their pictures.
+
+        @param AProvider a function of the kind and size *}
     public method UsePictures(AProvider: auto);
       Self.FPictureOf := AProvider;
       Self.FHasPictures := True;
@@ -10087,7 +10144,11 @@ type of
       Self.FWindows.Add(Editor);
     end;
 
-    {** Opens the editor made for a component's structured property; False when it has none. *}
+    {** Opens the editor made for a structured property of a component.
+
+        @param ATarget the component
+        @param AName the name of the property
+        @return False when the property has no editor *}
     public method EditProperty(ATarget: auto, AName: String): Boolean;
       Result := False;
       var Field := Upper(AName);
@@ -10405,7 +10466,9 @@ type of
         Self.BoundsOfHost(Self.ContentOf(AOwner));
     end;
 
-    {** Whether the button is held over the window, moving, sizing or drawing something. *}
+    {** Checks whether the button is held over the window, moving, sizing or drawing something.
+
+        @return True during a drag *}
     public method Dragging(): Boolean;
       Result := Self.FMode <> 0;
     end;

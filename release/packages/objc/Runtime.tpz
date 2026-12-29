@@ -1,15 +1,18 @@
 module Runtime;
 
-|if ndef(MACOS)|
-  |error ObjC.Runtime is available only on macOS.|
-|end|
 |if ndef(CPU64)|
   |error ObjC.Runtime requires a 64-bit target.|
 |end|
 
-use Apple.Types(CFTypeRef);
+use ObjC.Types(id);
 
-|define LIB_OBJC_RUNTIME := '/usr/lib/libobjc.A.dylib'|
+|if def(MACOS)|
+  |define LIB_OBJC_RUNTIME := '/usr/lib/libobjc.A.dylib'|
+|else if def(LINUX)|
+  |define LIB_OBJC_RUNTIME := 'libobjc.so.4.6'|
+|else|
+  |define LIB_OBJC_RUNTIME := 'objc.dll'|
+|end|
 
 @External(|value LIB_OBJC_RUNTIME|)
 function objc_getClass(className: CString): Pointer;
@@ -65,19 +68,19 @@ function method_getImplementation(method_: Pointer): Pointer;
 function method_setImplementation(method_: Pointer, implementation: Pointer): Pointer;
 
 @External(|value LIB_OBJC_RUNTIME|)
-function object_getClass(objectValue: CFTypeRef): Pointer;
+function object_getClass(objectValue: id): Pointer;
 
 @External(|value LIB_OBJC_RUNTIME|)
-function object_getClassName(objectValue: CFTypeRef): Pointer;
+function object_getClassName(objectValue: id): Pointer;
 
 @External(|value LIB_OBJC_RUNTIME|)
-function objc_retain(objectValue: CFTypeRef): Pointer;
+function objc_retain(objectValue: id): Pointer;
 
 @External(|value LIB_OBJC_RUNTIME|)
-function objc_release(objectValue: CFTypeRef);
+function objc_release(objectValue: id);
 
 @External(|value LIB_OBJC_RUNTIME|)
-function objc_autorelease(objectValue: CFTypeRef): Pointer;
+function objc_autorelease(objectValue: id): Pointer;
 
 @External(|value LIB_OBJC_RUNTIME|)
 function objc_autoreleasePoolPush(): Pointer;
@@ -135,12 +138,144 @@ function objc_msgSend(receiver: Pointer, selector: Pointer, a: Pointer, b: Point
 function objc_msgSend(receiver: Pointer, selector: Pointer, a: Double, b: Double,
   c: Double, d: Double): Pointer;
 
-{** The class named ClassName, or nil. *}
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_getRequiredClass(className: CString): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_copyClassList(ref count: Natural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_createInstance(cls: Pointer, extraBytes: LongNatural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function object_dispose(objectValue: id): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function object_getIvar(objectValue: id, ivar: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function object_setIvar(objectValue: id, ivar: Pointer, content: id);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_getInstanceSize(cls: Pointer): LongNatural;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_isMetaClass(cls: Pointer): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_replaceMethod(cls: Pointer, selector: Pointer, implementation: Pointer, encoding: CString): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_addIvar(cls: Pointer, name: CString, size: LongNatural, alignment: TinyNatural, encoding: CString): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_getInstanceVariable(cls: Pointer, name: CString): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_copyIvarList(cls: Pointer, ref count: Natural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_copyMethodList(cls: Pointer, ref count: Natural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_copyPropertyList(cls: Pointer, ref count: Natural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_copyProtocolList(cls: Pointer, ref count: Natural): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_addProtocol(cls: Pointer, protocolValue: Pointer): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_conformsToProtocol(cls: Pointer, protocolValue: Pointer): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_addProperty(cls: Pointer, name: CString, attributes: Pointer, count: Natural): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function class_getProperty(cls: Pointer, name: CString): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function property_getName(propertyValue: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function property_getAttributes(propertyValue: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function ivar_getName(ivar: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function ivar_getTypeEncoding(ivar: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function ivar_getOffset(ivar: Pointer): LongInteger;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function method_getName(method_: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function method_getTypeEncoding(method_: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function method_exchangeImplementations(first: Pointer, second: Pointer);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_allocateProtocol(protocolName: CString): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_registerProtocol(protocolValue: Pointer);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function protocol_getName(protocolValue: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function protocol_addMethodDescription(protocolValue: Pointer, selector: Pointer, encoding: CString, isRequired: Boolean, isInstance: Boolean);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function protocol_addProtocol(protocolValue: Pointer, addition: Pointer);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function protocol_conformsToProtocol(protocolValue: Pointer, other: Pointer): Boolean;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_setAssociatedObject(objectValue: id, key: Pointer, content: id, policy: LongNatural);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_getAssociatedObject(objectValue: id, key: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_initWeak(location: Pointer, objectValue: id): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_loadWeakRetained(location: Pointer): Pointer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_destroyWeak(location: Pointer);
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_sync_enter(objectValue: id): Integer;
+
+@External(|value LIB_OBJC_RUNTIME|)
+function objc_sync_exit(objectValue: id): Integer;
+
+const OBJC_ASSOCIATION_ASSIGN := LongNatural(0);
+const OBJC_ASSOCIATION_RETAIN_NONATOMIC := LongNatural(1);
+const OBJC_ASSOCIATION_COPY_NONATOMIC := LongNatural(3);
+const OBJC_ASSOCIATION_RETAIN := LongNatural(769);
+const OBJC_ASSOCIATION_COPY := LongNatural(771);
+
+{** Returns a class by name.
+
+    @param ClassName the name of the class
+    @return the class, or nil *}
 function GetClass(ClassName: String): Pointer;
   Result := objc_getClass(CString(ClassName));
 end;
 
-{** The registered selector for a name such as 'setTitle:'. *}
+{** Registers a selector for a name such as 'setTitle:'.
+
+    @param SelectorName the name
+    @return the selector *}
 function Selector(SelectorName: String): Pointer;
   Result := sel_registerName(CString(SelectorName));
 end;

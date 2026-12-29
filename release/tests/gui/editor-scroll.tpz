@@ -1,0 +1,82 @@
+{** The code editor scrolls like common editors: three lines a notch, the caret kept a line from the edge,
+    a far jump centred, pages turned with the caret and the end of a file scrollable to the top. *}
+use Core.OS;
+use Core.GUI(Window);
+use Core.Text(*);
+use Core.Diagnostics(*);
+
+use Crystal.Editor(CodeEditor);
+
+{** A GTK window has no scroll range until its main loop runs, so the offsets are checked on Windows. *}
+if Core.OS.OsName() <> 'windows' then begin
+  PrintLine('Editor scroll tests skipped.');
+  exit;
+end;
+
+var W := Window();
+var E := CodeEditor();
+W.AddElement(E.Root);
+W.Show();
+var Text := '';
+for var N := 1..300 do Text += 'var A := 1;' + FromCharCode(10);
+E.Text := Text;
+E.Resize(600, 400);
+
+function Near((A, B, Slack): Double): Boolean;
+  Result := (A - B <= Slack) and (B - A <= Slack);
+end;
+
+function Settle();
+  for var N := 1..40 do begin
+    var Began := Integer(System.Ticks());
+    while Integer(System.Ticks()) - Began < 10 do begin end;
+    E.AnimationFrame();
+  end;
+end;
+
+function Top(): Double;
+  Result := E.Root.Retrieve('scrolly');
+end;
+
+E.Wheel(0, -60);
+Settle();
+var Notch := Top();
+PrintLine('notch ', Notch);
+AssertTrue((Notch > 30) and (Notch < 90), 'A notch turns three lines.');
+E.Wheel(0, -60);
+E.Wheel(0, -60);
+Settle();
+AssertTrue(Near(Top(), 3 * Notch, 1), 'Quick notches do not speed up.');
+E.Wheel(0, 600);
+Settle();
+for var N := 1..100 do E.Wheel(0, -60);
+Settle();
+PrintLine('end ', Top());
+var Line := Notch / 3;
+AssertTrue(Top() > 290 * Line, 'The last lines reach the top.');
+
+E.SetCaret(150, 0);
+Settle();
+var Centred := Top();
+PrintLine('jump ', Centred);
+AssertTrue(Near(150 * Line - Centred, 200, 3 * Line), 'A far jump centres the line.');
+E.KeyDown(34);
+Settle();
+AssertTrue(Top() - Centred > 10 * Line, 'Page Down turns the view.');
+E.KeyDown(33);
+Settle();
+AssertTrue(Near(Top(), Centred, 1), 'Page Up turns it back.');
+var Held := Top();
+E.MouseDown(200, 100, 1);
+E.MouseMove(200, 520, 1);
+Settle();
+var Once := Top();
+Settle();
+PrintLine('drag ', Once - Held, ' ', Top() - Held);
+AssertTrue((Once > Held) and (Top() > Once), 'A selection held below the editor keeps scrolling.');
+E.MouseUp(200, 520, 0);
+var Stopped := Top();
+Settle();
+AssertTrue(Top() = Stopped, 'Releasing the button stops it.');
+PrintLine('Editor scroll tests passed.');
+W.Close();

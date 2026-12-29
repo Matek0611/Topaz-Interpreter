@@ -12,11 +12,79 @@ var
   LangExitRegistered: Boolean = False;
   LangParses: Integer = 0;
 
+const
+  LangCasedNames: array[0..375] of UnicodeString = (
+    'ActionList', 'AddAction', 'AddChild', 'AddColumn', 'AddElement', 'AddGroup', 'AddIcon', 'AddItem', 'AddKeyframe',
+    'AddMasked', 'AddMultiple', 'AddNamed', 'AddNode', 'AddPanel', 'AddRow', 'AddSeparator', 'AddTab', 'AddTask',
+    'AnimateFrom', 'AppendText', 'ArcCos', 'ArcCot', 'ArcCovers', 'ArcCrd', 'ArcCsc', 'ArcExSec', 'ArcHav',
+    'ArchitectureInfo', 'ArCosh', 'ArCoth', 'ArCsch', 'ArcSec', 'ArcSin', 'ArcSinc', 'ArcTan', 'ArcTo', 'ArcVers',
+    'ArExSech', 'ArHCovers', 'ArHCrd', 'ArHHav', 'ArHVers', 'ArSech', 'ArSinh', 'ArSinhc', 'ArTanh', 'AssertFalse',
+    'AssertTrue', 'AttributeCount', 'AttributeValue', 'AutoMap', 'Base64Decode', 'Base64Encode', 'BeginMove',
+    'BeginPath', 'BeginUpdate', 'CallMethod', 'CallOriginalFunction', 'CallOriginalMethod', 'CenterOnMonitor',
+    'ChangeExt', 'CharCode', 'CheckBox', 'CheckMonoTimer', 'ClearFunctionHook', 'ClearKeyframes', 'ClearMethodHook',
+    'ClearShadow', 'ClearTasks', 'ClipPath', 'ClipRect', 'ClosePath', 'ComboBox', 'ConfigDir', 'ConsoleSink',
+    'ContextMenu', 'CopyFile', 'CpuInfo', 'CpuTopology', 'CreateDir', 'CreateInstance', 'CurveTo', 'CustomControl',
+    'DateTime', 'DegToGrad', 'DegToRad', 'DiagnosticsAsync', 'DirName', 'Double2x2', 'Double3x3', 'DrawBox',
+    'DrawGrayImage', 'DrawImage', 'DrawLine', 'DrawRichText', 'DrawText', 'EndUpdate', 'EnsureRange', 'EnumNames',
+    'EnumParse', 'EventInfo', 'ExePath', 'ExitCode', 'FAbs', 'FadeIn', 'FileName', 'FilePath', 'FileSink', 'FileStream',
+    'FillEllipse', 'FillGradient', 'FillPath', 'FillRect', 'FixedClock', 'FoldMap', 'FoldMapAsync', 'FontFamilies',
+    'FromCharCode', 'FunctionType', 'GetAttributes', 'GetBitmap', 'GetClipboardRtf', 'GetClipboardText',
+    'GetEventNames', 'GetFieldValue', 'GetFunction', 'GetFunctionCode', 'GetGraphic', 'GetIcon', 'GetImage',
+    'GetMethodAttributes', 'GetMethodNames', 'GetMethodSignature', 'GetModuleConstants', 'GetModuleFunctions',
+    'GetModuleMembers', 'GetModuleType', 'GetModuleTypes', 'GetModuleVariables', 'GetPropertyAttributes',
+    'GetPropertyNames', 'GetPropertyType', 'GetPropertyValue', 'GetWorkArea', 'Golden_Ratio', 'GpuInfo', 'GpuList',
+    'GpuMemoryInfo', 'GradToDeg', 'GradToRad', 'GraphicList', 'GroupBox', 'GuiAlignment', 'GuiBase', 'GuiDisplay',
+    'GuiEvent', 'GuiEvents', 'GuiFlexDirection', 'GuiFlexWrap', 'GuiHandle', 'GuiJustifyContent', 'GuiOverflow',
+    'GuiPosition', 'GuiScrollBarColors', 'GuiTextSize', 'HasHandler', 'HashFile', 'HasHint', 'HasTerminal',
+    'HasVisibleText', 'HCovers', 'HCrd', 'HexDecode', 'HexEncode', 'HHav', 'HintMessage', 'HmacSha256', 'HomeDir',
+    'HtmlEscape', 'HtmlUnescape', 'HVers', 'IndexOf', 'InRange', 'IntersectsDirty', 'InvalidateArea', 'InvokeMethod',
+    'IsActive', 'IsAnimating', 'IsDarkMode', 'IsDir', 'IsDone', 'IsEnum', 'IsFinite', 'IsInfinite', 'IsNaN',
+    'IsRecordType', 'IsRunning', 'IsValid', 'IsZoomed', 'JoinLines', 'JoinRange', 'JsonFormatter', 'JsonKind',
+    'KeyPressed', 'LastError', 'LayersAsync', 'ReferencesAsync', 'LineTo', 'ListBox', 'ListDirs', 'ListenTls', 'ListFiles', 'ListView',
+    'LnGamma', 'LoadFromBase64', 'LoadFromBytes', 'LoadFromFile', 'LoadFromHex', 'LoadFromText', 'LogN',
+    'MatrixMultiply', 'MeasureRun', 'MeasureTextSize', 'MeasureTextWidth', 'MeasureWords', 'MediaPlayer', 'MemorySink',
+    'MemoryStream', 'MemoryUsed', 'MenuItem', 'MonoTime', 'MoveTo', 'NaN', 'NativeToast', 'NativeToastSupported',
+    'NavigationKey', 'Negative_Infinity', 'NextWait', 'NormalizeDegrees', 'OpenFile', 'OpenFolder', 'OpenPath',
+    'OpenUrl', 'OsInfo', 'OsName', 'PackageInfo', 'PackagesDir', 'ParamHints', 'PlaceholdersMatch', 'PrintLine',
+    'ProcessResult', 'ProgressBar', 'QuadTo', 'RadioButton', 'RadToDeg', 'RadToGrad', 'RandomBytes', 'RandomGenerator',
+    'RandomHex', 'ReadOutput', 'ReadText', 'ReflectionAttributes', 'ReflectionNames', 'RegexMatch', 'RegexMatches',
+    'RelativeToParent', 'RemoveChild', 'RemoveElement', 'RemoveTab', 'RemoveTree', 'ReplaceIcon',
+    'RequestAnimationFrame', 'ResetMonoTimer', 'ResizeTerminal', 'RespondEx', 'ResType', 'SameInstance', 'SameType',
+    'SaveFile', 'SaveFolder', 'SaveToBase64', 'SaveToBytes', 'SaveToFile', 'SaveToHex', 'SaveToText', 'ScanCode',
+    'ScanLine', 'ScriptPath', 'ScrollView', 'SendNativeMessage', 'SetAnimationOpacity', 'SetCaptionAreas', 'SetCell',
+    'SetClipboardRich', 'SetClipboardText', 'SetCwd', 'SetEnv', 'SetEventHandler', 'SetFunctionHook', 'SetGraphicList',
+    'SetGroup', 'SetImage', 'SetMethodHook', 'SetNode', 'SetOpacity', 'SetOverlay', 'SetPanel', 'SetPropertyValue',
+    'SetShadow', 'SetSize', 'SetTheme', 'SetTitlebarCaption', 'SetTitlebarHeight', 'SetTranslation', 'SetTranslations',
+    'ShowAtScreen', 'ShowHintRelative', 'ShowRelative', 'ShowToolRelative', 'Silver_Ratio', 'SpinEdit', 'SplitLines',
+    'StartTerminal', 'StatusBar', 'StopAnimation', 'StrokeEllipse', 'StrokePath', 'StrokeRect', 'SymbolAt',
+    'SystemClock', 'SystemInfo', 'SystemInfoIntegerResult', 'TabControl', 'TempDir', 'TextBlock', 'TextBox',
+    'TextFormatter', 'TextLabel', 'TextReader', 'TextWriter', 'TitlebarMetrics', 'ToggleFullScreen', 'ToggleSwitch',
+    'ToggleZoom', 'ToGraphic', 'ToolBar', 'TrayIcon', 'TreeView', 'TuiAlign', 'TuiButton', 'TuiCheckBox', 'TuiEvent',
+    'TuiEventKind', 'TuiKey', 'TuiLabel', 'TuiLineStyle', 'TuiListView', 'TuiMemo', 'TuiMouseButton', 'TuiProgressBar',
+    'TuiTextBox', 'TuiTextStyle', 'TuiTextStyles', 'TuiTheme', 'TuiVerticalAlign', 'TypeDisplayName', 'TypeName',
+    'TypeValueName', 'UrlDecode', 'UrlEncode', 'VersionInfo', 'VideoView', 'WordAt', 'WordBlob', 'WriteInput',
+    'WriteText');
+
 function LangPretty(const AUpper: UnicodeString): UnicodeString;
+var
+  Low, High, Middle, Order: SizeInt;
 begin
   Result := AUpper;
-  if (Length(Result) > 0) and (Result = TopazUpperCase(Result)) then
-    Result := UpCase(Result[1]) + LowerCase(Copy(Result, 2, MaxInt));
+  if (Length(Result) = 0) or (Result <> TopazUpperCase(Result)) then
+    exit;
+  Low := 0;
+  High := Length(LangCasedNames) - 1;
+  while Low <= High do begin
+    Middle := (Low + High) div 2;
+    Order := CompareStr(TopazUpperCase(LangCasedNames[Middle]), AUpper);
+    if Order = 0 then
+      exit(LangCasedNames[Middle]);
+    if Order < 0 then
+      Low := Middle + 1
+    else
+      High := Middle - 1;
+  end;
+  Result := UpCase(Result[1]) + LowerCase(Copy(Result, 2, MaxInt));
 end;
 
 procedure LangRegisterNative(const AModule, AName: UnicodeString; const ANames: array of UnicodeString;

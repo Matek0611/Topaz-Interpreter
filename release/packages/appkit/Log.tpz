@@ -13,7 +13,9 @@ function Rank(ALevel: String): Integer;
   if ALevel = 'error' then Result := 3;
 end;
 
-{** Drops later lines below ALevel: debug (default, keeps all), info, warn or error. *}
+{** Drops later lines below a level.
+
+    @param ALevel debug (the default, keeps all), info, warn or error *}
 function SetLevel(ALevel: String);
   Threshold := Rank(ALevel);
 end;
@@ -22,7 +24,10 @@ function Stamp(): String;
   Result := Core.DateTime.Format(Core.DateTime.Now(), 'hh:nn:ss', 'local');
 end;
 
-{** Appends a line with a level prefix: debug, info, warn or error. *}
+{** Appends a line with a level prefix.
+
+    @param ALevel debug, info, warn or error
+    @param AText the message *}
 function Write(ALevel: String, AText: String);
   if Rank(ALevel) < Threshold then exit;
   var Line := Stamp() + ' [' + ALevel + '] ' + AText;

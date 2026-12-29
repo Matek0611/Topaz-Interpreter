@@ -8,5 +8,6 @@ package ObjC;
   category := 'System';
   keywords := 'objc';
 
+  requires := 'StdC' >= '2026.1';
   contains := '.';
 end.

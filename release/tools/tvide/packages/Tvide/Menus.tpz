@@ -6,14 +6,14 @@ use Tvide.Util(Present);
 use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
 use Tvide.Env(ShortcutLabel);
 use Tvide.Prefs(T, Dark, Minimap, Animations, LangChoice, EditorOptionIds, EditorOption, EditorFontSize,
-  RecentFiles, ForgetRecentFiles);
+  EditorFontName, RecentFiles, ForgetRecentFiles);
 use Tvide.ComponentLibrary(InstalledPackages);
 use Tvide.Icons(HasCommandIcon, CommandIcon);
-use Tvide.Layout(W, R, ActionsChanged);
+use Tvide.Layout(W, R, ActionsChanged, MonospacedFonts);
 use Tvide.Widgets(TabMenuRequested);
 use Tvide.Commands(Bind, CommandById, ChooseLanguage, RemovePackage, SetZoom, InsertSnippet);
 use Core.Text(FromCharCode);
-use Tvide.Editing(OpenPath);
+use Tvide.Editing(OpenPath, SetEditorFont);
 use Core.IO;
 use Tvide.Documents(DesignActive);
 use Core.OS;
@@ -75,7 +75,7 @@ var Retired: array of auto := [];
 function RetireMenus();
   for var Menu in Retired do begin
     try
-      Menu.Hide();
+      Menu.Dispose();
     except of ERuntimeException:
       continue; // The window was never created or is already gone.
     end;
@@ -153,6 +153,39 @@ function ZoomMenu(): auto;
     end;
   end;
   Result := [Menu, Gallery];
+end;
+
+{** Every name is written in its own family. The list is measured only when the menu is first opened. *}
+function FontMenu(): auto;
+  var Menu := RibbonPopupWindow();
+  Result := Menu;
+  Menu.OnFill := ^function();
+    var Names := MonospacedFonts();
+    var Gallery := MenuGallery(Menu, T('tvide.menu.font', 'Editor font'), Names, 1, 240, 28);
+    var Sizes: array of Double := [];
+    for var Name in Names do Sizes.Add(13.0);
+    Gallery.GallerySamples := Names;
+    Gallery.GallerySampleFonts := Names;
+    Gallery.GallerySampleSizes := Sizes;
+    Gallery.GalleryHideCaptions := True;
+    var Used := EditorFontName();
+    if Used = '' then begin
+      Used := 'Menlo';
+      |if ndef(macOS)|
+      Used := 'Consolas';
+      |end|
+    end;
+    Gallery.SelectedIndex := -1;
+    for var I := 0..Names.Size() - 1 do
+      if Names[I] = Used then Gallery.SelectedIndex := I;
+    Gallery.OnChange := ^function();
+      var Chosen := Gallery.SelectedIndex;
+      if (Chosen >= 0) and (Chosen < Names.Size()) then begin
+        Menu.HideChain();
+        SetEditorFont(Names[Chosen]);
+      end;
+    end;
+  end;
 end;
 
 {** The submenu marks the size in use each time it opens. *}
@@ -304,8 +337,9 @@ function BuildTopMenus();
   AddTopMenu(T('tvide.group.edit', 'Edit'), EditMenu());
 
   var Views := CommandMenu(['palette', '-', 'back', 'forward', 'nextTab', 'previousTab', '-', 'dark', 'animations', 'hideOutput', 'structure', '-', 'minimap', 'renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages',
-    'inlayHints', 'usageLens', 'ligatures', 'folding', 'blockColors', '-']);
+    'inlayHints', 'usageLens', 'ligatures', 'folding', 'blockColors', 'bracketColors', '-']);
   AddZoom(Views);
+  Nest(Views, T('tvide.menu.font', 'Editor font'), FontMenu());
   var Languages := RibbonPopupWindow();
   AddLanguage(Languages, 'auto', T('tvide.language.auto', 'Automatic'));
   AddLanguage(Languages, 'en', 'English');

@@ -3,7 +3,7 @@ module Layout;
 {** The main window: ribbon, document card, output, inspector and status line. *}
 
 use Crystal.Views(ItemView);
-use Core.GUI(Window, Panel, Application as App);
+use Core.GUI(Window, Panel, Font, Graphic, Application as App);
 use Crystal.Ribbon(Ribbon);
 use Crystal.TitleBar(CrystalTitleBar);
 use Crystal.Boxes(CrystalLabel, CrystalTextBox);
@@ -386,3 +386,35 @@ Body.AddChild(Side);
 Root.AddChild(Body);
 Root.AddChild(StatusRow);
 W.AddElement(Root);
+
+var MonospacedFound: array of String := [];
+
+{** Narrow and wide characters take the same room only in a monospaced family. Symbol fonts would pass too, and the
+    single weights of a family and the CJK extension sets would only crowd the list. *}
+function Monospaced(AMeter: auto, AName: String): Boolean;
+  Result := False;
+  for var Word in ['Symbol', 'dings', 'Marlett', 'MDL2', 'Icons', 'Emoji', 'Outlook', '-ExtB', '-ExtG',
+    ' Thin', ' Light', ' ExtraLight', ' SemiLight', ' Medium', ' SemiBold', ' ExtraBold'] do
+    if Core.Text.Find(AName, Word, 0) >= 0 then exit;
+  var Face := Font();
+  Face.Name := AName;
+  Face.Size := 20;
+  var Wide: Double := AMeter.Canvas.MeasureTextSize('iiiiiiiiii', Face)[0];
+  if Wide <= 0 then exit;
+  for var Sample in ['WWWWWWWWWW', 'mmmmmmmmmm', '..........', '0000000000'] do begin
+    var Other: Double := AMeter.Canvas.MeasureTextSize(Sample, Face)[0];
+    if (Other - Wide > 0.5) or (Wide - Other > 0.5) then exit;
+  end;
+  Result := True;
+end;
+
+{** The installed monospaced families, measured once per run. *}
+function MonospacedFonts(): array of String;
+  if MonospacedFound.Size() = 0 then begin
+    {** Text can only be measured on a canvas, and no window is painting when a menu is filled. *}
+    var Meter := Graphic.New(8, 8);
+    for var Name in App.FontFamilies() do
+      if Monospaced(Meter, Name) then MonospacedFound.Add(Name);
+  end;
+  Result := MonospacedFound;
+end;

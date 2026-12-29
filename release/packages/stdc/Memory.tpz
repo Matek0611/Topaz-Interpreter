@@ -22,23 +22,37 @@ function RawAddress(Block: Pointer, Same: Pointer, Zero: LongNatural): LongNatur
 @External(|value LIB_STDC_MEMORY|, Name := 'memmove')
 function RawPointer(Value: LongNatural, Same: LongNatural, Zero: LongNatural): Pointer;
 
-{** Numeric address of a pointer; 0 for nil. *}
+{** Returns the numeric address of a pointer.
+
+    @param Block the pointer
+    @return the address, or 0 for nil *}
 function AddressOf(Block: Pointer): LongNatural;
   Result := RawAddress(Block, Block, LongNatural(0));
 end;
 
-{** Pointer for a numeric address. *}
+{** Creates a pointer for a numeric address.
+
+    @param Value the address
+    @return the pointer *}
 function FromAddress(Value: LongNatural): Pointer;
   Result := RawPointer(Value, Value, LongNatural(0));
 end;
 
-{** Pointer ABytes past Block (negative values move backwards). *}
+{** Moves a pointer by a number of bytes.
+
+    @param Block the pointer
+    @param ABytes the distance, negative to move backwards
+    @return the new pointer *}
 function Offset(Block: Pointer, ABytes: LongInteger): Pointer;
   AssertTrue(Block <> nil, 'StdC.Memory: cannot offset a nil pointer.');
   Result := FromAddress(LongNatural(LongInteger(AddressOf(Block)) + ABytes));
 end;
 
-{** Zero-initialized block; release it with free. Raises when allocation fails. *}
+{** Allocates a zero-initialized block. Release it with free.
+
+    @param Size the number of bytes
+    @return the block
+    @throws Exception when the allocation fails *}
 function Alloc(Size: Integer): Pointer;
   AssertTrue(Size >= 0, 'StdC.Memory: negative allocation size.');
   var Wanted := Size;
@@ -47,7 +61,11 @@ function Alloc(Size: Integer): Pointer;
   AssertTrue(Result <> nil, 'StdC.Memory: out of memory.');
 end;
 
-{** Resizes a block. The old pointer is invalid afterwards; added bytes are not initialized. *}
+{** Resizes a block. The old pointer is invalid afterwards and the added bytes are not initialized.
+
+    @param Block the block
+    @param Size the new size
+    @return the resized block *}
 function Resize(Block: Pointer, Size: Integer): Pointer;
   AssertTrue(Size > 0, 'StdC.Memory: reallocation size must be positive.');
   Result := realloc(Block, LongNatural(Size));

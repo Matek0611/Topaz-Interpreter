@@ -8,5 +8,6 @@ package Windows;
   category := 'Windows';
   keywords := 'windows', 'win', 'win32', 'win64';
 
+  requires := 'StdC' >= '2026.1';
   contains := '.'; 
 end.

@@ -1,0 +1,181 @@
+{** The basic Foundation classes on top of ObjC.Language. Importing the module
+    loads the Foundation framework. Objects returned by the Wrap, From and Named
+    constructors are not retained; keep an AutoreleasePool around their use. *}
+module Foundation;
+
+|if ndef(MACOS)|
+  |error Apple.Foundation is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.Foundation requires a 64-bit target.|
+|end|
+
+use StdC.Memory(Alloc, AddressOf, FromAddress, WriteUInt64);
+use StdC.StdLib(free);
+use StdC.Text(FromPointer, ToPointer);
+use Unix.Dlfcn(dlopen, RTLD_NOW);
+use ObjC.Language(*);
+use ObjC.Runtime(objc_getClass, objc_msgSend, Selector);
+use ObjC.Messages(MsgSendInteger, MsgSendBool);
+
+|define LIB_APPLE_FOUNDATION := '/System/Library/Frameworks/Foundation.framework/Foundation'|
+
+dlopen(CString(|value LIB_APPLE_FOUNDATION|), RTLD_NOW);
+
+function ClassNamed(Name: String): Pointer;
+  Result := objc_getClass(CString(Name));
+end;
+
+{** Creates a new autoreleased NSString.
+
+    @param Text the text it holds
+    @return the NSString *}
+function NewNSString(Text: String): Pointer;
+  var Buffer := ToPointer(Text);
+  try
+    Result := objc_msgSend(ClassNamed('NSString'), Selector('stringWithUTF8String:'), Buffer);
+  finally
+    free(Buffer);
+  end;
+end;
+
+{** Copies an NSString into a Topaz String.
+
+    @param Value the NSString, or nil
+    @return the text, or an empty string for nil *}
+function TextOf(Value: Pointer): String;
+  Result := '';
+  if Value <> nil then Result := FromPointer(objc_msgSend(Value, Selector('UTF8String')));
+end;
+
+type of
+
+  {** The NSObject protocol. *}
+  NSObjectProtocol = feature
+    use Handle: Pointer;
+
+    public method Description(): String;
+      Result := TextOf(objc_msgSend(Self.Handle, Selector('description')));
+    end;
+
+    public method Hash(): LongInteger;
+      Result := MsgSendInteger(Self.Handle, Selector('hash'));
+    end;
+
+    public method IsEqual(Other: Pointer): Boolean;
+      Result := MsgSendBool(Self.Handle, Selector('isEqual:'), Other);
+    end;
+
+    public method IsKindOf(AClass: Pointer): Boolean;
+      Result := MsgSendBool(Self.Handle, Selector('isKindOfClass:'), AClass);
+    end;
+  end;
+
+  {** The NSCopying and NSMutableCopying protocols; the caller owns the result. *}
+  NSCopying = feature
+    use Handle: Pointer;
+
+    public method Copy(): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector('copy'));
+    end;
+
+    public method MutableCopy(): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector('mutableCopy'));
+    end;
+  end;
+
+  NSString = component(ObjCReceiver, ObjCObject, NSObjectProtocol, NSCopying)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    public constructor From(Text: String);
+      self.Handle := NewNSString(Text);
+    end;
+
+    property Length: LongInteger get MsgSendInteger(Self.Handle, Selector('length'));
+    property Text: String get TextOf(Self.Handle);
+  end;
+
+  NSArray = component(ObjCReceiver, ObjCObject, NSObjectProtocol, NSCopying)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    public constructor From(Items: Array of Pointer);
+      var Count := Items.Size();
+      var Buffer := Alloc((Count + 1) * 8);
+      try
+        for var Index := 0..Count - 1 do
+          WriteUInt64(Buffer, AddressOf(Items[Index]), Index * 8);
+        self.Handle := objc_msgSend(ClassNamed('NSArray'), Selector('arrayWithObjects:count:'),
+          Buffer, LongNatural(Count));
+      finally
+        free(Buffer);
+      end;
+    end;
+
+    property Count: LongInteger get MsgSendInteger(Self.Handle, Selector('count'));
+
+    public method At(Index: Integer): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector('objectAtIndex:'), LongNatural(Index));
+    end;
+  end;
+
+  NSDictionary = component(ObjCReceiver, ObjCObject, NSObjectProtocol, NSCopying)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    {** Creates an empty NSMutableDictionary. *}
+    public constructor New();
+      self.Handle := objc_msgSend(ClassNamed('NSMutableDictionary'), Selector('dictionary'));
+    end;
+
+    property Count: LongInteger get MsgSendInteger(Self.Handle, Selector('count'));
+
+    public method ValueFor(Key: String): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector('objectForKey:'), NewNSString(Key));
+    end;
+
+    {** Stores a value under a key. Works only on a mutable dictionary.
+
+        @param Key the key
+        @param Value the object to store *}
+    public method Put(Key: String, Value: Pointer);
+      objc_msgSend(Self.Handle, Selector('setObject:forKey:'), Value, NewNSString(Key));
+    end;
+  end;
+
+  NSNumber = component(ObjCReceiver, ObjCObject, NSObjectProtocol, NSCopying)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    public constructor From(Value: LongInteger);
+      self.Handle := objc_msgSend(ClassNamed('NSNumber'), Selector('numberWithLongLong:'), Value);
+    end;
+
+    property Value: LongInteger get MsgSendInteger(Self.Handle, Selector('longLongValue'));
+    property Text: String get TextOf(objc_msgSend(Self.Handle, Selector('stringValue')));
+  end;
+end;
+
+{** Writes one line to the system log with NSLog. Format characters in the text are not interpreted.
+
+    @param format the line, as an NSString *}
+@VarArgs
+@External(|value LIB_APPLE_FOUNDATION|)
+function NSLog(format: Pointer);
+
+function Log(Text: String);
+  NSLog(NewNSString('%@'), NewNSString(Text));
+end;

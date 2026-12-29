@@ -141,13 +141,19 @@ type of
     property Progress: Double get Self.FProgress;
     property Reason: String get Self.FReason;
 
-    {** Sets the app logo drawn at the left of the toast. *}
+    {** Sets the app logo drawn at the left of the toast.
+
+        @param AGraphic the logo *}
     public method SetLogo(AGraphic: Graphic);
       Self.FLogo.Clear();
       Self.FLogo.Add(AGraphic);
     end;
 
-    {** Adds an action button. The id is passed to the action handler when the button is pressed. *}
+    {** Adds an action button.
+
+        @param AId passed to the action handler when the button is pressed
+        @param ACaption the text of the button
+        @param APrimary whether it is highlighted *}
     public method AddButton(AId: String, ACaption: String, APrimary: Boolean);
       Self.FBtnId.Add(AId);
       Self.FBtnText.Add(ACaption);
@@ -156,7 +162,9 @@ type of
       Self.FBtnHasIcon.Add(False);
     end;
 
-    {** Sets a small icon drawn left of the caption of the last added button. *}
+    {** Sets a small icon drawn left of the caption of the last added button.
+
+        @param APath the path of the icon *}
     public method SetLastButtonIcon(APath: String);
       var Last: Integer := Self.FBtnIcon.Size() - 1;
       if Last < 0 then exit;
@@ -166,7 +174,9 @@ type of
       Self.FBtnHasIcon[Last] := True;
     end;
 
-    {** Sets the full-width image drawn above the toast content. *}
+    {** Sets the full-width image drawn above the toast content.
+
+        @param APath the path of the image *}
     public method SetHero(APath: String);
       var Pic := Graphic();
       Pic.Load(APath);
@@ -175,7 +185,9 @@ type of
       Self.FHeroH := 180.0;
     end;
 
-    {** Sets the image drawn inside the body below the text. *}
+    {** Sets the image drawn inside the body below the text.
+
+        @param APath the path of the image *}
     public method SetInline(APath: String);
       var Pic := Graphic();
       Pic.Load(APath);
@@ -184,7 +196,11 @@ type of
       Self.FInlineH := 120.0;
     end;
 
-    {** Adds a combobox. Items are separated by |. *}
+    {** Adds a combobox.
+
+        @param AId the name of the input
+        @param AItems the items separated by '|'
+        @param ADefault the index of the selected item *}
     public method AddSelection(AId: String, AItems: String, ADefault: Integer);
       var Box := ComboBox();
       Box.Update(#['Items': AItems, 'SelectedIndex': ADefault]);
@@ -194,7 +210,10 @@ type of
       Self.FInCtl.Add(Box);
     end;
 
-    {** Adds a single-line text box. *}
+    {** Adds a single-line text box.
+
+        @param AId the name of the input
+        @param APlaceholder the hint shown while it is empty *}
     public method AddText(AId: String, APlaceholder: String);
       var Edit := TextBox();
       Edit.Update(#['Placeholder': APlaceholder]);
@@ -204,7 +223,10 @@ type of
       Self.FInCtl.Add(Edit);
     end;
 
-    {** The value of an input: the selected index of a combobox, or the typed text. *}
+    {** Returns the value of an input.
+
+        @param AId the name of the input
+        @return the selected index of a combobox, or the typed text *}
     public method InputValue(AId: String): String;
       Result := '';
       var I := 0;
@@ -217,7 +239,10 @@ type of
       end;
     end;
 
-    {** Shows a progress bar. A value from 0 to 1 fills the bar; a negative value removes it. *}
+    {** Shows a progress bar.
+
+        @param AValue from 0 to 1 to fill the bar, negative to remove it
+        @param ALabel the caption of the bar *}
     public method SetProgress(AValue: Double, ALabel: String);
       Self.FProgress := AValue;
       if AValue > 1 then Self.FProgress := 1.0;
@@ -230,13 +255,17 @@ type of
       Self.FHasClick := True;
     end;
 
-    {** The close handler receives why the toast ended: timeout, user, action or click. *}
+    {** Sets the close handler, which receives why the toast ended: timeout, user, action or click.
+
+        @param AHandler the handler *}
     public method SetOnClose(AHandler: auto);
       Self.FOnClose := AHandler;
       Self.FHasClose := True;
     end;
 
-    {** The action handler receives the id of the pressed button. *}
+    {** Sets the action handler, which receives the id of the pressed button.
+
+        @param AHandler the handler *}
     public method SetOnAction(AHandler: auto);
       Self.FOnAction := AHandler;
       Self.FHasAction := True;
@@ -251,7 +280,9 @@ type of
       if Self.FHasClick then Self.FOnClick();
     end;
 
-    {** True when the toast needs nothing a platform notification cannot show. *}
+    {** Checks whether the toast needs nothing a platform notification cannot show.
+
+        @return True for a plain toast *}
     public method IsSimple(): Boolean;
       Result := (Self.FBtnId.Size() = 0) and (Self.FProgress < 0) and (Self.FLogo.Size() = 0) and (Self.FHero.Size() = 0) and (Self.FInline.Size() = 0) and (Self.FInIds.Size() = 0) and (Self.FTimeout > 0);
     end;
@@ -325,12 +356,16 @@ type of
       if Self.FTimeout > 0 then Self.Root.RequestAnimationFrame();
     end;
 
-    {** Height of the toast in screen pixels, including display scaling. *}
+    {** Returns the height of the toast in screen pixels, including display scaling.
+
+        @return the height *}
     public method Height(): Integer;
       Result := Integer(Self.Measure()[1] * Self.Scale());
     end;
 
-    {** Offset above the bottom edge of the work area, in screen pixels. *}
+    {** Places the toast above the bottom edge of the work area.
+
+        @param ASlot the offset in screen pixels *}
     public method Place(ASlot: Integer);
       Self.FSlot := ASlot;
     end;
@@ -635,7 +670,10 @@ type of
 
     property Count: Integer get Self.FCaptions.Size();
 
-    {** Adds a button. The id is reported to the OnAction handler. The first button added with APrimary set is highlighted by Windows. *}
+    {** Adds a button. The first button added with APrimary set is highlighted by Windows.
+
+        @param ACaption the text of the button
+        @param AId reported to the OnAction handler *}
     public method Add(ACaption: String, AId: String := '', APrimary: Boolean := False, AIcon: auto := '', AInputId: String := '');
       if Self.FCaptions.Size() >= 5 then raise ToastError.New('A toast can have at most 5 buttons.');
       if ACaption = '' then raise ToastError.New('A toast button needs a caption.');
@@ -701,7 +739,11 @@ type of
       end;
     end;
 
-    {** Adds a combobox. The items are joined with | and there can be one to five of them. ADefault is the initially selected item. *}
+    {** Adds a combobox.
+
+        @param AId the name of the input
+        @param AItems one to five items
+        @param ADefault the index of the selected item *}
     public method AddSelection(AId: String, AItems: array of String, ADefault: Integer := 0);
       Self.Reserve(AId);
       if (AItems.Size() < 1) or (AItems.Size() > 5) then raise ToastError.New('A toast combobox needs 1 to 5 items.');
@@ -718,7 +760,10 @@ type of
       Self.FDefaults.Add(ADefault);
     end;
 
-    {** Adds a single-line text box. *}
+    {** Adds a single-line text box.
+
+        @param AId the name of the input
+        @param APlaceholder the hint shown while it is empty *}
     public method AddText(AId: String, APlaceholder: String := '');
       Self.Reserve(AId);
       Self.FIds.Add(AId);
@@ -738,12 +783,18 @@ type of
       Result := Self.FIds[AIndex];
     end;
 
-    {** The items joined with |, or the placeholder of a text box. *}
+    {** Returns the items of a combobox joined with '|', or the placeholder of a text box.
+
+        @param AIndex the index of the input
+        @return the text *}
     public method Holder(AIndex: Integer): String;
       Result := Self.FHolders[AIndex];
     end;
 
-    {** 1 for a combobox, 0 for a text box. *}
+    {** Returns the kind of an input.
+
+        @param AIndex the index of the input
+        @return 1 for a combobox, 0 for a text box *}
     public method Kind(AIndex: Integer): Integer;
       Result := Self.FKinds[AIndex];
     end;
@@ -820,7 +871,10 @@ type of
     property Shown: Boolean get Self.FShown;
     property Native: Boolean get Self.FUsesNative;
 
-    {** The value of an input after the user acted: the chosen item of a combobox or the typed text. *}
+    {** Returns the value of an input after the user acted.
+
+        @param AId the name of the input
+        @return the chosen item of a combobox or the typed text *}
     public method Value(AId: String): String;
       Result := '';
       if Self.FValues.HasKey(AId) then Result := Self.FValues[AId];
@@ -1101,7 +1155,9 @@ type of
       ShowCard(Card);
     end;
 
-    {** Shows the toast. Raises ToastError when it breaks a Windows toast limit. *}
+    {** Shows the toast.
+
+        @throws ToastError when it breaks a Windows toast limit *}
     public method Show();
       Self.Validate();
       Self.Cleanup();
@@ -1112,7 +1168,9 @@ type of
       Self.FShown := True;
     end;
 
-    {** Pushes a changed Progress to the visible toast without showing it again. *}
+    {** Pushes a changed Progress to the visible toast without showing it again.
+
+        @return True when the toast was updated *}
     public method Update(): Boolean;
       Result := False;
       if not Self.FShown then exit;
@@ -1160,7 +1218,11 @@ function StackHeight(): Integer;
   end;
 end;
 
-{** Shows a toast card stacked above the ones already visible. Cards that use buttons, progress, a logo or stay until dismissed are always drawn by Topaz so they look identical everywhere. *}
+{** Shows a toast card stacked above the ones already visible. Cards that use buttons, progress, a logo or stay
+    until dismissed are always drawn by Topaz, so they look the same everywhere.
+
+    @param ACard the card
+    @return True when it was shown *}
 function ShowCard(ACard: ToastNotification): Boolean;
   Result := False;
   if ACard.IsSimple() then begin

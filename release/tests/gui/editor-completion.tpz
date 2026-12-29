@@ -1,0 +1,51 @@
+{** The completion list is computed in the background: typing returns at once and the list follows,
+    narrowed by what was typed while it was being made. *}
+use Core.GUI(Window);
+use Core.Text(*);
+use Core.Diagnostics(*);
+use Core.Language(Complete, CompleteAsync);
+
+use Crystal.Editor(CodeEditor);
+
+var NL := FromCharCode(10);
+var Code := 'var AlphaValue := 1;' + NL + 'var AlphaOther := 2;' + NL + 'PrintLine(Al);' + NL;
+
+var Waited := 0;
+var Found := CompleteAsync(Code, 2, 12);
+while (Found.Size() = 1) and (Found[0] = 'pending') and (Waited < 2000) do begin
+  var Began := Integer(System.Ticks());
+  while Integer(System.Ticks()) - Began < 5 do begin end;
+  Waited += 1;
+  Found := CompleteAsync(Code, 2, 12);
+end;
+AssertTrue(Found.Size() = Complete(Code, 2, 12).Size(), 'The background list is the same as the direct one.');
+
+var W := Window();
+var E := CodeEditor();
+W.AddElement(E.Root);
+E.LanguageService := True;
+var Big := '';
+for var N := 1..1500 do Big += 'var Item' + String(N) + ' := ' + String(N) + ';' + NL;
+E.Text := Big + 'var AlphaValue := 1;' + NL;
+E.Resize(600, 400);
+E.SetCaret(1501, 0);
+
+function Wait(AMillis: Integer);
+  var Stop := Integer(System.Ticks()) + AMillis;
+  while Integer(System.Ticks()) < Stop do E.AnimationFrame();
+end;
+
+var Slowest := 0;
+for var Letter in ['A', 'l', 'p', 'h'] do begin
+  var Began := Integer(System.Ticks());
+  E.KeyPress(Letter);
+  var Took := Integer(System.Ticks()) - Began;
+  if Took > Slowest then Slowest := Took;
+  Wait(3);
+end;
+PrintLine('slowest key ', Slowest, ' ms');
+Wait(1500);
+E.KeyDown(13);
+PrintLine(Copy(E.Text, Length(E.Text) - 12, 13));
+AssertTrue(Find(E.Text, NL + 'AlphaValue', 0) >= 0, 'Enter takes the completion that arrived.');
+PrintLine('Editor completion tests passed.');

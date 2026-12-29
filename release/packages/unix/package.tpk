@@ -8,5 +8,6 @@ package Unix;
   category := 'System';
   keywords := 'unix';
 
+  requires := 'StdC' >= '2026.1';
   contains := '.';
 end.

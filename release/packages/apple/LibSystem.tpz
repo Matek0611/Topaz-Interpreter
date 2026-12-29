@@ -38,3 +38,54 @@ function arc4random_uniform(bound: Natural): Natural;
 
 @External(|value LIB_APPLE_LIBSYSTEM|)
 function proc_pidpath(pid: Integer, buffer: Pointer, size: Natural): Integer;
+
+const kCCHmacAlgSHA256 := Natural(2);
+const COPYFILE_ALL := Natural(15);
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CC_MD5(data: Pointer, length_: Natural, digest: Pointer): Pointer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CC_SHA1(data: Pointer, length_: Natural, digest: Pointer): Pointer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CC_SHA256(data: Pointer, length_: Natural, digest: Pointer): Pointer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CC_SHA512(data: Pointer, length_: Natural, digest: Pointer): Pointer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CCHmac(algorithm: Natural, key: Pointer, keyLength: LongNatural, data: Pointer, dataLength: LongNatural, output: Pointer);
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function CCRandomGenerateBytes(bytes: Pointer, count: LongNatural): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function clonefile(source: CString, target: CString, flags: Natural): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function copyfile(source: CString, target: CString, state: Pointer, flags: Natural): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function getprogname(): Pointer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function confstr(name: Integer, buffer: Pointer, size: LongNatural): LongNatural;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function getxattr(path: CString, name: CString, value_: Pointer, size: LongNatural, position: Natural, options: Integer): LongInteger;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function setxattr(path: CString, name: CString, value_: Pointer, size: LongNatural, position: Natural, options: Integer): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function kqueue(): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function kevent(queue: Integer, changes: Pointer, changeCount: Integer, events: Pointer, eventCount: Integer, timeout: Pointer): Integer;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function os_proc_available_memory(): LongNatural;
+
+@External(|value LIB_APPLE_LIBSYSTEM|)
+function pthread_main_np(): Integer;

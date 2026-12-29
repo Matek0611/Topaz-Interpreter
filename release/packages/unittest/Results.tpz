@@ -41,7 +41,9 @@ type of
 
     property Total: Integer get Self.Results.Size();
 
-    {** True when no test failed or raised an error. *}
+    {** Checks whether no test failed or raised an error.
+
+        @return True when the run succeeded *}
     public method Succeeded(): Boolean;
       Result := (Self.Failed = 0) and (Self.Errors = 0);
     end;

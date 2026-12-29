@@ -40,7 +40,9 @@ var DefaultTimeout: Integer := 30000;
 var Flying: array of InFlight := [];
 var Completed: array of Completion := [];
 
-{** Sets the time in milliseconds after which an @Async request is answered with 504. Zero disables it. *}
+{** Sets the time after which an @Async request is answered with 504.
+
+    @param AMilliseconds the time in milliseconds, or zero to disable the limit *}
 function SetDefaultTimeout(AMilliseconds: Integer);
   DefaultTimeout := AMilliseconds;
 end;
@@ -84,7 +86,14 @@ function Settle(AValue: auto): RestResult;
     Result := Shape(AValue);
 end;
 
-{** Runs a request through the router without a socket and waits for async handlers. Useful in tests. *}
+{** Runs a request through the router without a socket and waits for async handlers. Useful in tests.
+
+    @param AVerb the HTTP verb
+    @param APath the path
+    @param AQuery the query string
+    @param ABody the request body
+    @param AHeaders the headers
+    @return the response *}
 function Handle(AVerb: String, APath: String, AQuery: String, ABody: String, AHeaders: String): RestResult;
   var Found := Lookup(AVerb, APath);
   if Found.Status <> 200 then
@@ -174,7 +183,10 @@ function Sweep();
   end;
 end;
 
-{** Handles at most one new request and answers finished @Async requests. Waits up to AWaitMs for a request. Returns the number of requests still in flight. *}
+{** Handles at most one new request and answers finished @Async requests.
+
+    @param AWaitMs how long to wait for a request
+    @return the number of requests still in flight *}
 function Poll(AWaitMs: Integer): Integer;
   var Wait := AWaitMs;
   if (Flying.Size() > 0) and (Wait > 2) then Wait := 2;
@@ -184,14 +196,23 @@ function Poll(AWaitMs: Integer): Integer;
   Result := Flying.Size();
 end;
 
-{** Starts listening on a port over plain HTTP. *}
+{** Starts listening on a port over plain HTTP.
+
+    @param APort the port
+    @return True when the server started *}
 function Start(APort: Integer): Boolean;
   Listener := Listen(APort, '');
   Running := Listener >= 0;
   Result := Running;
 end;
 
-{** Starts listening on a port over HTTPS. *}
+{** Starts listening on a port over HTTPS.
+
+    @param APort the port
+    @param ACertFile the certificate
+    @param AKeyFile the private key
+    @param APassword the password of the key
+    @return True when the server started *}
 function StartTls(APort: Integer, ACertFile: String, AKeyFile: String, APassword: String): Boolean;
   Listener := ListenTls(APort, '', ACertFile, AKeyFile, APassword);
   Running := Listener >= 0;
@@ -208,7 +229,10 @@ function Halt();
   Running := False;
 end;
 
-{** Stops accepting requests, lets in-flight handlers finish for up to AGraceMs, then closes the listener. Handlers still running are answered 504 and their late results discarded. *}
+{** Stops accepting requests, lets running handlers finish and closes the listener. Handlers still running
+    afterwards are answered with 504 and their late results are discarded.
+
+    @param AGraceMs how long to wait for the handlers *}
 function Shutdown(AGraceMs: Integer);
   Running := False;
   var Deadline := Now() + AGraceMs;

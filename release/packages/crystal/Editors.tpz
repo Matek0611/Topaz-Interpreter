@@ -15,7 +15,9 @@ function Phrase((ALanguage, AEnglish, APolish): String): String;
   if ALanguage = 'pl' then Result := APolish else Result := AEnglish;
 end;
 
-{** Every editor opens in the middle of the screen. *}
+{** Opens an editor in the middle of the screen.
+
+    @param AWindow the window of the editor *}
 function Present(AWindow: auto);
   AWindow.Center();
   AWindow.Show();
@@ -23,12 +25,19 @@ end;
 
 var EditorIconPath := '';
 
-{** The picture the editors opened from now on show in their title bar. *}
+{** Sets the picture that editors opened from now on show in their title bar.
+
+    @param APath the path of the picture *}
 function UseEditorIcon(APath: String);
   EditorIconPath := APath;
 end;
 
-{** A window modal to the one it is shown over; small value editors keep their size. *}
+{** Creates a window that is modal to the one it is shown over. Small value editors keep their size.
+
+    @param ATitle the title
+    @param AWidth the width
+    @param AHeight the height
+    @return the window *}
 function EditorWindow(ATitle: String, (AWidth, AHeight): Integer): auto;
   var Win := Window();
   Win.Title := ATitle;
@@ -113,7 +122,7 @@ function LineCount(AText: String): Integer;
     if Copy(AText, I, 1) = FromCharCode(10) then Result += 1;
 end;
 
-{** An editor for text of one or more lines. *}
+{** Opens an editor for text of one or more lines. *}
 function OpenTextEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
   var Win := EditorWindow(ATitle, 560, 380);
   var Page := EditorPage(ATheme);
@@ -185,7 +194,7 @@ function ListButton(AList: auto, AStore: auto, AWhich: Integer, AStem: String): 
   end;
 end;
 
-{** An editor for the items of a list, one per row. *}
+{** Opens an editor for the items of a list, one per row. *}
 function OpenListEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
   var Win := EditorWindow(ATitle, 520, 480);
   var Page := EditorPage(ATheme);
@@ -250,7 +259,7 @@ function Split((AText, AMark): String): array of String;
   Result.Add(Rest);
 end;
 
-{** An editor for custom buttons, one "name|caption|bar or menu|icon" per line. *}
+{** Opens an editor for custom buttons, one "name|caption|bar or menu|icon" per line. *}
 function OpenButtonsEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
   var Win := EditorWindow(ATitle, 560, 520);
   var Page := EditorPage(ATheme);
@@ -412,7 +421,7 @@ function ColorPart(ADigits: String, AIndex: Integer): Integer;
   Result := Integer(ParseHexColor(Copy(ADigits, AIndex * 2, 2)));
 end;
 
-{** A color dialog with a preview, a hexadecimal field and red, green, blue and opacity sliders. *}
+{** Opens a color dialog with a preview, a hexadecimal field and red, green, blue and opacity sliders. *}
 function OpenColorEditor(ATitle: String, AColor: Color, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
   var Win := EditorWindow(ATitle, 440, 380);
   var Page := EditorPage(ATheme);
@@ -494,7 +503,7 @@ function ShortcutKeys(): array of String;
     Result.Add(Named);
 end;
 
-{** A dialog that builds a keyboard shortcut such as Ctrl+Shift+S. *}
+{** Opens a dialog that builds a keyboard shortcut such as Ctrl+Shift+S. *}
 function OpenShortcutEditor((ATitle, AText): String, ATheme: RibbonTheme, ALanguage: String, AApply: auto): auto;
   var Win := EditorWindow(ATitle, 440, 300);
   var Page := EditorPage(ATheme);

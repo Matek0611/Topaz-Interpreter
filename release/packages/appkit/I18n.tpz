@@ -14,12 +14,19 @@ var Catalog: Integer := -1;
 var CustomFile: String := '';
 var CustomLabel: String := '';
 
-{** Folder holding the "<code>.po" catalogs of the application's own languages. *}
+{** Sets the folder that holds the "<code>.po" catalogs of the application's own languages.
+
+    @param ADir the folder of the catalogs *}
 function Configure(ADir: String);
   CatalogDir := ADir;
 end;
 
-{** Replaces every occurrence of AOld with ANew. *}
+{** Replaces every occurrence of a piece of text.
+
+    @param AText the text to search
+    @param AOld the piece to replace
+    @param ANew its replacement
+    @return the changed text *}
 function Replace(AText: String, AOld: String, ANew: String): String;
   Result := '';
   var Rest := AText;
@@ -35,7 +42,10 @@ function Replace(AText: String, AOld: String, ANew: String): String;
   end;
 end;
 
-{** Substitutes {0}, {1}, {2} in a translated text. *}
+{** Substitutes {0}, {1} and {2} in a translated text.
+
+    @param AText the text with placeholders
+    @return the text with the values put in *}
 function Fmt(AText: String, A0: String := '', A1: String := '', A2: String := ''): String;
   Result := Replace(Replace(Replace(AText, '{0}', A0), '{1}', A1), '{2}', A2);
 end;
@@ -57,7 +67,9 @@ function LoadFile(APath: String): Integer;
   end;
 end;
 
-{** Current language code: en, custom or the code of a catalog file. *}
+{** Returns the code of the current language: "en", "custom" or the code of a catalog file.
+
+    @return the language code *}
 function Language(): String;
   Result := Code;
 end;
@@ -66,12 +78,17 @@ function CustomPath(): String;
   Result := CustomFile;
 end;
 
-{** Display name of the loaded custom catalog (from its header), or its file name. *}
+{** Returns the display name of the loaded custom catalog, taken from its header.
+
+    @return the name, or the file name when the header has none *}
 function CustomName(): String;
   Result := CustomLabel;
 end;
 
-{** Switches the language. Raises the "language" event so every panel can rebuild its captions. *}
+{** Switches the language and raises the "language" event, so every panel can rebuild its captions.
+
+    @param ACode the language code
+    @return True when the language was switched *}
 function SetLanguage(ACode: String): Boolean;
   Result := True;
   if ACode = 'en' then begin
@@ -100,7 +117,10 @@ function SetLanguage(ACode: String): Boolean;
   Publish('language', Code);
 end;
 
-{** Loads a custom .po or .json translation and activates it. *}
+{** Loads a custom .po or .json translation and activates it.
+
+    @param APath the path of the catalog
+    @return True when the catalog was loaded *}
 function LoadCustom(APath: String): Boolean;
   Result := False;
   var Loaded := LoadFile(APath);
@@ -117,13 +137,13 @@ function LoadCustom(APath: String): Boolean;
   end;
 end;
 
-{** Number of strings and of those still untranslated for the active catalog. *}
+{** Returns the number of strings of the active catalog and of those still untranslated. *}
 function CatalogSize(): Integer;
   Result := 0;
   if Catalog >= 0 then Result := Core.Localization.Count(Catalog);
 end;
 
-{** Picks the language saved last time, or the operating system language on the first start. *}
+{** Picks the language saved last time, or the language of the operating system on the first start. *}
 function Init();
   CustomFile := GetText('language.custom', '');
   var Saved := GetText('language', '');
@@ -138,7 +158,11 @@ function Init();
     SetLanguage('en');
 end;
 
-{** Translates an interface string. AId is namespaced (ide.file.open); ADefault is the English text. *}
+{** Translates an interface string.
+
+    @param AId the namespaced identifier, such as ide.file.open
+    @param ADefault the English text
+    @return the translated text *}
 function T(AId: String, ADefault: String): String;
   Result := ADefault;
   if Catalog < 0 then exit;
@@ -146,7 +170,13 @@ function T(AId: String, ADefault: String): String;
   if (Text <> '') and Core.Localization.PlaceholdersMatch(ADefault, Text) then Result := Text;
 end;
 
-{** Plural-aware translation. English uses ASingular for 1 and APlural otherwise. *}
+{** Translates a string that depends on a number. English uses the singular for 1 and the plural otherwise.
+
+    @param AId the namespaced identifier
+    @param ASingular the English text for one
+    @param APlural the English text for many
+    @param ACount the number that picks the form
+    @return the translated text *}
 function TN(AId: String, ASingular: String, APlural: String, ACount: Integer): String;
   if ACount = 1 then Result := ASingular else Result := APlural;
   if Catalog < 0 then exit;

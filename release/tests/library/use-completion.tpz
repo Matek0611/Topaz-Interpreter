@@ -1,0 +1,46 @@
+{** Completion inside a use statement offers the public members of the module. *}
+use Core.Language(Complete);
+use Core.Text(*);
+use Core.Diagnostics(*);
+
+function Labels(AText: String, ALine: Integer, ACol: Integer): array of String;
+  Result := [];
+  for var Item in Complete(AText, ALine, ACol) do begin
+    var Rest := Copy(Item, Find(Item, '|', 0) + 1, Length(Item));
+    Result.Add(Copy(Rest, 0, Find(Rest, '|', 0)));
+  end;
+end;
+
+function Has(AItems: array of String, AName: String): Boolean;
+  Result := False;
+  for var Item in AItems do
+    if Lower(Item) = Lower(AName) then exit True;
+end;
+
+var Members := Labels('use Core.Reflection()', 0, 20);
+AssertTrue(Has(Members, 'GetModuleMembers') and Has(Members, 'ReflectionNames'), 'A built-in module lists its functions and types.');
+AssertTrue(not Has(Members, 'begin'), 'No keywords inside a use list.');
+
+var Rest := Labels('use Core.GUI(Color, Pan)', 0, 23);
+AssertTrue(Has(Rest, 'Panel') and not Has(Rest, 'Canvas'), 'The typed prefix filters the list.');
+AssertTrue(not Has(Labels('use Core.GUI(Color, )', 0, 20), 'Color'), 'Names already listed are left out.');
+
+var Themes := Labels('module A;' + #10 + #10 + 'use Crystal.Themes(' + #10, 2, 19);
+AssertTrue(Has(Themes, 'RibbonTheme') and Has(Themes, 'MixColor'), 'A package unit lists its declarations.');
+
+AssertTrue(Has(Labels('use ', 0, 4), 'Crystal.Themes'), 'A bare use offers the modules.');
+AssertTrue(Has(Labels('use Crystal.', 0, 12), 'Themes'), 'A package name offers its units.');
+AssertTrue(Labels('use Core.Text(Copy as ', 0, 22).Size() = 0, 'A new alias gets no suggestions.');
+
+AssertTrue(Has(Labels('use Core.Refl', 0, 13), 'Reflection'), 'Every built-in module is offered by name.');
+AssertTrue(Has(Labels('PrintL', 0, 6), 'PrintLine'), 'The built-in functions are offered.');
+var Cased := Labels('use Core.Reflection()', 0, 20);
+var Exact := False;
+for var Item in Cased do
+  if Item = 'GetModuleMembers' then Exact := True;
+AssertTrue(Exact, 'Built-in names keep their written form.');
+var Named := '';
+for var Item in Labels('use ', 0, 4) do
+  if (Lower(Item) = 'appkit.log') or (Lower(Item) = 'crystal.editor') then Named := Named + Item + ' ';
+AssertTrue(Named = 'AppKit.Log Crystal.Editor ', 'Package names are written in PascalCase.');
+PrintLine('Use statement completion tests passed.');

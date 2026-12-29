@@ -1914,6 +1914,7 @@ begin
   Result := False;
   Cb := TTopazXHostCallback(AUserData);
   VM := Cb.VM;
+  Cb.Hold;
   Items := nil;
   RootedItems := nil;
   RootedItemCount := 0;
@@ -2038,12 +2039,13 @@ begin
     for I := 0 to RootedItemCount - 1 do
       VM.GC.RemoveRoot(RootedItems[I]);
     VM.GC.RemoveRoot(Details);
+    Cb.Unhold;
   end;
 end;
 
 procedure UIHandlerRelease(AUserData: Pointer);
 begin
-  TTopazXHostCallback(AUserData).Free;
+  TTopazXHostCallback(AUserData).Dismiss;
 end;
 
 { TTopazGUIEasing }
@@ -2135,6 +2137,36 @@ begin
   Result := PTopazUIEventHandlers(PTopazXObject(AObj.Data)[0].Data);
 end;
 
+procedure GUIHandToElement(ACallback: TTopazXHostCallback; AElement: PTopazUIElement);
+begin
+  if Assigned(AElement) and Assigned(AElement^.Owner) then
+    ACallback.HandOver(TTopazGUIElementData(AElement^.Owner).Host, @AElement^.Owner);
+end;
+
+function GUIEventsElement(AEvents: TTopazXObject): PTopazUIElement;
+var
+  Sender: TTopazXObject;
+  RootIndex: SizeInt;
+begin
+  Result := nil;
+  Sender := TTopazXObject(PTopazXObject(AEvents.Data)[1].Data);
+  if not Assigned(Sender) then
+    exit;
+
+  if Sender.Typ is TTopazXTypeComponent then begin
+    RootIndex := TTopazXTypeComponent(Sender.Typ).Fields.GetFieldIndex(TopazGUIHashRoot);
+    if (RootIndex >= 0) and Assigned(Sender.Data) then
+      Sender := PTopazXObject(Sender.Data)[RootIndex];
+  end;
+
+  if not Assigned(Sender) or not (Sender.TypData is TTopazGUIElementData) then
+    exit;
+
+  Result := TTopazGUIElementData(Sender.TypData).Element;
+  if Assigned(Result) and (GUIEvents_Handlers(AEvents) <> @Result^.Base.Handlers) then
+    Result := nil;
+end;
+
 function GUIEvents_Set(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
   var AResult: TTopazXObject): Boolean;
 var
@@ -2142,8 +2174,11 @@ var
   Handlers: PTopazUIEventHandlers;
   Idx: SizeInt;
   Name: UnicodeString;
+  Callback: TTopazXHostCallback;
+  Element: PTopazUIElement;
 begin
   Result := True;
+  Element := GUIEventsElement(AArguments[0]);
   Handlers := GUIEvents_Handlers(AArguments[0]);
   Name := TopazLowerCase(UnicodeString(AArguments[1].Data));
   Idx := Handlers^.IndexOf(Name);
@@ -2153,14 +2188,14 @@ begin
         UIHandlerRelease(User);
       User := TTopazXHostCallback.Create(VM, AArguments[2], TTopazXObject(
         PTopazXObject(AArguments[0].Data)[1].Data));
+      GUIHandToElement(User, Element);
     end;
     exit;
   end;
-  Handlers^.SetHandler(
-    TopazLowerCase(UnicodeString(AArguments[1].Data)), @UIHandlerThunk,
-    TTopazXHostCallback.Create(VM, AArguments[2], TTopazXObject(PTopazXObject(AArguments[0].Data)[1].Data)),
-    @UIHandlerRelease
-  );
+  Callback := TTopazXHostCallback.Create(VM, AArguments[2],
+    TTopazXObject(PTopazXObject(AArguments[0].Data)[1].Data));
+  GUIHandToElement(Callback, Element);
+  Handlers^.SetHandler(Name, @UIHandlerThunk, Callback, @UIHandlerRelease);
 end;
 
 function GUIEvents_Get(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -5002,6 +5037,7 @@ begin
   SetSlot(AArguments[0], 0, nil);
   Wnd^.Hide;
   TopazApplication^.RemoveWindow(Wnd);
+  TTopazXVirtualMachine(AVM).GC.RemoveRoot(AArguments[0]);
 end;
 
 function GUIElement_RemoveChild(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -5026,6 +5062,7 @@ begin
   SetLength(El^.Properties.Items, Length(El^.Properties.Items) + 1);
   El^.Properties.Items[High(El^.Properties.Items)] := UnicodeString(AArguments[1].Data);
   El^.AddChild(ElOf(AArguments[2]));
+  AArguments[0].AddChild(AArguments[2]);
   ElRefresh(El);
 end;
 
@@ -5044,6 +5081,7 @@ begin
   for I := 0 to High(El^.Children) do
     if El^.Children[I] = Page then begin
       El^.RemoveChild(Page, False);
+      AArguments[0].RemoveChild(AArguments[1]);
       if I <= High(El^.Properties.Items) then
         Delete(El^.Properties.Items, I, 1);
       if El^.Properties.SelectedIndex >= Length(El^.Properties.Items) then
@@ -6524,56 +6562,61 @@ begin
   VM := Bind.VM;
   Handled := False;
 
-  case AEvent^.&Type of
-    uiePaint: begin
-      Canvas := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas]));
-      SetSlot(Canvas, 0, @Bind.Element^.Canvas);
-      Bind.Call([Canvas], Handled);
+  Bind.Hold;
+  try
+    case AEvent^.&Type of
+      uiePaint: begin
+        Canvas := TTopazXObject.New(VM, TTopazXType(VM.Modules[TopazGUIHashModule].Types[TopazGUIHashCanvas]));
+        SetSlot(Canvas, 0, @Bind.Element^.Canvas);
+        Bind.Call([Canvas], Handled);
+      end;
+      uieMouseDown, uieMouseUp, uieMouseMove:
+        begin
+          Origin := Bind.Element^.AbsoluteOrigin;
+          Bind.Call([
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
+            TTopazXObject(NewInteger(VM, AEvent^.MouseButtons))], Handled);
+        end;
+      uieClick, uieDblClick:
+        begin
+          Origin := Bind.Element^.AbsoluteOrigin;
+          Bind.Call([
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
+            TTopazXObject(NewInteger(VM, AEvent^.MouseClicks))], Handled);
+        end;
+      uieMouseWheel:
+        Bind.Call([
+          TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaX)),
+          TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaY))], Handled);
+      uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd:
+        begin
+          Origin := Bind.Element^.AbsoluteOrigin;
+          Bind.Call([
+            TTopazXObject(NewText(VM, AEvent^.Text)),
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
+            TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y)))], Handled);
+        end;
+      uieKeyDown, uieKeyUp:
+        Bind.Call([TTopazXObject(NewInteger(VM, AEvent^.KeyCode))], Handled);
+      uieChar:
+        Bind.Call([TTopazXObject(NewText(VM, AEvent^.Text))], Handled);
+      uieResized:
+        Bind.Call([
+          TTopazXObject(NewInteger(VM, AEvent^.Dimensions.X)),
+          TTopazXObject(NewInteger(VM, AEvent^.Dimensions.Y))], Handled);
+    else
+      Bind.Call([], Handled);
     end;
-    uieMouseDown, uieMouseUp, uieMouseMove:
-      begin
-        Origin := Bind.Element^.AbsoluteOrigin;
-        Bind.Call([
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
-          TTopazXObject(NewInteger(VM, AEvent^.MouseButtons))], Handled);
-      end;
-    uieClick, uieDblClick:
-      begin
-        Origin := Bind.Element^.AbsoluteOrigin;
-        Bind.Call([
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y))),
-          TTopazXObject(NewInteger(VM, AEvent^.MouseClicks))], Handled);
-      end;
-    uieMouseWheel:
-      Bind.Call([
-        TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaX)),
-        TTopazXObject(NewDouble(VM, AEvent^.ScrollingDeltaY))], Handled);
-    uieDragStart, uieDragEnter, uieDragOver, uieDragLeave, uieDrop, uieDragEnd:
-      begin
-        Origin := Bind.Element^.AbsoluteOrigin;
-        Bind.Call([
-          TTopazXObject(NewText(VM, AEvent^.Text)),
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.X - Origin.X))),
-          TTopazXObject(NewInteger(VM, Round(AEvent^.LocalPosition.Y - Origin.Y)))], Handled);
-      end;
-    uieKeyDown, uieKeyUp:
-      Bind.Call([TTopazXObject(NewInteger(VM, AEvent^.KeyCode))], Handled);
-    uieChar:
-      Bind.Call([TTopazXObject(NewText(VM, AEvent^.Text))], Handled);
-    uieResized:
-      Bind.Call([
-        TTopazXObject(NewInteger(VM, AEvent^.Dimensions.X)),
-        TTopazXObject(NewInteger(VM, AEvent^.Dimensions.Y))], Handled);
-  else
-    Bind.Call([], Handled);
+
+    if not Bind.Dismissed and Assigned(Bind.User) then
+      UIHandlerThunk(AEvent, Bind.User);
+
+    Result := Handled;
+  finally
+    Bind.Unhold;
   end;
-
-  if Assigned(Bind.User) then
-    UIHandlerThunk(AEvent, Bind.User);
-
-  Result := Handled;
 end;
 
 function GUICustomControl_Initialize(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;
@@ -6604,6 +6647,7 @@ begin
     Bind := TTopazGUIControlBinding.Create(VM, Typ.Methods[Id].OverloadsObject(VM), AArguments[0]);
     Bind.SelfObject := AArguments[0];
     Bind.Element := El;
+    GUIHandToElement(Bind, El);
     Prev := El^.Base.Handlers.IndexOf(CUSTOM_CONTROL_BINDINGS[I][0]);
     if Prev >= 0 then begin
       if El^.Base.Handlers.Items[Prev].Proc = @CustomControlThunk then begin
@@ -6646,6 +6690,7 @@ begin
   Wnd := PTopazUIWindow(PTopazXObject(AArguments[0].Data)[0].Data);
   Wnd^.AddElement(ElOf(AArguments[1]));
   AArguments[0].AddChild(AArguments[1]);
+  TTopazXVirtualMachine(AVM).GC.AddRoot(AArguments[0]);
 end;
 
 function GUIWindow_RemoveElement(AVM: TTopazVirtualMachineBase; AArguments: TTopazXObjectArray;

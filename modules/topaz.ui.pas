@@ -2221,7 +2221,7 @@ begin
 end;
 
 const
-  TopazEditorTexts: array[0..294, 0..2] of UnicodeString = (
+  TopazEditorTexts: array[0..296, 0..2] of UnicodeString = (
     ('editor.diag.unknown', 'Unknown identifier "{0}"', 'Nieznany identyfikator „{0}”'),
     ('editor.diag.unknownMember', 'Unknown identifier "{0}" (did you mean "Self.{0}"?)', 'Nieznany identyfikator „{0}” (czy chodziło o „Self.{0}”?)'),
     ('editor.diag.argType', 'Type mismatch: parameter "{0}" expects "{1}", got "{2}"', 'Niezgodność typów: parametr „{0}” wymaga „{1}”, a otrzymuje „{2}”'),
@@ -2321,6 +2321,8 @@ const
     ('editor.kind.import', 'Import', 'Import'),
     ('editor.doc.unknownReceiver', 'The type of the object before the dot is not known here.', 'Typ obiektu przed kropką nie jest tu znany.'),
     ('editor.doc.unknownReceiverDeclared', 'The type of the object is not known here. Members of this name are declared by {0}.', 'Typ obiektu nie jest tu znany. Składowe o tej nazwie deklarują {0}.'),
+    ('editor.doc.constructor', 'Runs when a value of **{0}** is created.', 'Wykonuje się przy tworzeniu wartości typu **{0}**.'),
+    ('editor.doc.destructor', 'Runs when a value of **{0}** is destroyed.', 'Wykonuje się przy niszczeniu wartości typu **{0}**.'),
     ('editor.doc.varargs', 'The list of all arguments of a function marked @VarArgs.', 'Lista wszystkich argumentów funkcji oznaczonej @VarArgs.'),
     ('editor.kind.member', 'Member', 'Składowa'),
     ('editor.kind.directive', 'Preprocessor', 'Preprocesor'),

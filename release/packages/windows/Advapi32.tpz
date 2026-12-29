@@ -8,7 +8,7 @@ module Advapi32;
 |end|
 
 use StdC.Memory(FromAddress);
-use Windows.Types(BOOL, DWORD, HKEY, LSTATUS);
+use Windows.Types(BOOL, DWORD, HANDLE, HKEY, LSTATUS, SC_HANDLE, SERVICE_STATUS, WORD);
 
 |define LIB_WINDOWS_ADVAPI32 := 'advapi32.dll'|
 
@@ -22,7 +22,9 @@ const REG_QWORD := Natural(11);
 const RRF_RT_REG_SZ := Natural(2);
 const RRF_RT_REG_DWORD := Natural(16);
 
-{** Predefined registry roots; HKEY is a pointer, so they are functions. *}
+{** Returns a predefined registry root. HKEY is a pointer, so the roots are functions.
+
+    @return the root key *}
 function HKEY_CLASSES_ROOT(): Pointer;
   Result := FromAddress(LongNatural(2147483648));
 end;
@@ -71,3 +73,61 @@ function RegDeleteKeyW(key: HKEY, subKey: CWideString): LSTATUS;
 @External(|value LIB_WINDOWS_ADVAPI32|)
 function RegEnumKeyExW(key: HKEY, index: DWORD, keyName: CWideString, ref length: Natural,
   reserved: Pointer, className: Pointer, classLength: Pointer, lastWrite: Pointer): LSTATUS;
+
+const TOKEN_QUERY := Natural(8);
+const SC_MANAGER_CONNECT := Natural(1);
+const SERVICE_QUERY_STATUS := Natural(4);
+const SERVICE_START := Natural(16);
+const SERVICE_STOP := Natural(32);
+const SERVICE_CONTROL_STOP := Natural(1);
+const SERVICE_STOPPED := Natural(1);
+const SERVICE_RUNNING := Natural(4);
+const REG_MULTI_SZ := Natural(7);
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegEnumValueW(key: HKEY, index: DWORD, name: CWideString, ref nameSize: DWORD, reserved: Pointer, ref kind: DWORD, data: Pointer, ref dataSize: DWORD): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegQueryInfoKeyW(key: HKEY, className: CWideString, classSize: Pointer, reserved: Pointer, ref subKeys: DWORD, ref maxSubKey: DWORD, ref maxClass: DWORD, ref values: DWORD, ref maxValueName: DWORD, ref maxValueData: DWORD, security: Pointer, lastWrite: Pointer): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegDeleteTreeW(key: HKEY, subKey: CWideString): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegNotifyChangeKeyValue(key: HKEY, subtree: BOOL, filter: DWORD, eventHandle: HANDLE, asynchronous: BOOL): LSTATUS;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function OpenProcessToken(process: HANDLE, access: DWORD, ref token: LongNatural): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function GetTokenInformation(token: HANDLE, infoClass: Integer, buffer: Pointer, size: DWORD, ref needed: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function OpenSCManagerW(machine: CWideString, database: CWideString, access: DWORD): SC_HANDLE;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function OpenSCManagerW(machine: Pointer, database: Pointer, access: DWORD): SC_HANDLE;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function OpenServiceW(manager: SC_HANDLE, name: CWideString, access: DWORD): SC_HANDLE;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function QueryServiceStatus(service: SC_HANDLE, ref status: SERVICE_STATUS): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function StartServiceW(service: SC_HANDLE, argumentCount: DWORD, arguments: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function ControlService(service: SC_HANDLE, control: DWORD, ref status: SERVICE_STATUS): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function CloseServiceHandle(handle: SC_HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function RegisterEventSourceW(server: Pointer, source: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function ReportEventW(eventLog: HANDLE, kind: WORD, category: WORD, eventId: DWORD, userSid: Pointer, stringCount: WORD, dataSize: DWORD, strings: Pointer, data: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_ADVAPI32|)
+function DeregisterEventSource(eventLog: HANDLE): BOOL;

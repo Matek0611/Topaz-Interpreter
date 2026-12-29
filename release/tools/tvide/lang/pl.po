@@ -1153,6 +1153,12 @@ msgstr "Zwijanie kodu"
 msgid "tvide.cmd.blockColors"
 msgstr "Kolorowanie bloków"
 
+msgid "tvide.cmd.bracketColors"
+msgstr "Kolorowanie nawiasów"
+
+msgid "tvide.menu.font"
+msgstr "Czcionka edytora"
+
 msgid "tvide.kind.console"
 msgstr "Konsola"
 

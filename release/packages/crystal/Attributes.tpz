@@ -185,14 +185,21 @@ function CachedLeaves(ATarget: auto): InspectedProperties;
   LeafSets.Add(Result);
 end;
 
-{** Whether the list holds a property of that name which the grid shows. *}
+{** Checks whether the list holds a property of that name that the grid shows.
+
+    @param AProps the properties of the object
+    @param AName the name to look for
+    @return True when such a property is shown *}
 function ShownName(AProps: array of auto, AName: String): Boolean;
   Result := False;
   for var Prop in AProps do
     if (Upper(Prop.Name) = Upper(AName)) and not Prop.Hidden then exit True;
 end;
 
-{** The paths the grid leaves out, because another property of the same control sets the same thing. *}
+{** Lists the paths the grid leaves out, because another property of the same control sets the same thing.
+
+    @param AProps the properties of the control
+    @return the paths to leave out *}
 function Duplicates(AProps: array of auto): array of String;
   var Found: array of String := [];
   var Drop := ^function((AOwn, APath): String);
@@ -285,8 +292,12 @@ function Place(AProps: array of auto, (APath, ACategory): String, ADepth: Intege
   end;
 end;
 
-{** The properties as a grid shows them: duplicates left out and related ones gathered into nested groups.
-    Names do not change, so values are still read and written the same way. *}
+{** Arranges properties the way a grid shows them, with duplicates left out and related ones gathered into nested
+    groups. Names do not change, so values are still read and written the same way.
+
+    @param AProps the inspected properties
+    @param ALanguage the language of the group captions
+    @return the organized properties *}
 function OrganizeInspected(AProps: array of auto, ALanguage: String): InspectedProperties;
   var Visible := Shown(AProps, Duplicates(AProps));
   var Keys: array of String := [];

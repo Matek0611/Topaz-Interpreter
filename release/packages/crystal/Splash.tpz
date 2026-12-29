@@ -3,10 +3,12 @@ module Splash;
 {** A startup screen in the manner of WinUI 3 applications: the window opens at once with the icon of the
     application in its middle, the program prepares itself behind it, and the screen then fades away.
 
+      ```topaz
       var Splash := SplashScreen();
       Splash.Icon := 'logo.png';
       Splash.Show(MainWindow, RootPanel, ^function(); LoadEverything(); end);
       App.Run();
+      ```
 
     Show takes the place of MainWindow.Show. With Enabled set to False it only shows the window and runs
     the loading, so a program can offer the screen as an option. *}
@@ -61,8 +63,11 @@ type of
       end;
     end;
 
-    {** Shows AWindow behind the startup screen. ALoad, which may be nil, runs once the screen is visible;
-        AContent, the panel that holds the window's controls, stays hidden until it is ready. *}
+    {** Shows a window behind the startup screen.
+
+        @param AWindow the window
+        @param AContent the panel with the window's controls, hidden until it is ready
+        @param ALoad runs once the screen is visible, may be nil *}
     public method Show(AWindow: auto, AContent: auto, ALoad: auto);
       Self.FWindow := AWindow;
       Self.FContent := AContent;

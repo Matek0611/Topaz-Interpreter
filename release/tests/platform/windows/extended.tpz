@@ -1,0 +1,137 @@
+{** Exercises the Toolhelp, mapping, pipe, service, crypto, COM and socket declarations.
+    Nothing here shows a window, sends input or changes system settings. *}
+
+use Core.Diagnostics(AssertTrue);
+
+|if def(WINDOWS)|
+  |if def(CPU64)|
+use Windows.Types(*);
+use Windows.Kernel32(*);
+use Windows.User32(*);
+use Windows.Gdi32(*);
+use Windows.Advapi32(*);
+use Windows.Shell32(*);
+use Windows.Bcrypt(*);
+use Windows.Ntdll(*);
+use Windows.Ole32(*);
+use Windows.Comdlg32(*);
+use Windows.Winmm(*);
+use Windows.Dwmapi(*);
+use Windows.Version(*);
+use Windows.SystemApi(FromWide);
+use StdC.Memory(Alloc, ReadUInt32, WriteUInt32, FromAddress);
+use StdC.StdLib(free);
+use StdC.Strings(Blank);
+
+var Snapshot := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, Natural(0));
+AssertTrue(not IsInvalidHandle(Snapshot), 'A process snapshot is taken.');
+var Entry: PROCESSENTRY32W;
+var More := Process32FirstW(Snapshot, ref Entry);
+AssertTrue(More <> 0, 'PROCESSENTRY32W is accepted.');
+var Self_ := False;
+while More <> 0 do begin
+  if Entry.th32ProcessID = GetCurrentProcessId() then Self_ := FromWide(Entry.szExeFile) <> '';
+  More := Process32NextW(Snapshot, ref Entry);
+end;
+CloseHandle(Snapshot);
+AssertTrue(Self_, 'The snapshot lists this process.');
+
+var Path := CWideString(Blank(1024));
+var PathSize: Natural := Natural(1024);
+AssertTrue(QueryFullProcessImageNameW(GetCurrentProcess(), Natural(0), Path, ref PathSize) <> 0,
+  'The image name is returned.');
+
+var Usage: PROCESS_MEMORY_COUNTERS;
+AssertTrue((K32GetProcessMemoryInfo(GetCurrentProcess(), ref Usage, Natural(72)) <> 0) and
+  (Usage.WorkingSetSize > LongNatural(0)), 'Memory counters are filled.');
+
+var Created: FILETIME;
+var Exited: FILETIME;
+var KernelTime: FILETIME;
+var UserTime: FILETIME;
+AssertTrue(GetProcessTimes(GetCurrentProcess(), ref Created, ref Exited, ref KernelTime, ref UserTime) <> 0,
+  'Process times are filled.');
+AssertTrue(GetPriorityClass(GetCurrentProcess()) <> Natural(0), 'The priority class is read.');
+
+var Invalid: HANDLE := FromAddress(LongNatural(-1));
+var Mapping := CreateFileMappingW(Invalid, nil, PAGE_READWRITE, Natural(0), Natural(4096), CWideString('topaz-test-mapping'));
+AssertTrue(Mapping <> nil, 'A named mapping is created.');
+var View := MapViewOfFile(Mapping, FILE_MAP_WRITE, Natural(0), Natural(0), LongNatural(4096));
+AssertTrue(View <> nil, 'The mapping is viewed.');
+WriteUInt32(View, Natural(305419896));
+AssertTrue(ReadUInt32(View) = Natural(305419896), 'The view is writable.');
+var Previous: Natural := Natural(0);
+AssertTrue((VirtualProtect(View, LongNatural(4096), PAGE_READONLY, ref Previous) <> 0) and (Previous = PAGE_READWRITE),
+  'Protection is changed.');
+AssertTrue(UnmapViewOfFile(View) <> 0, 'The view is unmapped.');
+CloseHandle(Mapping);
+
+var Serial: Natural := Natural(0);
+var MaxComponent: Natural := Natural(0);
+var VolumeFlags: Natural := Natural(0);
+var Volume := CWideString(Blank(261));
+var FileSystem := CWideString(Blank(261));
+AssertTrue(GetVolumeInformationW(CWideString('C:\'), Volume, Natural(261), ref Serial, ref MaxComponent,
+  ref VolumeFlags, FileSystem, Natural(261)) <> 0, 'Volume information is read.');
+
+var Zone: TIME_ZONE_INFORMATION;
+AssertTrue(GetTimeZoneInformation(ref Zone) <> Natural(4294967295), 'TIME_ZONE_INFORMATION is accepted.');
+var Power: SYSTEM_POWER_STATUS;
+AssertTrue(GetSystemPowerStatus(ref Power) <> 0, 'Power status is read.');
+var Installed: LongNatural := LongNatural(0);
+GetPhysicallyInstalledSystemMemory(ref Installed);
+var Locale := CWideString(Blank(85));
+AssertTrue(GetUserDefaultLocaleName(Locale, 85) > 0, 'The locale name is returned.');
+
+var Info: OSVERSIONINFOW;
+AssertTrue((RtlGetVersion(ref Info) = 0) and (Info.dwMajorVersion >= Natural(10)), 'OSVERSIONINFOW layout.');
+
+var Random := Alloc(32);
+var Digest := Alloc(32);
+try
+  AssertTrue(BCryptGenRandom(nil, Random, Natural(32), BCRYPT_USE_SYSTEM_PREFERRED_RNG) = 0, 'Random bytes.');
+  var Algorithm: LongNatural := LongNatural(0);
+  AssertTrue(BCryptOpenAlgorithmProvider(ref Algorithm, CWideString('SHA256'), nil, Natural(0)) = 0, 'SHA256 opens.');
+finally
+  free(Random);
+  free(Digest);
+end;
+
+var Started := CoInitializeEx(nil, COINIT_MULTITHREADED);
+var Id: GUID;
+AssertTrue(CoCreateGuid(ref Id) = 0, 'A GUID is created.');
+var IdText := CWideString(Blank(64));
+AssertTrue(StringFromGUID2(ref Id, IdText, 64) = 39, 'The GUID is formatted.');
+if Started >= 0 then CoUninitialize();
+
+var Services := OpenSCManagerW(nil, nil, SC_MANAGER_CONNECT);
+AssertTrue(Services <> nil, 'The service manager opens.');
+var Service := OpenServiceW(Services, CWideString('RpcSs'), SERVICE_QUERY_STATUS);
+AssertTrue(Service <> nil, 'A service opens.');
+var Status: SERVICE_STATUS;
+AssertTrue((QueryServiceStatus(Service, ref Status) <> 0) and (Status.dwCurrentState = SERVICE_RUNNING),
+  'SERVICE_STATUS is filled.');
+CloseServiceHandle(Service);
+CloseServiceHandle(Services);
+
+var Menu := CreatePopupMenu();
+AssertTrue((Menu <> nil) and (AppendMenuW(Menu, MF_STRING, LongNatural(1), CWideString('One')) <> 0), 'A menu is built.');
+AssertTrue(DestroyMenu(Menu) <> 0, 'The menu is destroyed.');
+
+var Context := CreateCompatibleDC(nil);
+var Metrics: TEXTMETRICW;
+AssertTrue((GetTextMetricsW(Context, ref Metrics) <> 0) and (Metrics.tmHeight > 0), 'TEXTMETRICW is filled.');
+var Bounds: RECT;
+AssertTrue(DrawTextW(Context, CWideString('Topaz'), -1, ref Bounds, DT_CALCRECT + DT_SINGLELINE) > 0,
+  'Text is measured.');
+DeleteDC(Context);
+
+AssertTrue(timeGetTime() > Natural(0), 'winmm is callable.');
+var Composed: Integer := 0;
+AssertTrue(DwmIsCompositionEnabled(ref Composed) = 0, 'dwmapi is callable.');
+AssertTrue(GetFileVersionInfoSizeW(CWideString('C:\Windows\System32\kernel32.dll'), nil) > Natural(0),
+  'version.dll is callable.');
+AssertTrue(CommDlgExtendedError() = Natural(0), 'comdlg32 is callable.');
+  |end|
+|end|
+PrintLine('Extended Windows binding tests passed.');

@@ -1,8 +1,5 @@
 module Types;
 
-|if ndef(MACOS)|
-  |error ObjC.Types is available only on macOS.|
-|end|
 |if ndef(CPU64)|
   |error ObjC.Types requires a 64-bit target.|
 |end|
@@ -18,6 +15,8 @@ type of
   NSInteger = LongInteger;
   NSUInteger = LongNatural;
   NSTimeInterval = Double;
+  ObjCMethodHandle = Pointer;
+  objc_property_t = Pointer;
 end;
 
 type NSRange = record(

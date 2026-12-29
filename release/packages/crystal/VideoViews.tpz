@@ -903,14 +903,22 @@ type of
       Result := Item;
     end;
 
-    {** Adds a button of your own to the bar and returns its index. *}
+    {** Adds a button of your own to the bar.
+
+        @param ACaption the caption
+        @param AOnClick runs when it is pressed
+        @return the index of the button *}
     public method AddButton(ACaption: String, AOnClick: ControlEvent): Integer;
       Self.Add(ACaption, ACaption, 'bar', '', False).Action := AOnClick;
       Result := Self.FButtons.Size() - 1;
       Self.FBar.Refresh();
     end;
 
-    {** Adds a row of your own to the options menu and returns its index. *}
+    {** Adds a row of your own to the options menu.
+
+        @param ACaption the caption
+        @param AOnClick runs when it is chosen
+        @return the index of the row *}
     public method AddMenuItem(ACaption: String, AOnClick: ControlEvent): Integer;
       Self.Add(ACaption, ACaption, 'menu', '', False).Action := AOnClick;
       Result := Self.FButtons.Size() - 1;
@@ -1048,7 +1056,9 @@ type of
       Result := Self.FCueText.Size() > 0;
     end;
 
-    {** The subtitle shown at the current position, "" when there is none. *}
+    {** Returns the subtitle shown at the current position.
+
+        @return the text, or an empty string *}
     public method CueText(): String;
       Result := '';
       if not Self.FCaptionsOn or (Self.FCueText.Size() = 0) then exit;

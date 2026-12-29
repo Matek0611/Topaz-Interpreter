@@ -7,7 +7,7 @@ module User32;
   |error Windows.User32 requires a 64-bit target.|
 |end|
 
-use Windows.Types(ATOM, BOOL, DWORD, HBRUSH, HDC, HMONITOR, HWND, LPARAM, LRESULT, MONITORINFO, MSG, PAINTSTRUCT, POINT, RECT, UINT, WNDCLASSEXW, WPARAM);
+use Windows.Types(ATOM, BOOL, BYTE, COLORREF, DWORD, DWORD_PTR, FLASHWINFO, HBRUSH, HCURSOR, HDC, HICON, HINSTANCE, HMENU, HMONITOR, HRGN, HWND, KEYBOARD_INPUT, LONG, LONG_PTR, LPARAM, LRESULT, MONITORINFO, MOUSE_INPUT, MSG, PAINTSTRUCT, POINT, RECT, UINT, UINT_PTR, WNDCLASSEXW, WPARAM);
 
 |define LIB_WINDOWS_USER32 := 'user32.dll'|
 
@@ -208,3 +208,195 @@ function MessageBeep(kind: UINT): BOOL;
 
 @External(|value LIB_WINDOWS_USER32|)
 function GetDpiForSystem(): UINT;
+
+const INPUT_MOUSE := Natural(0);
+const INPUT_KEYBOARD := Natural(1);
+const KEYEVENTF_KEYUP := Natural(2);
+const KEYEVENTF_UNICODE := Natural(4);
+const MOUSEEVENTF_MOVE := Natural(1);
+const MOUSEEVENTF_LEFTDOWN := Natural(2);
+const MOUSEEVENTF_LEFTUP := Natural(4);
+const SWP_NOSIZE := Natural(1);
+const SWP_NOMOVE := Natural(2);
+const SWP_NOZORDER := Natural(4);
+const SWP_NOACTIVATE := Natural(16);
+const GWL_STYLE := -16;
+const GWL_EXSTYLE := -20;
+const WS_EX_LAYERED := 524288;
+const LWA_ALPHA := Natural(2);
+const MF_STRING := Natural(0);
+const MF_SEPARATOR := Natural(2048);
+const MF_POPUP := Natural(16);
+const TPM_RETURNCMD := Natural(256);
+const MOD_ALT := Natural(1);
+const MOD_CONTROL := Natural(2);
+const MOD_SHIFT := Natural(4);
+const MOD_WIN := Natural(8);
+const WM_DESTROY := 2;
+const WM_PAINT := 15;
+const WM_KEYDOWN := 256;
+const WM_COMMAND := 273;
+const WM_TIMER := 275;
+const WM_HOTKEY := 786;
+const WS_OVERLAPPEDWINDOW := Natural(13565952);
+const WS_VISIBLE := Natural(268435456);
+const DT_CENTER := Natural(1);
+const DT_VCENTER := Natural(4);
+const DT_SINGLELINE := Natural(32);
+const DT_CALCRECT := Natural(1024);
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetTimer(window: HWND, id: UINT_PTR, elapse: UINT, callback: Pointer): UINT_PTR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function KillTimer(window: HWND, id: UINT_PTR): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetWindowPos(window: HWND, after: HWND, x: Integer, y: Integer, width: Integer, height: Integer, flags: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetParent(window: HWND): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetParent(child: HWND, parent: HWND): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetWindowLongPtrW(window: HWND, index: Integer): LONG_PTR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetWindowLongPtrW(window: HWND, index: Integer, value_: LONG_PTR): LONG_PTR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetLayeredWindowAttributes(window: HWND, colorKey: COLORREF, alpha: BYTE, flags: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function AdjustWindowRectEx(ref bounds: RECT, style: DWORD, menu: BOOL, exStyle: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EnableWindow(window: HWND, enable: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetFocus(window: HWND): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetFocus(): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function UpdateWindow(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function InvalidateRect(window: HWND, bounds: Pointer, erase: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function RedrawWindow(window: HWND, bounds: Pointer, region: HRGN, flags: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FlashWindowEx(ref info: FLASHWINFO): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetCapture(window: HWND): HWND;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ReleaseCapture(): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ShowCursor(show: BOOL): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function LoadCursorW(instance: HINSTANCE, name: Pointer): HCURSOR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetCursor(cursor: HCURSOR): HCURSOR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function LoadIconW(instance: HINSTANCE, name: Pointer): HICON;
+
+@External(|value LIB_WINDOWS_USER32|)
+function LoadImageW(instance: HINSTANCE, name: CWideString, kind: UINT, width: Integer, height: Integer, flags: UINT): Pointer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DestroyIcon(icon: HICON): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DrawIconEx(context: HDC, x: Integer, y: Integer, icon: HICON, width: Integer, height: Integer, frame: UINT, brush: HBRUSH, flags: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DrawTextW(context: HDC, text: CWideString, length_: Integer, ref bounds: RECT, format: UINT): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function FrameRect(context: HDC, ref bounds: RECT, brush: HBRUSH): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function InvertRect(context: HDC, ref bounds: RECT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function CreateMenu(): HMENU;
+
+@External(|value LIB_WINDOWS_USER32|)
+function CreatePopupMenu(): HMENU;
+
+@External(|value LIB_WINDOWS_USER32|)
+function AppendMenuW(menu: HMENU, flags: UINT, id: UINT_PTR, text: CWideString): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function CheckMenuItem(menu: HMENU, item: UINT, check: UINT): DWORD;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EnableMenuItem(menu: HMENU, item: UINT, enable: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function TrackPopupMenu(menu: HMENU, flags: UINT, x: Integer, y: Integer, reserved: Integer, window: HWND, bounds: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SetMenu(window: HWND, menu: HMENU): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function DestroyMenu(menu: HMENU): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function RegisterHotKey(window: HWND, id: Integer, modifiers: UINT, key: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function UnregisterHotKey(window: HWND, id: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SendInput(count: UINT, ref input: KEYBOARD_INPUT, size: Integer): UINT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SendInput(count: UINT, ref input: MOUSE_INPUT, size: Integer): UINT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MapVirtualKeyW(code: UINT, mapType: UINT): UINT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetKeyNameTextW(parameter: LONG, buffer: CWideString, capacity: Integer): Integer;
+
+@External(|value LIB_WINDOWS_USER32|)
+function EnumDisplayMonitors(context: HDC, clip: Pointer, callback: Pointer, data: LPARAM): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function MonitorFromPoint(location: POINT, flags: DWORD): HMONITOR;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SystemParametersInfoW(action: UINT, parameter: UINT, data: Pointer, flags: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function RegisterWindowMessageW(name: CWideString): UINT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function SendMessageTimeoutW(window: HWND, message_: UINT, wParam: WPARAM, lParam: LPARAM, flags: UINT, timeout: UINT, ref result_: DWORD_PTR): LRESULT;
+
+@External(|value LIB_WINDOWS_USER32|)
+function AddClipboardFormatListener(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function RemoveClipboardFormatListener(window: HWND): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function ExitWindowsEx(flags: UINT, reason: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function LockWorkStation(): BOOL;
+
+@External(|value LIB_WINDOWS_USER32|)
+function GetLastInputInfo(info: Pointer): BOOL;

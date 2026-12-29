@@ -342,7 +342,9 @@ var ThemedControls: array of auto := [];
 var ThemedKeys: array of Integer := [];
 var ThemedNext: array of Integer := [0];
 
-{** Turns ribbon and popup menu animations on or off for the whole application. *}
+{** Turns ribbon and popup menu animations on or off for the whole application.
+
+    @param AEnabled whether to animate *}
 function SetUIAnimations(AEnabled: Boolean);
   AnimationStore[0] := AEnabled;
 end;
@@ -363,7 +365,9 @@ function RegisterThemed(AControl: auto): Integer;
   Result := ThemedNext[0];
 end;
 
-{** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed. *}
+{** Forgets a theme handler registered with RegisterThemed, so its control can be reclaimed.
+
+    @param AKey the key returned by RegisterThemed *}
 function UnregisterThemed(AKey: Integer);
   var I: Integer := ThemedKeys.Size() - 1;
   while I >= 0 do begin
@@ -375,7 +379,10 @@ function UnregisterThemed(AKey: Integer);
   end;
 end;
 
-{** Switches between the light and dark palettes. A non-zero AAccent replaces the accent and active caption colours. *}
+{** Switches between the light and dark palettes.
+
+    @param AName 'light' or 'dark'
+    @param AAccent when not zero, replaces the accent and active caption colours *}
 function ApplyTheme(AName: String, AAccent: LongInteger := 0);
   var Shared := SharedTheme();
   if AName = 'dark' then Shared.Dark() else Shared.Reset();
@@ -416,7 +423,10 @@ function FixedTheme(AName: String): RibbonTheme;
   FixedStore.Add(Result);
 end;
 
-{** The theme of a control's ThemeName: 'light', 'dark', or the application's for anything else. *}
+{** Returns the theme for the ThemeName of a control.
+
+    @param AName 'light', 'dark', or anything else for the theme of the application
+    @return the theme *}
 function NamedTheme(AName: String): RibbonTheme;
   if (AName = 'light') or (AName = 'dark') then exit FixedTheme(AName);
   Result := SharedTheme();
@@ -426,7 +436,12 @@ function KeepFollowing(ATheme: RibbonTheme);
   RegisterThemed(^function(); ATheme.Follow(); end);
 end;
 
-{** ATheme with one colour replaced for a single control; zero gives that colour back to the theme. *}
+{** Copies a theme with one colour replaced for a single control.
+
+    @param ATheme the theme to start from
+    @param ARole the colour to replace
+    @param AColor the new colour, or zero for the colour of the theme
+    @return the theme *}
 function ThemeWithColor(ATheme: RibbonTheme, ARole: String, AColor: LongInteger): RibbonTheme;
   Result := ATheme;
   if ATheme.Base.Size() = 0 then begin
@@ -470,8 +485,11 @@ function HexByte(AText: String): LongInteger;
   end;
 end;
 
-{** A theme written as text: "base=light" or "base=dark", then "Role=$RRGGBBAA" for every colour that
-    differs from the base. Entries end with a line break or ';'. *}
+{** Builds a theme written as text: "base=light" or "base=dark", then "Role=$RRGGBBAA" for every colour that differs
+    from the base. Entries end with a line break or ';'.
+
+    @param AText the description
+    @return the theme *}
 function BuildTheme(AText: String): RibbonTheme;
   Result := RibbonTheme();
   var Lines := ThemeLines(AText);
@@ -487,7 +505,9 @@ function BuildTheme(AText: String): RibbonTheme;
   end;
 end;
 
-{** Gives the application's theme the colours of AText; every control that follows it repaints. *}
+{** Gives the application's theme the colours of a description, and every control that follows it repaints.
+
+    @param AText the description, as BuildTheme reads it *}
 function ApplyThemeText(AText: String);
   SharedTheme().CopyFrom(BuildTheme(AText));
   RunThemeHandlers();

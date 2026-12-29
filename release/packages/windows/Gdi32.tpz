@@ -7,7 +7,7 @@ module Gdi32;
   |error Windows.Gdi32 requires a 64-bit target.|
 |end|
 
-use Windows.Types(BOOL, COLORREF, DWORD, HBITMAP, HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, LOGFONTW, SIZE_STRUCT);
+use Windows.Types(BITMAPINFOHEADER, BOOL, COLORREF, DWORD, HANDLE, HBITMAP, HBRUSH, HDC, HFONT, HGDIOBJ, HPEN, HRGN, LOGFONTW, SIZE_STRUCT, TEXTMETRICW, UINT);
 
 |define LIB_WINDOWS_GDI32 := 'gdi32.dll'|
 
@@ -88,3 +88,79 @@ function GetTextExtentPoint32W(context: HDC, text: CWideString, length_: Integer
 @External(|value LIB_WINDOWS_GDI32|)
 function BitBlt(target: HDC, x: Integer, y: Integer, width: Integer, height: Integer,
   source: HDC, sourceX: Integer, sourceY: Integer, operation: DWORD): BOOL;
+
+const DIB_RGB_COLORS := Natural(0);
+const HALFTONE := 4;
+const NULL_BRUSH := 5;
+const DC_BRUSH := 18;
+const DC_PEN := 19;
+const DEFAULT_GUI_FONT := 17;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateRectRgn(left: Integer, top: Integer, right: Integer, bottom: Integer): HRGN;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SelectClipRgn(context: HDC, region: HRGN): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function IntersectClipRect(context: HDC, left: Integer, top: Integer, right: Integer, bottom: Integer): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SaveDC(context: HDC): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function RestoreDC(context: HDC, saved: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function RoundRect(context: HDC, left: Integer, top: Integer, right: Integer, bottom: Integer, width: Integer, height: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Polygon(context: HDC, points: Pointer, count: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Polyline(context: HDC, points: Pointer, count: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Arc(context: HDC, left: Integer, top: Integer, right: Integer, bottom: Integer, startX: Integer, startY: Integer, endX: Integer, endY: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function Pie(context: HDC, left: Integer, top: Integer, right: Integer, bottom: Integer, startX: Integer, startY: Integer, endX: Integer, endY: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function PatBlt(context: HDC, x: Integer, y: Integer, width: Integer, height: Integer, operation: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function StretchBlt(target: HDC, x: Integer, y: Integer, width: Integer, height: Integer, source: HDC, sourceX: Integer, sourceY: Integer, sourceWidth: Integer, sourceHeight: Integer, operation: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetStretchBltMode(context: HDC, mode: Integer): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function CreateDIBSection(context: HDC, ref info: BITMAPINFOHEADER, usage: UINT, ref bits: LongNatural, section: HANDLE, offset: DWORD): HBITMAP;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetDIBits(context: HDC, bitmap: HBITMAP, startLine: UINT, lines: UINT, bits: Pointer, ref info: BITMAPINFOHEADER, usage: UINT): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetDIBits(context: HDC, bitmap: HBITMAP, startLine: UINT, lines: UINT, bits: Pointer, ref info: BITMAPINFOHEADER, usage: UINT): Integer;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetTextAlign(context: HDC, mode: UINT): UINT;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetTextMetricsW(context: HDC, ref metrics: TEXTMETRICW): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function ExtTextOutW(context: HDC, x: Integer, y: Integer, options: UINT, bounds: Pointer, text: CWideString, count: UINT, spacing: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetViewportOrgEx(context: HDC, x: Integer, y: Integer, previous: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetDCBrushColor(context: HDC, color: COLORREF): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function SetDCPenColor(context: HDC, color: COLORREF): COLORREF;
+
+@External(|value LIB_WINDOWS_GDI32|)
+function GetObjectW(object_: HGDIOBJ, size: Integer, buffer: Pointer): Integer;

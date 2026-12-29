@@ -84,18 +84,24 @@ function Clear();
   Current := -1;
 end;
 
-{** The registered suites in registration order. *}
+{** Returns the registered suites in registration order.
+
+    @return the suites *}
 function AllSuites(): array of auto;
   Result := Suites;
 end;
 
-{** Number of registered tests in all suites. *}
+{** Returns the number of registered tests in all suites.
+
+    @return the number of tests *}
 function TestCount(): Integer;
   Result := 0;
   for var Suite in Suites do Result += Suite.Tests.Size();
 end;
 
-{** Starts a suite. The following AddTest and hook calls belong to it. *}
+{** Starts a suite. The following tests and hooks belong to it.
+
+    @param AName the name of the suite *}
 function AddSuite(AName: String);
   Suites.Add(TestSuite.New(AName));
   Current := Suites.Size() - 1;
@@ -106,13 +112,20 @@ function CurrentSuite(): auto;
   Result := Suites[Current];
 end;
 
-{** Adds a test function without parameters to the current suite. *}
+{** Adds a test function without parameters to the current suite.
+
+    @param AName the name of the test
+    @param ABody the function *}
 function AddTest(AName: String, ABody: auto);
   var Suite: auto := CurrentSuite();
   Suite.Tests.Add(TestEntry.New(AName, Callable.New(ABody, nil, '')));
 end;
 
-{** Adds one test per value, each calling ABody with that value. *}
+{** Adds one test per value, each calling the function with that value.
+
+    @param AName the name of the tests
+    @param ABody the function
+    @param AValues the values *}
 function AddTestCases(AName: String, ABody: auto, AValues: auto);
   var Suite: auto := CurrentSuite();
   for var Value in AValues do begin
@@ -123,7 +136,11 @@ function AddTestCases(AName: String, ABody: auto, AValues: auto);
   end;
 end;
 
-{** Adds a test that is reported as skipped. *}
+{** Adds a test that is reported as skipped.
+
+    @param AName the name of the test
+    @param ABody the function
+    @param AReason why it is skipped *}
 function AddSkippedTest(AName: String, ABody: auto, AReason: String);
   var Suite: auto := CurrentSuite();
   var Entry := TestEntry.New(AName, Callable.New(ABody, nil, ''));
@@ -131,31 +148,41 @@ function AddSkippedTest(AName: String, ABody: auto, AReason: String);
   Suite.Tests.Add(Entry);
 end;
 
-{** Runs ABody once before the first test of the current suite. *}
+{** Runs a function once before the first test of the current suite.
+
+    @param ABody the function *}
 function BeforeAll(ABody: auto);
   var Suite: auto := CurrentSuite();
   Suite.BeforeAllHooks.Add(Callable.New(ABody, nil, ''));
 end;
 
-{** Runs ABody before every test of the current suite. *}
+{** Runs a function before every test of the current suite.
+
+    @param ABody the function *}
 function BeforeEach(ABody: auto);
   var Suite: auto := CurrentSuite();
   Suite.BeforeEachHooks.Add(Callable.New(ABody, nil, ''));
 end;
 
-{** Runs ABody after every test of the current suite. *}
+{** Runs a function after every test of the current suite.
+
+    @param ABody the function *}
 function AfterEach(ABody: auto);
   var Suite: auto := CurrentSuite();
   Suite.AfterEachHooks.Add(Callable.New(ABody, nil, ''));
 end;
 
-{** Runs ABody once after the last test of the current suite. *}
+{** Runs a function once after the last test of the current suite.
+
+    @param ABody the function *}
 function AfterAll(ABody: auto);
   var Suite: auto := CurrentSuite();
   Suite.AfterAllHooks.Add(Callable.New(ABody, nil, ''));
 end;
 
-{** Registers the test or hooks that one set of attributes describes and returns the number of tests added. *}
+{** Registers the test or hooks that one set of attributes describes.
+
+    @return the number of tests added *}
 function Absorb(ASuite: auto, AAttributes: auto, AAction: auto, ADefaultName: String, ASkip: String, ACategories: array of String): Integer;
   Result := 0;
   var Title := ADefaultName;
@@ -254,12 +281,18 @@ function RegisterFixture(AFixture: auto, ATitle: String): Integer;
   Current := -1;
 end;
 
-{** Registers a fixture given as a component type or as an instance. One instance serves all its tests. Returns the number of tests added. *}
+{** Registers a fixture given as a component type or an instance. One instance serves all its tests.
+
+    @param AFixture the type or instance
+    @return the number of tests added *}
 function AddFixture(AFixture: auto): Integer;
   Result := RegisterFixture(AFixture, '');
 end;
 
-{** Registers every test function and every @TestFixture component of an imported module. The module must already be imported with use. Returns the number of tests added. *}
+{** Registers every test function and every @TestFixture component of a module imported with use.
+
+    @param AModule the name of the module
+    @return the number of tests added *}
 function AddModule(AModule: String): Integer;
   Result := 0;
   var Loose := TestSuite.New(AModule);

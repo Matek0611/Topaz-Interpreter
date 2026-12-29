@@ -7,9 +7,10 @@ module CoreFoundation;
   |error Apple.CoreFoundation requires a 64-bit target.|
 |end|
 
-use Apple.Types(CFAllocatorRef, CFArrayRef, CFDataRef, CFDictionaryRef, CFIndex, CFNumberRef, CFStringRef, CFTypeRef);
+use Apple.Types(CFAllocatorRef, CFArrayRef, CFBooleanRef, CFBundleRef, CFDataRef, CFDictionaryRef, CFIndex, CFNumberRef, CFRunLoopRef, CFStringEncoding, CFStringRef, CFTimeInterval, CFTypeRef, CFURLRef);
 
-use StdC.Memory(Alloc);
+use StdC.Memory(Alloc, FromAddress, ReadUInt64);
+use Unix.Dlfcn(dlopen, dlsym, RTLD_NOW);
 use StdC.StdLib(free);
 use StdC.Text(FromPointer);
 
@@ -148,7 +149,10 @@ function CFRunLoopStop(runLoop: Pointer);
 function CFURLCreateWithFileSystemPath(allocator: CFAllocatorRef, path: Pointer,
   style: LongInteger, isDirectory: Boolean): Pointer;
 
-{** Copies a CFString into a Topaz String; nil gives an empty String. Does not release Value. *}
+{** Copies a CFString into a Topaz String without releasing it.
+
+    @param Value the CFString, or nil
+    @return the text, or an empty string for nil *}
 function ToText(Value: Pointer): String;
   Result := '';
   if Value = nil then exit;
@@ -161,4 +165,102 @@ function ToText(Value: Pointer): String;
   finally
     free(Buffer);
   end;
+end;
+
+const kCFURLPOSIXPathStyle := CFIndex(0);
+const kCFStringEncodingUTF16 := Natural(256);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFStringCreateMutable(allocator: CFAllocatorRef, maximum: CFIndex): Pointer;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFStringAppend(target: CFStringRef, addition: CFStringRef);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFStringCreateWithBytes(allocator: CFAllocatorRef, bytes: Pointer, count: CFIndex, encoding: CFStringEncoding, isExternal: Boolean): CFStringRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFNumberGetType(number: CFNumberRef): CFIndex;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFBooleanGetValue(value_: CFBooleanRef): Boolean;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFDictionaryContainsKey(dictionary: CFDictionaryRef, key: Pointer): Boolean;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFDictionaryRemoveValue(dictionary: CFDictionaryRef, key: Pointer);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFDictionaryGetKeysAndValues(dictionary: CFDictionaryRef, keys: Pointer, values: Pointer);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFArrayRemoveValueAtIndex(array_: CFArrayRef, index: CFIndex);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFURLCreateWithString(allocator: CFAllocatorRef, text: CFStringRef, base: CFURLRef): CFURLRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFURLGetString(url: CFURLRef): CFStringRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFURLCopyFileSystemPath(url: CFURLRef, style: CFIndex): CFStringRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFBundleGetIdentifier(bundle: CFBundleRef): CFStringRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFBundleCopyBundleURL(bundle: CFBundleRef): CFURLRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFBundleCopyResourcesDirectoryURL(bundle: CFBundleRef): CFURLRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFBundleGetValueForInfoDictionaryKey(bundle: CFBundleRef, key: CFStringRef): CFTypeRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFPreferencesCopyAppValue(key: CFStringRef, application: CFStringRef): CFTypeRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFPreferencesSetAppValue(key: CFStringRef, content: CFTypeRef, application: CFStringRef);
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFPreferencesAppSynchronize(application: CFStringRef): Boolean;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFLocaleCopyCurrent(): Pointer;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFLocaleGetIdentifier(locale: Pointer): CFStringRef;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFRunLoopRunInMode(mode: CFStringRef, seconds: CFTimeInterval, returnAfterHandled: Boolean): Integer;
+
+@External(|value LIB_APPLE_COREFOUNDATION|)
+function CFRunLoopWakeUp(runLoop: CFRunLoopRef);
+
+{** Creates a new CFString.
+
+    @param Text the text it holds
+    @return the CFString, which you release with CFRelease *}
+function ToCFString(Text: String): CFStringRef;
+  Result := CFStringCreateWithCString(nil, CString(Text), kCFStringEncodingUTF8);
+end;
+
+{** Returns the value of an exported constant such as kCFBooleanTrue or kCFRunLoopDefaultMode.
+
+    @param Name the name of the constant
+    @return the value, or nil when it is missing *}
+function Constant(Name: String): Pointer;
+  Result := nil;
+  var Symbol := dlsym(dlopen(CString(LIB_APPLE_COREFOUNDATION), RTLD_NOW), CString(Name));
+  if Symbol <> nil then Result := FromAddress(ReadUInt64(Symbol));
+end;
+
+{** Returns the address of an exported structure such as kCFTypeDictionaryKeyCallBacks or kCFTypeArrayCallBacks.
+
+    @param Name the name of the structure
+    @return its address *}
+function ConstantAddress(Name: String): Pointer;
+  Result := dlsym(dlopen(CString(LIB_APPLE_COREFOUNDATION), RTLD_NOW), CString(Name));
 end;

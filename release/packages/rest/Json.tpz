@@ -10,7 +10,10 @@ function IsNumberKind(AKind: String): Boolean;
     if Kind = AKind then Result := True;
 end;
 
-{** Serializes strings, numbers, booleans, nil, arrays, maps and component properties to JSON text. *}
+{** Serializes strings, numbers, booleans, nil, arrays, maps and component properties to JSON.
+
+    @param AValue the value
+    @return the JSON text *}
 function ToJson(AValue: auto): String;
   var Kind := TypeName(AValue);
   Result := '';

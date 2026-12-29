@@ -7,7 +7,7 @@ module Ws2_32;
   |error Windows.Ws2_32 requires a 64-bit target.|
 |end|
 
-use Windows.Types(SOCKET, WORD, sockaddr_in);
+use Windows.Types(ADDRINFOA, SIZE_T, SOCKET, WORD, WSAPOLLFD, sockaddr_in);
 
 |define LIB_WINDOWS_WS2_32 := 'ws2_32.dll'|
 
@@ -79,3 +79,55 @@ function inet_addr(address: CString): Natural;
 
 @External(|value LIB_WINDOWS_WS2_32|)
 function gethostname(buffer: Pointer, length: Integer): Integer;
+
+const SOL_SOCKET := 65535;
+const SO_REUSEADDR := 4;
+const SO_KEEPALIVE := 8;
+const SO_BROADCAST := 32;
+const SO_SNDTIMEO := 4101;
+const SO_RCVTIMEO := 4102;
+const TCP_NODELAY := 1;
+const FIONBIO := -2147195266;
+const POLLRDNORM := 256;
+const POLLWRNORM := 16;
+const POLLERR := 1;
+const POLLHUP := 2;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function setsockopt(s: SOCKET, level: Integer, option: Integer, value_: Pointer, length_: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function setsockopt(s: SOCKET, level: Integer, option: Integer, ref value_: Integer, length_: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function getsockopt(s: SOCKET, level: Integer, option: Integer, ref value_: Integer, ref length_: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function sendto(s: SOCKET, buffer: Pointer, length_: Integer, flags: Integer, ref address: sockaddr_in, addressLength: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function recvfrom(s: SOCKET, buffer: Pointer, length_: Integer, flags: Integer, ref address: sockaddr_in, ref addressLength: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function getsockname(s: SOCKET, ref address: sockaddr_in, ref length_: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function getpeername(s: SOCKET, ref address: sockaddr_in, ref length_: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function ioctlsocket(s: SOCKET, command: Integer, ref argument: Natural): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function WSAPoll(ref descriptors: WSAPOLLFD, count: Natural, timeout: Integer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function getaddrinfo(node: CString, service: CString, ref hints: ADDRINFOA, ref result_: LongNatural): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function freeaddrinfo(info: Pointer);
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function inet_pton(family: Integer, text: CString, address: Pointer): Integer;
+
+@External(|value LIB_WINDOWS_WS2_32|)
+function inet_ntop(family: Integer, address: Pointer, text: Pointer, size: SIZE_T): Pointer;

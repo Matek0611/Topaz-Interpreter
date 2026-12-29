@@ -333,7 +333,9 @@ type of
     property Padding: Double get 8;
     property Gap: Double get 2;
 
-    {** Puts a system control, such as a Button or a TextBox, on the bar. *}
+    {** Puts a system control, such as a Button or a TextBox, on the bar.
+
+        @param AView the control *}
     public method AddView(AView: auto);
       Self.AddControl(BarView.New(AView));
     end;

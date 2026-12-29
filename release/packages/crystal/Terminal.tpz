@@ -34,6 +34,20 @@ var TERM_LIGHT: array of LongInteger := [$1E1F22FF, $C91B00FF, $00875AFF, $9A670
 var TERM_DARK: array of LongInteger := [$3B3F45FF, $F7768EFF, $7BD88FFF, $E5C07BFF, $6CA8F5FF, $C792EAFF, $5CCFE6FF, $C9CCD1FF,
   $7A7F87FF, $FF8A9AFF, $98E8A8FF, $FFD580FF, $8CC2FFFF, $D9A9FFFF, $80E6F5FF, $FFFFFFFF];
 
+{** Every AOld in the text turned into ANew. *}
+function Swapped(AText: String, AOld: String, ANew: String): String;
+  Result := '';
+  var From := 0;
+  var Size := Length(AText);
+  while From < Size do begin
+    var At := Find(AText, AOld, From);
+    if At < 0 then break;
+    Result := Result + Copy(AText, From, At - From) + ANew;
+    From := At + Length(AOld);
+  end;
+  Result := Result + Copy(AText, From, Size - From);
+end;
+
 type of
   TerminalLine = component
     public var Cells: array of String;
@@ -50,6 +64,7 @@ type of
     end;
 
     public method Put(AColumn: Integer, AText: String, (AFore, ABack, AFlags): Integer);
+      if AColumn >= Self.Cells.Size() then Self.Pad(AColumn + 1);
       Self.Cells[AColumn] := AText;
       Self.Fore[AColumn] := AFore;
       Self.Back[AColumn] := ABack;
@@ -57,6 +72,7 @@ type of
     end;
 
     public method Blank((AFrom, ATo): Integer, ABack: Integer);
+      if ABack <> TERM_DEFAULT then Self.Pad(ATo);
       var I := AFrom;
       while (I < ATo) and (I < Self.Cells.Size()) do begin
         Self.Put(I, ' ', TERM_DEFAULT, ABack, 0);
@@ -111,6 +127,10 @@ type of
     private var FWrapPending, FAutoWrap, FCursorShown, FAlternate, FAppCursor, FBracketed, FGraphics, FSgrMouse: Boolean;
     private var FMouseMode, FButtonDown: Integer;
     private var FOffset: Integer;
+    private var FBarDrag, FFocusReports, FInsert: Boolean;
+    private var FGrab, FViewW, FViewH: Double;
+    private var FDragX, FDragY, FDragTick: Integer;
+    private var FLastPrinted: String;
     private var FSelecting, FSelected, FFocused, FLineFeedReturns: Boolean;
     private var FAnchorLine, FAnchorCol, FHeadLine, FHeadCol: Integer;
     private var FFont, FBoldFont, FItalicFont: Font;
@@ -308,6 +328,9 @@ type of
       Self.FBracketed := False;
       Self.FGraphics := False;
       Self.FSgrMouse := False;
+      Self.FFocusReports := False;
+      Self.FInsert := False;
+      Self.FLastPrinted := '';
       Self.FMouseMode := 0;
       Self.FButtonDown := -1;
       Self.FOffset := 0;
@@ -316,13 +339,13 @@ type of
       Self.Invalidate();
     end;
 
+    {** An empty line. Its cells appear as they are written, so scrolling and history stay cheap. *}
     private method NewLine(): auto;
       var Line := TerminalLine();
       Line.Cells := [];
       Line.Fore := [];
       Line.Back := [];
       Line.Flags := [];
-      Line.Pad(Self.FCols);
       Result := Line;
     end;
 
@@ -371,7 +394,12 @@ type of
     private method Remember(ALine: auto);
       Self.FHistory.Add(ALine);
       if Self.FHistory.Size() > Self.FHistoryLimit + 200 then
-        while Self.FHistory.Size() > Self.FHistoryLimit do Self.FHistory.Remove(0);
+        while Self.FHistory.Size() > Self.FHistoryLimit do begin
+          Self.FHistory.Remove(0);
+          {** The selection stays on its text while old lines fall off. *}
+          if Self.FAnchorLine > 0 then Self.FAnchorLine -= 1;
+          if Self.FHeadLine > 0 then Self.FHeadLine -= 1;
+        end;
       if (Self.FOffset > 0) and (Self.FOffset < Self.FHistory.Size()) then Self.FOffset += 1;
     end;
 
@@ -440,6 +468,15 @@ type of
         Self.Index();
       end;
       var Line := Self.FScreen[Self.FRow];
+      if Self.FInsert then begin
+        Line.Pad(Self.FCols);
+        var I := Self.FCols - 1;
+        while I >= Self.FCol + AWidth do begin
+          Line.Put(I, Line.Cells[I - AWidth], Line.Fore[I - AWidth], Line.Back[I - AWidth], Line.Flags[I - AWidth]);
+          I -= 1;
+        end;
+      end;
+      Self.FLastPrinted := AText;
       Line.Put(Self.FCol, AText, Self.FFore, Self.FBack, Self.FFlags);
       if AWidth = 2 then Line.Put(Self.FCol + 1, '', Self.FFore, Self.FBack, Self.FFlags);
       if Self.FCol + AWidth >= Self.FCols then begin
@@ -504,8 +541,15 @@ type of
     private method Numbers(): array of Integer;
       var List: array of Integer := [];
       var Value := 0;
-      for var I := 0..Length(Self.FParams) - 1 do begin
-        var Code := CharCode(Self.FParams, I);
+      var Params := Self.FParams;
+      if Find(Params, ':', 0) >= 0 then begin
+        {** Colon forms of colours may carry an empty colour space, and 4:0 to 4:5 pick an underline style. *}
+        Params := Swapped(Swapped(Params, '38:2::', '38:2:'), '48:2::', '48:2:');
+        Params := Swapped(Params, '4:0', '24');
+        for var Kind := 1..5 do Params := Swapped(Params, '4:' + String(Kind), '4');
+      end;
+      for var I := 0..Length(Params) - 1 do begin
+        var Code := CharCode(Params, I);
         if (Code >= 48) and (Code <= 57) then begin
           if Value < 100000 then Value := Value * 10 + Code - 48;
         end else begin
@@ -560,7 +604,15 @@ type of
       else if (ACode = 1000) or (ACode = 1002) or (ACode = 1003) then begin
         if AOn then Self.FMouseMode := ACode else Self.FMouseMode := 0;
       end else if ACode = 1006 then Self.FSgrMouse := AOn
-      else if ACode = 2004 then Self.FBracketed := AOn;
+      else if ACode = 2004 then Self.FBracketed := AOn
+      else if ACode = 1004 then Self.FFocusReports := AOn
+      else if ACode = 1048 then begin
+        if AOn then begin
+          Self.FSavedCol := Self.FCol;
+          Self.FSavedRow := Self.FRow;
+        end else
+          Self.RestoreCursor();
+      end;
     end;
 
     private method Colour(AList: array of Integer, AIndex: Integer, AFore: Boolean): Integer;
@@ -631,12 +683,38 @@ type of
           for var Code in List do Self.Mode(Code, AFinal = 'h');
         exit;
       end;
+      if Self.FIntro = '!' then begin
+        if AFinal = 'p' then begin
+          Self.FFore := TERM_DEFAULT;
+          Self.FBack := TERM_DEFAULT;
+          Self.FFlags := 0;
+          Self.FInsert := False;
+          Self.FAutoWrap := True;
+          Self.FCursorShown := True;
+          Self.FAppCursor := False;
+          Self.FTop := 0;
+          Self.FBottom := Self.FRows - 1;
+        end;
+        exit;
+      end;
       if Self.FIntro <> '' then begin
         if (Self.FIntro = '>') and (AFinal = 'c') then Self.Reply(FromCharCode(27) + '[>0;0;0c');
         exit;
       end;
       var Line := Self.FScreen[Self.FRow];
       if AFinal = 'm' then Self.Style(List)
+      else if (AFinal = 'h') or (AFinal = 'l') then begin
+        if First = 4 then Self.FInsert := AFinal = 'h';
+      end else if AFinal = 'I' then begin
+        var Stop := (Self.FCol div Self.FTabSize + N) * Self.FTabSize;
+        Self.MoveTo(Self.FRow, Stop);
+      end else if AFinal = 'Z' then begin
+        var Stop := ((Self.FCol + Self.FTabSize - 1) div Self.FTabSize - N) * Self.FTabSize;
+        Self.MoveTo(Self.FRow, Stop);
+      end else if AFinal = 'b' then begin
+        if Self.FLastPrinted <> '' then
+          for var Times := 1..N do Self.PutChar(Self.FLastPrinted, 1);
+      end
       else if AFinal = 'A' then Self.MoveTo(Self.FRow - N, Self.FCol)
       else if (AFinal = 'B') or (AFinal = 'e') then Self.MoveTo(Self.FRow + N, Self.FCol)
       else if (AFinal = 'C') or (AFinal = 'a') then Self.MoveTo(Self.FRow, Self.FCol + N)
@@ -666,8 +744,12 @@ type of
         if First = 0 then Line.Blank(Self.FCol, Self.FCols, Self.FBack)
         else if First = 1 then Line.Blank(0, Self.FCol + 1, Self.FBack)
         else Line.Blank(0, Self.FCols, Self.FBack);
-      end else if AFinal = 'X' then Line.Blank(Self.FCol, Self.FCol + N, Self.FBack)
-      else if AFinal = 'P' then begin
+      end else if AFinal = 'X' then begin
+        var Upto := Self.FCol + N;
+        if Upto > Self.FCols then Upto := Self.FCols;
+        Line.Blank(Self.FCol, Upto, Self.FBack);
+      end else if AFinal = 'P' then begin
+        Line.Pad(Self.FCols);
         var I := Self.FCol;
         while I < Self.FCols do begin
           if I + N < Self.FCols then Line.Put(I, Line.Cells[I + N], Line.Fore[I + N], Line.Back[I + N], Line.Flags[I + N])
@@ -675,6 +757,7 @@ type of
           I += 1;
         end;
       end else if AFinal = '@' then begin
+        Line.Pad(Self.FCols);
         var I := Self.FCols - 1;
         while I >= Self.FCol do begin
           if I - N >= Self.FCol then Line.Put(I, Line.Cells[I - N], Line.Fore[I - N], Line.Back[I - N], Line.Flags[I - N])
@@ -711,6 +794,38 @@ type of
       end else if AFinal = 'c' then Self.Reply(FromCharCode(27) + '[?1;2c');
     end;
 
+    {** Writes plain ASCII straight into the cells of the cursor line, which is many times faster than one
+        call a character. Stops before anything that needs more thought and returns where it stopped. *}
+    private method PutPlain(AText: String, (AFrom, ASize): Integer): Integer;
+      var I := AFrom;
+      var Line: TerminalLine := Self.FScreen[Self.FRow];
+      var Upto := Self.FCol + ASize - AFrom;
+      if Upto > Self.FCols then Upto := Self.FCols;
+      Line.Pad(Upto);
+      var Cells := Line.Cells;
+      var Fore := Line.Fore;
+      var Back := Line.Back;
+      var Flags := Line.Flags;
+      var Column := Self.FCol;
+      var Last := Self.FCols - 1;
+      var Ink := Self.FFore;
+      var Paper := Self.FBack;
+      var Style := Self.FFlags;
+      while (I < ASize) and (Column < Last) do begin
+        var Code := CharCode(AText, I);
+        if (Code < 32) or (Code > 126) then break;
+        Cells[Column] := Copy(AText, I, 1);
+        Fore[Column] := Ink;
+        Back[Column] := Paper;
+        Flags[Column] := Style;
+        Column += 1;
+        I += 1;
+      end;
+      if I > AFrom then Self.FLastPrinted := Copy(AText, I - 1, 1);
+      Self.FCol := Column;
+      Result := I;
+    end;
+
     public method Feed(AText: String);
       var Size := Length(AText);
       var I := 0;
@@ -720,6 +835,10 @@ type of
         if State = TERM_GROUND then begin
           if Code < 32 then Self.Control(Code)
           else if Code <> 127 then begin
+            if (Code < 127) and not Self.FWrapPending and not Self.FGraphics and not Self.FInsert and (Self.FCol < Self.FCols - 1) then begin
+              I := Self.PutPlain(AText, I, Size);
+              continue;
+            end;
             var Char1 := Copy(AText, I, 1);
             if (Code >= 55296) and (Code <= 56319) then
               Self.FHigh := Char1
@@ -729,6 +848,7 @@ type of
             end else if (Code >= 768) and (Code <= 879) then begin
               if Self.FCol > 0 then begin
                 var Line := Self.FScreen[Self.FRow];
+                Line.Pad(Self.FCol);
                 Line.Cells[Self.FCol - 1] := Line.Cells[Self.FCol - 1] + Char1;
               end;
             end else if (Code <> 65039) and (Code <> 8205) then begin
@@ -821,7 +941,7 @@ type of
 
     public method Paste(AText: String);
       if Self.FLocked then exit;
-      var Text := Replace(Replace(AText, FromCharCode(13) + FromCharCode(10), FromCharCode(13)), FromCharCode(10), FromCharCode(13));
+      var Text := Swapped(Swapped(AText, FromCharCode(13) + FromCharCode(10), FromCharCode(13)), FromCharCode(10), FromCharCode(13));
       if Self.FBracketed then Text := FromCharCode(27) + '[200~' + Text + FromCharCode(27) + '[201~';
       Self.Emit(Text);
     end;
@@ -953,6 +1073,15 @@ type of
         exit;
       end;
       if Buttons = 2 then exit;
+      if Self.OnScrollbar(X) then begin
+        var Thumb := Self.ThumbHeight();
+        var Top := (Self.FViewH - Thumb) * Self.FirstVisible() / Self.FHistory.Size();
+        Self.FGrab := Y - Top;
+        if (Self.FGrab < 0) or (Self.FGrab > Thumb) then Self.FGrab := Thumb / 2;
+        Self.FBarDrag := True;
+        Self.DragBar(Y);
+        exit;
+      end;
       Self.FSelecting := True;
       Self.FSelected := False;
       Self.FAnchorLine := Self.FirstVisible() + Self.RowAt(Y);
@@ -971,7 +1100,14 @@ type of
         end;
         exit;
       end;
+      if Self.FBarDrag then begin
+        Self.DragBar(Y);
+        exit;
+      end;
       if not Self.FSelecting then exit;
+      Self.FDragX := X;
+      Self.FDragY := Y;
+      if ((Y < 0) or (Y > Self.FViewH)) and not Self.FAlternate then Self.Root.RequestAnimationFrame();
       Self.FHeadLine := Self.FirstVisible() + Self.RowAt(Y);
       Self.FHeadCol := Self.ColumnAt(X + Integer(Self.FCharW / 2));
       Self.FSelected := (Self.FHeadLine <> Self.FAnchorLine) or (Self.FHeadCol <> Self.FAnchorCol);
@@ -986,6 +1122,75 @@ type of
       if Self.FSelecting and Self.FCopyOnSelect and Self.FSelected and (Self.SelectedText() <> '') then
         SetClipboardText(Self.SelectedText());
       Self.FSelecting := False;
+      Self.FBarDrag := False;
+    end;
+
+    private method ThumbHeight(): Double;
+      Result := Self.FViewH * Self.FRows / Self.LineTotal();
+      if Result < 24 then Result := 24;
+    end;
+
+    private method OnScrollbar(X: Integer): Boolean;
+      Result := not Self.FNoScrollbar and not Self.FAlternate and (Self.FHistory.Size() > 0) and
+        (X >= Self.FViewW - Self.FBarWidth - 8);
+    end;
+
+    private method DragBar(Y: Integer);
+      var Room := Self.FViewH - Self.ThumbHeight();
+      if Room <= 0 then exit;
+      var First := Integer((Y - Self.FGrab) * Self.FHistory.Size() / Room);
+      Self.ScrollBack(Self.FHistory.Size() - First - Self.FOffset);
+    end;
+
+    {** Keeps scrolling while a selection is dragged past the top or the bottom, the farther the faster. *}
+    public method AnimationFrame();
+      if not Self.FSelecting then exit;
+      var Past := 0.0;
+      if Self.FDragY < 0 then Past := Self.FDragY;
+      if Self.FDragY > Self.FViewH then Past := Self.FDragY - Self.FViewH;
+      if Past = 0 then exit;
+      var Now := Integer(System.Ticks());
+      if Now - Self.FDragTick >= 40 then begin
+        Self.FDragTick := Now;
+        var Lines := 1 + Integer(Past * Past) div 1600;
+        if Lines > 8 then Lines := 8;
+        if Past < 0 then Self.ScrollBack(Lines) else Self.ScrollBack(-Lines);
+        Self.FHeadLine := Self.FirstVisible() + Self.RowAt(Self.FDragY);
+        Self.FHeadCol := Self.ColumnAt(Self.FDragX + Integer(Self.FCharW / 2));
+        Self.FSelected := (Self.FHeadLine <> Self.FAnchorLine) or (Self.FHeadCol <> Self.FAnchorCol);
+      end;
+      Self.Root.RequestAnimationFrame();
+    end;
+
+    private method InWord(AText: String): Boolean;
+      Result := (AText <> ' ') and (Find('"()[]{}<>|;,' + FromCharCode(39), AText, 0) < 0);
+    end;
+
+    {** A double click selects a word or a path, a third click the whole line. *}
+    public method DblClick((X, Y): Integer, ClickCount: Integer);
+      if Self.Reporting() or Self.OnScrollbar(X) then exit;
+      var Index := Self.FirstVisible() + Self.RowAt(Y);
+      if Index >= Self.LineTotal() then exit;
+      var Line := Self.LineAt(Index);
+      var From := Self.ColumnAt(X);
+      var Upto := From + 1;
+      if ClickCount >= 3 then begin
+        From := 0;
+        Upto := Self.FCols;
+      end else begin
+        var Count: Integer := Line.Cells.Size();
+        if (From >= Count) or not Self.InWord(Line.Cells[From]) then exit;
+        while (From > 0) and Self.InWord(Line.Cells[From - 1]) do From -= 1;
+        while (Upto < Count) and Self.InWord(Line.Cells[Upto]) do Upto += 1;
+      end;
+      Self.FAnchorLine := Index;
+      Self.FHeadLine := Index;
+      Self.FAnchorCol := From;
+      Self.FHeadCol := Upto;
+      Self.FSelected := True;
+      Self.FSelecting := False;
+      if Self.FCopyOnSelect and (Self.SelectedText() <> '') then SetClipboardText(Self.SelectedText());
+      Self.Invalidate();
     end;
 
     public method Wheel((DeltaX, DeltaY): Double): Boolean;
@@ -1018,11 +1223,15 @@ type of
 
     public method GotFocus();
       Self.FFocused := True;
+      if Self.FFocusReports then Self.Reply(FromCharCode(27) + '[I');
       Self.Invalidate();
     end;
 
     public method LostFocus();
       Self.FFocused := False;
+      Self.FSelecting := False;
+      Self.FBarDrag := False;
+      if Self.FFocusReports then Self.Reply(FromCharCode(27) + '[O');
       Self.Invalidate();
     end;
 
@@ -1094,6 +1303,8 @@ type of
       end;
       var W := ACanvas.Width;
       var H := ACanvas.Height;
+      Self.FViewW := W;
+      Self.FViewH := H;
       if (W > 40) and (H > 20) then
         Self.SetScreenSize(Integer((W - Self.FInset * 2) / Self.FCharW - 0.5), Integer((H - 4) / Self.FLineH - 0.5));
 
@@ -1196,7 +1407,7 @@ type of
           else if Self.FCursorStyle = 'underline' then ACanvas.FillRect(CX, CY + Self.FLineH - 3, Self.FCharW, 2, Caret)
           else begin
             ACanvas.FillRect(CX, CY + 1, Self.FCharW, Self.FLineH - 2, Caret);
-            var Under := Self.FScreen[Self.FRow].Cells[Self.FCol];
+            var Under := Self.FScreen[Self.FRow].Plain(Self.FCol, Self.FCol + 1);
             if Trim(Under) <> '' then
               ACanvas.DrawText(Under, CX, CY, Self.FCharW + 24, Self.FLineH, $FFFFFFFF, Self.FSize, 'start', 'center', Self.FFont);
           end;

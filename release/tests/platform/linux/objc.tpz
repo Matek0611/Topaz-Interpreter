@@ -1,0 +1,279 @@
+{** Defines a root class, a protocol and a category through ObjC.Language.
+    Does nothing when GNUstep libobjc2 (libobjc.so.4.6) is not installed. *}
+
+use Core.Diagnostics(AssertTrue);
+
+|if def(LINUX)|
+  |if def(CPU64)|
+use Unix.Dlfcn(dlopen, RTLD_NOW);
+use StdC.Memory(Alloc, AddressOf, FromAddress);
+use StdC.StdLib(free);
+use ObjC.Language(*);
+use ObjC.Runtime(*);
+use ObjC.Messages(MsgSendInteger, MsgSendBool);
+use ObjC.Classes(*);
+use ObjC.Types(NSRect);
+
+function Answer(Target: Pointer, Command: Pointer): LongNatural;
+  Result := LongNatural(42);
+end;
+
+function Echo(Target: Pointer, Command: Pointer, Value: Pointer): Pointer;
+  Result := Value;
+end;
+
+function Seven(Target: Pointer, Command: Pointer): LongNatural;
+  Result := LongNatural(7);
+end;
+
+@External(|value 'libobjc.so.4.6'|, Name := 'objc_msgSend')
+function SendReals(Target: Pointer, Command: Pointer, A: Double, B: Double): Double;
+
+@External(|value 'libobjc.so.4.6'|, Name := 'objc_msgSend')
+function SendRect(Target: Pointer, Command: Pointer, Area: NSRect);
+
+@External(|value 'libobjc.so.4.6'|, Name := 'objc_msgSend')
+function SendMix(Target: Pointer, Command: Pointer, A: Integer, B: Double, C: Single, D: Boolean, E: Pointer,
+  F: LongInteger): LongInteger;
+
+var Painted := 0.0;
+var Locked := 0;
+var Deallocated := 0;
+
+type of
+
+  Greeting = feature
+    use Handle: Pointer;
+
+    @ObjCMessage('greet')
+    public method Greet(): LongInteger;
+      Result := LongInteger(11);
+    end;
+  end;
+
+  @ObjCInterface('TopazBase', Base := '')
+  BaseShape = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+
+    @ObjCMessage('corners')
+    public method Corners(): LongInteger;
+      Result := LongInteger(3);
+    end;
+
+    @ObjCMessage('dealloc')
+    public method Dealloc();
+      Deallocated += 1;
+    end;
+  end;
+
+  @ObjCInterface('TopazDerived', Base := 'TopazBase')
+  DerivedShape = component(ObjCReceiver, ObjCObject, Greeting)
+    public var Handle: Pointer;
+
+    @ObjCMessage('corners')
+    public method Corners(): LongInteger;
+      Result := LongInteger(AddressOf(ObjCSuper(Self, 'corners'))) + LongInteger(1);
+    end;
+
+    @ObjCMessage('dealloc')
+    public method Dealloc();
+      Deallocated += 10;
+    end;
+
+    @ObjCMessage('family', IsClass := True)
+    public method Family(): LongInteger;
+      Result := LongInteger(5);
+    end;
+
+    @ObjCMessage('scale:by:')
+    public method ScaleBy(Width: Double, Factor: Double): Double;
+      Result := Width * Factor;
+    end;
+
+    @ObjCMessage('drawRect:')
+    public method DrawRect(Area: NSRect);
+      Painted := Area.size.width * Area.size.height + Area.origin.x;
+    end;
+
+    @ObjCMessage('mix:and:with:and:also:tag:')
+    public method Mix(A: Integer, B: Double, C: Single, D: Boolean, E: Pointer, F: LongInteger): LongInteger;
+      Result := LongInteger(A) + F;
+      if D and (B = 2.5) and (C = 1.5) and (E <> nil) then Result += LongInteger(1000);
+    end;
+  end;
+
+  @ObjCContract('TopazMeasured')
+  Measured = component
+    @ObjCMessage('total')
+    public method Total(): LongInteger;
+      Result := LongInteger(0);
+    end;
+  end;
+
+  @ObjCInterface('TopazCounter', Base := '', Protocols := 'TopazMeasured')
+  Counter = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+    public var Sum: LongInteger;
+
+    @ObjCMessage('total')
+    public method Total(): LongInteger;
+      Result := Self.Sum;
+    end;
+
+    @ObjCMessage('add:')
+    public method Add(Amount: LongInteger);
+      Self.Sum := Self.Sum + Amount;
+    end;
+
+    @ObjCMessage('add:times:')
+    public method AddTimes(Amount: LongInteger, Times: LongInteger): LongInteger;
+      Self.Sum := Self.Sum + Amount * Times;
+      Result := Self.Sum;
+    end;
+
+    @ObjCMessage('itself:')
+    public method Itself(Value: auto): auto;
+      Result := Value;
+    end;
+
+    @ObjCMessage('sumWith:')
+    public method SumWith(Other: auto): LongInteger;
+      Result := Self.Sum + Other.Sum;
+    end;
+  end;
+
+  @ObjCExtension('TopazCounter')
+  CounterReset = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+
+    @ObjCMessage('isSelf:')
+    public method IsSelf(Other: auto): Boolean;
+      Result := Other.Handle = Self.Handle;
+    end;
+  end;
+end;
+
+function RunComponents();
+  ObjCDeclare(Measured);
+  var Created := ObjCRegister(Counter);
+  ObjCExtend(CounterReset);
+  var Tally := ObjCNew(Counter);
+  Tally.Add(LongInteger(2));
+  AssertTrue(Tally.Total() = LongInteger(2), 'A method is called directly.');
+  var Target: Pointer := Tally.Handle;
+  objc_msgSend(Target, Selector('add:'), FromAddress(LongNatural(40)));
+  AssertTrue(Tally.Sum = LongInteger(42), 'A message reaches the same component.');
+  AssertTrue(MsgSendInteger(Target, Selector('total')) = LongInteger(42), 'A result is returned.');
+  objc_msgSend(Target, Selector('add:'), FromAddress(LongNatural(-2)));
+  AssertTrue(Tally.Sum = LongInteger(40), 'Negative arguments are decoded.');
+  objc_msgSend(Target, Selector('add:times:'), FromAddress(LongNatural(5)), FromAddress(LongNatural(2)));
+  AssertTrue(Tally.Sum = LongInteger(50), 'Two arguments arrive.');
+  AssertTrue(objc_msgSend(Target, Selector('itself:'), Target) = Target, 'An object is returned.');
+  AssertTrue(MsgSendInteger(Target, Selector('sumWith:'), Target) = LongInteger(100), 'Own objects arrive as components.');
+  AssertTrue(MsgSendBool(Target, Selector('isSelf:'), Target), 'An extension adds a method.');
+  AssertTrue(class_conformsToProtocol(Created, objc_getProtocol(CString('TopazMeasured'))),
+    'The contract is adopted.');
+  ObjCForget(Target);
+  object_dispose(Target);
+end;
+
+function RunInheritance();
+  ObjCRegister(BaseShape);
+  var Created := ObjCRegister(DerivedShape);
+  var Shape := ObjCNew(DerivedShape);
+  var Target: Pointer := Shape.Handle;
+  AssertTrue(MsgSendInteger(Target, Selector('corners')) = LongInteger(4), 'Super is called.');
+  AssertTrue(Shape.Corners() = LongInteger(4), 'Super works from a direct call.');
+  AssertTrue(MsgSendInteger(Target, Selector('greet')) = LongInteger(11), 'A method from a feature is exported.');
+  AssertTrue(MsgSendInteger(Created, Selector('family')) = LongInteger(5), 'A class message is answered.');
+  AssertTrue(SendReals(Target, Selector('scale:by:'), 2.5, 4.0) = 10.0, 'Double arguments arrive.');
+  var Area: NSRect;
+  Area.origin.x := 1.0;
+  Area.size.width := 3.0;
+  Area.size.height := 4.0;
+  SendRect(Target, Selector('drawRect:'), Area);
+  AssertTrue(Painted = 13.0, 'A structure argument arrives.');
+  AssertTrue(SendMix(Target, Selector('mix:and:with:and:also:tag:'), 3, 2.5, 1.5, True, Target,
+    LongInteger(4)) = LongInteger(1007), 'Six arguments of different kinds arrive.');
+  objc_msgSend(Target, Selector('dealloc'));
+  AssertTrue(Deallocated = 11, 'Dealloc runs in the class and in its base.');
+  object_dispose(Target);
+end;
+
+function Touch();
+  Locked += 1;
+end;
+
+function Run();
+  var Shape := ProtocolRef.Define('TopazShape');
+  Shape.AddMethod('area', 'q@:');
+  Shape.Register();
+  var Solid := ProtocolRef.Define('TopazSolid');
+  Solid.Inherit(Shape.Handle);
+  Solid.Register();
+  AssertTrue((ProtocolRef.Named('TopazSolid').Name = 'TopazSolid') and Solid.ConformsTo(Shape.Handle),
+    'A protocol is declared.');
+
+  var Box := ClassRef.Define('TopazBox', nil);
+  AssertTrue(not Box.IsNil, 'A class pair is allocated.');
+  AssertTrue(Box.AddObjectIvar('_content'), 'An instance variable is added.');
+  AssertTrue(Box.AddMethod('area', FunctionType(LongNatural, Pointer, Pointer)(Answer), 'q@:'),
+    'A method is added.');
+  AssertTrue(Box.AddClassMethod('sides', FunctionType(LongNatural, Pointer, Pointer)(Seven), 'q@:'),
+    'A class method is added.');
+  Box.Register();
+  AssertTrue(Box.AdoptProtocol(Solid.Handle), 'The protocol is adopted.');
+  AssertTrue(Box.ConformsTo(Shape.Handle), 'Conformance is inherited.');
+  AssertTrue((Box.Name = 'TopazBox') and (ClassRef.Named('TopazBox').Handle = Box.Handle), 'The class is found.');
+  AssertTrue(Box.InstancesRespondTo('area') and Box.RespondsTo('sides'), 'Selectors are recognised.');
+  AssertTrue(Box.SendInteger('sides') = LongInteger(7), 'A class method is sent to the class.');
+  AssertTrue((Box.Methods().Size() = 1) and (Box.Ivars().Size() = 1) and (Box.Protocols().Size() = 1),
+    'Members are listed.');
+
+  var Item := Instance.Wrap(Box.CreateInstance());
+  AssertTrue((not Item.IsNil) and (Item.RuntimeClassName() = 'TopazBox'), 'An instance is created.');
+  AssertTrue(Item.RespondsTo('area') and (Item.SendInteger('area') = LongInteger(42)), 'A message is answered.');
+  Item.SetIvarValue('_content', Box.Handle);
+  AssertTrue(Item.IvarValue('_content') = Box.Handle, 'The instance variable is stored.');
+
+  var Extra := Category.Extend('TopazBox', 'TopazEcho');
+  AssertTrue(Extra.Add('echo:', FunctionType(Pointer, Pointer, Pointer, Pointer)(Echo), '@@:@'),
+    'A category adds a method.');
+  AssertTrue(Item.SendWith('echo:', Box.Handle) = Box.Handle, 'The category method is sent.');
+  AssertTrue(not Extra.Add('area', FunctionType(LongNatural, Pointer, Pointer)(Seven), 'q@:'),
+    'A category does not replace.');
+  AssertTrue(Extra.Replace('area', FunctionType(LongNatural, Pointer, Pointer)(Seven), 'q@:') <> nil,
+    'Replace returns the old implementation.');
+  AssertTrue(Item.SendInteger('area') = LongInteger(7), 'The method is replaced.');
+
+  var Area := MethodRef.Of_(Box.Handle, 'area');
+  AssertTrue((Area.Name = 'area') and (Area.Encoding = 'q@:') and (Area.Implementation_ <> nil),
+    'A method is described.');
+  var Field := IvarRef.Wrap(Box.Ivars()[0]);
+  AssertTrue((Field.Name = '_content') and (Field.Encoding = '@') and (Field.ByteOffset > LongInteger(0)),
+    'An instance variable is described.');
+
+  var Key := Alloc(1);
+  Item.Associate(Key, Box.Handle, OBJC_ASSOCIATION_ASSIGN);
+  AssertTrue(Item.Associated(Key) = Box.Handle, 'An object is associated.');
+  Item.Associate(Key, nil, OBJC_ASSOCIATION_ASSIGN);
+  free(Key);
+
+  WithObjectLock(Item.Handle, Touch);
+  AssertTrue(Locked = 1, 'Work runs under the lock.');
+
+  var Pool := AutoreleasePool.New();
+  Pool.Drain();
+  object_dispose(Item.Handle);
+end;
+
+if dlopen(CString('libobjc.so.4.6'), RTLD_NOW) = nil then
+  PrintLine('libobjc2 is not installed; the Objective-C test was skipped.')
+else begin
+  Run();
+  RunComponents();
+  RunInheritance();
+  PrintLine('Objective-C binding tests passed.');
+end;
+  |end|
+|end|

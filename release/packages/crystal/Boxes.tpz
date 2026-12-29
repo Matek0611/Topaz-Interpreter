@@ -1402,7 +1402,10 @@ type of
       Description := #['default': 'en', 'en': 'Titles of the pages, one per line.', 'pl': 'Tytuły stron, po jednym w wierszu.'])
     property PagesText: String get Self.GetPagesText() set Self.SetPagesText(value);
 
-    {** The page at AIndex, to put controls on. *}
+    {** Returns a page, to put controls on.
+
+        @param AIndex the index of the page
+        @return the panel of the page *}
     public method Page(AIndex: Integer): Panel;
       Result := Self.FPanels[AIndex];
     end;

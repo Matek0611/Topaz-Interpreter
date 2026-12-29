@@ -1,0 +1,109 @@
+use Core.GUI(Window, Panel, TabControl);
+use Core.OS(MemoryUsed, Collect);
+use Core.Diagnostics(*);
+use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
+
+var Log: array of String := [];
+
+type Holder = component
+  public var Root: Panel;
+  private var FName: String;
+  constructor();
+    Self.FName := 'holder';
+  end;
+  public method Wire(AElement: auto);
+    AElement.Events['focus'] := ^@VarArgs function(): Boolean;
+      Log.Add(Self.FName);
+      Result := false;
+    end;
+  end;
+end;
+
+function Churn();
+  for var I := 1..200 do begin
+    var Spare := Holder();
+    Spare.Wire(Spare.Root);
+  end;
+  Collect();
+  Collect();
+end;
+
+function Expect(AElement: auto, AName: String, AMessage: String);
+  Churn();
+  var Calls := Log.Size();
+  AElement.Fire('focus', 0, 0);
+  AssertTrue((Log.Size() = Calls + 1) and (Log[Calls] = AName), AMessage);
+end;
+
+var W := Window();
+var Outer := Panel();
+W.AddElement(Outer);
+
+function Attach(AParent: auto);
+  var Child := Panel();
+  Holder().Wire(Child);
+  AParent.AddChild(Child);
+end;
+Attach(Outer);
+Churn();
+
+var Held := Panel();
+Holder().Wire(Held);
+Expect(Held, 'holder', 'A detached element held by the script keeps its handler.');
+
+var Owner := Holder();
+Owner.Wire(Owner.Root);
+var Root := Owner.Root;
+W.AddElement(Root);
+Owner := nil;
+Expect(Root, 'holder', 'An element on a window keeps the component its handler uses.');
+
+var Moved := Panel();
+Holder().Wire(Moved);
+Outer.AddChild(Moved);
+Outer.RemoveChild(Moved);
+Expect(Moved, 'holder', 'A removed element keeps its handler while the script holds it.');
+Moved.Events['focus'] := ^@VarArgs function(): Boolean;
+  Log.Add('replaced');
+  Result := false;
+end;
+Expect(Moved, 'replaced', 'A handler can be replaced.');
+
+function Temporary(): auto;
+  var Own := Window();
+  var Inside := Panel();
+  Holder().Wire(Inside);
+  Own.AddElement(Inside);
+  Result := Inside;
+end;
+var Orphan := Temporary();
+Expect(Orphan, 'holder', 'A window the script no longer names keeps its elements.');
+
+var Tabs := TabControl();
+W.AddElement(Tabs);
+function AddPage(): auto;
+  var Page := Panel();
+  Holder().Wire(Page);
+  Tabs.AddTab('page', Page);
+end;
+AddPage();
+var Page := Panel();
+Holder().Wire(Page);
+Tabs.AddTab('held', Page);
+Expect(Page, 'holder', 'A tab page keeps its handler.');
+
+Collect();
+var Before: LongInteger := MemoryUsed();
+for var I := 1..1000 do begin
+  var Dropped := Holder();
+  Dropped.Wire(Dropped.Root);
+end;
+for var I := 1..100 do begin
+  var Popup := RibbonPopupWindow();
+  Popup.AddItem(RibbonItem.NewStandardButton('Never opened'));
+end;
+Panel();
+Collect();
+Collect();
+AssertTrue(MemoryUsed() - Before < 8000000, 'Dropped elements give their memory back.');
+PrintLine('Event lifetime tests passed.');

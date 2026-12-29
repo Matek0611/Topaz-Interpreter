@@ -1,0 +1,27 @@
+module Dwmapi;
+
+|if ndef(WINDOWS)|
+  |error Windows.Dwmapi is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Dwmapi requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, DWORD, HRESULT, HWND, RECT);
+
+|define LIB_WINDOWS_DWMAPI := 'dwmapi.dll'|
+
+const DWMWA_EXTENDED_FRAME_BOUNDS := Natural(9);
+const DWMWA_USE_IMMERSIVE_DARK_MODE := Natural(20);
+
+@External(|value LIB_WINDOWS_DWMAPI|)
+function DwmSetWindowAttribute(window: HWND, attribute_: DWORD, ref value_: BOOL, size: DWORD): HRESULT;
+
+@External(|value LIB_WINDOWS_DWMAPI|)
+function DwmGetWindowAttribute(window: HWND, attribute_: DWORD, ref value_: RECT, size: DWORD): HRESULT;
+
+@External(|value LIB_WINDOWS_DWMAPI|)
+function DwmIsCompositionEnabled(ref enabled: BOOL): HRESULT;
+
+@External(|value LIB_WINDOWS_DWMAPI|)
+function DwmFlush(): HRESULT;

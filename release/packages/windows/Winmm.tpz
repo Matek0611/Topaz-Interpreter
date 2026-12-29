@@ -1,0 +1,32 @@
+module Winmm;
+
+|if ndef(WINDOWS)|
+  |error Windows.Winmm is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Winmm requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, DWORD, HMODULE, HWND, UINT);
+
+|define LIB_WINDOWS_WINMM := 'winmm.dll'|
+
+const SND_ASYNC := Natural(1);
+const SND_NODEFAULT := Natural(2);
+const SND_ALIAS := Natural(65536);
+const SND_FILENAME := Natural(131072);
+
+@External(|value LIB_WINDOWS_WINMM|)
+function PlaySoundW(sound: CWideString, module_: HMODULE, flags: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_WINMM|)
+function timeGetTime(): DWORD;
+
+@External(|value LIB_WINDOWS_WINMM|)
+function timeBeginPeriod(period: UINT): UINT;
+
+@External(|value LIB_WINDOWS_WINMM|)
+function timeEndPeriod(period: UINT): UINT;
+
+@External(|value LIB_WINDOWS_WINMM|)
+function mciSendStringW(command: CWideString, buffer: CWideString, size: UINT, callback: HWND): DWORD;

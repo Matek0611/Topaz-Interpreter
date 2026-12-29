@@ -1,0 +1,458 @@
+{** Objective-C language constructs as features and ready components.
+
+    A feature describes one construct and needs a Handle field, so your own
+    component can use it: component(ObjCReceiver, ObjCObject). Method
+    implementations are Topaz functions passed through FunctionType; their first
+    two parameters are the receiver and the selector. Type encodings such as
+    'v@:' or '@@:@' follow the Objective-C runtime notation. *}
+module Language;
+
+|if ndef(CPU64)|
+  |error ObjC.Language requires a 64-bit target.|
+|end|
+
+use Core.Diagnostics(AssertTrue);
+use StdC.Memory(Alloc, AddressOf, FromAddress, ReadUInt32, ReadUInt64);
+use StdC.StdLib(free);
+use StdC.Text(FromPointer);
+use ObjC.Runtime(*);
+use ObjC.Messages(MsgSendBool, MsgSendInteger);
+
+var Implementations: array of Pointer := [];
+
+{** Keeps a FunctionType callback alive while the runtime may call it. Members added through this module do this
+    themselves, so use it only before passing a callback straight to the runtime.
+
+    @param Implementation_ the callback
+    @return the same callback *}
+function Keep(Implementation_: Pointer): Pointer;
+  Implementations.Add(Implementation_);
+  Result := Implementation_;
+end;
+
+{** Copies a runtime array of pointers returned by a copy function, and frees it.
+
+    @param List the runtime array
+    @param Count the number of items
+    @return the pointers *}
+function TakeList(List: Pointer, Count: Natural): Array of Pointer;
+  Result := [];
+  if List = nil then exit;
+  try
+    for var Index := 0..Integer(Count) - 1 do
+      Result.Add(FromAddress(ReadUInt64(List, Index * 8)));
+  finally
+    free(List);
+  end;
+end;
+
+type of
+
+  {** Anything that receives messages: an instance or a class. *}
+  ObjCReceiver = feature
+    use Handle: Pointer;
+
+    property IsNil: Boolean get Self.Handle = nil;
+
+    public method RespondsTo(SelectorName: String): Boolean;
+      Result := (Self.Handle <> nil) and
+        class_respondsToSelector(object_getClass(Self.Handle), Selector(SelectorName));
+    end;
+
+    public method Send(SelectorName: String): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector(SelectorName));
+    end;
+
+    public method SendWith(SelectorName: String, A: Pointer): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector(SelectorName), A);
+    end;
+
+    public method SendWith2(SelectorName: String, A: Pointer, B: Pointer): Pointer;
+      Result := objc_msgSend(Self.Handle, Selector(SelectorName), A, B);
+    end;
+
+    public method SendBool(SelectorName: String): Boolean;
+      Result := MsgSendBool(Self.Handle, Selector(SelectorName));
+    end;
+
+    public method SendInteger(SelectorName: String): LongInteger;
+      Result := MsgSendInteger(Self.Handle, Selector(SelectorName));
+    end;
+  end;
+
+  {** An instance: its class, reference counting and associated objects. *}
+  ObjCObject = feature
+    use Handle: Pointer;
+
+    property RuntimeClass: Pointer get object_getClass(Self.Handle);
+
+    public method RuntimeClassName(): String;
+      Result := FromPointer(object_getClassName(Self.Handle));
+    end;
+
+    public method Retain();
+      if Self.Handle <> nil then objc_retain(Self.Handle);
+    end;
+
+    public method Release();
+      if Self.Handle <> nil then objc_release(Self.Handle);
+    end;
+
+    public method Autorelease();
+      if Self.Handle <> nil then objc_autorelease(Self.Handle);
+    end;
+
+    {** Attaches another object under a key.
+
+        @param Key any unique non-nil pointer
+        @param Value the object to attach
+        @param Policy one of the OBJC_ASSOCIATION constants *}
+    public method Associate(Key: Pointer, Value: Pointer,
+      Policy: LongNatural);
+      objc_setAssociatedObject(Self.Handle, Key, Value, Policy);
+    end;
+
+    public method Associated(Key: Pointer): Pointer;
+      Result := objc_getAssociatedObject(Self.Handle, Key);
+    end;
+
+    public method IvarValue(Name: String): Pointer;
+      var Ivar := class_getInstanceVariable(object_getClass(Self.Handle), CString(Name));
+      AssertTrue(Ivar <> nil, 'ObjC.Language: unknown instance variable.');
+      Result := object_getIvar(Self.Handle, Ivar);
+    end;
+
+    public method SetIvarValue(Name: String, Value: Pointer);
+      var Ivar := class_getInstanceVariable(object_getClass(Self.Handle), CString(Name));
+      AssertTrue(Ivar <> nil, 'ObjC.Language: unknown instance variable.');
+      object_setIvar(Self.Handle, Ivar, Value);
+    end;
+  end;
+
+  {** @interface / @implementation: a class that exists or is being built.
+      Add instance variables before Register. *}
+  ObjCClass = feature
+    use Handle: Pointer;
+
+    property Name: String get FromPointer(class_getName(Self.Handle));
+    property Superclass: Pointer get class_getSuperclass(Self.Handle);
+    property InstanceSize: LongNatural get class_getInstanceSize(Self.Handle);
+
+    {** The metaclass, which holds the class methods. *}
+    property MetaClass: Pointer get object_getClass(Self.Handle);
+
+    public method Register();
+      objc_registerClassPair(Self.Handle);
+    end;
+
+    {** Disposes of the class. Only for a class without instances and subclasses. *}
+    public method Dispose();
+      objc_disposeClassPair(Self.Handle);
+      Self.Handle := nil;
+    end;
+
+    public method AddMethod(SelectorName: String, Implementation_: Pointer, Encoding: String): Boolean;
+      Result := class_addMethod(Self.Handle, Selector(SelectorName), Keep(Implementation_), CString(Encoding));
+    end;
+
+    public method AddClassMethod(SelectorName: String, Implementation_: Pointer, Encoding: String): Boolean;
+      Result := class_addMethod(object_getClass(Self.Handle), Selector(SelectorName), Keep(Implementation_),
+        CString(Encoding));
+    end;
+
+    {** Adds an object instance variable, pointer sized.
+
+        @param IvarName the name of the variable
+        @return True when it was added *}
+    public method AddObjectIvar(IvarName: String): Boolean;
+      Result := class_addIvar(Self.Handle, CString(IvarName), LongNatural(8), TinyNatural(3), CString('@'));
+    end;
+
+    public method AddIvar(IvarName: String, Size: Integer, AlignmentLog2: Integer, Encoding: String): Boolean;
+      Result := class_addIvar(Self.Handle, CString(IvarName), LongNatural(Size),
+        TinyNatural(AlignmentLog2), CString(Encoding));
+    end;
+
+    public method AdoptProtocol(AProtocol: Pointer): Boolean;
+      Result := class_addProtocol(Self.Handle, AProtocol);
+    end;
+
+    public method ConformsTo(AProtocol: Pointer): Boolean;
+      Result := class_conformsToProtocol(Self.Handle, AProtocol);
+    end;
+
+    public method InstancesRespondTo(SelectorName: String): Boolean;
+      Result := class_respondsToSelector(Self.Handle, Selector(SelectorName));
+    end;
+
+    {** Creates a new zero-filled instance without calling init.
+
+        @return the object *}
+    public method CreateInstance(): Pointer;
+      Result := class_createInstance(Self.Handle, LongNatural(0));
+    end;
+
+    {** Creates an instance with [[Class alloc] init]. The class needs alloc, which NSObject provides.
+
+        @return the object *}
+    public method New(): Pointer;
+      Result := objc_msgSend(objc_msgSend(Self.Handle, Selector('alloc')), Selector('init'));
+    end;
+
+    public method Methods(): Array of Pointer;
+      var Count: Natural := Natural(0);
+      var List := class_copyMethodList(Self.Handle, ref Count);
+      Result := TakeList(List, Count);
+    end;
+
+    public method Ivars(): Array of Pointer;
+      var Count: Natural := Natural(0);
+      var List := class_copyIvarList(Self.Handle, ref Count);
+      Result := TakeList(List, Count);
+    end;
+
+    public method Protocols(): Array of Pointer;
+      var Count: Natural := Natural(0);
+      var List := class_copyProtocolList(Self.Handle, ref Count);
+      Result := TakeList(List, Count);
+    end;
+  end;
+
+  {** @protocol: a set of required and optional method declarations. *}
+  ObjCProtocol = feature
+    use Handle: Pointer;
+
+    property Name: String get FromPointer(protocol_getName(Self.Handle));
+
+    public method AddMethod(SelectorName: String, Encoding: String, IsRequired: Boolean := True,
+      IsInstance: Boolean := True);
+      protocol_addMethodDescription(Self.Handle, Selector(SelectorName), CString(Encoding),
+        IsRequired, IsInstance);
+    end;
+
+    {** Makes the protocol inherit another one. Works only before Register.
+
+        @param Other the protocol to inherit *}
+    public method Inherit(Other: Pointer);
+      protocol_addProtocol(Self.Handle, Other);
+    end;
+
+    public method Register();
+      objc_registerProtocol(Self.Handle);
+    end;
+
+    public method ConformsTo(Other: Pointer): Boolean;
+      Result := protocol_conformsToProtocol(Self.Handle, Other);
+    end;
+  end;
+
+  {** A category: methods and protocols added to an existing class. The runtime
+      applies them at once; the category name is only documentation. Added
+      methods never replace existing ones; use Replace for that. Store per
+      object state with Associate. *}
+  ObjCCategory = feature
+    use Handle: Pointer;
+
+    public method Add(SelectorName: String, Implementation_: Pointer, Encoding: String): Boolean;
+      Result := class_addMethod(Self.Handle, Selector(SelectorName), Keep(Implementation_), CString(Encoding));
+    end;
+
+    public method AddClassMethod(SelectorName: String, Implementation_: Pointer, Encoding: String): Boolean;
+      Result := class_addMethod(object_getClass(Self.Handle), Selector(SelectorName), Keep(Implementation_),
+        CString(Encoding));
+    end;
+
+    {** Replaces or adds a method.
+
+        @param SelectorName the selector
+        @param Implementation_ the callback
+        @param Encoding the type encoding
+        @return the previous implementation, or nil *}
+    public method Replace(SelectorName: String, Implementation_: Pointer, Encoding: String): Pointer;
+      Result := class_replaceMethod(Self.Handle, Selector(SelectorName), Keep(Implementation_), CString(Encoding));
+    end;
+
+    public method AdoptProtocol(AProtocol: Pointer): Boolean;
+      Result := class_addProtocol(Self.Handle, AProtocol);
+    end;
+  end;
+
+  {** Represents a method of a class. *}
+  ObjCMethod = feature
+    use Handle: Pointer;
+
+    property Name: String get FromPointer(sel_getName(method_getName(Self.Handle)));
+    property Encoding: String get FromPointer(method_getTypeEncoding(Self.Handle));
+    property Implementation_: Pointer get method_getImplementation(Self.Handle);
+
+    public method SetImplementation(Value: Pointer): Pointer;
+      Result := method_setImplementation(Self.Handle, Keep(Value));
+    end;
+
+    {** Swaps the implementations of two methods (method swizzling).
+
+        @param Other the other method *}
+    public method ExchangeWith(Other: Pointer);
+      method_exchangeImplementations(Self.Handle, Other);
+    end;
+  end;
+
+  {** Represents an instance variable of a class. *}
+  ObjCIvar = feature
+    use Handle: Pointer;
+
+    property Name: String get FromPointer(ivar_getName(Self.Handle));
+    property Encoding: String get FromPointer(ivar_getTypeEncoding(Self.Handle));
+    property ByteOffset: LongInteger get ivar_getOffset(Self.Handle);
+  end;
+
+  {** Represents a declared property of a class (@property). *}
+  ObjCProperty = feature
+    use Handle: Pointer;
+
+    property Name: String get FromPointer(property_getName(Self.Handle));
+    property Attributes: String get FromPointer(property_getAttributes(Self.Handle));
+  end;
+
+  {** Represents an instance. Wrapping it does not retain it. *}
+  Instance = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+  end;
+
+  ClassRef = component(ObjCReceiver, ObjCClass)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    {** Finds a registered class by name. IsNil is True when there is none.
+
+        @param AName the name of the class *}
+    public constructor Named(AName: String);
+      self.Handle := objc_getClass(CString(AName));
+    end;
+
+    {** Creates a new class. Add members, then call Register. IsNil is True when the name is taken.
+
+        @param AName the name of the class
+        @param ASuperclass the base class, or nil for a root class *}
+    public constructor Define(AName: String, ASuperclass: Pointer);
+      self.Handle := objc_allocateClassPair(ASuperclass, CString(AName), LongNatural(0));
+    end;
+  end;
+
+  ProtocolRef = component(ObjCProtocol)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    public constructor Named(AName: String);
+      self.Handle := objc_getProtocol(CString(AName));
+    end;
+
+    {** Creates a new protocol. Add members, then call Register.
+
+        @param AName the name of the protocol *}
+    public constructor Define(AName: String);
+      self.Handle := objc_allocateProtocol(CString(AName));
+    end;
+  end;
+
+  Category = component(ObjCCategory)
+    public var Handle: Pointer;
+    public var CategoryName: String;
+
+    public constructor Extend(AClassName: String, ACategoryName: String);
+      self.Handle := objc_getClass(CString(AClassName));
+      AssertTrue(self.Handle <> nil, 'ObjC.Language: unknown class.');
+      self.CategoryName := ACategoryName;
+    end;
+  end;
+
+  MethodRef = component(ObjCMethod)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+
+    public constructor Of_(AClass: Pointer, SelectorName: String);
+      self.Handle := class_getInstanceMethod(AClass, Selector(SelectorName));
+    end;
+  end;
+
+  IvarRef = component(ObjCIvar)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+  end;
+
+  PropertyRef = component(ObjCProperty)
+    public var Handle: Pointer;
+
+    public constructor Wrap(AHandle: Pointer);
+      self.Handle := AHandle;
+    end;
+  end;
+
+  {** @autoreleasepool. Call Drain in a finally block. *}
+  AutoreleasePool = component
+    private var Token: Pointer;
+
+    public constructor New();
+      self.Token := objc_autoreleasePoolPush();
+    end;
+
+    public method Drain();
+      if Self.Token <> nil then objc_autoreleasePoolPop(Self.Token);
+      Self.Token := nil;
+    end;
+  end;
+
+  {** A __weak reference. Call Close when done with it. *}
+  WeakRef = component
+    private var Cell: Pointer;
+
+    public constructor To(Target: Pointer);
+      self.Cell := Alloc(8);
+      objc_initWeak(self.Cell, Target);
+    end;
+
+    {** Returns the target with a new strong reference.
+
+        @return the object, which you must release, or nil once it has been destroyed *}
+    public method Load(): Pointer;
+      Result := nil;
+      if Self.Cell <> nil then Result := objc_loadWeakRetained(Self.Cell);
+    end;
+
+    public method Close();
+      if Self.Cell = nil then exit;
+      objc_destroyWeak(Self.Cell);
+      free(Self.Cell);
+      Self.Cell := nil;
+    end;
+  end;
+end;
+
+{** Runs work while holding the object lock (@synchronized).
+
+    @param Target the object to lock
+    @param Work the function to run *}
+function WithObjectLock(Target: Pointer, Work: auto);
+  objc_sync_enter(Target);
+  try
+    Work();
+  finally
+    objc_sync_exit(Target);
+  end;
+end;

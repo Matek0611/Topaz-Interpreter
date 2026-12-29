@@ -25,33 +25,55 @@ type of
 
 end;
 
-{** A result with an explicit status and a value serialized as JSON. *}
+{** Creates a result with an explicit status.
+
+    @param AStatus the HTTP status
+    @param AValue the value serialized as JSON
+    @return the result *}
 function JsonResult(AStatus: Integer, AValue: auto): RestResult;
   Result := RestResult.New(AStatus, ToJson(AValue), 'application/json; charset=utf-8');
 end;
 
-{** 200 with a JSON body. *}
+{** Creates a 200 result with a JSON body.
+
+    @param AValue the body
+    @return the result *}
 function Ok(AValue: auto): RestResult;
   Result := JsonResult(200, AValue);
 end;
 
-{** 201 with a JSON body and an optional Location header. *}
+{** Creates a 201 result with a JSON body.
+
+    @param AValue the body
+    @param ALocation the Location header, or empty
+    @return the result *}
 function Created(AValue: auto, ALocation: String): RestResult;
   Result := JsonResult(201, AValue);
   if ALocation <> '' then Result.AddHeader('Location', ALocation);
 end;
 
-{** 204 with no body. *}
+{** Creates a 204 result with no body.
+
+    @return the result *}
 function NoContent(): RestResult;
   Result := RestResult.New(204, '', '');
 end;
 
-{** A plain text result. *}
+{** Creates a plain text result.
+
+    @param AStatus the HTTP status
+    @param AText the body
+    @return the result *}
 function PlainText(AStatus: Integer, AText: String): RestResult;
   Result := RestResult.New(AStatus, AText, 'text/plain; charset=utf-8');
 end;
 
-{** An RFC 7807 problem document. *}
+{** Creates an RFC 7807 problem document.
+
+    @param AStatus the HTTP status
+    @param ATitle the short summary
+    @param ADetail the explanation
+    @return the result *}
 function Problem(AStatus: Integer, ATitle: String, ADetail: String): RestResult;
   Result := RestResult.New(AStatus, ToJson(#['title': ATitle, 'status': AStatus, 'detail': ADetail]), 'application/problem+json; charset=utf-8');
 end;

@@ -1,0 +1,38 @@
+module Semaphore;
+
+|if def(WINDOWS)|
+  |error Unix.Semaphore is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Semaphore requires a 64-bit target.|
+|end|
+
+|if def(LINUX)|
+  |define LIB_UNIX_SEMAPHORE := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_SEMAPHORE := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_close(semaphore: Pointer): Integer;
+
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_unlink(name: CString): Integer;
+
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_wait(semaphore: Pointer): Integer;
+
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_trywait(semaphore: Pointer): Integer;
+
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_post(semaphore: Pointer): Integer;
+
+{** Opens a named semaphore.
+
+    @param name the name
+    @param flags the open flags
+    @return the semaphore, or nil or an all-ones pointer on failure *}
+@VarArgs
+@External(|value LIB_UNIX_SEMAPHORE|)
+function sem_open(name: CString, flags: Integer): Pointer;

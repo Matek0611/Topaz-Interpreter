@@ -86,7 +86,9 @@ end;
 
 var RIBBON_FIT_FONT: array of auto := [];
 
-{** Text size of popup menu rows, close to the menus of the system. *}
+{** Returns the text size of popup menu rows, close to the menus of the system.
+
+    @return the size in points *}
 function RibbonMenuFont(): Double;
   var Os := Core.OS.OsName();
   Result := 14;
@@ -94,7 +96,13 @@ function RibbonMenuFont(): Double;
   if Os = 'macos' then Result := 13;
 end;
 
-{** AText, ending in an ellipsis when it is wider than AWidth at ASize points. *}
+{** Shortens a text with an ellipsis when it is wider than the room for it.
+
+    @param ACanvas the canvas that measures
+    @param AText the text
+    @param ASize the font size in points
+    @param AWidth the room
+    @return the text that fits *}
 function RibbonMeasureFit(ACanvas: Canvas, AText: String, (ASize, AWidth): Double): String;
   Result := AText;
   if RIBBON_FIT_FONT.Size() = 0 then RIBBON_FIT_FONT.Add(Font());
@@ -122,7 +130,11 @@ function RibbonFit(ACanvas: Canvas, AText: String, (ASize, AWidth): Double): Str
   RIBBON_FIT_TEXTS.Add(Result);
 end;
 
-{** AColor with its alpha scaled by ALevel (0..1). *}
+{** Scales the alpha of a colour.
+
+    @param AColor the colour
+    @param ALevel the factor from 0 to 1
+    @return the faded colour *}
 function FadeColor(AColor: Color, ALevel: Double): Color;
   Result := (AColor and $FFFFFF00) or Integer((AColor and $FF) * ALevel);
 end;
@@ -138,13 +150,15 @@ var RIBBON_CHEVRON_PAINTING := False;
 var RIBBON_CHEVRON_DRAWN_X: Double := -1000.0;
 var RIBBON_CHEVRON_DRAWN_Y: Double := -1000.0;
 
-{** Whether the last press was on the button with these edges. *}
+{** Checks whether the last press was on the button with these edges.
+
+    @return True when it was *}
 function RibbonPressedIn((Left, Top, Right, Bottom): Double): Boolean;
   Result := (RIBBON_CHEVRON_X >= Left) and (RIBBON_CHEVRON_X < Right) and
     (RIBBON_CHEVRON_Y >= Top) and (RIBBON_CHEVRON_Y < Bottom);
 end;
 
-{** How far a chevron at (X, Y) is pushed along its direction right now. *}
+{** Returns how far a chevron is pushed along its direction right now. *}
 function RibbonChevronDip(APressed: Boolean): Double;
   Result := 0.0;
   if not APressed or not RIBBON_CHEVRON_PAINTING then exit;
@@ -160,7 +174,7 @@ function RibbonChevronDip(APressed: Boolean): Double;
   end;
 end;
 
-{** The same stroke as RibbonChevron, pointing right: a closed node. *}
+{** Draws the same stroke as RibbonChevron, pointing right, for a closed node. *}
 function RibbonChevronRight(ACanvas: Canvas, (X, Y): Double, AColor: Color);
   // One path, so the two strokes meet in a solid point.
   ACanvas.BeginPath();
@@ -170,7 +184,13 @@ function RibbonChevronRight(ACanvas: Canvas, (X, Y): Double, AColor: Color);
   ACanvas.StrokePath(AColor, 1);
 end;
 
-{** A thin chevron with rounded ends, centred on (X, Y). ADirection is 1 for down, -1 for up. *}
+{** Draws a thin chevron with rounded ends.
+
+    @param ACanvas the canvas to draw on
+    @param X the horizontal centre
+    @param Y the vertical centre
+    @param AColor the colour
+    @param ADirection 1 to point down, -1 to point up *}
 function RibbonChevron(ACanvas: Canvas, (X, Y): Double, AColor: Color, ADirection: Double, APressed: Boolean);
   if APressed and RIBBON_CHEVRON_PAINTING then begin
     RIBBON_CHEVRON_DRAWN_X := X;
@@ -257,6 +277,14 @@ type of
       Self.Window.Hide();
     end;
 
+    {** Gives the window back and releases the event handlers of the elements. *}
+    public method Dispose();
+      Self.Hide();
+      Self.Window.RemoveElement(Self.Root);
+      Self.Window.Dispose();
+      Self.Root.Dispose();
+    end;
+
     public method Paint(ACanvas: Canvas);
       if Self.FItem.Size() = 0 then exit;
       ACanvas.FillRect(0, 0, ACanvas.Width, ACanvas.Height, Self.Theme.Surface, 6);
@@ -266,7 +294,8 @@ type of
   end;
 
   RibbonPopupWindow = component(CustomControl)
-    public var Window: Window;
+    private var FWindow: array of auto;
+    private var FDisposed: Boolean;
     public var Root: Panel;
     public var Content: Panel;
     public var AnimationEnabled: Boolean;
@@ -301,21 +330,9 @@ type of
     private var FZoomWaiting: Boolean;
 
     constructor();
-      Self.Window.Focusable := False;
-      Self.Window.Topmost := False;
       Self.FZoomItem := -1;
       Self.FZoomCell := -1;
       Self.FZoomWaiting := False;
-      Self.Window.Resizeable := False;
-      Self.Window.Color := $00000000;
-      Self.Window.Border := #['Style': 'plain', 'Visible': false];
-      Self.Window.Titlebar := #['Visible': false];
-      Self.Window.Effects := #[
-        'Backdrop': true,
-        'Shadow': true,
-        'TaskbarInvisible': true,
-        'NoAnimations': false
-      ];
       Self.Root.Update(#[
         'Width': '100%',
         'Height': '100%',
@@ -325,7 +342,6 @@ type of
       ]);
       Self.Content := Self.Root;
       Self.Initialize();
-      Self.Window.AddElement(Self.Root);
       Self.AnimationEnabled := True;
       Self.AnimationDuration := 150;
       Self.FCompact := 'auto';
@@ -362,11 +378,52 @@ type of
         Result := Self.Window.NavigationKey(Info['Key']) = 27;
         if Result then Self.HideOne();
       end;
-      Self.Window.Events['blur'] := ^@VarArgs function(): Boolean;
+    end;
+
+    {** The native window is made when it is first needed. A ribbon builds far more menus than are ever opened, and
+        every window takes handles from a limited pool. *}
+    property Window: auto get Self.EnsureWindow();
+
+    private method EnsureWindow(): auto;
+      if Self.FWindow.Size() > 0 then exit Self.FWindow[0];
+      var Made := Window();
+      Self.FWindow.Add(Made);
+      Made.Focusable := False;
+      Made.Topmost := False;
+      Made.Resizeable := False;
+      Made.Color := $00000000;
+      Made.Border := #['Style': 'plain', 'Visible': false];
+      Made.Titlebar := #['Visible': false];
+      Made.Effects := #[
+        'Backdrop': true,
+        'Shadow': true,
+        'TaskbarInvisible': true,
+        'NoAnimations': false
+      ];
+      Made.AddElement(Self.Root);
+      Made.Events['blur'] := ^@VarArgs function(): Boolean;
         if Self.FShown and not Self.FOpening and not Self.FOpeningChild then
           Self.HideChain();
         Result := false;
       end;
+      Result := Made;
+    end;
+
+    {** Ends the menu for good. Its window goes back to the system and the elements are disposed, so their event
+        handlers stop keeping the menu in memory. A disposed menu cannot be shown again. *}
+    public method Dispose();
+      if Self.FDisposed then exit;
+      Self.Hide();
+      Self.FDisposed := True;
+      for var Zoom in Self.FZoom do Zoom.Dispose();
+      Self.FZoom := [];
+      for var Made in Self.FWindow do begin
+        Made.RemoveElement(Self.Root);
+        Made.Dispose();
+      end;
+      Self.FWindow := [];
+      Self.FEditor.Dispose();
+      Self.Root.Dispose();
     end;
 
     public method AddElement(AElement: auto);
@@ -379,7 +436,7 @@ type of
 
     public method SetSize((AWidth, AHeight): Integer);
       Self.FSized := True;
-      Self.Window.Resize(AWidth, AHeight);
+      for var Made in Self.FWindow do Made.Resize(AWidth, AHeight);
       Self.FWidth := AWidth;
       Self.FHeight := AHeight;
     end;
@@ -434,7 +491,7 @@ type of
       AssertTrue((AValue = 'auto') or (AValue = 'on') or (AValue = 'off'),
         'RibbonPopupWindow.Compact must be auto, on, or off.');
       Self.FCompact := AValue;
-      Self.LayoutItems();
+      if Self.FWindow.Size() > 0 then Self.LayoutItems();
       Self.Invalidate();
     end;
 
@@ -483,7 +540,7 @@ type of
     public method UseHintCaptions();
       if Self.FUseHintCaptions then exit;
       Self.FUseHintCaptions := True;
-      if Self.FItems.Size() > 0 then begin
+      if (Self.FItems.Size() > 0) and (Self.FWindow.Size() > 0) then begin
         Self.LayoutItems();
         Self.Invalidate();
       end;
@@ -2218,13 +2275,18 @@ type of
         Self.OnChange(Signal(Self, 'change'));
     end;
 
-    {** The height of the colour sheet. *}
+    {** Returns the height of the colour sheet.
+
+        @return the height in pixels *}
     public method SheetHeight(): Integer;
       Result := 236;
       if Self.FCustomColors.Size() > 0 then Result := 260;
     end;
 
-    {** Where a swatch of the colour sheet starts, from the top of the item. *}
+    {** Returns where a swatch of the colour sheet starts.
+
+        @param AIndex the index of the swatch
+        @return the distance from the top of the item *}
     public method SheetTop(AIndex: Integer): Integer;
       if AIndex < 10 then exit 24;
       if AIndex < 60 then exit 50 + (AIndex div 10 - 1) * 20;
@@ -2802,7 +2864,9 @@ type of
       end;
     end;
 
-    {** A drop-down with no caption or picture, only its mark. *}
+    {** Checks whether the item is a drop-down with no caption or picture, only its mark.
+
+        @return True for such a drop-down *}
     public method IsMoreButton(): Boolean;
       Result := (Self.FCaption = '') and (Self.FIcon = '') and not Self.HasGraphic() and Self.ShowDropDownArrow and
         Self.HasAttachedPopup();
@@ -3282,12 +3346,11 @@ type of
       Result := AItem;
     end;
 
-    {** Closes the native popup windows of the group; call before the group is thrown away. *}
+    {** Closes the native popup windows of the group. Call it before the group is thrown away. *}
     public method Dispose();
       for var Popup in Self.FPopup do begin
         try
-          Popup.Hide();
-          Popup.Window.Close();
+          Popup.Dispose();
         except
         end;
       end;
@@ -3370,7 +3433,9 @@ type of
       if Index >= 0 then Result := Self.FItems[Index].GalleryCellW() * 1.0;
     end;
 
-    {** Width of the collapsed group: wide enough for the longest word of its name. *}
+    {** Returns the width of the collapsed group, wide enough for the longest word of its name.
+
+        @return the width in pixels *}
     public method SmallWidth(): Double;
       Result := 74.0;
       if Self.FNameWidth + 14 > Result then Result := Self.FNameWidth + 14;
@@ -4200,7 +4265,7 @@ type of
       Self.Invalidate();
     end;
 
-    {** Removes the pages and every item of the top row, to build the top row in a new order. *}
+    {** Removes the pages and every item of the top row, so the row can be built in a new order. *}
     public method ClearTopItems();
       Self.ClearPages();
       for var Item in Self.FTopItems do Item.HideAttachedPopup();
@@ -4524,7 +4589,10 @@ type of
       for var Item in Self.FTopItems do Item.HideAttachedPopup();
     end;
 
-    {** Shows or hides a page together with its tab; for pages that only fit some contexts. *}
+    {** Shows or hides a page together with its tab, for pages that only fit some contexts.
+
+        @param AIndex the index of the page
+        @param AShow True to show it *}
     public method ShowPage(AIndex: Integer, AShow: Boolean);
       Self.FPages[AIndex].Visible := AShow;
       for var Item in Self.FTopItems do

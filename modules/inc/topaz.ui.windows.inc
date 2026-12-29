@@ -7899,6 +7899,10 @@ type
     PendingRect: TRect;
     PaintPending: Boolean;
     PaintPosted: Boolean;
+    PaintStarted: Int64;
+    PaintCost: Int64;
+    Monitor: HMONITOR;
+    FramePeriod: Int64;
     PaintTransform: TD2D1_MATRIX_3X2_F;
     Painting: Boolean;
     PreviousPainter: PTopazWin32DXContext;
@@ -8032,6 +8036,7 @@ var
   Offset: TPoint;
   BProps: TD2D1_BITMAP_PROPERTIES1;
 begin
+  QueryPerformanceCounter(PaintStarted);
   Result := False;
   if Painting then
     exit;
@@ -8097,6 +8102,7 @@ end;
 procedure TTopazWin32DXContext.EndPaint;
 var
   DrawResult, SurfaceResult, ResumeResult: HRESULT;
+  Finished: Int64;
 begin
   if not Painting then
     exit;
@@ -8107,6 +8113,8 @@ begin
   D2DTarget := nil;
   SurfaceResult := Surface.EndDraw();
   Painting := False;
+  QueryPerformanceCounter(Finished);
+  PaintCost := Finished - PaintStarted;
   ActiveCompositionPainter := PreviousPainter;
   PreviousPainter := nil;
   ResumeResult := S_OK;
@@ -9128,12 +9136,101 @@ begin
   Result := True;
 end;
 
+function Win32DispatchPopupKey(AApplication: PTopazUIApplication;
+  const AMessage: TMSG): Boolean; forward;
+
+procedure Win32DispatchPendingInput(AApplication: PTopazUIApplication);
+const
+  TOPAZ_PM_INPUT = UINT($1C07) shl 16;
+  MostAtOnce = 64;
+var
+  Message: TMSG;
+  Count: Integer;
+
+  procedure Deliver;
+  begin
+    TranslateMessage(Message);
+    if not Win32DispatchPopupKey(AApplication, Message) then
+      DispatchMessageW(Message);
+  end;
+
+begin
+  Count := 0;
+  while (Count < MostAtOnce) and
+    PeekMessageW(Message{%H-}, 0, 0, 0, PM_REMOVE or TOPAZ_PM_INPUT) do begin
+    Deliver;
+    while PeekMessageW(Message, 0, WM_CHAR, WM_DEADCHAR, PM_REMOVE) or
+      PeekMessageW(Message, 0, WM_SYSCHAR, WM_SYSDEADCHAR, PM_REMOVE) do
+      Deliver;
+    Inc(Count);
+  end;
+end;
+
+function Win32TypingAhead: Boolean;
+var
+  Message: TMSG;
+begin
+  Result := PeekMessageW(Message{%H-}, 0, WM_KEYDOWN, WM_KEYDOWN, PM_NOREMOVE or PM_NOYIELD) or
+    PeekMessageW(Message, 0, WM_CHAR, WM_CHAR, PM_NOREMOVE or PM_NOYIELD);
+end;
+
+function Win32FramePeriod(AMonitor: HMONITOR): Int64;
+var
+  Info: TMonitorInfoExW;
+  Mode: TDeviceModeW;
+  Frequency: Int64;
+  Rate: DWORD;
+begin
+  Rate := 60;
+  FillChar(Info{%H-}, SizeOf(Info), 0);
+  Info.cbSize := SizeOf(Info);
+  FillChar(Mode{%H-}, SizeOf(Mode), 0);
+  Mode.dmSize := SizeOf(Mode);
+  if Assigned(GetMonitorInfo) and GetMonitorInfo(AMonitor, @Info) and
+    EnumDisplaySettingsW(@Info.szDevice[0], ENUM_CURRENT_SETTINGS, Mode) and (Mode.dmDisplayFrequency > 1) then
+    Rate := Mode.dmDisplayFrequency;
+  QueryPerformanceFrequency(Frequency);
+  Result := Frequency div Rate;
+end;
+
+function Win32FrameDue(AHandle: HWND; var AContext: TTopazWin32DXContext): Boolean;
+var
+  Current: HMONITOR = 0;
+  Now_, Wait: Int64;
+begin
+  if Assigned(MonitorFromWindow) then
+    Current := MonitorFromWindow(AHandle, MONITOR_DEFAULTTONEAREST);
+  if (AContext.FramePeriod = 0) or (Current <> AContext.Monitor) then begin
+    AContext.Monitor := Current;
+    AContext.FramePeriod := Win32FramePeriod(Current);
+  end;
+  Wait := AContext.FramePeriod;
+  if AContext.PaintCost * 2 > Wait then
+    Wait := AContext.PaintCost * 2;
+  QueryPerformanceCounter(Now_);
+  Result := Now_ - AContext.PaintStarted >= Wait;
+end;
+
+function Win32TypedChar(ACode: WPARAM; out AChar: WideChar): Boolean;
+var
+  Command: Boolean;
+begin
+  AChar := WideChar(ACode);
+  Command := (GetKeyState(VK_CONTROL) < 0) and (GetKeyState(VK_MENU) >= 0);
+  if not Command then
+    exit(ACode >= 32);
+  Result := (ACode >= 1) and (ACode <= 26) and (ACode <> 8) and (ACode <> 10) and (ACode <> 13);
+  if (ACode = 26) and (GetKeyState(VK_SHIFT) < 0) then
+    AChar := WideChar(25);
+end;
+
 function TopazWindowCallbackInner(AHandle: HWND; AMessage: UINT; AWParam: WPARAM; ALParam: LPARAM):
   LRESULT; stdcall;
 const
   DC_BRUSH = 18;
   DC_PEN = 19;
 var
+  TypedChar: WideChar;
   Self: PTopazUIWindow = nil;
   i: SizeInt;
   PStruct: TPAINTSTRUCT;
@@ -9180,6 +9277,12 @@ begin
 
   if (AMessage = TOPAZ_ANIMATION_FRAME_MESSAGE) and Assigned(Self) and
     Assigned(Self^.Base.Metadata) then begin
+    Win32DispatchPendingInput(Self^.Application);
+    if not IsWindow(AHandle) then
+      exit(0);
+    Self := {%H-}PTopazUIWindow(GetWindowLongPtrW(AHandle, GWLP_USERDATA));
+    if not Assigned(Self) or not Assigned(Self^.Base.Metadata) then
+      exit(0);
     if PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollFramePending then begin
       PTopazWin32WindowMetadata(Self^.Base.Metadata)^.ScrollFramePending := False;
       Win32AdvanceScroll(Self);
@@ -9197,7 +9300,9 @@ begin
     PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPosted then begin
     PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext.PaintPosted := False;
     if not PTopazWin32WindowMetadata(Self^.Base.Metadata)^.PaintInProgress and
-      IsWindowVisible(AHandle) and GetUpdateRect(AHandle, @WRect, False) then
+      IsWindowVisible(AHandle) and GetUpdateRect(AHandle, @WRect, False) and
+      (not Win32TypingAhead or
+      Win32FrameDue(AHandle, PTopazWin32WindowMetadata(Self^.Base.Metadata)^.DXContext)) then
       if not UpdateWindow(AHandle) then
         RaiseLastOSError;
     exit(0);
@@ -9378,8 +9483,8 @@ begin
       if Win32RouteKey(Self, uieKeyUp, AWParam, '') then
         exit(0);
     end;
-    WM_CHAR: if Assigned(Self) and (AWParam >= 32) and (GetKeyState(VK_CONTROL) >= 0) then begin
-      if Win32RouteKey(Self, uieChar, AWParam, UnicodeString(WideChar(AWParam))) then
+    WM_CHAR: if Assigned(Self) and Win32TypedChar(AWParam, TypedChar) then begin
+      if Win32RouteKey(Self, uieChar, Ord(TypedChar), UnicodeString(TypedChar)) then
         exit(0);
     end;
     WM_RBUTTONDOWN: if Assigned(Self) then begin

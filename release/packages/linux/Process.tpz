@@ -1,0 +1,75 @@
+module Process;
+
+|if ndef(LINUX)|
+  |error Linux.Process is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Process requires a 64-bit target.|
+|end|
+
+use StdC.Memory(Alloc, ReadUInt64);
+use StdC.StdLib(free);
+
+use Unix.Types(pid_t, size_t);
+
+|define LIB_LINUX_PROCESS := 'libc.so.6'|
+
+const PR_SET_PDEATHSIG := 1;
+const PR_GET_DUMPABLE := 3;
+const PR_SET_NAME := 15;
+const PR_GET_NAME := 16;
+const PR_SET_NO_NEW_PRIVS := 38;
+const SYS_PIDFD_OPEN := 434;
+const SYS_PIDFD_SEND_SIGNAL := 424;
+const CPU_SET_SIZE := 128;
+
+@External(|value LIB_LINUX_PROCESS|)
+function sched_getaffinity(pid: pid_t, size: size_t, mask: Pointer): Integer;
+
+@External(|value LIB_LINUX_PROCESS|)
+function sched_setaffinity(pid: pid_t, size: size_t, mask: Pointer): Integer;
+
+@External(|value LIB_LINUX_PROCESS|)
+function prlimit(pid: pid_t, resource_: Integer, newLimit: Pointer, oldLimit: Pointer): Integer;
+
+@External(|value LIB_LINUX_PROCESS|)
+function unshare(flags: Integer): Integer;
+
+@External(|value LIB_LINUX_PROCESS|)
+function setns(fd: Integer, namespaceType: Integer): Integer;
+
+{** Makes a raw system call. Pass the arguments the call expects.
+
+    @param number the number of the system call
+    @return the result of the call *}
+@VarArgs
+@External(|value LIB_LINUX_PROCESS|)
+function syscall(number: LongInteger): LongInteger;
+
+{** Opens a descriptor that refers to a process (Linux 5.3).
+
+    @param pid the process identifier
+    @return the descriptor, or -1 *}
+function PidFdOpen(pid: pid_t): Integer;
+  Result := Integer(syscall(LongInteger(SYS_PIDFD_OPEN), pid, 0));
+end;
+
+{** Returns the number of processors this process may run on.
+
+    @return the number of processors, or 0 on failure *}
+function AffinityCount(): Integer;
+  Result := 0;
+  var Mask := Alloc(CPU_SET_SIZE);
+  try
+    if sched_getaffinity(pid_t(0), size_t(CPU_SET_SIZE), Mask) = 0 then
+      for var Index := 0..CPU_SET_SIZE div 8 - 1 do begin
+        var Bits := ReadUInt64(Mask, Index * 8);
+        while Bits <> LongNatural(0) do begin
+          if Bits mod LongNatural(2) <> LongNatural(0) then Result += 1;
+          Bits := Bits div LongNatural(2);
+        end;
+      end;
+  finally
+    free(Mask);
+  end;
+end;

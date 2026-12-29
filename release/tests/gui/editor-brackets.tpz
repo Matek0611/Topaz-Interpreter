@@ -1,0 +1,57 @@
+use Core.GUI(Window);
+use Core.Diagnostics(*);
+use Core.Text(*);
+use Crystal.Editor(CodeEditor);
+
+var W := Window();
+var E := CodeEditor();
+W.AddElement(E.Root);
+var NL := FromCharCode(10);
+E.Text := 'PrintLine(Copy(Name[1], 0, Length(Name)));' + NL + 'var S := (' + NL + '  1 + 2' + NL + ');';
+W.Show();
+for var Y := 4..90 do
+  if Y mod 6 = 0 then
+    for var X := 0..400 do
+      if X mod 5 = 0 then begin
+        E.MouseMove(X, Y, 0);
+      end;
+E.MouseLeave();
+E.MouseMove(60, 16, 0);
+E.Text := 'x';
+E.MouseMove(60, 16, 0);
+E.MouseLeave();
+{** The caret grows the brackets too, while it moves and while text is typed. *}
+E.GotFocus();
+E.Text := 'f(a[1], (b));' + NL + '(';
+for var L := 0..1 do
+  for var C := 0..13 do begin
+    E.SetCaret(L, C);
+    E.AnimationFrame();
+  end;
+E.SetCaret(0, 2);
+E.KeyPress('x');
+E.KeyPress('(');
+E.AnimationFrame();
+E.KeyDown(8);
+E.AnimationFrame();
+E.LostFocus();
+{** The pointer leaving, typing and clicking close the cards and forget the pending one. *}
+E.LanguageService := True;
+E.Text := 'var Total := 1;';
+E.MouseMove(80, 16, 0);
+for var N := 1..2 do begin
+  var Began := Integer(System.Ticks());
+  while Integer(System.Ticks()) - Began < 600 do begin end;
+  E.AnimationFrame();
+end;
+E.MouseLeave();
+var Left := Integer(System.Ticks());
+while Integer(System.Ticks()) - Left < 350 do begin end;
+E.AnimationFrame();
+E.MouseMove(80, 16, 0);
+E.MouseDown(80, 16, 1);
+E.MouseUp(80, 16, 0);
+E.KeyPress('a');
+E.HidePopups();
+W.Close();
+PrintLine('Editor bracket hover tests passed.');

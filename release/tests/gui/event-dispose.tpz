@@ -1,0 +1,103 @@
+use Core.GUI(Window, Panel);
+use Core.OS(Collect);
+use Core.Diagnostics(*);
+use Crystal.Ribbon(RibbonItem, RibbonPopupWindow);
+
+var Log: array of String := [];
+
+function Churn();
+  for var I := 1..200 do begin
+    var Spare := Panel();
+    Spare.Events['focus'] := ^@VarArgs function(): Boolean; Result := false; end;
+  end;
+  Collect();
+  Collect();
+end;
+
+type Closer = component(CustomControl)
+  public var Root: Panel;
+  private var FName: String;
+  constructor();
+    Self.FName := 'custom';
+    Self.Initialize();
+  end;
+  public method GotFocus();
+    Self.Root.Dispose();
+    Churn();
+    Log.Add(Self.FName);
+  end;
+end;
+
+var Own := Panel();
+Own.Events['focus'] := ^@VarArgs function(): Boolean;
+  Own.Dispose();
+  Churn();
+  Log.Add('own');
+  Result := false;
+end;
+Own.Fire('focus', 0, 0);
+Own.Fire('focus', 0, 0);
+AssertTrue((Log.Size() = 1) and (Log[0] = 'own'), 'A handler can dispose its own element.');
+
+var W := Window();
+var Outer := Panel();
+var Inner := Panel();
+W.AddElement(Outer);
+Outer.AddChild(Inner);
+Inner.Events['click'] := ^@VarArgs function(): Boolean;
+  Outer.Dispose();
+  Churn();
+  Log.Add('parent');
+  Result := false;
+end;
+Inner.Fire('click', 0, 0);
+AssertTrue((Log.Size() = 2) and (Log[1] = 'parent'), 'A handler can dispose a parent of its element.');
+
+var Swapped := Panel();
+Swapped.Events['focus'] := ^@VarArgs function(): Boolean;
+  Swapped.Events['focus'] := ^@VarArgs function(): Boolean;
+    Log.Add('second');
+    Result := false;
+  end;
+  Churn();
+  Log.Add('first');
+  Result := false;
+end;
+Swapped.Fire('focus', 0, 0);
+Swapped.Fire('focus', 0, 0);
+AssertTrue((Log.Size() = 4) and (Log[2] = 'first') and (Log[3] = 'second'), 'A handler can replace itself.');
+
+var Custom := Closer();
+W.AddElement(Custom.Root);
+Custom.Root.Fire('focus', 0, 0);
+AssertTrue((Log.Size() = 5) and (Log[4] = 'custom'), 'A custom control can dispose its root from its own method.');
+
+var Both := Closer();
+Both.Root.Events['focus'] := ^@VarArgs function(): Boolean;
+  Log.Add('user');
+  Result := false;
+end;
+Both.Root.Fire('focus', 0, 0);
+AssertTrue(Log.Size() = 6, 'A disposed custom control runs no further handlers.');
+
+var Closing := Window();
+var Press := Panel();
+Closing.AddElement(Press);
+Press.Events['click'] := ^@VarArgs function(): Boolean;
+  Closing.Dispose();
+  Churn();
+  Log.Add('window');
+  Result := false;
+end;
+Press.Fire('click', 0, 0);
+AssertTrue((Log.Size() = 7) and (Log[6] = 'window'), 'A handler can dispose its window.');
+
+var Popup := RibbonPopupWindow();
+var Entry := RibbonItem.NewStandardButton('Close');
+Entry.OnClick := ^function(); Popup.Dispose(); Churn(); Log.Add('menu'); end;
+Popup.AddItem(Entry);
+Popup.Show(20, 20);
+Popup.KeyDown(40);
+Popup.KeyDown(13);
+AssertTrue((Log.Size() = 8) and (Log[7] = 'menu'), 'A menu entry can dispose its menu.');
+PrintLine('Event dispose tests passed.');

@@ -46,3 +46,5 @@ end;
 Trigger.Fire('click');
 AssertTrue(ErrorCount = 2, 'An error handler failure must not recurse.');
 PrintLine('Application error event tests passed.');
+{** The last error is left unhandled on purpose, so the script states its own exit code. *}
+exit 0;

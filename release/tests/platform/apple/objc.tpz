@@ -1,0 +1,231 @@
+{** Objective-C classes written in Topaz, run against the Apple runtime and
+    Foundation: messages with long argument lists and structures, subclasses of
+    NSObject, categories on Foundation classes and calls made by the framework. *}
+
+use Core.Diagnostics(AssertTrue);
+
+|if def(MACOS)|
+  |if def(CPU64)|
+use ObjC.Language(*);
+use ObjC.Runtime(*);
+use ObjC.Messages(MsgSendInteger, MsgSendBool);
+use ObjC.Classes(*);
+use ObjC.Types(NSRect);
+use Apple.Foundation(*);
+
+@External('/usr/lib/libobjc.A.dylib', Name := 'objc_msgSend')
+function SendReals(Target: Pointer, Command: Pointer, A: Double, B: Double): Double;
+
+@External('/usr/lib/libobjc.A.dylib', Name := 'objc_msgSend')
+function SendRect(Target: Pointer, Command: Pointer, Area: NSRect);
+
+@External('/usr/lib/libobjc.A.dylib', Name := 'objc_msgSend')
+function SendMany(Target: Pointer, Command: Pointer, A: LongInteger, B: LongInteger, C: LongInteger,
+  D: LongInteger, E: LongInteger, F: LongInteger, G: TinyInteger, H: SmallInteger, I: Integer,
+  J: LongInteger): LongInteger;
+
+    |if TARGET_CPU = 'aarch64'|
+@External('/usr/lib/libobjc.A.dylib', Name := 'objc_msgSend')
+function SendForRect(Target: Pointer, Command: Pointer): NSRect;
+    |end|
+
+var Painted := 0.0;
+var Deallocated := 0;
+
+type of
+
+  Greeting = feature
+    use Handle: Pointer;
+
+    @ObjCMessage('greet')
+    public method Greet(): LongInteger;
+      Result := LongInteger(11);
+    end;
+  end;
+
+  @ObjCContract('TopazAppleShape')
+  Shaped = component
+    @ObjCMessage('corners')
+    public method Corners(): LongInteger;
+      Result := LongInteger(0);
+    end;
+  end;
+
+  @ObjCInterface('TopazAppleBase', Protocols := 'TopazAppleShape')
+  BaseShape = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+
+    @ObjCMessage('corners')
+    public method Corners(): LongInteger;
+      Result := LongInteger(3);
+    end;
+
+    @ObjCMessage('dealloc')
+    public method Dealloc();
+      Deallocated += 1;
+    end;
+  end;
+
+  @ObjCInterface('TopazAppleDerived', Base := 'TopazAppleBase')
+  DerivedShape = component(ObjCReceiver, ObjCObject, Greeting)
+    public var Handle: Pointer;
+
+    @ObjCMessage('corners')
+    public method Corners(): LongInteger;
+      Result := MsgSendOfSuper(Self) + LongInteger(1);
+    end;
+
+    @ObjCMessage('dealloc')
+    public method Dealloc();
+      Deallocated += 10;
+    end;
+
+    @ObjCMessage('family', IsClass := True)
+    public method Family(): LongInteger;
+      Result := LongInteger(5);
+    end;
+
+    @ObjCMessage('scale:by:')
+    public method ScaleBy(Width: Double, Factor: Double): Double;
+      Result := Width * Factor;
+    end;
+
+    @ObjCMessage('drawRect:')
+    public method DrawRect(Area: NSRect);
+      Painted := Area.size.width * Area.size.height + Area.origin.x + Area.origin.y * 100.0;
+    end;
+
+    @ObjCMessage('bounds')
+    public method Bounds(): NSRect;
+      Result.origin.x := 1.0;
+      Result.origin.y := 2.0;
+      Result.size.width := 3.0;
+      Result.size.height := 4.0;
+    end;
+
+    @ObjCMessage('a:b:c:d:e:f:g:h:i:j:')
+    public method Many(A: LongInteger, B: LongInteger, C: LongInteger, D: LongInteger, E: LongInteger,
+      F: LongInteger, G: TinyInteger, H: SmallInteger, I: Integer, J: LongInteger): LongInteger;
+      Result := A + B * 2 + C * 3 + D * 4 + E * 5 + F * 6 + LongInteger(G) * 7 + LongInteger(H) * 8 +
+        LongInteger(I) * 9 + J * 10;
+    end;
+  end;
+
+  @ObjCInterface('TopazAppleRank')
+  Rank = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+    public var Score: LongInteger;
+
+    @ObjCMessage('topazCompare:')
+    public method Compare(Other: auto): LongInteger;
+      Result := LongInteger(0);
+      if Self.Score < Other.Score then Result := LongInteger(-1);
+      if Self.Score > Other.Score then Result := LongInteger(1);
+    end;
+
+    @ObjCMessage('description', Types := '@@:')
+    public method Describe(): Pointer;
+      Result := NewNSString('Topaz rank');
+    end;
+  end;
+
+  @ObjCExtension('NSString')
+  TextExtension = component(ObjCReceiver, ObjCObject)
+    public var Handle: Pointer;
+
+    @ObjCMessage('topazDoubleLength')
+    public method DoubleLength(): LongInteger;
+      Result := MsgSendInteger(Self.Handle, Selector('length')) * 2;
+    end;
+  end;
+end;
+
+function MsgSendOfSuper(Item: auto): LongInteger;
+  Result := LongInteger(AddressOf(ObjCSuper(Item, 'corners')));
+end;
+
+function RunMessages();
+  ObjCDeclare(Shaped);
+  ObjCRegister(BaseShape);
+  var Created := ObjCRegister(DerivedShape);
+  var Shape := ObjCNew(DerivedShape);
+  var Target: Pointer := Shape.Handle;
+
+  AssertTrue(MsgSendInteger(Target, Selector('corners')) = LongInteger(4), 'Super is called.');
+  AssertTrue(MsgSendInteger(Target, Selector('greet')) = LongInteger(11), 'A method from a feature is exported.');
+  AssertTrue(MsgSendInteger(Created, Selector('family')) = LongInteger(5), 'A class message is answered.');
+  AssertTrue(MsgSendBool(Target, Selector('conformsToProtocol:'), objc_getProtocol(CString('TopazAppleShape'))),
+    'The contract is adopted.');
+  AssertTrue(SendReals(Target, Selector('scale:by:'), 2.5, 4.0) = 10.0, 'Double arguments arrive.');
+
+  var Area: NSRect;
+  Area.origin.x := 1.0;
+  Area.origin.y := 2.0;
+  Area.size.width := 3.0;
+  Area.size.height := 4.0;
+  SendRect(Target, Selector('drawRect:'), Area);
+  AssertTrue(Painted = 213.0, 'A structure argument arrives.');
+
+    |if TARGET_CPU = 'aarch64'|
+  var Returned := SendForRect(Target, Selector('bounds'));
+  AssertTrue((Returned.origin.x = 1.0) and (Returned.origin.y = 2.0) and (Returned.size.width = 3.0) and
+    (Returned.size.height = 4.0), 'A structure is returned.');
+    |end|
+
+  AssertTrue(SendMany(Target, Selector('a:b:c:d:e:f:g:h:i:j:'), LongInteger(1), LongInteger(2), LongInteger(3),
+    LongInteger(4), LongInteger(5), LongInteger(6), -7, -8, -9, LongInteger(10)) = LongInteger(-3),
+    'Narrow arguments arrive from the stack.');
+
+  objc_release(Target);
+  AssertTrue(Deallocated = 11, 'Dealloc runs in the class and in its base.');
+end;
+
+function RunFoundation();
+  var Pool := AutoreleasePool.New();
+
+  var Phrase := NSString.From('zażółć');
+  AssertTrue((Phrase.Length = LongInteger(6)) and (Phrase.Text = 'zażółć'), 'A string crosses both ways.');
+  AssertTrue(Phrase.IsEqual(NSString.From('zażółć').Handle), 'Equal strings are equal.');
+  AssertTrue(Phrase.IsKindOf(objc_getClass(CString('NSString'))), 'The class of a string is known.');
+
+  var Answer := NSNumber.From(LongInteger(42));
+  AssertTrue((Answer.Value = LongInteger(42)) and (Answer.Text = '42'), 'A number crosses both ways.');
+
+  var Table := NSDictionary.New();
+  Table.Put('answer', Answer.Handle);
+  AssertTrue((Table.Count = LongInteger(1)) and
+    (NSNumber.Wrap(Table.ValueFor('answer')).Value = LongInteger(42)), 'A dictionary stores a value.');
+
+  ObjCExtend(TextExtension);
+  AssertTrue(MsgSendInteger(Phrase.Handle, Selector('topazDoubleLength')) = LongInteger(12),
+    'A category extends a Foundation class.');
+
+  ObjCRegister(Rank);
+  var High_ := ObjCNew(Rank);
+  var Low_ := ObjCNew(Rank);
+  var Middle := ObjCNew(Rank);
+  High_.Score := LongInteger(30);
+  Low_.Score := LongInteger(10);
+  Middle.Score := LongInteger(20);
+  var Items: Array of Pointer := [High_.Handle, Low_.Handle, Middle.Handle];
+  var Ranks := NSArray.From(Items);
+  AssertTrue(Ranks.Count = LongInteger(3), 'An array holds Topaz objects.');
+  var Sorted := NSArray.Wrap(objc_msgSend(Ranks.Handle, Selector('sortedArrayUsingSelector:'),
+    Selector('topazCompare:')));
+  AssertTrue((Sorted.At(0) = Low_.Handle) and (Sorted.At(1) = Middle.Handle) and (Sorted.At(2) = High_.Handle),
+    'Foundation calls a Topaz method to sort.');
+  AssertTrue(NSString.Wrap(objc_msgSend(High_.Handle, Selector('description'))).Text = 'Topaz rank',
+    'An overridden description is used.');
+
+  Pool.Drain();
+end;
+
+RunMessages();
+RunFoundation();
+PrintLine('Apple Objective-C tests passed.');
+  |else|
+PrintLine('Apple Objective-C tests skipped: 64-bit macOS required.');
+  |end|
+|else|
+PrintLine('Apple Objective-C tests skipped: 64-bit macOS required.');
+|end|

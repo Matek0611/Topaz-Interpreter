@@ -37,3 +37,54 @@ function kill(pid: pid_t, signalNumber: Integer): Integer;
 
 @External(|value LIB_UNIX_SIGNAL|)
 function signal(signalNumber: Integer, handler: Pointer): Pointer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function killpg(group: pid_t, signalNumber: Integer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function strsignal(signalNumber: Integer): Pointer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigemptyset(set_: Pointer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigfillset(set_: Pointer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigaddset(set_: Pointer, signalNumber: Integer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigdelset(set_: Pointer, signalNumber: Integer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigismember(set_: Pointer, signalNumber: Integer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigprocmask(how: Integer, set_: Pointer, previous: Pointer): Integer;
+
+@External(|value LIB_UNIX_SIGNAL|)
+function sigpending(set_: Pointer): Integer;
+
+{** Bytes to allocate for a sigset_t on any supported system. *}
+const SIGSET_SIZE := 128;
+
+|if def(LINUX)|
+const SIG_BLOCK := 0;
+const SIG_UNBLOCK := 1;
+const SIG_SETMASK := 2;
+const SIGSTOP := 19;
+const SIGCONT := 18;
+|else|
+const SIG_BLOCK := 1;
+const SIG_UNBLOCK := 2;
+const SIG_SETMASK := 3;
+const SIGSTOP := 17;
+const SIGCONT := 19;
+|end|
+
+{** Calls the C raise() function, as raise is a Topaz keyword.
+
+    @param signalNumber the signal
+    @return 0 on success *}
+@External(|value LIB_UNIX_SIGNAL|, Name := 'raise')
+function RaiseSignal(signalNumber: Integer): Integer;

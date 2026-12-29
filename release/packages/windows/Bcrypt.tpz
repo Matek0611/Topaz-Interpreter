@@ -1,0 +1,26 @@
+module Bcrypt;
+
+|if ndef(WINDOWS)|
+  |error Windows.Bcrypt is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Bcrypt requires a 64-bit target.|
+|end|
+
+use Windows.Types(HANDLE, NTSTATUS, ULONG);
+
+|define LIB_WINDOWS_BCRYPT := 'bcrypt.dll'|
+
+const BCRYPT_USE_SYSTEM_PREFERRED_RNG := Natural(2);
+
+@External(|value LIB_WINDOWS_BCRYPT|)
+function BCryptGenRandom(algorithm: HANDLE, buffer: Pointer, size: ULONG, flags: ULONG): NTSTATUS;
+
+@External(|value LIB_WINDOWS_BCRYPT|)
+function BCryptOpenAlgorithmProvider(ref algorithm: LongNatural, identifier: CWideString, implementation: Pointer, flags: ULONG): NTSTATUS;
+
+@External(|value LIB_WINDOWS_BCRYPT|)
+function BCryptCloseAlgorithmProvider(algorithm: HANDLE, flags: ULONG): NTSTATUS;
+
+@External(|value LIB_WINDOWS_BCRYPT|)
+function BCryptHash(algorithm: HANDLE, secret: Pointer, secretSize: ULONG, data: Pointer, size: ULONG, digest: Pointer, digestSize: ULONG): NTSTATUS;

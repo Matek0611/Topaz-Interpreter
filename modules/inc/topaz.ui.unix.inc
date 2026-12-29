@@ -694,6 +694,7 @@ end;
 
 function GtkKeyEvent(AWidget: PGtkWidget; ASource: Pointer; AData: PTopazGtkWindow): cint; cdecl;
 var
+  Letter: LongWord;
   Ev: TTopazUIEvent;
   Keyval: cuint;
   Code: cuint32;
@@ -727,7 +728,17 @@ begin
     not Ev.MetaKey and (AData^.Owner^.Base.Handle <> 0) then begin
       Ev.&Type := uieChar;
       Result := Ord(GtkRoute(AData, Ev));
+    end
+  else if Down and OnCanvas and Ev.CtrlKey and not Ev.AltKey and not Ev.MetaKey and (AData^.Owner^.Base.Handle <> 0) then begin
+    Letter := Code or $20;
+    if (Code < 128) and (Letter >= Ord('a')) and (Letter <= Ord('z')) and not (AnsiChar(Letter) in ['h', 'j', 'm']) then begin
+      if (Letter = Ord('z')) and Ev.ShiftKey then
+        Letter := Ord('y');
+      Ev.&Type := uieChar;
+      Ev.Text := UnicodeString(WideChar(Letter - Ord('a') + 1));
+      Result := Ord(GtkRoute(AData, Ev));
     end;
+  end;
 end;
 
 function GtkPopupOpen(AWindow: PTopazUIWindow): Boolean;

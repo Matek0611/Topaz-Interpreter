@@ -21,6 +21,14 @@ type of
   CFBundleRef = Pointer;
   CFRunLoopRef = Pointer;
   CFURLRef = Pointer;
+  CFBooleanRef = Pointer;
+  CFRunLoopTimerRef = Pointer;
+  CGEventRef = Pointer;
+  CGEventSourceRef = Pointer;
+  CGPathRef = Pointer;
+  IOPMAssertionID = Natural;
+  io_service_t = Natural;
+  SecKeychainItemRef = Pointer;
   CFIndex = LongInteger;
   CFTypeID = LongNatural;
   CFHashCode = LongNatural;

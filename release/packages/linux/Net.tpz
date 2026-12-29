@@ -1,0 +1,39 @@
+module Net;
+
+|if ndef(LINUX)|
+  |error Linux.Net is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Net requires a 64-bit target.|
+|end|
+
+use Unix.Types(size_t);
+
+|define LIB_LINUX_NET := 'libc.so.6'|
+
+const SOCK_NONBLOCK := 2048;
+const SOCK_CLOEXEC := 524288;
+const MSG_NOSIGNAL := 16384;
+const MSG_DONTWAIT := 64;
+const SO_REUSEPORT := 15;
+const SO_KEEPALIVE := 9;
+const IPPROTO_IPV6 := 41;
+const TCP_NODELAY := 1;
+
+@External(|value LIB_LINUX_NET|)
+function accept4(fd: Integer, address: Pointer, length_: Pointer, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_NET|)
+function ppoll(descriptors: Pointer, count: size_t, timeout: Pointer, mask: Pointer): Integer;
+
+@External(|value LIB_LINUX_NET|)
+function sendmmsg(fd: Integer, messages: Pointer, count: Natural, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_NET|)
+function recvmmsg(fd: Integer, messages: Pointer, count: Natural, flags: Integer, timeout: Pointer): Integer;
+
+@External(|value LIB_LINUX_NET|)
+function if_nametoindex(name: CString): Natural;
+
+@External(|value LIB_LINUX_NET|)
+function if_indextoname(index: Natural, name: Pointer): Pointer;

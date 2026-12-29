@@ -364,8 +364,24 @@ uses LazUTF8, LazUTF16, Topaz.NativesAPI;
 
 operator :=(t: TTopazSourceTokenKind): TTopazSourceString;
 begin
-  Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
-  Result := LowerCase(Copy(Result, 4, Length(Result)));
+  case t of
+    stkRoundLeft: Result := '(';
+    stkRoundRight: Result := ')';
+    stkSquareLeft, stkMapSquareLeft: Result := '[';
+    stkSquareRight: Result := ']';
+    stkCurlyLeft: Result := '{';
+    stkCurlyRight: Result := '}';
+    stkDot: Result := '.';
+    stkComma: Result := ',';
+    stkColon: Result := ':';
+    stkSemicolon: Result := ';';
+    stkAssign: Result := ':=';
+    stkEqual: Result := '=';
+    stkEOF: Result := 'end of file';
+  else
+    Result := TTopazSourceString(GetEnumName(TypeInfo(TTopazSourceTokenKind), Ord(t)));
+    Result := LowerCase(Copy(Result, 4, Length(Result)));
+  end;
 end;
 
 operator *(a: TTopazSourceString; b: SizeInt): TTopazSourceString;

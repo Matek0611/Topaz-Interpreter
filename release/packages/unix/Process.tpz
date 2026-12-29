@@ -1,0 +1,104 @@
+module Process;
+
+|if def(WINDOWS)|
+  |error Unix.Process is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Process requires a 64-bit target.|
+|end|
+
+use Unix.Types(mode_t, pid_t);
+use StdC.Memory(Alloc, AddressOf, FromAddress, ReadUInt64, WriteUInt64);
+use StdC.StdLib(free);
+use StdC.Text(ToPointer);
+use Unix.Dlfcn(dlsym);
+
+|if def(LINUX)|
+  |define LIB_UNIX_PROCESS := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_PROCESS := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const PRIO_PROCESS := 0;
+const PRIO_PGRP := 1;
+const PRIO_USER := 2;
+const RUSAGE_SELF := 0;
+const RUSAGE_CHILDREN := -1;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn(ref pid: pid_t, path: CString, fileActions: Pointer, attributes: Pointer, argv: Pointer, envp: Pointer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawnp(ref pid: pid_t, file_: CString, fileActions: Pointer, attributes: Pointer, argv: Pointer, envp: Pointer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn_file_actions_init(actions: Pointer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn_file_actions_destroy(actions: Pointer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn_file_actions_adddup2(actions: Pointer, fd: Integer, newFd: Integer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn_file_actions_addclose(actions: Pointer, fd: Integer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function posix_spawn_file_actions_addopen(actions: Pointer, fd: Integer, path: CString, flags: Integer, mode: mode_t): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function getrusage(who: Integer, usage: Pointer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function getpriority(which: Integer, who: Natural): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function setpriority(which: Integer, who: Natural, priority: Integer): Integer;
+
+@External(|value LIB_UNIX_PROCESS|)
+function getpgid(pid: pid_t): pid_t;
+
+@External(|value LIB_UNIX_PROCESS|)
+function setpgid(pid: pid_t, group: pid_t): Integer;
+
+|if def(MACOS)|
+@External('/usr/lib/libSystem.B.dylib')
+function _NSGetEnviron(): Pointer;
+|end|
+
+{** Returns the environment of this process as a char** for spawn and execve.
+
+    @return the environment *}
+function ProcessEnvironment(): Pointer;
+  |if def(LINUX)|
+  var Holder := dlsym(nil, CString('environ'));
+  |else|
+  var Holder := _NSGetEnviron();
+  |end|
+  Result := FromAddress(ReadUInt64(Holder));
+end;
+
+{** Starts a program found on PATH with the current environment. Wait for it with Unix.Wait.waitpid.
+
+    @param Program the program
+    @param Arguments the arguments, the first of which is the program name
+    @return the process identifier, or -1 when the program cannot be started *}
+function Spawn(Program: String, Arguments: Array of String): pid_t;
+  Result := pid_t(-1);
+  var Count := Arguments.Size();
+  var Argv := Alloc((Count + 1) * 8);
+  var Copies: array of Pointer := [];
+  try
+    for var I := 0..Count - 1 do begin
+      var Item := ToPointer(Arguments[I]);
+      Copies.Add(Item);
+      WriteUInt64(Argv, AddressOf(Item), I * 8);
+    end;
+    var Child: pid_t := pid_t(0);
+    if posix_spawnp(ref Child, CString(Program), nil, nil, Argv, ProcessEnvironment()) = 0 then
+      Result := Child;
+  finally
+    for var Item in Copies do free(Item);
+    free(Argv);
+  end;
+end;

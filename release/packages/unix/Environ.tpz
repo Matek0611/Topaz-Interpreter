@@ -33,3 +33,9 @@ function popen(command: CString, mode: CString): Pointer;
 
 @External(|value LIB_UNIX_ENVIRON|)
 function pclose(stream: Pointer): Integer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function mkdtemp(template: Pointer): Pointer;
+
+@External(|value LIB_UNIX_ENVIRON|)
+function getloadavg(averages: Pointer, count: Integer): Integer;

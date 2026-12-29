@@ -1,0 +1,15 @@
+module Ntdll;
+
+|if ndef(WINDOWS)|
+  |error Windows.Ntdll is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Ntdll requires a 64-bit target.|
+|end|
+
+use Windows.Types(NTSTATUS, OSVERSIONINFOW);
+
+|define LIB_WINDOWS_NTDLL := 'ntdll.dll'|
+
+@External(|value LIB_WINDOWS_NTDLL|)
+function RtlGetVersion(ref info: OSVERSIONINFOW): NTSTATUS;

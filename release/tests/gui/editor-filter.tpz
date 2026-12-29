@@ -1,0 +1,35 @@
+use Core.GUI(Window);
+use Core.Text(*);
+use Core.Diagnostics(*);
+use Crystal.Editor(CodeEditor);
+
+var W := Window();
+var E := CodeEditor();
+W.AddElement(E.Root);
+E.LanguageService := True;
+var NL := FromCharCode(10);
+
+{** Enough code that asking for completions is slow, which is when the list is narrowed locally. *}
+var Filler := '';
+for var I := 1..2500 do Filler := Filler + 'function Helper' + String(I) + '();' + NL + '  var Value := ' + String(I) + ';' + NL + 'end;' + NL;
+var Head := 'var FirstTotal := 1;' + NL + 'var FinalTail := 2;' + NL + 'var Fitting := 3;' + NL;
+
+function Accepted(AFirst: String, ARest: String, AFresh: Boolean): String;
+  E.Text := Head + NL + Filler;
+  E.SetCaret(3, 0);
+  for var I := 0..Length(AFirst) - 1 do E.KeyPress(Copy(AFirst, I, 1));
+  E.UpdatePopup();
+  for var I := 0..Length(ARest) - 1 do E.KeyPress(Copy(ARest, I, 1));
+  if AFresh then E.UpdatePopup();
+  E.AcceptCompletion();
+  var Text := E.Text;
+  Result := Copy(Text, Length(Head), Find(Text, NL + 'function', 0) - Length(Head));
+end;
+
+for var Rest in ['r', 'T', 'rstT', 'nal'] do begin
+  var Local := Accepted('Fi', Rest, False);
+  var Fresh := Accepted('Fi', Rest, True);
+  PrintLine('Fi+' + Rest + ': ' + Local + ' / ' + Fresh);
+  AssertTrue(Local = Fresh, 'Narrowing the list gives what a new request gives.');
+end;
+PrintLine('Editor filter tests passed.');

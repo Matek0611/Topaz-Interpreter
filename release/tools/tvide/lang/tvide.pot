@@ -1144,6 +1144,12 @@ msgstr ""
 msgid "tvide.cmd.blockColors"
 msgstr ""
 
+msgid "tvide.cmd.bracketColors"
+msgstr ""
+
+msgid "tvide.menu.font"
+msgstr ""
+
 msgid "tvide.kind.console"
 msgstr ""
 

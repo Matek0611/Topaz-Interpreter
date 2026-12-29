@@ -4,7 +4,10 @@ use REST.Attributes(HttpGet);
 use REST.Context(RestContext);
 use REST.Results(RestResult, Ok);
 
-{** Liveness probe: answers 200 with a status document. Register it with AddModule('REST.Health'). *}
+{** Answers a liveness probe with 200 and a status document. Register it with AddModule('REST.Health').
+
+    @param ACtx the request
+    @return the status document *}
 @HttpGet('/health')
 function Check(ACtx: RestContext): RestResult;
   Result := Ok(#['status': 'ok']);

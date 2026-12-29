@@ -1,0 +1,27 @@
+module Comdlg32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Comdlg32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Comdlg32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, DWORD, OPENFILENAMEW);
+
+|define LIB_WINDOWS_COMDLG32 := 'comdlg32.dll'|
+
+const OFN_OVERWRITEPROMPT := Natural(2);
+const OFN_NOCHANGEDIR := Natural(8);
+const OFN_ALLOWMULTISELECT := Natural(512);
+const OFN_FILEMUSTEXIST := Natural(4096);
+const OFN_EXPLORER := Natural(524288);
+
+@External(|value LIB_WINDOWS_COMDLG32|)
+function GetOpenFileNameW(ref dialog: OPENFILENAMEW): BOOL;
+
+@External(|value LIB_WINDOWS_COMDLG32|)
+function GetSaveFileNameW(ref dialog: OPENFILENAMEW): BOOL;
+
+@External(|value LIB_WINDOWS_COMDLG32|)
+function CommDlgExtendedError(): DWORD;

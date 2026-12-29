@@ -2,7 +2,11 @@ module Util;
 
 use Core.Text(Find, Copy, Length, Upper);
 
-{** Splits AText at every occurrence of ASep; an empty text gives one empty item. *}
+{** Splits a text at every occurrence of a separator. An empty text gives one empty item.
+
+    @param AText the text
+    @param ASep the separator
+    @return the items *}
 function Split(AText: String, ASep: String): array of String;
   Result := [];
   var Start := 0;
@@ -15,14 +19,21 @@ function Split(AText: String, ASep: String): array of String;
   Result.Add(Copy(AText, Start, Length(AText) - Start));
 end;
 
-{** True when AText begins with APrefix, ignoring case. *}
+{** Checks whether a text begins with a prefix, ignoring case.
+
+    @param AText the text
+    @param APrefix the prefix
+    @return True when it does *}
 function StartsWith(AText: String, APrefix: String): Boolean;
   Result := False;
   if Length(AText) < Length(APrefix) then exit;
   Result := Upper(Copy(AText, 0, Length(APrefix))) = Upper(APrefix);
 end;
 
-{** True when AText holds only decimal digits and is not empty. *}
+{** Checks whether a text is not empty and holds only decimal digits.
+
+    @param AText the text
+    @return True when it does *}
 function IsDigits(AText: String): Boolean;
   Result := Length(AText) > 0;
   for var I := 0..Length(AText) - 1 do begin

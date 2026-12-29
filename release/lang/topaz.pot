@@ -5957,6 +5957,14 @@ msgctxt "editor.doc.unknownReceiverDeclared"
 msgid "The type of the object is not known here. Members of this name are declared by {0}."
 msgstr ""
 
+msgctxt "editor.doc.constructor"
+msgid "Runs when a value of **{0}** is created."
+msgstr ""
+
+msgctxt "editor.doc.destructor"
+msgid "Runs when a value of **{0}** is destroyed."
+msgstr ""
+
 msgctxt "editor.doc.varargs"
 msgid "The list of all arguments of a function marked @VarArgs."
 msgstr ""

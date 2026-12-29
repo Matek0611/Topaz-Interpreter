@@ -1,0 +1,49 @@
+use Core.GUI(Window, Panel, Application);
+use Crystal.Ribbon(Ribbon, RibbonItem, RibbonPopupWindow, RibbonZoomWindow);
+use Core.Diagnostics(*);
+use Core.OS(MemoryUsed, Collect);
+
+var W := Window();
+var R := Ribbon();
+W.AddElement(R.Root);
+var Popup := RibbonPopupWindow();
+var Inner := RibbonPopupWindow();
+Inner.AddItem(RibbonItem.NewStandardButton('Inner'));
+var Entry := RibbonItem.NewDropDown('More');
+Entry.AttachPopup(Inner);
+Popup.AddItem(RibbonItem.NewStandardButton('First entry'));
+Popup.AddItem(Entry);
+var Lazy := RibbonPopupWindow();
+var Filled := 0;
+Lazy.OnFill := ^function(); Filled += 1; Lazy.AddItem(RibbonItem.NewStandardButton('Filled')); end;
+Lazy.UseHintCaptions();
+Lazy.Compact := 'on';
+Lazy.Hide();
+Lazy.Show(60, 60);
+AssertTrue(Lazy.Shown and (Filled = 1), 'A menu filled on demand opens.');
+Lazy.Dispose();
+for var Round := 1..3 do begin
+  Popup.Show(50, 50);
+  AssertTrue(Popup.Shown, 'The menu opens.');
+  Popup.Hide();
+  AssertTrue(not Popup.Shown, 'The menu closes.');
+end;
+Popup.Dispose();
+Popup.Dispose();
+Inner.Dispose();
+Collect();
+var Before: LongInteger := MemoryUsed();
+for var Round := 1..3000 do begin
+  var Spare := RibbonPopupWindow();
+  Spare.AddItem(RibbonItem.NewStandardButton('Never opened'));
+  Spare.Dispose();
+end;
+Collect();
+var Kept: LongInteger := MemoryUsed() - Before;
+AssertTrue(Kept < 30000000, 'Disposed menus give their memory back.');
+PrintLine('Kept ' + String(Kept div 3000) + ' B per disposed menu.');
+for var Round := 1..50 do begin
+  var Zoom := RibbonZoomWindow();
+  Zoom.Dispose();
+end;
+PrintLine('Popup window tests passed.');

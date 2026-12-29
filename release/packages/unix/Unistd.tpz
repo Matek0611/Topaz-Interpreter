@@ -163,3 +163,30 @@ function sync();
 
 @External(|value LIB_UNIX_UNISTD|)
 function getlogin(): Pointer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function execve(path: CString, argv: Pointer, envp: Pointer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function fchdir(fd: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function fchown(fd: Integer, owner: uid_t, group: gid_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function lchown(path: CString, owner: uid_t, group: gid_t): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getpagesize(): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function pathconf(path: CString, setting: Integer): LongInteger;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getgroups(count: Integer, groups: Pointer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function daemon(keepDirectory: Integer, keepStreams: Integer): Integer;
+
+@External(|value LIB_UNIX_UNISTD|)
+function getentropy(buffer: Pointer, length_: size_t): Integer;

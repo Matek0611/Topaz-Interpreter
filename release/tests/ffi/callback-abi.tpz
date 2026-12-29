@@ -1,0 +1,181 @@
+{** Callbacks with stack arguments, records passed and returned by value and a
+    handler that receives all arguments as one array. *}
+
+use Core.Diagnostics(AssertTrue);
+
+type RectValue = record(X: Double; Y: Double; Width: Double; Height: Double);
+type DoublePair = record((First, Second): Double);
+type MixedPair = record(Number: LongInteger; Value: Double);
+type IntPair = record((First, Second): Integer);
+type PointValue = record((X, Y): Double);
+type NestedRect = record(Origin: PointValue; Size: PointValue);
+
+@External('testdll\testdllfuncs')
+function InvokeIntegerRefCallback(callback: Pointer, initialValue: Integer): Integer;
+
+@External('testdll\testdllfuncs')
+function InvokeMany(callback: Pointer): LongInteger;
+
+@External('testdll\testdllfuncs')
+function InvokeManyFloats(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeRecords(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeLateRecords(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeRectResult(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeDoublePairResult(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeMixedPairResult(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeIntPairResult(callback: Pointer): LongInteger;
+
+@External('testdll\testdllfuncs')
+function InvokeNarrow(callback: Pointer): Double;
+
+@External('testdll\testdllfuncs')
+function SumNarrow(A: LongInteger, B: LongInteger, C: LongInteger, D: LongInteger,
+  E: LongInteger, F: LongInteger, G: LongInteger, H: LongInteger, I: TinyInteger,
+  J: SmallInteger, K: Integer, L: LongInteger, D1: Double, D2: Double, D3: Double,
+  D4: Double, D5: Double, D6: Double, D7: Double, D8: Double, S1: Single, S2: Single,
+  D9: Double): Double;
+
+@External('testdll\testdllfuncs')
+function SumNestedRects(Scale: Double, First: NestedRect, Second: NestedRect,
+  Tail: Double): Double;
+
+@External('testdll\testdllfuncs')
+function InvokeNestedRect(callback: Pointer): Double;
+
+function Narrow(A: LongInteger, B: LongInteger, C: LongInteger, D: LongInteger,
+  E: LongInteger, F: LongInteger, G: LongInteger, H: LongInteger, I: TinyInteger,
+  J: SmallInteger, K: Integer, L: LongInteger, D1: Double, D2: Double, D3: Double,
+  D4: Double, D5: Double, D6: Double, D7: Double, D8: Double, S1: Single, S2: Single,
+  D9: Double): Double;
+  Result := SumNarrow(A, B, C, D, E, F, G, H, I, J, K, L, D1, D2, D3, D4, D5, D6, D7, D8,
+    S1, S2, D9);
+end;
+
+function Nested(Scale: Double, First: NestedRect, Second: NestedRect,
+  Tail: Double): NestedRect;
+  AssertTrue(SumNestedRects(Scale, First, Second, Tail) = 385.0,
+    'Records of records arrive and leave.');
+  Result.Origin.X := First.Origin.X;
+  Result.Origin.Y := First.Origin.Y;
+  Result.Size.X := Second.Size.X;
+  Result.Size.Y := Second.Size.Y;
+end;
+
+{** Every argument weighted by its position, so a swapped one is noticed. *}
+function Weigh(Values: Array of auto): LongInteger;
+  Result := LongInteger(0);
+  for var Index := 0..Values.Size() - 1 do begin
+    var Value: LongInteger := 0;
+    if Index < 8 then Value := Values[Index]
+    else begin
+      var Real: Double := Values[Index];
+      if Real = 9.0 then Value := 9;
+    end;
+    Result := Result + Value * LongInteger(Index + 1);
+  end;
+end;
+
+function Floats(Values: Array of auto): Double;
+  Result := 0.0;
+  for var Index := 0..Values.Size() - 1 do begin
+    var Value: Double := Values[Index];
+    Result := Result + Value * (Index + 1);
+  end;
+end;
+
+function Records(Tag: LongInteger, Rect: RectValue, Pair: DoublePair, Mixed: MixedPair,
+  Small: IntPair, Last32: Single, Last: LongInteger): Double;
+  AssertTrue((Tag = LongInteger(11)) and (Rect.X = 1.0) and (Rect.Y = 2.0) and
+    (Rect.Width = 3.0) and (Rect.Height = 4.0), 'A large record is passed.');
+  AssertTrue((Pair.First = 5.0) and (Pair.Second = 6.0), 'A record of doubles is passed.');
+  AssertTrue((Mixed.Number = LongInteger(7)) and (Mixed.Value = 8.0), 'A mixed record is passed.');
+  AssertTrue((Small.First = 9) and (Small.Second = 10), 'A small record is passed.');
+  AssertTrue((Last32 = 12.0) and (Last = LongInteger(13)), 'Arguments after records arrive.');
+  Result := 1.0;
+end;
+
+function LateRecords(A: LongInteger, B: LongInteger, C: LongInteger, D: LongInteger,
+  E: LongInteger, F: LongInteger, Mixed: MixedPair, Pair: DoublePair): Double;
+  AssertTrue((A = LongInteger(1)) and (F = LongInteger(6)), 'Six integers arrive.');
+  AssertTrue((Mixed.Number = LongInteger(7)) and (Mixed.Value = 8.0) and
+    (Pair.First = 9.0) and (Pair.Second = 10.0), 'Records arrive when registers run out.');
+  Result := 1.0;
+end;
+
+function MakeRect(Scale: Double): RectValue;
+  Result.X := Scale;
+  Result.Y := Scale + 1.0;
+  Result.Width := Scale + 2.0;
+  Result.Height := Scale + 3.0;
+end;
+
+function MakeDoubles(Scale: Double): DoublePair;
+  Result.First := Scale;
+  Result.Second := Scale + 1.0;
+end;
+
+function MakeMixed(Scale: LongInteger): MixedPair;
+  Result.Number := Scale;
+  Result.Value := 3.0;
+end;
+
+function MakeInts(Scale: Integer): IntPair;
+  Result.First := Scale;
+  Result.Second := Scale + 1;
+end;
+
+function Bump(ref Value: Integer);
+  Value := Value + 1;
+end;
+
+var Types: Array of auto := [];
+for var Index := 1..8 do Types.Add(LongInteger);
+Types.Add(Double);
+AssertTrue(InvokeMany(FunctionType(LongInteger, Types)(Weigh)) = LongInteger(285),
+  'Nine arguments arrive in order.');
+
+var Reals: Array of auto := [];
+for var Index := 1..10 do Reals.Add(Double);
+AssertTrue(InvokeManyFloats(FunctionType(Double, Reals)(Floats)) = 385.0,
+  'Ten floating point arguments arrive in order.');
+
+AssertTrue(InvokeRecords(FunctionType(Double, LongInteger, RectValue, DoublePair, MixedPair,
+  IntPair, Single, LongInteger)(Records)) = 1.0, 'Records are passed by value.');
+AssertTrue(InvokeLateRecords(FunctionType(Double, LongInteger, LongInteger, LongInteger,
+  LongInteger, LongInteger, LongInteger, MixedPair, DoublePair)(LateRecords)) = 1.0,
+  'Records are passed after many integers.');
+AssertTrue(InvokeRectResult(FunctionType(RectValue, Double)(MakeRect)) = 5432.0,
+  'A large record is returned.');
+AssertTrue(InvokeDoublePairResult(FunctionType(DoublePair, Double)(MakeDoubles)) = 32.0,
+  'A record of doubles is returned.');
+AssertTrue(InvokeMixedPairResult(FunctionType(MixedPair, LongInteger)(MakeMixed)) = 32.0,
+  'A mixed record is returned.');
+AssertTrue(InvokeIntPairResult(FunctionType(IntPair, Integer)(MakeInts)) = LongInteger(32),
+  'A small record is returned.');
+
+AssertTrue(InvokeNarrow(FunctionType(Double, LongInteger, LongInteger, LongInteger,
+  LongInteger, LongInteger, LongInteger, LongInteger, LongInteger, TinyInteger,
+  SmallInteger, Integer, LongInteger, Double, Double, Double, Double, Double, Double,
+  Double, Double, Single, Single, Double)(Narrow)) = 3720.0,
+  'Narrow arguments arrive on the stack.');
+AssertTrue(InvokeNestedRect(FunctionType(NestedRect, Double, NestedRect, NestedRect,
+  Double)(Nested)) = 9832.0, 'A record of records is returned.');
+
+AssertTrue(InvokeIntegerRefCallback(FunctionType(nil, ref Integer)(Bump), 41) = 42,
+  'A reference in the signature writes back.');
+var References: Array of auto := [];
+References.Add(ref Integer);
+AssertTrue(InvokeIntegerRefCallback(FunctionType(nil, References)(Bump), 1) = 2,
+  'A reference type is stored in an array.');

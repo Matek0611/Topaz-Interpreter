@@ -1,0 +1,37 @@
+module Ole32;
+
+|if ndef(WINDOWS)|
+  |error Windows.Ole32 is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Ole32 requires a 64-bit target.|
+|end|
+
+use Windows.Types(DWORD, GUID, HRESULT, SIZE_T);
+
+|define LIB_WINDOWS_OLE32 := 'ole32.dll'|
+
+const COINIT_MULTITHREADED := Natural(0);
+const COINIT_APARTMENTTHREADED := Natural(2);
+const CLSCTX_INPROC_SERVER := Natural(1);
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoInitializeEx(reserved: Pointer, model: DWORD): HRESULT;
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoUninitialize();
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoCreateGuid(ref guid: GUID): HRESULT;
+
+@External(|value LIB_WINDOWS_OLE32|)
+function StringFromGUID2(ref guid: GUID, text: CWideString, size: Integer): Integer;
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoTaskMemAlloc(size: SIZE_T): Pointer;
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoTaskMemFree(memory: Pointer);
+
+@External(|value LIB_WINDOWS_OLE32|)
+function CoCreateInstance(ref classId: GUID, outer: Pointer, context: DWORD, ref interfaceId: GUID, ref object_: LongNatural): HRESULT;

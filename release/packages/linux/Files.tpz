@@ -1,0 +1,64 @@
+module Files;
+
+|if ndef(LINUX)|
+  |error Linux.Files is available only on Linux.|
+|end|
+|if ndef(CPU64)|
+  |error Linux.Files requires a 64-bit target.|
+|end|
+
+use Unix.Types(off_t, size_t, ssize_t);
+
+|define LIB_LINUX_FILES := 'libc.so.6'|
+
+const AT_FDCWD := -100;
+const RENAME_NOREPLACE := Natural(1);
+const RENAME_EXCHANGE := Natural(2);
+const FALLOC_FL_KEEP_SIZE := 1;
+const FALLOC_FL_PUNCH_HOLE := 2;
+const POSIX_FADV_SEQUENTIAL := 2;
+const POSIX_FADV_DONTNEED := 4;
+const SPLICE_F_MOVE := Natural(1);
+const O_CLOEXEC := 524288;
+
+@External(|value LIB_LINUX_FILES|)
+function fallocate(fd: Integer, mode: Integer, offset: off_t, length_: off_t): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function posix_fadvise(fd: Integer, offset: off_t, length_: off_t, advice: Integer): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function copy_file_range(source: Integer, sourceOffset: Pointer, target: Integer, targetOffset: Pointer, length_: size_t, flags: Natural): ssize_t;
+
+@External(|value LIB_LINUX_FILES|)
+function splice(source: Integer, sourceOffset: Pointer, target: Integer, targetOffset: Pointer, length_: size_t, flags: Natural): ssize_t;
+
+@External(|value LIB_LINUX_FILES|)
+function getxattr(path: CString, name: CString, value_: Pointer, size: size_t): ssize_t;
+
+@External(|value LIB_LINUX_FILES|)
+function setxattr(path: CString, name: CString, value_: Pointer, size: size_t, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function listxattr(path: CString, list: Pointer, size: size_t): ssize_t;
+
+@External(|value LIB_LINUX_FILES|)
+function removexattr(path: CString, name: CString): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function renameat2(oldDirectory: Integer, oldPath: CString, newDirectory: Integer, newPath: CString, flags: Natural): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function fdatasync(fd: Integer): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function syncfs(fd: Integer): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function readahead(fd: Integer, offset: off_t, count: size_t): ssize_t;
+
+@External(|value LIB_LINUX_FILES|)
+function pipe2(descriptors: Pointer, flags: Integer): Integer;
+
+@External(|value LIB_LINUX_FILES|)
+function dup3(source: Integer, target: Integer, flags: Integer): Integer;

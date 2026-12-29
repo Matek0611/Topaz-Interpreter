@@ -3,35 +3,53 @@ module Values;
 use Core.Reflection(TypeName, IsEnum, GetPropertyNames, GetPropertyValue);
 use Core.Text(Find);
 
-{** True for every built-in number type name. *}
+{** Checks whether a type name belongs to a built-in number type.
+
+    @param AKind the type name
+    @return True for a number *}
 function IsNumberKind(AKind: String): Boolean;
   Result := False;
   for var Kind in ['INTEGER', 'LONGINTEGER', 'SMALLINT', 'SHORTINT', 'BYTE', 'WORD', 'LONGWORD', 'QWORD', 'NATURAL', 'LONGNATURAL', 'DOUBLE', 'SINGLE', 'CURRENCY'] do
     if Kind = AKind then Result := True;
 end;
 
-{** True for character and string type names. *}
+{** Checks whether a type name belongs to a character or string type.
+
+    @param AKind the type name
+    @return True for text *}
 function IsTextKind(AKind: String): Boolean;
   Result := (AKind = 'CHAR') or (AKind = 'WIDECHAR') or (AKind = 'STRING') or (AKind = 'UNICODESTRING');
 end;
 
-{** True when the type name belongs to an array. *}
+{** Checks whether a type name belongs to an array.
+
+    @param AKind the type name
+    @return True for an array *}
 function IsArrayKind(AKind: String): Boolean;
   Result := Find(AKind, 'ARRAY', 0) = 0;
 end;
 
-{** True when the type name belongs to a map. *}
+{** Checks whether a type name belongs to a map.
+
+    @param AKind the type name
+    @return True for a map *}
 function IsMapKind(AKind: String): Boolean;
   Result := Find(AKind, 'MAP(', 0) = 0;
 end;
 
-{** Number of items of an array or keys of a map. *}
+{** Counts the items of an array or the keys of a map.
+
+    @param AValue the array or map
+    @return the count *}
 function ItemCount(AValue: auto): Integer;
   Result := 0;
   for var Item in AValue do Result += 1;
 end;
 
-{** Copies the items of an array into an untyped array. *}
+{** Copies the items of an array into an untyped array.
+
+    @param AValue the array
+    @return the items *}
 function ItemsOf(AValue: auto): array of auto;
   Result := [];
   if IsMapKind(TypeName(AValue)) then begin
@@ -100,12 +118,20 @@ function ShowNested(AValue: auto, ADepth: Integer): String;
   end;
 end;
 
-{** Readable text of any value, used in failure messages and parameterized test names. *}
+{** Formats any value as readable text, used in failure messages and parameterized test names.
+
+    @param AValue the value
+    @return the text *}
 function Show(AValue: auto): String;
   Result := ShowNested(AValue, 0);
 end;
 
-{** Deep equality. Arrays and maps are compared item by item, components by the built-in operator, and values of unrelated types are different instead of raising an error. *}
+{** Compares two values deeply. Arrays and maps are compared item by item and components by the built-in operator,
+    and values of unrelated types are different instead of raising an error.
+
+    @param ALeft the first value
+    @param ARight the second value
+    @return True when they are equal *}
 function Same(ALeft: auto, ARight: auto): Boolean;
   Result := False;
   var LeftKind := TypeName(ALeft);

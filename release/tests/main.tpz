@@ -20,6 +20,9 @@ if Folders.Size() = 0 then begin
   |if def(WINDOWS)|
   Folders.Add('platform/windows');
   |end|
+  |if def(LINUX)|
+  Folders.Add('platform/linux');
+  |end|
   |if def(MACOS)|
   Folders.Add('platform/apple');
   |end|

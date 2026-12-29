@@ -92,7 +92,11 @@ function Selected(ASuite: auto, ATest: auto, AOptions: RunOptions): Boolean;
     if HasCategory(ATest, AOptions.ExcludedCategory) then Result := False;
 end;
 
-{** Runs the hooks in order and returns the first error message, or an empty text. *}
+{** Runs hooks in order.
+
+    @param AHooks the hooks
+    @param AStopOnError whether to stop at the first failing one
+    @return the first error message, or an empty string *}
 function RunHooks(AHooks: array of auto, AStopOnError: Boolean): String;
   Result := '';
   for var Hook in AHooks do begin
@@ -153,7 +157,10 @@ function Publish(AReport: TestReport, AResult: auto, AOptions: RunOptions);
       PrintLine(ResultLine(AResult, AOptions.Color));
 end;
 
-{** Runs the registered tests that the options select and returns the report. Test lines are printed only in the "console" format. *}
+{** Runs the registered tests that the options select. Test lines are printed only in the "console" format.
+
+    @param AOptions the settings of the run
+    @return the report *}
 function Run(AOptions: RunOptions): TestReport;
   Result := TestReport.New();
   var Started := System.Ticks();
@@ -222,7 +229,11 @@ function ToNumber(AText: String): Integer;
   end;
 end;
 
-{** Builds options from command line arguments. The Problem field describes the first argument that is not understood. *}
+{** Builds options from command line arguments. The Problem field describes the first argument that is not
+    understood.
+
+    @param AArguments the arguments
+    @return the options *}
 function ParseArguments(AArguments: array of String): RunOptions;
   Result := RunOptions.New();
   for var Argument in AArguments do begin
@@ -302,7 +313,10 @@ function SaveReport(APath: String, AText: String): Boolean;
   if not Result then PrintLine('Cannot write "' + APath + '": ' + Core.IO.LastError());
 end;
 
-{** Runs the tests as the options describe, prints and saves the reports, and returns the exit code: 0 on success, 1 when tests failed or none ran, 2 for a usage or file error. *}
+{** Runs the tests as the options describe, and prints and saves the reports.
+
+    @param AOptions the settings of the run
+    @return the exit code: 0 on success, 1 when tests failed or none ran, 2 for a usage or file error *}
 function Execute(AOptions: RunOptions): Integer;
   Result := 0;
   if AOptions.Problem <> '' then begin
@@ -336,7 +350,9 @@ function Execute(AOptions: RunOptions): Integer;
     if not SaveReport(AOptions.JsonFile, JsonText(Report)) then Result := 2;
 end;
 
-{** Runs the tests with the options given on the script command line. End a test script with "exit RunTests();". *}
+{** Runs the tests with the options given on the script command line. End a test script with "exit RunTests();".
+
+    @return the exit code *}
 function RunTests(): Integer;
   var Arguments: array of String := [];
   var All := Core.OS.Arguments();

@@ -585,6 +585,7 @@ function DefineCommands();
   AddCommand('ligatures', 'tvide.cmd.ligatures', 'Ligatures', '', '', ^function(); ToggleEditorOption('ligatures'); RefreshChecks(); end);
   AddCommand('folding', 'tvide.cmd.folding', 'Code folding', '', '', ^function(); ToggleEditorOption('folding'); RefreshChecks(); end);
   AddCommand('blockColors', 'tvide.cmd.blockColors', 'Block colors', '', '', ^function(); ToggleEditorOption('blockColors'); RefreshChecks(); end);
+  AddCommand('bracketColors', 'tvide.cmd.bracketColors', 'Bracket colors', '', '', ^function(); ToggleEditorOption('bracketColors'); RefreshChecks(); end);
   AddCommand('palette', 'tvide.cmd.palette', 'Command palette', '', 'Ctrl+Shift+P', ^function(); OpenPalette(); end);
   AddCommand('install', 'tvide.cmd.install', 'Install package', 'install', '', ^function(); PickPackage(); end);
 end;

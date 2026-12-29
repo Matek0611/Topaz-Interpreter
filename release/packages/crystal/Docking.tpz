@@ -349,14 +349,20 @@ type of
       if Self.OnLayoutChanged then Self.OnLayoutChanged(Signal(Self, 'layoutchanged'));
     end;
 
-    {** True when APanel is a panel registered with this manager (not the "no panel" placeholder). *}
+    {** Checks whether a panel is registered with this manager. The "no panel" placeholder is not.
+
+        @param APanel the panel
+        @return True when the manager owns it *}
     public method Owns(APanel: auto): Boolean;
       Result := False;
       for var P in Self.FPanels do
         if P = APanel then Result := True;
     end;
 
-    {** Finds a registered panel by id. *}
+    {** Finds a registered panel by its identifier.
+
+        @param AId the identifier
+        @return the panel *}
     public method Find(AId: String): auto;
       Result := NoRef();
       for var P in Self.FPanels do
@@ -370,7 +376,12 @@ type of
       Self.FOverlay.Root.Update(#['ZIndex': 1000]);
     end;
 
-    {** Adds a document window to the main document group. *}
+    {** Adds a document window to the main document group.
+
+        @param AId the identifier of the document
+        @param ATitle the caption of its tab
+        @param AContent the panel it shows
+        @return the new dock panel *}
     public method AddDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
       Result := DockPanel.New(AId, ATitle, 'document', AContent);
       Self.Register(Result);
@@ -379,7 +390,12 @@ type of
       Self.Changed();
     end;
 
-    {** Adds or replaces the preview document (italic tab replaced by the next preview). *}
+    {** Adds or replaces the preview document, whose italic tab the next preview takes over.
+
+        @param AId the identifier of the document
+        @param ATitle the caption of its tab
+        @param AContent the panel it shows
+        @return the dock panel *}
     public method AddPreviewDocument(AId: String, ATitle: String, AContent: Panel): DockPanel;
       var Old: auto := NoRef();
       for var P in Self.FPanels do
@@ -397,8 +413,15 @@ type of
       Self.Changed();
     end;
 
-    {** Adds a tool window docked to an edge: left, right, top or bottom. The first tool on a side creates a new group,
-      later ones join it as tabs. ASize is the width (left/right) or height (top/bottom). *}
+    {** Adds a tool window docked to an edge. The first tool on a side creates a new group and later ones join it as
+        tabs.
+
+        @param AId the identifier of the tool
+        @param ATitle the caption
+        @param AContent the panel it shows
+        @param ASide left, right, top or bottom
+        @param ASize the width of a left or right tool, or the height of a top or bottom one
+        @return the new dock panel *}
     public method AddTool(AId: String, ATitle: String, AContent: Panel, ASide: String, ASize: Double): DockPanel;
       Result := DockPanel.New(AId, ATitle, 'tool', AContent);
       Result.LastSide := ASide;
@@ -537,7 +560,9 @@ type of
       end;
     end;
 
-    {** Closes a panel; it can be shown again with ShowPanel. *}
+    {** Closes a panel. ShowPanel brings it back.
+
+        @param APanel the panel to close *}
     public method ClosePanel(APanel: auto);
       APanel.CloseBlocked := False;
       if APanel.CloseGuard then APanel.CloseGuard(Signal(APanel, 'closeguard'));
@@ -557,7 +582,9 @@ type of
       Self.Changed();
     end;
 
-    {** Brings a closed or hidden panel back to its last position. *}
+    {** Brings a closed or hidden panel back to its last position.
+
+        @param APanel the panel to show *}
     public method ShowPanel(APanel: auto);
       if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then begin
         if APanel.Group <> NoRef() then Self.Activate(APanel);
@@ -585,7 +612,9 @@ type of
       Self.Changed();
     end;
 
-    {** Shows or hides (closes) a panel. *}
+    {** Shows a panel that is hidden and closes one that is visible.
+
+        @param APanel the panel *}
     public method TogglePanel(APanel: auto);
       if (APanel.Group <> NoRef()) or (APanel.Side <> '') or (APanel.Floating <> NoRef()) then Self.ClosePanel(APanel)
       else Self.ShowPanel(APanel);
@@ -600,7 +629,10 @@ type of
       if Self.FPeek = APanel then Self.FPeek := NoRef();
     end;
 
-    {** Auto-hides a tool panel on the nearest side rail, or docks it again. *}
+    {** Auto-hides a tool panel on the nearest side rail, or docks it again.
+
+        @param APanel the tool panel
+        @param AOn True to hide it, False to dock it *}
     public method AutoHide(APanel: auto, AOn: Boolean);
       if APanel.IsDocument() then exit;
       if AOn then begin
@@ -633,7 +665,9 @@ type of
       Self.Changed();
     end;
 
-    {** Moves a panel into its own window. *}
+    {** Moves a panel into its own window.
+
+        @param APanel the panel *}
     public method Float(APanel: auto);
       if (APanel.Floating <> NoRef()) or not APanel.Floatable then exit;
       Self.DetachPanel(APanel);
@@ -685,7 +719,9 @@ type of
       APanel.Content.Update(#['Position': 'absolute', 'Width': 100, 'Height': 100, 'FlexGrow': 0, 'Visible': False]);
     end;
 
-    {** Docks a floating panel back, next to where it was. *}
+    {** Docks a floating panel back, next to where it was.
+
+        @param APanel the panel *}
     public method DockBack(APanel: auto);
       if APanel.Floating = NoRef() then exit;
       Self.RemoveFloat(APanel);
@@ -693,7 +729,11 @@ type of
       Self.ShowPanel(APanel);
     end;
 
-    {** Moves a panel to a drop target: zone is center, left, right, top or bottom. *}
+    {** Moves a panel to a drop target.
+
+        @param APanel the panel to move
+        @param ATarget the panel it is dropped on
+        @param AZone center, left, right, top or bottom *}
     public method MovePanel(APanel: auto, ATarget: auto, AZone: String);
       if ATarget = NoRef() then exit;
       if (ATarget.Panels.Size() = 1) and (ATarget.Panels[0] = APanel) and (AZone = 'center') then exit;
@@ -720,7 +760,10 @@ type of
       Self.Changed();
     end;
 
-    {** Docks a panel to a window edge: left, right, top or bottom. *}
+    {** Docks a panel to a window edge.
+
+        @param APanel the panel
+        @param ASide left, right, top or bottom *}
     public method MoveToEdge(APanel: auto, ASide: String);
       if APanel.Floating <> NoRef() then Self.RemoveFloat(APanel);
       Self.RemoveRail(APanel);
@@ -747,7 +790,9 @@ type of
       Result := Self.FMain.ActivePanel();
     end;
 
-    {** Marks a preview tab as permanent. *}
+    {** Makes a preview tab permanent.
+
+        @param APanel the preview panel *}
     public method Keep(APanel: auto);
       APanel.Preview := False;
       Self.Invalidate();
@@ -1509,7 +1554,9 @@ type of
       Self.Invalidate();
     end;
 
-    {** While on, OnIdle is called on every animation frame (used to poll background work). *}
+    {** Calls OnIdle on every animation frame while on, which is used to poll background work.
+
+        @param AOn whether to keep calling *}
     public method KeepAlive(AOn: Boolean);
       Self.FKeepAlive := AOn;
       if AOn then Self.Root.RequestAnimationFrame();
@@ -1628,7 +1675,9 @@ type of
       end;
     end;
 
-    {** Serializes sizes, groups, rails and floating panels as text. *}
+    {** Saves the sizes, groups, rails and floating panels as text.
+
+        @return the layout *}
     public method SaveLayout(): String;
       var NL := FromCharCode(10);
       Result := Self.SaveNode(Self.FRoot, -1, 100);
@@ -1655,7 +1704,9 @@ type of
       end;
     end;
 
-    {** Rebuilds the arrangement from SaveLayout text. Panels must already be registered. *}
+    {** Rebuilds the arrangement from a saved layout. The panels must already be registered.
+
+        @param AText the text returned by SaveLayout *}
     public method LoadLayout(AText: String);
       for var P in Self.FPanels do begin
         if P.Floating <> NoRef() then Self.RemoveFloat(P);
@@ -1763,7 +1814,10 @@ end;
 
 var NoRefStore: array of auto := [];
 
-{** Shared sentinel meaning "no node / no panel". Compare with = because auto values cannot be compared with nil. *}
+{** Returns the shared sentinel that means "no node" or "no panel". Compare it with =, because auto values cannot be
+    compared with nil.
+
+    @return the sentinel *}
 function NoRef(): auto;
   if NoRefStore.Size() = 0 then NoRefStore.Add(DockNull());
   Result := NoRefStore[0];

@@ -22,12 +22,16 @@ type of
 
 end;
 
-{** Fails the running test with a message. *}
+{** Fails the running test.
+
+    @param AMessage why it failed *}
 function Fail(AMessage: String);
   raise TestFailure.New(AMessage);
 end;
 
-{** Stops the running test and reports it as skipped. *}
+{** Stops the running test and reports it as skipped.
+
+    @param AReason why it was skipped *}
 function SkipTest(AReason: String);
   raise SkipSignal.New(AReason);
 end;

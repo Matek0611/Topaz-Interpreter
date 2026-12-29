@@ -20,7 +20,10 @@ type of
       Self.Reason := '';
     end;
 
-    {** Adds an explanation to the failure message of the matchers that follow. *}
+    {** Adds an explanation to the failure message of the matchers that follow.
+
+        @param AReason the explanation
+        @return the expectation *}
     public method Because(AReason: String): Expectation;
       Self.Reason := AReason;
       Result := Self;
@@ -40,7 +43,10 @@ type of
       raise TestFailure.New('Cannot check that ' + Show(Self.Actual) + ' ' + APhrase);
     end;
 
-    {** Deep equality of values, arrays, maps and components. *}
+    {** Passes when the value is deeply equal to the expected one, also for arrays, maps and components.
+
+        @param AExpected the expected value
+        @return the expectation *}
     public method ToEqual(AExpected: auto): Expectation;
       Result := Self.Verify(Same(Self.Actual, AExpected), 'to equal ' + Show(AExpected));
     end;
@@ -59,7 +65,10 @@ type of
       Result := Self.Verify(Passed, 'to be nil');
     end;
 
-    {** Compares the runtime type name, ignoring case. *}
+    {** Passes when the runtime type has this name, ignoring case.
+
+        @param AName the name of the type
+        @return the expectation *}
     public method ToBeOfType(AName: String): Expectation;
       var Kind := TypeName(Self.Actual);
       Result := Self.Verify(Upper(Kind) = Upper(AName), 'to be of type "' + AName + '" (actual type "' + Kind + '")');
@@ -81,19 +90,30 @@ type of
       Result := Self.Verify(Self.Actual <= ALimit, 'to be at most ' + Show(ALimit));
     end;
 
-    {** Passes when the value lies in the closed interval. *}
+    {** Passes when the value lies in a closed interval.
+
+        @param ALow the lower bound
+        @param AHigh the upper bound
+        @return the expectation *}
     public method ToBeBetween(ALow: auto, AHigh: auto): Expectation;
       Result := Self.Verify((Self.Actual >= ALow) and (Self.Actual <= AHigh), 'to be between ' + Show(ALow) + ' and ' + Show(AHigh));
     end;
 
-    {** Floating point comparison with an absolute tolerance. *}
+    {** Passes when a floating point value is close to the expected one.
+
+        @param AExpected the expected value
+        @param ATolerance the largest accepted difference
+        @return the expectation *}
     public method ToBeCloseTo(AExpected: Double, ATolerance: Double := 0.000001): Expectation;
       var Difference: Double := Self.Actual - AExpected;
       if Difference < 0 then Difference := -Difference;
       Result := Self.Verify(Difference <= ATolerance, 'to be within ' + String(ATolerance) + ' of ' + String(AExpected));
     end;
 
-    {** Substring of a text, item of an array or key of a map. *}
+    {** Passes when a text contains a substring, an array an item or a map a key.
+
+        @param AItem what to look for
+        @return the expectation *}
     public method ToContain(AItem: auto): Expectation;
       var Kind := TypeName(Self.Actual);
       var Passed := False;
@@ -121,7 +141,10 @@ type of
         Self.Refuse('has a length');
     end;
 
-    {** Length of a text, or number of items of an array or map. *}
+    {** Passes when a text, array or map has this length.
+
+        @param ALength the expected length
+        @return the expectation *}
     public method ToHaveLength(ALength: Integer): Expectation;
       var Found := Self.Size();
       Result := Self.Verify(Found = ALength, 'to have length ' + String(ALength) + ' (actual length ' + String(Found) + ')');
@@ -145,12 +168,18 @@ type of
       Result := Self.Verify(Passed, 'to end with "' + ASuffix + '"');
     end;
 
-    {** Passes when the regular expression matches the text. *}
+    {** Passes when the regular expression matches the text.
+
+        @param APattern the regular expression
+        @return the expectation *}
     public method ToMatch(APattern: String): Expectation;
       Result := Self.Verify(Core.Regex.Match(APattern, String(Self.Actual)), 'to match "' + APattern + '"');
     end;
 
-    {** Calls the function under test and passes when it raises an exception whose message contains AMessagePart. *}
+    {** Calls the function under test and passes when it raises an exception.
+
+        @param AMessagePart a piece the message must contain
+        @return the expectation *}
     public method ToRaise(AMessagePart: String := ''): Expectation;
       var Body: auto := Self.Actual;
       var Raised := False;
@@ -169,7 +198,10 @@ type of
       Result := Self.Verify(Passed, Phrase);
     end;
 
-    {** Calls the function under test and passes when it raises an exception of the named type. *}
+    {** Calls the function under test and passes when it raises an exception of a type.
+
+        @param AName the name of the exception type
+        @return the expectation *}
     public method ToRaiseType(AName: String): Expectation;
       var Body: auto := Self.Actual;
       var Kind := '';
@@ -186,12 +218,18 @@ type of
 
 end;
 
-{** Starts an expectation about a value. *}
+{** Starts an expectation about a value.
+
+    @param AActual the value under test
+    @return the expectation *}
 function Expect(AActual: auto): Expectation;
   Result := Expectation.New(AActual, False);
 end;
 
-{** Starts a negated expectation: the following matchers must not hold. *}
+{** Starts a negated expectation, in which the following matchers must not hold.
+
+    @param AActual the value under test
+    @return the expectation *}
 function ExpectNot(AActual: auto): Expectation;
   Result := Expectation.New(AActual, True);
 end;

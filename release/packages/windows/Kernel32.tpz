@@ -8,7 +8,7 @@ module Kernel32;
 |end|
 
 use StdC.Memory(AddressOf);
-use Windows.Types(BOOL, BY_HANDLE_FILE_INFORMATION, CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD, CRITICAL_SECTION, DWORD, FARPROC, FILETIME, HANDLE, HMODULE, MEMORYSTATUSEX, MEMORY_BASIC_INFORMATION, PROCESS_INFORMATION, SECURITY_ATTRIBUTES, SIZE_T, STARTUPINFOW, SYSTEMTIME, SYSTEM_INFO, UINT, ULONGLONG, WIN32_FILE_ATTRIBUTE_DATA, WIN32_FIND_DATAW, WORD);
+use Windows.Types(BOOL, BYTE, BY_HANDLE_FILE_INFORMATION, CONSOLE_CURSOR_INFO, CONSOLE_SCREEN_BUFFER_INFO, COORD, CRITICAL_SECTION, DWORD, FARPROC, FILETIME, HANDLE, HMODULE, HWND, LONG, MEMORYSTATUSEX, MEMORY_BASIC_INFORMATION, OVERLAPPED, PROCESSENTRY32W, PROCESS_INFORMATION, PROCESS_MEMORY_COUNTERS, SECURITY_ATTRIBUTES, SIZE_T, STARTUPINFOW, SYSTEMTIME, SYSTEM_INFO, SYSTEM_POWER_STATUS, TIME_ZONE_INFORMATION, UINT, ULONGLONG, ULONG_PTR, WCHAR, WIN32_FILE_ATTRIBUTE_DATA, WIN32_FIND_DATAW, WORD);
 
 |define LIB_WINDOWS_KERNEL32 := 'kernel32.dll'|
 
@@ -439,3 +439,238 @@ function SetConsoleCursorInfo(console: HANDLE, ref info: CONSOLE_CURSOR_INFO): B
 function IsInvalidHandle(Value: Pointer): Boolean;
   Result := AddressOf(Value) = LongNatural(-1);
 end;
+
+const TH32CS_SNAPPROCESS := Natural(2);
+const FILE_MAP_WRITE := Natural(2);
+const FILE_MAP_READ := Natural(4);
+const PAGE_EXECUTE_READ := Natural(32);
+const PAGE_EXECUTE_READWRITE := Natural(64);
+const PIPE_ACCESS_DUPLEX := Natural(3);
+const PIPE_TYPE_BYTE := Natural(0);
+const PIPE_WAIT := Natural(0);
+const HANDLE_FLAG_INHERIT := Natural(1);
+const STARTF_USESTDHANDLES := Natural(256);
+const CREATE_NO_WINDOW := Natural(134217728);
+const NORMAL_PRIORITY_CLASS := Natural(32);
+const BELOW_NORMAL_PRIORITY_CLASS := Natural(16384);
+const HIGH_PRIORITY_CLASS := Natural(128);
+const FILE_NOTIFY_CHANGE_FILE_NAME := Natural(1);
+const FILE_NOTIFY_CHANGE_DIR_NAME := Natural(2);
+const FILE_NOTIFY_CHANGE_SIZE := Natural(8);
+const FILE_NOTIFY_CHANGE_LAST_WRITE := Natural(16);
+const ES_SYSTEM_REQUIRED := Natural(1);
+const ES_DISPLAY_REQUIRED := Natural(2);
+const ES_CONTINUOUS := Natural(2147483648);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateToolhelp32Snapshot(flags: DWORD, processId: DWORD): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function Process32FirstW(snapshot: HANDLE, ref entry: PROCESSENTRY32W): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function Process32NextW(snapshot: HANDLE, ref entry: PROCESSENTRY32W): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function QueryFullProcessImageNameW(process: HANDLE, flags: DWORD, path: CWideString, ref size: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function K32GetProcessMemoryInfo(process: HANDLE, ref counters: PROCESS_MEMORY_COUNTERS, size: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetProcessTimes(process: HANDLE, ref created: FILETIME, ref exited: FILETIME, ref kernel: FILETIME, ref user: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemTimes(ref idle: FILETIME, ref kernel: FILETIME, ref user: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetPriorityClass(process: HANDLE): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetPriorityClass(process: HANDLE, priority: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetThreadPriority(thread: HANDLE, priority: Integer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetThreadPriority(thread: HANDLE): Integer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetStartupInfoW(ref info: STARTUPINFOW);
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ResumeThread(thread: HANDLE): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SuspendThread(thread: HANDLE): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetExitCodeThread(thread: HANDLE, ref code: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateJobObjectW(security: Pointer, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function AssignProcessToJobObject(job: HANDLE, process: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function TerminateJobObject(job: HANDLE, code: UINT): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetConsoleCtrlHandler(handler: Pointer, add_: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function AllocConsole(): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function AttachConsole(processId: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FreeConsole(): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetConsoleWindow(): HWND;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FlushConsoleInputBuffer(input: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetNumberOfConsoleInputEvents(input: HANDLE, ref count: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FillConsoleOutputCharacterW(output: HANDLE, character: WCHAR, length_: DWORD, position: COORD, ref written: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FillConsoleOutputAttribute(output: HANDLE, attribute_: WORD, length_: DWORD, position: COORD, ref written: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreatePipe(ref readPipe: LongNatural, ref writePipe: LongNatural, security: Pointer, size: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateNamedPipeW(name: CWideString, openMode: DWORD, pipeMode: DWORD, maxInstances: DWORD, outSize: DWORD, inSize: DWORD, timeout: DWORD, security: Pointer): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ConnectNamedPipe(pipe: HANDLE, overlapped: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function DisconnectNamedPipe(pipe: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WaitNamedPipeW(name: CWideString, timeout: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function PeekNamedPipe(pipe: HANDLE, buffer: Pointer, size: DWORD, ref read: DWORD, ref available: DWORD, ref remaining: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetHandleInformation(handle: HANDLE, mask: DWORD, flags: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function DuplicateHandle(sourceProcess: HANDLE, source: HANDLE, targetProcess: HANDLE, ref target: LongNatural, access: DWORD, inherit: BOOL, options: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateFileMappingW(file: HANDLE, security: Pointer, protect: DWORD, sizeHigh: DWORD, sizeLow: DWORD, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function OpenFileMappingW(access: DWORD, inherit: BOOL, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function MapViewOfFile(mapping: HANDLE, access: DWORD, offsetHigh: DWORD, offsetLow: DWORD, size: SIZE_T): Pointer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FlushViewOfFile(address: Pointer, size: SIZE_T): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function UnmapViewOfFile(address: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function VirtualProtect(address: Pointer, size: SIZE_T, protect: DWORD, ref previous: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateHardLinkW(path: CWideString, existing: CWideString, security: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateSymbolicLinkW(link: CWideString, target: CWideString, flags: DWORD): BYTE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetFinalPathNameByHandleW(file: HANDLE, path: CWideString, size: DWORD, flags: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetLongPathNameW(shortPath: CWideString, longPath: CWideString, size: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SearchPathW(path: CWideString, fileName: CWideString, extension: CWideString, size: DWORD, buffer: CWideString, filePart: Pointer): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindFirstChangeNotificationW(path: CWideString, subtree: BOOL, filter: DWORD): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindNextChangeNotification(notification: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FindCloseChangeNotification(notification: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function ReadDirectoryChangesW(directory: HANDLE, buffer: Pointer, size: DWORD, subtree: BOOL, filter: DWORD, ref returned: DWORD, overlapped: Pointer, completion: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetVolumeInformationW(root: CWideString, name: CWideString, nameSize: DWORD, ref serial: DWORD, ref maxComponent: DWORD, ref flags: DWORD, fileSystem: CWideString, fileSystemSize: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetFileTime(file: HANDLE, ref created: FILETIME, ref accessed: FILETIME, ref written: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function FileTimeToLocalFileTime(ref fileTime: FILETIME, ref localTime: FILETIME): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetTimeZoneInformation(ref zone: TIME_ZONE_INFORMATION): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetSystemPowerStatus(ref status: SYSTEM_POWER_STATUS): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetThreadExecutionState(flags: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetPhysicallyInstalledSystemMemory(ref kilobytes: ULONGLONG): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetUserDefaultLocaleName(name: CWideString, size: Integer): Integer;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetUserDefaultUILanguage(): WORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateWaitableTimerW(security: Pointer, manualReset: BOOL, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function SetWaitableTimer(timer: HANDLE, ref dueTime: LongInteger, period: LONG, completion: Pointer, argument: Pointer, resume: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CancelWaitableTimer(timer: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function OpenEventW(access: DWORD, inherit: BOOL, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function OpenMutexW(access: DWORD, inherit: BOOL, name: CWideString): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function WaitForMultipleObjects(count: DWORD, handles: Pointer, waitAll: BOOL, milliseconds: DWORD): DWORD;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CreateIoCompletionPort(file: HANDLE, existing: HANDLE, key: ULONG_PTR, threads: DWORD): HANDLE;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetQueuedCompletionStatus(port: HANDLE, ref bytes: DWORD, ref key: ULONG_PTR, ref overlapped: ULONG_PTR, milliseconds: DWORD): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function PostQueuedCompletionStatus(port: HANDLE, bytes: DWORD, key: ULONG_PTR, overlapped: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function CancelIo(file: HANDLE): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function GetOverlappedResult(file: HANDLE, ref overlapped: OVERLAPPED, ref bytes: DWORD, wait: BOOL): BOOL;
+
+@External(|value LIB_WINDOWS_KERNEL32|)
+function lstrlenW(text: Pointer): Integer;

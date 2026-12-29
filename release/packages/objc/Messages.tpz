@@ -1,0 +1,112 @@
+module Messages;
+
+|if ndef(CPU64)|
+  |error ObjC.Messages requires a 64-bit target.|
+|end|
+
+use ObjC.Types(NSInteger, NSUInteger, NSRange, NSPoint, NSSize, NSRect);
+
+|if def(MACOS)|
+  |define LIB_OBJC_MESSAGES := '/usr/lib/libobjc.A.dylib'|
+|else if def(LINUX)|
+  |define LIB_OBJC_MESSAGES := 'libobjc.so.4.6'|
+|else|
+  |define LIB_OBJC_MESSAGES := 'objc.dll'|
+|end|
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendBool(receiver: Pointer, selector: Pointer): Boolean;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendBool(receiver: Pointer, selector: Pointer, a: Pointer): Boolean;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendInteger(receiver: Pointer, selector: Pointer): NSInteger;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendInteger(receiver: Pointer, selector: Pointer, a: Pointer): NSInteger;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendUnsigned(receiver: Pointer, selector: Pointer): NSUInteger;
+
+{** Sends a message with no arguments that returns float.
+
+    @param receiver the object
+    @param selector the message
+    @return the result *}
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendSingle(receiver: Pointer, selector: Pointer): Single;
+
+|if TARGET_CPU = 'x86_64'|
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend_stret')
+function MsgSendStretRect(ref result_: NSRect, receiver: Pointer, selector: Pointer);
+
+{** Returns the NSRect answered by a message without arguments.
+
+    @param receiver the object
+    @param selector the message
+    @return the rectangle *}
+function MsgSendRect(receiver: Pointer, selector: Pointer): NSRect;
+  var Value: NSRect;
+  if receiver <> nil then MsgSendStretRect(ref Value, receiver, selector);
+  Result := Value;
+end;
+
+|else|
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendRect(receiver: Pointer, selector: Pointer): NSRect;
+
+|end|
+
+|if def(WINDOWS)|
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend_stret')
+function MsgSendStretPoint(ref result_: NSPoint, receiver: Pointer, selector: Pointer);
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend_stret')
+function MsgSendStretSize(ref result_: NSSize, receiver: Pointer, selector: Pointer);
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend_stret')
+function MsgSendStretRange(ref result_: NSRange, receiver: Pointer, selector: Pointer);
+
+function MsgSendPoint(receiver: Pointer, selector: Pointer): NSPoint;
+  var Value: NSPoint;
+  if receiver <> nil then MsgSendStretPoint(ref Value, receiver, selector);
+  Result := Value;
+end;
+
+function MsgSendSize(receiver: Pointer, selector: Pointer): NSSize;
+  var Value: NSSize;
+  if receiver <> nil then MsgSendStretSize(ref Value, receiver, selector);
+  Result := Value;
+end;
+
+function MsgSendRange(receiver: Pointer, selector: Pointer): NSRange;
+  var Value: NSRange;
+  if receiver <> nil then MsgSendStretRange(ref Value, receiver, selector);
+  Result := Value;
+end;
+
+|else|
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendPoint(receiver: Pointer, selector: Pointer): NSPoint;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendSize(receiver: Pointer, selector: Pointer): NSSize;
+
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendRange(receiver: Pointer, selector: Pointer): NSRange;
+
+|end|
+
+{** Sends a message that takes an NSRect, such as initWithFrame:.
+
+    @param receiver the object
+    @param selector the message
+    @param rect the rectangle
+    @return the result *}
+@External(|value LIB_OBJC_MESSAGES|, Name := 'objc_msgSend')
+function MsgSendWithRect(receiver: Pointer, selector: Pointer, rect: NSRect): Pointer;

@@ -1,0 +1,40 @@
+module Syslog;
+
+|if def(WINDOWS)|
+  |error Unix.Syslog is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Syslog requires a 64-bit target.|
+|end|
+
+|if def(LINUX)|
+  |define LIB_UNIX_SYSLOG := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_SYSLOG := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+const LOG_ERR := 3;
+const LOG_WARNING := 4;
+const LOG_NOTICE := 5;
+const LOG_INFO := 6;
+const LOG_DEBUG := 7;
+const LOG_USER := 8;
+const LOG_DAEMON := 24;
+
+@External(|value LIB_UNIX_SYSLOG|)
+function closelog();
+
+@External(|value LIB_UNIX_SYSLOG|)
+function setlogmask(mask: Integer): Integer;
+
+@VarArgs
+@External(|value LIB_UNIX_SYSLOG|)
+function syslog(priority: Integer, format: CString);
+
+{** Writes a text to the system log without interpreting format characters.
+
+    @param priority the priority
+    @param Text the message *}
+function Log(priority: Integer, Text: String);
+  syslog(priority, CString('%s'), CString(Text));
+end;

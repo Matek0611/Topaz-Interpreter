@@ -1,0 +1,23 @@
+{** Fields of records and unions are members, and the constructor of a record is not one of them. *}
+use Core.Language(Complete, Hover, Symbols);
+use Core.Text(*);
+use Core.Diagnostics(*);
+
+var NL := FromCharCode(10);
+var Source := 'type Header = record(' + NL + '  biSize: DWORD;' + NL + '  (biWidth, biHeight): LONG;' + NL +
+  '  Inner: union(A: Integer, B: Boolean);' + NL + '  constructor: self.biSize := Natural(40);' + NL +
+  '  destructor: begin' + NL + '    var Local := 1;' + NL + '  end;' + NL + ');' + NL + 'var H := Header();' + NL + 'H.' + NL;
+
+AssertTrue(Hover(Source, 4, 21)[1] = 'var biSize: DWORD', 'A field used in the constructor shows its declaration.');
+AssertTrue(Hover(Source, 2, 12)[1] = 'var biHeight: LONG', 'Grouped fields are declared one by one.');
+
+var Members := '';
+for var Item in Complete(Source, 10, 2) do
+  Members := Members + Copy(String(Item), 0, Find(String(Item), '|', 4)) + ' ';
+AssertTrue(Members = 'var|biSize var|biWidth var|biHeight var|Inner ', 'The members of a record are its fields: ' + Members);
+
+for var Symbol in Symbols(Source) do
+  AssertTrue((Find(String(Symbol), 'var|constructor', 0) <> 0) and (Find(String(Symbol), 'var|destructor', 0) <> 0),
+    'The constructor and destructor are not variables.');
+
+PrintLine('Record symbol tests passed.');

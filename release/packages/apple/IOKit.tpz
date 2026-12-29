@@ -1,0 +1,41 @@
+module IOKit;
+
+|if ndef(MACOS)|
+  |error Apple.IOKit is available only on macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Apple.IOKit requires a 64-bit target.|
+|end|
+
+use Apple.Types(CFStringRef, CFTypeRef, IOPMAssertionID, io_service_t, kern_return_t);
+
+|define LIB_APPLE_IOKIT := '/System/Library/Frameworks/IOKit.framework/IOKit'|
+
+const kIOPMAssertionLevelOn := Natural(255);
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOPMAssertionCreateWithName(assertionType: CFStringRef, level: Natural, name: CFStringRef, ref assertionId: IOPMAssertionID): kern_return_t;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOPMAssertionRelease(assertionId: IOPMAssertionID): kern_return_t;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOPSCopyPowerSourcesInfo(): CFTypeRef;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOPSCopyPowerSourcesList(info: CFTypeRef): CFTypeRef;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOPSGetTimeRemainingEstimate(): Double;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOServiceMatching(name: CString): Pointer;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOServiceGetMatchingService(mainPort: Natural, matching: Pointer): io_service_t;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IORegistryEntryCreateCFProperty(entry: io_service_t, key: CFStringRef, allocator: Pointer, options: Natural): CFTypeRef;
+
+@External(|value LIB_APPLE_IOKIT|)
+function IOObjectRelease(objectValue: io_service_t): kern_return_t;

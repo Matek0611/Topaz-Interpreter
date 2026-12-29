@@ -275,3 +275,106 @@ type sockaddr_in = record(
   sin_addr: Natural;
   sin_zero: TinyNatural[8];
 );
+
+type PROCESSENTRY32W = record(
+  (dwSize, cntUsage, th32ProcessID): DWORD;
+  th32DefaultHeapID: ULONG_PTR;
+  (th32ModuleID, cntThreads, th32ParentProcessID): DWORD;
+  pcPriClassBase: LONG;
+  dwFlags: DWORD;
+  szExeFile: WCHAR[260];
+  constructor: self.dwSize := Natural(568);
+);
+
+type PROCESS_MEMORY_COUNTERS = record(
+  (cb, PageFaultCount): DWORD;
+  (PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage, QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage): SIZE_T;
+  constructor: self.cb := Natural(72);
+);
+
+type SYSTEM_POWER_STATUS = record(
+  (ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag): BYTE;
+  (BatteryLifeTime, BatteryFullLifeTime): DWORD;
+);
+
+type OSVERSIONINFOW = record(
+  (dwOSVersionInfoSize, dwMajorVersion, dwMinorVersion, dwBuildNumber, dwPlatformId): DWORD;
+  szCSDVersion: WCHAR[128];
+  constructor: self.dwOSVersionInfoSize := Natural(276);
+);
+
+type TIME_ZONE_INFORMATION = record(
+  Bias: LONG;
+  StandardName: WCHAR[32];
+  StandardDate: SYSTEMTIME;
+  StandardBias: LONG;
+  DaylightName: WCHAR[32];
+  DaylightDate: SYSTEMTIME;
+  DaylightBias: LONG;
+);
+
+type TEXTMETRICW = record(
+  (tmHeight, tmAscent, tmDescent, tmInternalLeading, tmExternalLeading, tmAveCharWidth, tmMaxCharWidth, tmWeight, tmOverhang, tmDigitizedAspectX, tmDigitizedAspectY): LONG;
+  (tmFirstChar, tmLastChar, tmDefaultChar, tmBreakChar): WCHAR;
+  (tmItalic, tmUnderlined, tmStruckOut, tmPitchAndFamily, tmCharSet): BYTE;
+);
+
+type SERVICE_STATUS = record(
+  (dwServiceType, dwCurrentState, dwControlsAccepted, dwWin32ExitCode, dwServiceSpecificExitCode, dwCheckPoint, dwWaitHint): DWORD;
+);
+
+type FLASHWINFO = record(
+  cbSize: UINT;
+  hwnd: HWND;
+  (dwFlags, uCount, dwTimeout): DWORD;
+  constructor: self.cbSize := Natural(32);
+);
+
+{** INPUT holding a KEYBDINPUT; type_ is INPUT_KEYBOARD. *}
+type KEYBOARD_INPUT = record(
+  type_: DWORD;
+  (wVk, wScan): WORD;
+  (dwFlags, time): DWORD;
+  dwExtraInfo: ULONG_PTR;
+  padding: ULONGLONG;
+);
+
+{** INPUT holding a MOUSEINPUT; type_ is INPUT_MOUSE. *}
+type MOUSE_INPUT = record(
+  type_: DWORD;
+  (dx, dy): LONG;
+  (mouseData, dwFlags, time): DWORD;
+  dwExtraInfo: ULONG_PTR;
+);
+
+type OPENFILENAMEW = record(
+  lStructSize: DWORD;
+  hwndOwner: HWND;
+  hInstance: HINSTANCE;
+  (lpstrFilter, lpstrCustomFilter): Pointer;
+  (nMaxCustFilter, nFilterIndex): DWORD;
+  lpstrFile: Pointer;
+  nMaxFile: DWORD;
+  lpstrFileTitle: Pointer;
+  nMaxFileTitle: DWORD;
+  (lpstrInitialDir, lpstrTitle): Pointer;
+  Flags: DWORD;
+  (nFileOffset, nFileExtension): WORD;
+  lpstrDefExt: Pointer;
+  lCustData: LPARAM;
+  (lpfnHook, lpTemplateName, pvReserved): Pointer;
+  (dwReserved, FlagsEx): DWORD;
+  constructor: self.lStructSize := Natural(152);
+);
+
+type WSAPOLLFD = record(
+  fd: SOCKET;
+  (events, revents): SHORT;
+);
+
+type ADDRINFOA = record(
+  (ai_flags, ai_family, ai_socktype, ai_protocol): INT;
+  ai_addrlen: SIZE_T;
+  (ai_canonname, ai_addr, ai_next): Pointer;
+);
+

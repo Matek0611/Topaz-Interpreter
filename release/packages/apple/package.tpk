@@ -8,5 +8,6 @@ package Apple;
   category := 'System';
   keywords := 'apple', 'macos', 'corefoundation';
 
+  requires := 'StdC' >= '2026.1', 'Unix' >= '2026.1', 'ObjC' >= '2026.1';
   contains := '.';
 end.

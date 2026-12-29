@@ -7,7 +7,7 @@ module Shell32;
   |error Windows.Shell32 requires a 64-bit target.|
 |end|
 
-use Windows.Types(BOOL, DWORD);
+use Windows.Types(BOOL, DWORD, GUID, HANDLE, HDROP, HICON, HINSTANCE, HRESULT, HWND, LONG, UINT);
 
 |define LIB_WINDOWS_SHELL32 := 'shell32.dll'|
 
@@ -24,3 +24,30 @@ function CommandLineToArgvW(commandLine: Pointer, ref count: Integer): Pointer;
 @External(|value LIB_WINDOWS_SHELL32|)
 function SHGetFolderPathW(window: Pointer, folder: Integer, token: Pointer, flags: DWORD,
   path: CWideString): Integer;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function SHGetKnownFolderPath(ref folder: GUID, flags: DWORD, token: HANDLE, ref path: LongNatural): HRESULT;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function SHFileOperationW(operation: Pointer): Integer;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function ShellExecuteExW(info: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function Shell_NotifyIconW(message_: DWORD, data: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function SHChangeNotify(eventId: LONG, flags: UINT, item1: Pointer, item2: Pointer);
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function ExtractIconW(instance: HINSTANCE, path: CWideString, index: UINT): HICON;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function DragAcceptFiles(window: HWND, accept: BOOL);
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function DragQueryFileW(drop: HDROP, index: UINT, path: CWideString, size: UINT): UINT;
+
+@External(|value LIB_WINDOWS_SHELL32|)
+function DragFinish(drop: HDROP);

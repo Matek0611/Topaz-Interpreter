@@ -23,7 +23,7 @@ function GetActionNames(): array of String;
   Result := ActionNameList;
 end;
 
-{** The other windows a "Window" component can open, as the IDE finds them next to the edited one. *}
+{** Lists the other windows a "Window" component can open, as the IDE finds them next to the edited one. *}
 var WindowNameList: array of String := [];
 
 function SetWindowNames(ANames: array of String);
@@ -136,7 +136,11 @@ function HexColorText(AValue: LongInteger): String;
   end;
 end;
 
-{** A colour set on a control wins over the theme's; a transparent one means it is not set. *}
+{** Chooses between a colour set on a control and the colour of the theme. A transparent colour means it is not set.
+
+    @param AChosen the colour of the control
+    @param AFallback the colour of the theme
+    @return the colour to paint with *}
 function PickColor((AChosen, AFallback): Color): Color;
   var Value: LongInteger := AChosen;
   if Value mod 256 = 0 then Result := AFallback else Result := AChosen;
@@ -206,7 +210,12 @@ type of
     use FRuleDock: String;
     use FRuleFixed, FRuleLocked, FRuleSingle: Boolean;
 
-    {** Design-time rules read by the window designer. ADock is empty (free), 'top', 'bottom', 'left', 'right' or 'fill'. *}
+    {** Sets the design-time rules read by the window designer.
+
+        @param ADock empty (free), 'top', 'bottom', 'left', 'right' or 'fill'
+        @param ASingleton whether a window holds only one
+        @param AMovable whether it can be moved
+        @param AResizable whether it can be resized *}
     public method SetDesignRules(ADock: String, (ASingleton, AMovable, AResizable): Boolean);
       Self.FRuleDock := ADock;
       Self.FRuleSingle := ASingleton;
@@ -1141,14 +1150,22 @@ type of
 
 end;
 
-{** Arguments of an event the control raises itself, without input behind it. *}
+{** Creates the arguments of an event a control raises itself, without input behind it.
+
+    @param ASender the control that raises the event
+    @param AKind the name of the event
+    @return the arguments *}
 function Signal(ASender: auto, AKind: String): EventArgs;
   Result := EventArgs();
   Result.Sender := ASender;
   Result.Kind := AKind;
 end;
 
-{** Arguments built from what the element reports. X and Y count from the corner of ASender. *}
+{** Creates event arguments from what an element reports. X and Y count from the corner of the sender.
+
+    @param ASender the control that raises the event
+    @param AData the data of the element event
+    @return the arguments *}
 function EventOf(ASender: auto, AData: auto): EventArgs;
   Result := Signal(ASender, String(AData['Type']));
   Result.X := Integer(AData['X']);

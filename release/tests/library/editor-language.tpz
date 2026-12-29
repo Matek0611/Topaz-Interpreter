@@ -1,0 +1,49 @@
+{** Type aliases and record constructors have cards, directives are indented with the code around them
+    and no two colour spans of a line overlap. *}
+use Core.Language(Format, Hover, Spans);
+use Core.Text(*);
+use Core.Diagnostics(*);
+
+var NL := FromCharCode(10);
+
+var Types := 'type of' + NL + '  DWORD = Natural;' + NL + 'end;' + NL + 'type Handle = Pointer;' + NL +
+  'type R = record(' + NL + '  A: DWORD;' + NL + '  constructor: self.A := 1;' + NL + ');' + NL;
+AssertTrue(Hover(Types, 1, 3)[1] = 'type DWORD = Natural', 'An alias of a type block has a card.');
+AssertTrue(Hover(Types, 3, 6)[1] = 'type Handle = Pointer', 'A single alias has a card.');
+AssertTrue(Hover(Types, 5, 6)[1] = 'type DWORD = Natural', 'A use of an alias shows it.');
+AssertTrue(Hover(Types, 6, 4)[1] = 'constructor: self.A := 1', 'The constructor of a record has a card.');
+
+var Rough := 'type of' + NL + 'A = Integer;' + NL + '|if def(WINDOWS)|' + NL + 'B = Byte;' + NL + '  |else|' + NL +
+  'B = Word;' + NL + '|end|' + NL + 'end;';
+var Tidy := 'type of' + NL + '  A = Integer;' + NL + '  |if def(WINDOWS)|' + NL + '  B = Byte;' + NL +
+  '  |else|' + NL + '  B = Word;' + NL + '  |end|' + NL + 'end;';
+AssertTrue(Format(Rough, 2) = Tidy, 'Both branches are indented like the code around them: ' + Format(Rough, 2));
+AssertTrue(Format(Tidy, 2) = Tidy, 'Formatting again changes nothing.');
+
+for var Line in Spans('@External(|value LIB|)' + NL + 'x(1, |value N|);', 0, 1) do begin
+  var Raw := String(Line);
+  var Last := 0;
+  var I := 1;
+  while I + 2 < Length(Raw) do begin
+    AssertTrue(CharCode(Raw, I) >= Last, 'Colour spans do not overlap.');
+    Last := CharCode(Raw, I + 1);
+    I += 3;
+  end;
+end;
+
+{** Everything in a skipped branch is dimmed, directives too, but not the ones that bound it. *}
+var Skipped := '|if false|' + NL + 'x(|value N|);' + NL + '|end|';
+var Kinds := [];
+for var Line in Spans(Skipped, 0, 2) do begin
+  var Raw := String(Line);
+  var Dim := True;
+  var I := 1;
+  while I + 2 < Length(Raw) do begin
+    if CharCode(Raw, I + 2) < 32 then Dim := False;
+    I += 3;
+  end;
+  Kinds.Add(Dim);
+end;
+AssertTrue((not Kinds[0]) and Kinds[1] and (not Kinds[2]), 'Only the skipped lines are dimmed.');
+
+PrintLine('Editor language tests passed.');

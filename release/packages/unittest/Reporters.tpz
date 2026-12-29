@@ -9,7 +9,11 @@ function Paint(AText: String, ACode: String, AColor: Boolean): String;
   if AColor then Result := FromCharCode(27) + '[' + ACode + 'm' + AText + FromCharCode(27) + '[0m';
 end;
 
-{** One console line for a finished test, followed by its message. *}
+{** Formats one console line for a finished test, followed by its message.
+
+    @param AResult the result of the test
+    @param AColor whether to use terminal colours
+    @return the line *}
 function ResultLine(AResult: auto, AColor: Boolean): String;
   var Mark := Paint('PASS', '32', AColor);
   if AResult.Status = 'failed' then Mark := Paint('FAIL', '31', AColor)
@@ -20,7 +24,11 @@ function ResultLine(AResult: auto, AColor: Boolean): String;
   if AResult.Text <> '' then Result := Result + FromCharCode(10) + '       ' + AResult.Text;
 end;
 
-{** Failure list and totals printed at the end of a run. *}
+{** Formats the failure list and totals printed at the end of a run.
+
+    @param AReport the report
+    @param AColor whether to use terminal colours
+    @return the text *}
 function Summary(AReport: auto, AColor: Boolean): String;
   var Line := FromCharCode(10);
   Result := '';
@@ -44,7 +52,10 @@ function OneLine(AText: String): String;
   end;
 end;
 
-{** Test Anything Protocol, version 13. *}
+{** Formats a report as Test Anything Protocol, version 13.
+
+    @param AReport the report
+    @return the text *}
 function TapText(AReport: auto): String;
   var Line := FromCharCode(10);
   Result := 'TAP version 13' + Line + '1..' + String(AReport.Total);
@@ -61,7 +72,10 @@ function TapText(AReport: auto): String;
   end;
 end;
 
-{** The whole report as one JSON object. *}
+{** Formats the whole report as one JSON object.
+
+    @param AReport the report
+    @return the JSON text *}
 function JsonText(AReport: auto): String;
   Result := '{"total":' + String(AReport.Total) + ',"passed":' + String(AReport.Passed) + ',"failed":' + String(AReport.Failed) + ',"errors":' + String(AReport.Errors) + ',"skipped":' + String(AReport.Skipped) + ',"durationMs":' + String(AReport.Duration) + ',"seed":' + String(AReport.Seed) + ',"tests":[';
   var First := True;
@@ -119,7 +133,10 @@ function SuiteXml(AName: String, AItems: array of auto): String;
   Result := '  <testsuite name="' + XmlEscape(AName) + '" tests="' + String(AItems.Size()) + '" failures="' + String(Failures) + '" errors="' + String(Errors) + '" skipped="' + String(Skipped) + '" time="' + Seconds(Spent) + '">' + Line + Body + '  </testsuite>' + Line;
 end;
 
-{** JUnit XML, the format most continuous integration servers read. *}
+{** Formats a report as JUnit XML, which most continuous integration servers read.
+
+    @param AReport the report
+    @return the XML *}
 function JUnitText(AReport: auto): String;
   var Line := FromCharCode(10);
   Result := '<?xml version="1.0" encoding="UTF-8"?>' + Line + '<testsuites tests="' + String(AReport.Total) + '" failures="' + String(AReport.Failed) + '" errors="' + String(AReport.Errors) + '" skipped="' + String(AReport.Skipped) + '" time="' + Seconds(AReport.Duration) + '">' + Line;

@@ -1,0 +1,78 @@
+module Users;
+
+|if def(WINDOWS)|
+  |error Unix.Users is available only on Linux and macOS.|
+|end|
+|if ndef(CPU64)|
+  |error Unix.Users requires a 64-bit target.|
+|end|
+
+use Unix.Types(gid_t, uid_t);
+use StdC.Memory(FromAddress, ReadUInt32, ReadUInt64);
+use StdC.Text(FromPointer);
+
+|if def(LINUX)|
+  |define LIB_UNIX_USERS := 'libc.so.6'|
+|else|
+  |define LIB_UNIX_USERS := '/usr/lib/libSystem.B.dylib'|
+|end|
+
+@External(|value LIB_UNIX_USERS|)
+function getpwuid(uid: uid_t): Pointer;
+
+@External(|value LIB_UNIX_USERS|)
+function getpwnam(name: CString): Pointer;
+
+@External(|value LIB_UNIX_USERS|)
+function getgrgid(gid: gid_t): Pointer;
+
+@External(|value LIB_UNIX_USERS|)
+function getgrnam(name: CString): Pointer;
+
+|if def(LINUX)|
+const PASSWD_HOME := 32;
+const PASSWD_SHELL := 40;
+|else|
+const PASSWD_HOME := 48;
+const PASSWD_SHELL := 56;
+|end|
+
+function PasswdText(Entry: Pointer, AOffset: Integer): String;
+  Result := '';
+  if Entry = nil then exit;
+  Result := FromPointer(FromAddress(ReadUInt64(Entry, AOffset)));
+end;
+
+{** Returns the login name of a user.
+
+    @param uid the user identifier
+    @return the name, or an empty string *}
+function LoginName(uid: uid_t): String;
+  Result := PasswdText(getpwuid(uid), 0);
+end;
+
+{** Returns the home directory of a user.
+
+    @param uid the user identifier
+    @return the directory, or an empty string *}
+function HomeDirectory(uid: uid_t): String;
+  Result := PasswdText(getpwuid(uid), PASSWD_HOME);
+end;
+
+{** Returns the login shell of a user.
+
+    @param uid the user identifier
+    @return the shell, or an empty string *}
+function LoginShell(uid: uid_t): String;
+  Result := PasswdText(getpwuid(uid), PASSWD_SHELL);
+end;
+
+{** Returns the numeric identifier of a user.
+
+    @param Name the user name
+    @return the identifier, or -1 when there is no such user *}
+function UserId(Name: String): LongInteger;
+  Result := LongInteger(-1);
+  var Entry := getpwnam(CString(Name));
+  if Entry <> nil then Result := LongInteger(ReadUInt32(Entry, 16));
+end;

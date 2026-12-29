@@ -132,7 +132,9 @@ type of
     {** The file that could not be loaded, empty when the last load worked. *}
     property LastError: String get Self.FError;
 
-    {** Loads a picture file or a resource. An empty name clears the control. *}
+    {** Loads a picture file or a resource. An empty name clears the control.
+
+        @param AFile the path or resource name *}
     public method LoadFromFile(AFile: String);
       Self.FImageFile := AFile;
       Self.FError := '';

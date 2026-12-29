@@ -65,7 +65,7 @@ end;
 
 {** The editor features that can be switched from the View menu; all start on except ligatures. *}
 var EditorOptionIds: array of String := ['renderDocs', 'stickyScroll', 'breadcrumbs', 'inlayMessages', 'inlayHints',
-  'usageLens', 'ligatures', 'folding', 'blockColors'];
+  'usageLens', 'ligatures', 'folding', 'blockColors', 'bracketColors'];
 
 function EditorOption(AId: String): Boolean;
   Result := GetBool('editor.' + AId, AId <> 'ligatures');
@@ -78,6 +78,15 @@ end;
 function SaveQuickAccess(AIds: String);
   QuickAccess := AIds;
   SetText('ui.quickAccess', AIds);
+end;
+
+{** The family of the code font; empty keeps the editor's own. *}
+function EditorFontName(): String;
+  Result := GetText('editor.fontName', '');
+end;
+
+function SaveEditorFontName(AName: String);
+  SetText('editor.fontName', AName);
 end;
 
 {** The size of the code font, changed with the zoom commands. *}

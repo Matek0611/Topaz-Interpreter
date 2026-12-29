@@ -1,0 +1,36 @@
+use Core.GUI(Window, Graphic);
+use Core.Text(FromCharCode);
+use Crystal.Editor(DocPage, DocLayout);
+
+var Failed := 0;
+function Check(AName: String, AOk: Boolean);
+  if not AOk then begin
+    PrintLine('FAIL ', AName);
+    Failed += 1;
+  end;
+end;
+
+var NL := FromCharCode(10);
+var Lay := DocLayout();
+Lay.Configure(12.5, 18, $1F1F1FFF, $808080FF, $2F6FEBFF, $2F6FEBFF);
+Lay.Parse('Text.' + NL + NL + '| A | B |' + NL + '|:--:|--:|' + NL + '| 1 | **two** |' + NL + NL + '![none](missing.png)');
+Check('one table', Lay.Tables.Size() = 1);
+var Table := Lay.Tables[0];
+var Rows: array of auto := Table['rows'];
+Check('header and one row', (Rows.Size() = 2) and Table['headed']);
+var Aligns: array of Integer := Table['aligns'];
+Check('alignment', (Aligns[0] = 1) and (Aligns[1] = 2));
+Check('missing picture', Lay.Picture('missing.png').Size() = 0);
+Check('network picture', Lay.Picture('https://example.com/a.png').Size() = 0);
+
+var W := Window();
+var Page := DocPage();
+Page.Start(W, 420, 7.0, 'Consolas');
+Page.Describe(Lay, 'function A()');
+Page.Finish();
+Check('page holds the table', Page.Height > 60);
+var G := Graphic.New(420, 200);
+Page.Draw(G.Canvas, 0, 0, 200);
+
+if Failed = 0 then PrintLine('editor-docs ok')
+else Halt(1);

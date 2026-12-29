@@ -15,13 +15,17 @@ function StripAnsi(AText: String): String;
   var I := 0;
   var Size := Length(AText);
   while I < Size do begin
-    var Letter := Copy(AText, I, 1);
-    if (Letter = Escape) and (I + 1 < Size) and (Copy(AText, I + 1, 1) = '[') then begin
+    var Next := Find(AText, Escape, I);
+    if Next < 0 then Next := Size;
+    if Next > I then Result := Result + Copy(AText, I, Next - I);
+    I := Next;
+    if I >= Size then break;
+    if (I + 1 < Size) and (Copy(AText, I + 1, 1) = '[') then begin
       I += 2;
       while (I < Size) and (Find('0123456789;?', Copy(AText, I, 1), 0) >= 0) do I += 1;
       I += 1;
     end else begin
-      Result := Result + Letter;
+      Result := Result + Escape;
       I += 1;
     end;
   end;

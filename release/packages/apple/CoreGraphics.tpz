@@ -7,7 +7,7 @@ module CoreGraphics;
   |error Apple.CoreGraphics requires a 64-bit target.|
 |end|
 
-use Apple.Types(CGContextRef, CGDirectDisplayID, CGRect);
+use Apple.Types(CFTypeRef, CGContextRef, CGDirectDisplayID, CGError, CGEventRef, CGEventSourceRef, CGFloat, CGImageRef, CGPoint, CGRect);
 
 |define LIB_APPLE_COREGRAPHICS := '/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics'|
 
@@ -73,3 +73,103 @@ function CGBitmapContextCreateImage(context: CGContextRef): Pointer;
 
 @External(|value LIB_APPLE_COREGRAPHICS|)
 function CGImageRelease(image: Pointer);
+
+const kCGImageAlphaPremultipliedLast := Natural(1);
+const kCGHIDEventTap := Natural(0);
+const kCGEventLeftMouseDown := Natural(1);
+const kCGEventLeftMouseUp := Natural(2);
+const kCGEventMouseMoved := Natural(5);
+const kCGWindowListOptionOnScreenOnly := Natural(1);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayBounds(display: CGDirectDisplayID): CGRect;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayCapture(display: CGDirectDisplayID): CGError;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayRelease(display: CGDirectDisplayID): CGError;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGDisplayCreateImage(display: CGDirectDisplayID): CGImageRef;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGImageGetWidth(image: CGImageRef): LongNatural;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGImageGetHeight(image: CGImageRef): LongNatural;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextSaveGState(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextRestoreGState(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextTranslateCTM(context: CGContextRef, x: CGFloat, y: CGFloat);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextScaleCTM(context: CGContextRef, x: CGFloat, y: CGFloat);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextRotateCTM(context: CGContextRef, angle: CGFloat);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextClipToRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextClearRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextBeginPath(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextClosePath(context: CGContextRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextAddRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextAddArc(context: CGContextRef, x: CGFloat, y: CGFloat, radius: CGFloat, start: CGFloat, finish: CGFloat, clockwise: Integer);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextAddEllipseInRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextFillEllipseInRect(context: CGContextRef, rect: CGRect);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGContextDrawImage(context: CGContextRef, rect: CGRect, image: CGImageRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGBitmapContextGetData(context: CGContextRef): Pointer;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGPreflightScreenCaptureAccess(): Boolean;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGRequestScreenCaptureAccess(): Boolean;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventSourceCreate(state: Integer): CGEventSourceRef;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventCreate(source: CGEventSourceRef): CGEventRef;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventGetLocation(source: CGEventRef): CGPoint;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventCreateKeyboardEvent(source: CGEventSourceRef, keyCode: SmallNatural, keyDown: Boolean): CGEventRef;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventCreateMouseEvent(source: CGEventSourceRef, kind: Natural, position: CGPoint, button: Natural): CGEventRef;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGEventPost(tap: Natural, posted: CGEventRef);
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGWarpMouseCursorPosition(position: CGPoint): CGError;
+
+@External(|value LIB_APPLE_COREGRAPHICS|)
+function CGWindowListCopyWindowInfo(option: Natural, relativeTo: Natural): CFTypeRef;

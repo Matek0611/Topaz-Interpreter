@@ -41,7 +41,10 @@ type FileStream = component
     Result := Self.FHandle;
   end;
 
-  {** Writes the UTF-8 bytes of Text and returns how many were written. *}
+  {** Writes a text as UTF-8.
+
+      @param Text the text
+      @return the number of bytes written *}
   public method WriteText(Text: String): Integer;
     Result := 0;
     var Size := Integer(strlen(CString(Text)));
@@ -57,7 +60,10 @@ type FileStream = component
     end;
   end;
 
-  {** Reads up to ABytes bytes as UTF-8 text; the result ends at the first zero byte. *}
+  {** Reads bytes as UTF-8 text, which ends at the first zero byte.
+
+      @param ABytes the largest number of bytes to read
+      @return the text *}
   public method ReadText(ABytes: Integer): String;
     Result := '';
     if ABytes <= 0 then exit;
@@ -105,12 +111,20 @@ function OpenWith(Path: String, Access: Natural, Creation: Natural): FileStream;
   Result.Attach(Opened);
 end;
 
-{** Opens an existing file for reading. Raises on failure. *}
+{** Opens an existing file for reading.
+
+    @param Path the path of the file
+    @return the stream
+    @throws Exception when the file cannot be opened *}
 function OpenRead(Path: String): FileStream;
   Result := OpenWith(Path, GENERIC_READ, OPEN_EXISTING);
 end;
 
-{** Creates or truncates a file for reading and writing. Raises on failure. *}
+{** Creates or truncates a file for reading and writing.
+
+    @param Path the path of the file
+    @return the stream
+    @throws Exception when the file cannot be created *}
 function OpenWrite(Path: String): FileStream;
   Result := OpenWith(Path, GENERIC_READ + GENERIC_WRITE, CREATE_ALWAYS);
 end;

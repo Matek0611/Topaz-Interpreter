@@ -21,7 +21,7 @@ use Crystal.Editor(CodeEditor);
 use Crystal.Views(WindowDesigner);
 use Tvide.Env(NL, CR, WindowExt, OldWindowExt);
 use Tvide.Util(SplitText, EndsWithText, ReplaceText);
-use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, SaveEditorFontSize, RememberFile);
+use Tvide.Prefs(T, Minimap, LastFolder, RememberFolder, EditorOption, EditorFontSize, SaveEditorFontSize, EditorFontName, SaveEditorFontName, RememberFile);
 use Tvide.Documents(Document, Docs, Active, NextUntitled, HasDoc, Current, DesignActive, FindOpen, ProgramPath, DesignName, ClosedPaths, RememberPlace, BackPlaces, ForwardPlaces);
 use Tvide.WindowFile(WindowText, LoadWindow, AddBinding, TargetName, PrettyEventName, IsWindowText);
 use Tvide.History(StartHistory, RecordHistory, UndoDesign, RedoDesign);
@@ -75,6 +75,8 @@ function ApplyEditorOptions(AEditor: auto);
   AEditor.Ligatures := EditorOption('ligatures');
   AEditor.Folding := EditorOption('folding');
   AEditor.BlockColors := EditorOption('blockColors');
+  AEditor.BracketColors := EditorOption('bracketColors');
+  AEditor.FontName := EditorFontName();
   AEditor.FontSize := EditorFontSize();
 end;
 
@@ -135,6 +137,12 @@ function RefreshStatus();
     ZoomList.Text := String(Integer(Size * 100 / 13 + 0.5)) + '%';
   end;
   StatusInfo.Invalidate();
+end;
+
+{** Sets the family of the code text in every open document. *}
+function SetEditorFont(AName: String);
+  SaveEditorFontName(AName);
+  for var Doc in Docs do ApplyEditorOptions(Doc.Code);
 end;
 
 {** Sets the size of the code text in every open document. *}

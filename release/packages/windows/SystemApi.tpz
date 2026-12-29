@@ -14,7 +14,10 @@ use Windows.Kernel32(GetActiveProcessorCount, GlobalMemoryStatusEx, GetEnvironme
   SetEnvironmentVariableW, GetTempPathW, GetComputerNameW);
 use Windows.Advapi32(GetUserNameW);
 
-{** The text of a zero-terminated wide character field such as cFileName. *}
+{** Returns the text of a zero-terminated wide character field such as cFileName.
+
+    @param Units the characters of the field
+    @return the text *}
 function FromWide(Units: Array of SmallNatural): String;
   var Text: String := '';
   for var Code in Units do begin
@@ -24,7 +27,9 @@ function FromWide(Units: Array of SmallNatural): String;
   Result := Text;
 end;
 
-{** Logical processors in all processor groups. *}
+{** Returns the number of logical processors in all processor groups.
+
+    @return the number of processors *}
 function ProcessorCount(): Integer;
   Result := Integer(GetActiveProcessorCount(SmallNatural(65535)));
 end;
@@ -35,12 +40,16 @@ function MemoryStatus(): MEMORYSTATUSEX;
   Result := Status;
 end;
 
-{** Installed physical memory in bytes. *}
+{** Returns the installed physical memory.
+
+    @return the size in bytes *}
 function TotalPhysicalMemory(): LongNatural;
   Result := MemoryStatus().ullTotalPhys;
 end;
 
-{** Currently available physical memory in bytes. *}
+{** Returns the currently available physical memory.
+
+    @return the size in bytes *}
 function AvailablePhysicalMemory(): LongNatural;
   Result := MemoryStatus().ullAvailPhys;
 end;
@@ -49,7 +58,11 @@ function VariableExists(Name: String): Boolean;
   Result := GetEnvironmentVariableW(CWideString(Name), CWideString(' '), Natural(0)) <> Natural(0);
 end;
 
-{** Unicode value of an environment variable, or ADefault when it is not set. *}
+{** Returns the Unicode value of an environment variable.
+
+    @param Name the name of the variable
+    @param ADefault returned when it is not set
+    @return the value *}
 function Environment(Name: String, ADefault: String := ''): String;
   var Capacity := 32767;
   var Buffer := CWideString(Blank(Capacity));
@@ -61,12 +74,18 @@ function Environment(Name: String, ADefault: String := ''): String;
     Result := String(Buffer);
 end;
 
-{** Sets a variable of the current process. Returns False when Windows rejects it. *}
+{** Sets an environment variable of the current process.
+
+    @param Name the name
+    @param Value the value
+    @return False when Windows rejects it *}
 function SetEnvironment(Name: String, Value: String): Boolean;
   Result := SetEnvironmentVariableW(CWideString(Name), CWideString(Value)) <> 0;
 end;
 
-{** Temporary directory, ending with a backslash. *}
+{** Returns the temporary directory, ending with a backslash.
+
+    @return the directory *}
 function TempDirectory(): String;
   var Buffer := CWideString(Blank(32767));
   AssertTrue(GetTempPathW(Natural(32767), Buffer) <> Natural(0),

@@ -26,7 +26,7 @@ var
   TimeVal: TTimeVal;
 begin
   FpGetTimeOfDay(@TimeVal, nil);
-  Result := TimeVal.tv_sec + (TimeVal.tv_usec / 1000000.0);
+  Result := Double(TimeVal.tv_sec) + Double(TimeVal.tv_usec) / Double(1000000);
 end;
 {$endif}
 

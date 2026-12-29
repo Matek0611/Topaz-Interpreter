@@ -19,6 +19,25 @@ release/bin/topaz -m tvide [files]
 - Component packages can be installed from the Components menu (see `examples/Badge`). A package gives a
   component its palette picture with a `<Component>Icon()` function or `icons/<Component>.svg`.
 
+## The code editor
+
+- Completion opens while you type. Enter or Tab takes the chosen entry once you have typed or moved in the list,
+  otherwise the key goes to the text. Tab and Shift+Tab indent. Accepting a function adds `()` with the caret inside.
+- In a `use` line the list offers the modules and every public element of the module named.
+- Brackets close themselves. Brackets are colored by depth, which the View menu turns off.
+  A bracket under the pointer or beside the caret grows together with its partner.
+- The View menu chooses the editor font from the monospaced fonts of the system.
+
+| Keys | Action |
+|---|---|
+| Ctrl+Space | Completion |
+| Ctrl+B, F12 | Go to definition |
+| Alt+F7 | Find usages |
+| Shift+F6 | Rename |
+| Ctrl+Alt+L | Format the document |
+| Alt+Enter | Quick actions |
+| Ctrl+/ | Comment or uncomment |
+
 ## A window in code
 
 `NameDesign.tpz` declares `NameView`: every control, menu and dialog is a public field. `Name.tpz` holds the

@@ -8,15 +8,15 @@ parameters and pointer aliases).
 | Package | Contents | Status |
 | --- | --- | --- |
 | `StdC` | C library: math, ctype, stdlib, string, stdio, time | tested on Windows x64 |
-| `Windows` | Kernel32, User32, Gdi32, Advapi32, Shell32, Ws2_32 and helpers | partly tested on Windows x64 |
-| `Unix` | POSIX calls shared by Linux and macOS | parses only, never run |
-| `Linux` | epoll, eventfd, timerfd, inotify and kernel helpers | parses only, never run |
-| `Apple` | CoreFoundation, CoreGraphics, Dispatch, Security, libSystem | parses only, never run |
-| `ObjC` | Objective-C runtime and message sends | parses only, never run |
+| `Windows` | Kernel32, User32, Gdi32, Advapi32, Shell32, Ws2_32, Bcrypt, Ntdll, Ole32, Comdlg32, Winmm, Dwmapi, Version and helpers | partly tested on Windows x64 |
+| `Unix` | POSIX calls shared by Linux and macOS, including processes, terminal, users, semaphores and syslog | partly tested on Linux x86_64 (`release/tests/platform/linux`), never run on macOS |
+| `Linux` | epoll, eventfd, timerfd, inotify, files, processes, sockets and kernel helpers | partly tested on Linux x86_64 (WSL) |
+| `Apple` | CoreFoundation, CoreGraphics, Dispatch, Security, IOKit, libSystem, Foundation | never run: only compiled |
+| `ObjC` | Objective-C runtime, message sends, language features and classes written as Topaz components | run only against a stand-in runtime on Linux, never with Apple libobjc or GNUstep libobjc2 |
 | `AppKit` | Events, log, settings, localization | tested on Windows x64 (`I18n`: load only) |
 | `REST` | Attribute-routed REST API server: typed path parameters, JSON results, `@Async` handlers, timeouts | tested on Windows x64 (`release/tests/packages/rest.tpz`, `rest-live.tpz`) |
 | `UnitTest` | Unit testing: attribute fixtures, fluent assertions, spies, parameterized tests, TAP, JSON and JUnit reports | tested on Windows x64 (`release/tests/packages/unittest.tpz`) |
-| `Crystal` | GUI toolkit | not covered by this table |
+| `Crystal` | GUI toolkit: ribbon, menus, docking, dialogs, code editor, terminal (see `crystal/README.md`) | tested on Windows x64 (`release/tests/gui`), Linux and macOS only partly |
 
 `Windows`, `Unix`-based code and `Apple` use `StdC` helpers, so install it too.
 

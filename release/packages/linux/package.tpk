@@ -8,5 +8,6 @@ package Linux;
   category := 'System';
   keywords := 'linux';
 
+  requires := 'Unix' >= '2026.1', 'StdC' >= '2026.1';
   contains := '.';
 end.

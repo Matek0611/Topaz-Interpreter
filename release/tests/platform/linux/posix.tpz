@@ -1,0 +1,199 @@
+{** Exercises the Unix and Linux bindings. Everything it creates lives in a fresh
+    directory under /tmp and is removed again. *}
+
+use Core.Diagnostics(AssertTrue);
+
+|if def(LINUX)|
+  |if def(CPU64)|
+use StdC.Memory(Alloc, AddressOf, ReadUInt8, ReadUInt32, ReadInt32, ReadUInt64, WriteUInt32, WriteUInt64, WriteInt32);
+use StdC.StdLib(free);
+use StdC.Text(FromPointer, ToPointer);
+use Unix.Types(*);
+use Unix.Unistd(*);
+use Unix.Fcntl(*);
+use Unix.Stat(*);
+use Unix.Dirent(*);
+use Unix.Dlfcn(*);
+use Unix.Mman(*);
+use Unix.Poll(*);
+use Unix.Time(*);
+use Unix.Environ(*);
+use Unix.Socket(*);
+use Unix.Signal(*);
+use Unix.Wait(*);
+use Unix.Process(*);
+use Unix.Termios(*);
+use Unix.Users(*);
+use Unix.Syslog(*);
+use Unix.Semaphore(*);
+use Linux.Types(*);
+use Linux.Kernel(*);
+use Linux.Epoll(*);
+use Linux.Events(*);
+use Linux.Inotify(*);
+use Linux.Files(*);
+use Linux.Process(*);
+use Linux.Net(*);
+
+var Template := ToPointer('/tmp/topaz-posix-XXXXXX');
+AssertTrue(mkdtemp(Template) <> nil, 'A scratch folder is created.');
+var Folder := FromPointer(Template);
+var Path := Folder + '/data.txt';
+
+var Fd := open(CString(Path), O_CREAT + O_RDWR, mode_t(420));
+AssertTrue(Fd >= 0, 'A file is created.');
+AssertTrue(write(Fd, CString('topaz'), size_t(5)) = ssize_t(5), 'The file is written.');
+
+var Info: stat_t;
+AssertTrue((stat(CString(Path), ref Info) = 0) and (Info.st_size = off_t(5)), 'stat_t layout.');
+
+var Directory := opendir(CString(Folder));
+var Seen := False;
+var Entry := readdir(Directory);
+while Entry <> nil do begin
+  if EntryName(Entry) = 'data.txt' then Seen := True;
+  Entry := readdir(Directory);
+end;
+closedir(Directory);
+AssertTrue(Seen, 'The directory entry is listed.');
+
+var Library := dlopen(CString('libc.so.6'), RTLD_NOW);
+AssertTrue((Library <> nil) and (dlsym(Library, CString('getpid')) <> nil), 'dlopen and dlsym work.');
+dlclose(Library);
+
+var Region := mmap(nil, size_t(4096), PROT_READ + PROT_WRITE, MAP_PRIVATE + MAP_ANONYMOUS, -1, off_t(0));
+WriteUInt32(Region, Natural(7));
+AssertTrue(ReadUInt32(Region) = Natural(7), 'Anonymous memory is mapped.');
+munmap(Region, size_t(4096));
+
+var Pair := Alloc(8);
+AssertTrue(pipe2(Pair, O_CLOEXEC) = 0, 'A pipe is created.');
+var Reader := ReadInt32(Pair, 0);
+var Writer := ReadInt32(Pair, 4);
+write(Writer, CString('x'), size_t(1));
+var Waiting: pollfd;
+Waiting.fd := Reader;
+Waiting.events := SmallInteger(POLLIN);
+AssertTrue(poll(ref Waiting, nfds_t(1), 1000) = 1, 'poll reports data.');
+
+var Queue := epoll_create1(EPOLL_CLOEXEC);
+var Event_: epoll_event;
+Event_.events := Natural(EPOLLIN);
+AssertTrue(epoll_ctl(Queue, EPOLL_CTL_ADD, Reader, ref Event_) = 0, 'The pipe is watched.');
+var Ready: epoll_events;
+AssertTrue(epoll_wait(Queue, ref Ready, 64, 1000) = 1, 'epoll reports data.');
+close(Queue);
+close(Reader);
+close(Writer);
+
+var Counter := eventfd(Natural(0), EFD_CLOEXEC);
+AssertTrue(Counter >= 0, 'eventfd works.');
+close(Counter);
+var Timer := timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
+var Schedule_: itimerspec;
+Schedule_.it_value.tv_nsec := LongInteger(1000000);
+AssertTrue(timerfd_settime(Timer, 0, ref Schedule_, nil) = 0, 'itimerspec is accepted.');
+var Ticks := Alloc(8);
+AssertTrue(read(Timer, Ticks, size_t(8)) = ssize_t(8), 'The timer fires.');
+close(Timer);
+
+var Watcher := inotify_init1(0);
+AssertTrue(inotify_add_watch(Watcher, CString(Folder), IN_CREATE) >= 0, 'inotify watches.');
+close(Watcher);
+
+var Now: timespec;
+AssertTrue((clock_gettime(CLOCK_REALTIME, ref Now) = 0) and (Now.tv_sec > time_t(1700000000)), 'timespec layout.');
+
+AssertTrue(setenv(CString('TOPAZ_PROBE'), CString('1'), 1) = 0, 'setenv works.');
+var System_: sysinfo_t;
+AssertTrue((sysinfo(ref System_) = 0) and (System_.totalram > LongNatural(0)) and (System_.mem_unit > Natural(0)), 'sysinfo layout.');
+AssertTrue((get_nprocs() > 0) and (gettid() > 0), 'Kernel queries work.');
+AssertTrue(AffinityCount() > 0, 'The affinity mask is read.');
+var Handle := PidFdOpen(getpid());
+AssertTrue(Handle >= 0, 'pidfd_open works.');
+close(Handle);
+
+var Random := Alloc(16);
+AssertTrue(getrandom(Random, size_t(16), Natural(0)) = ssize_t(16), 'getrandom works.');
+AssertTrue(getentropy(Random, size_t(16)) = 0, 'getentropy works.');
+
+var Anonymous := memfd_create(CString('topaz'), Natural(0));
+AssertTrue(Anonymous >= 0, 'memfd_create works.');
+close(Anonymous);
+var Copy := open(CString(Folder + '/copy.txt'), O_CREAT + O_RDWR, mode_t(420));
+var Start_ := Alloc(8);
+AssertTrue(copy_file_range(Fd, Start_, Copy, nil, size_t(5), Natural(0)) = ssize_t(5), 'copy_file_range copies.');
+AssertTrue(fdatasync(Fd) = 0, 'fdatasync works.');
+AssertTrue(posix_fadvise(Fd, off_t(0), off_t(0), POSIX_FADV_SEQUENTIAL) = 0, 'posix_fadvise works.');
+AssertTrue(renameat2(AT_FDCWD, CString(Path), AT_FDCWD, CString(Path + '.new'), RENAME_NOREPLACE) = 0, 'renameat2 works.');
+close(Copy);
+close(Fd);
+
+var Set_ := Alloc(SIGSET_SIZE);
+sigemptyset(Set_);
+sigaddset(Set_, SIGUSR1);
+AssertTrue((sigismember(Set_, SIGUSR1) = 1) and (sigismember(Set_, SIGUSR2) = 0), 'Signal sets work.');
+AssertTrue(FromPointer(strsignal(SIGINT)) <> '', 'strsignal works.');
+
+var Child := Spawn('sh', ['sh', '-c', 'test "$TOPAZ_PROBE" = 1 && exit 7']);
+AssertTrue(Child > pid_t(0), 'A child process is spawned.');
+var Status: Integer := 0;
+AssertTrue(waitpid(Child, ref Status, 0) = Child, 'The child is reaped.');
+AssertTrue(Status div 256 = 7, 'The child saw the environment and arguments.');
+
+var Terminal := posix_openpt(O_RDWR);
+AssertTrue((Terminal >= 0) and (grantpt(Terminal) = 0) and (unlockpt(Terminal) = 0), 'A pseudo terminal opens.');
+var Settings: termios;
+AssertTrue(tcgetattr(Terminal, ref Settings) = 0, 'termios is filled.');
+AssertTrue(Settings.c_lflag <> Natural(0), 'termios flags are present.');
+cfmakeraw(ref Settings);
+AssertTrue(tcsetattr(Terminal, TCSANOW, ref Settings) = 0, 'termios is applied.');
+var Width := Alloc(8);
+WriteUInt32(Width, Natural(5242904));
+AssertTrue(ioctl(Terminal, size_t(21524), Width) = 0, 'The window size is set.');
+var Size := TerminalSize(Terminal);
+AssertTrue((Size[0] = 80) and (Size[1] = 24), 'The window size is read.');
+close(Terminal);
+
+AssertTrue(LoginName(uid_t(0)) = 'root', 'passwd entries are read.');
+AssertTrue(HomeDirectory(uid_t(0)) = '/root', 'The home directory offset is right.');
+AssertTrue(LoginShell(uid_t(0)) <> '', 'The shell offset is right.');
+AssertTrue(UserId('root') = LongInteger(0), 'Users are found by name.');
+
+Log(LOG_DEBUG, 'topaz binding test %s');
+closelog();
+
+var Name := '/topaz-test-' + String(getpid());
+var Lock := sem_open(CString(Name), O_CREAT, 384, 1);
+AssertTrue(Lock <> nil, 'A semaphore opens.');
+AssertTrue((sem_trywait(Lock) = 0) and (sem_trywait(Lock) <> 0) and (sem_post(Lock) = 0), 'The semaphore counts.');
+sem_close(Lock);
+sem_unlink(CString(Name));
+
+var Server := socket(AF_INET, SOCK_STREAM + SOCK_CLOEXEC, IPPROTO_TCP);
+var Address: sockaddr_in;
+Address.sin_family := sa_family_t(AF_INET);
+Address.sin_addr := inet_addr(CString('127.0.0.1'));
+AssertTrue(bind(Server, ref Address, socklen_t(16)) = 0, 'A socket binds.');
+AssertTrue(listen(Server, 1) = 0, 'A socket listens.');
+var Length := Alloc(4);
+WriteUInt32(Length, Natural(16));
+var Bound := Alloc(16);
+getsockname(Server, Bound, Length);
+Address.sin_port := in_port_t(ReadUInt8(Bound, 2)) + in_port_t(ReadUInt8(Bound, 3)) * in_port_t(256);
+var Client := socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+AssertTrue(connect(Client, ref Address, socklen_t(16)) = 0, 'A socket connects.');
+var Accepted := accept4(Server, nil, nil, SOCK_CLOEXEC);
+AssertTrue(Accepted >= 0, 'accept4 accepts.');
+close(Accepted);
+close(Client);
+close(Server);
+
+unlink(CString(Path + '.new'));
+unlink(CString(Folder + '/copy.txt'));
+rmdir(CString(Folder));
+for var Block in [Template, Pair, Ticks, Random, Start_, Set_, Width, Length, Bound] do
+  free(Block);
+  |end|
+|end|
+PrintLine('Unix and Linux binding tests passed.');

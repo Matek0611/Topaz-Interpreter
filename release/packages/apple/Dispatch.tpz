@@ -7,7 +7,8 @@ module Dispatch;
   |error Apple.Dispatch requires a 64-bit target.|
 |end|
 
-use Apple.Types(CFTypeRef, dispatch_group_t, dispatch_queue_t, dispatch_semaphore_t);
+use Unix.Dlfcn(dlopen, dlsym, RTLD_NOW);
+use Apple.Types(CFTypeRef, dispatch_function_t, dispatch_group_t, dispatch_queue_t, dispatch_semaphore_t, dispatch_time_t);
 
 |define LIB_APPLE_DISPATCH := '/usr/lib/libSystem.B.dylib'|
 
@@ -51,3 +52,47 @@ function dispatch_group_wait(group: dispatch_group_t, timeout: LongNatural): Lon
 
 @External(|value LIB_APPLE_DISPATCH|)
 function dispatch_time(base: LongNatural, delta: LongInteger): LongNatural;
+
+const DISPATCH_TIME_NOW := LongNatural(0);
+const NSEC_PER_SEC := LongInteger(1000000000);
+const NSEC_PER_MSEC := LongInteger(1000000);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_retain(objectValue: CFTypeRef);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_after_f(when: dispatch_time_t, queue: dispatch_queue_t, context: Pointer, work: dispatch_function_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_apply_f(iterations: LongNatural, queue: dispatch_queue_t, context: Pointer, work: dispatch_function_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_barrier_async_f(queue: dispatch_queue_t, context: Pointer, work: dispatch_function_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_enter(group: dispatch_group_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_leave(group: dispatch_group_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_group_notify_f(group: dispatch_group_t, queue: dispatch_queue_t, context: Pointer, work: dispatch_function_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_once_f(predicate: Pointer, context: Pointer, work: dispatch_function_t);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_suspend(objectValue: CFTypeRef);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_resume(objectValue: CFTypeRef);
+
+@External(|value LIB_APPLE_DISPATCH|)
+function dispatch_main();
+
+{** Returns the main queue, which is served by dispatch_main or a running main run loop.
+
+    @return the main queue *}
+function dispatch_get_main_queue(): dispatch_queue_t;
+  Result := dlsym(dlopen(CString(LIB_APPLE_DISPATCH), RTLD_NOW), CString('_dispatch_main_q'));
+end;

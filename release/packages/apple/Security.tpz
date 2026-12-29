@@ -14,3 +14,22 @@ function SecRandomCopyBytes(source: Pointer, count: LongNatural, bytes: Pointer)
 
 @External(|value LIB_APPLE_SECURITY|)
 function SecCopyErrorMessageString(status: Integer, reserved: Pointer): Pointer;
+
+const errSecSuccess := 0;
+const errSecItemNotFound := -25300;
+const errSecDuplicateItem := -25299;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecItemAdd(attributes: Pointer, result_: Pointer): Integer;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecItemCopyMatching(query: Pointer, ref result_: LongNatural): Integer;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecItemUpdate(query: Pointer, attributes: Pointer): Integer;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecItemDelete(query: Pointer): Integer;
+
+@External(|value LIB_APPLE_SECURITY|)
+function SecTaskCreateFromSelf(allocator: Pointer): Pointer;

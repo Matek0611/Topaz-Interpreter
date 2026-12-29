@@ -544,6 +544,9 @@ begin
   if Mods = 0 then
     exit;
 
+  if (GetKeyState(VK_RMENU) < 0) and (Mods and TPZ_SHORTCUT_CTRL <> 0) then
+    exit;
+
   Item := Win32FindShortcut(AWindow^.MainMenu.Items, Mods, AKey);
 
   if Assigned(Item) then

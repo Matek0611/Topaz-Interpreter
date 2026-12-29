@@ -1,0 +1,21 @@
+module Version;
+
+|if ndef(WINDOWS)|
+  |error Windows.Version is available only on Windows.|
+|end|
+|if ndef(CPU64)|
+  |error Windows.Version requires a 64-bit target.|
+|end|
+
+use Windows.Types(BOOL, DWORD, UINT);
+
+|define LIB_WINDOWS_VERSION := 'version.dll'|
+
+@External(|value LIB_WINDOWS_VERSION|)
+function GetFileVersionInfoSizeW(path: CWideString, handle: Pointer): DWORD;
+
+@External(|value LIB_WINDOWS_VERSION|)
+function GetFileVersionInfoW(path: CWideString, handle: DWORD, size: DWORD, data: Pointer): BOOL;
+
+@External(|value LIB_WINDOWS_VERSION|)
+function VerQueryValueW(data: Pointer, subBlock: CWideString, ref value_: LongNatural, ref size: UINT): BOOL;

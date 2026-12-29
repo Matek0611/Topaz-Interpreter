@@ -3322,11 +3322,11 @@ function TTopazXParser.ElmtBasic: TTopazExpression;
     TryStrToQWord(FPrevious.Term{%H-}, Vw);
     TryStrToInt64(FPrevious.Term{%H-}, Vi);
 
-    if Vi <= High(LongInt) then
+    if Vw > QWord(High(Int64)) then
+      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongNatural(Vw))
+    else if Vi <= High(LongInt) then
       Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectInteger(Vi))
-    else if Vw <= High(Int64) then
-      Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongInteger(Vi))
-    else Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongNatural(Vw));
+    else Result := TTopazXLiteralExpression.Create(FPrevious, FVM.CreateObjectLongInteger(Vi));
   end;
 
   procedure AnalyzeSubexpression; inline;

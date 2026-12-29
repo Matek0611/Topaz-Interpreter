@@ -76,7 +76,10 @@ type of
       Result := (Self.Answers.Size() > 0) or (Self.Failure <> '') or Self.HasHandler;
     end;
 
-    {** Every call answered by this rule returns AValue. *}
+    {** Makes every call answered by this rule return a value.
+
+        @param AValue the value
+        @return the rule *}
     public method Returns(AValue: auto): auto;
       Self.Answers := [];
       Self.Answers.Add(AValue);
@@ -84,7 +87,10 @@ type of
       Result := Self.Owner;
     end;
 
-    {** The calls return the values in order, the last one repeats. *}
+    {** Makes the calls return the values in order. The last one repeats.
+
+        @param AValues the values
+        @return the rule *}
     public method ReturnsInOrder(AValues: array of auto): auto;
       Self.Answers := [];
       for var Value in AValues do Self.Answers.Add(Value);
@@ -92,13 +98,19 @@ type of
       Result := Self.Owner;
     end;
 
-    {** The calls raise a StubException with this message. *}
+    {** Makes the calls raise a StubException.
+
+        @param AMessage the message of the exception
+        @return the rule *}
     public method Raises(AMessage: String): auto;
       Self.Failure := AMessage;
       Result := Self.Owner;
     end;
 
-    {** The calls run AHandler with the call arguments and return its result. *}
+    {** Makes the calls run a handler with the call arguments and return its result.
+
+        @param AHandler the handler
+        @return the rule *}
     public method Invokes(AHandler: auto): auto;
       Self.Handler := AHandler;
       Self.HasHandler := True;
@@ -148,31 +160,46 @@ type of
       Result := Self.FRules[0];
     end;
 
-    {** Every call returns AValue. *}
+    {** Makes every call return a value.
+
+        @param AValue the value
+        @return the spy *}
     public method Returns(AValue: auto): Spy;
       Self.DefaultRule().Returns(AValue);
       Result := Self;
     end;
 
-    {** The calls return the values in order, the last one repeats. *}
+    {** Makes the calls return the values in order. The last one repeats.
+
+        @param AValues the values
+        @return the spy *}
     public method ReturnsInOrder(AValues: array of auto): Spy;
       Self.DefaultRule().ReturnsInOrder(AValues);
       Result := Self;
     end;
 
-    {** Every call raises a StubException. *}
+    {** Makes every call raise a StubException.
+
+        @param AMessage the message of the exception
+        @return the spy *}
     public method Raises(AMessage: String): Spy;
       Self.DefaultRule().Raises(AMessage);
       Result := Self;
     end;
 
-    {** Every call runs AHandler with the arguments and returns its result. *}
+    {** Makes every call run a handler with the arguments and return its result.
+
+        @param AHandler the handler
+        @return the spy *}
     public method Invokes(AHandler: auto): Spy;
       Self.DefaultRule().Invokes(AHandler);
       Result := Self;
     end;
 
-    {** Starts a rule for the calls whose arguments match APattern. Items of the pattern can be matchers. The newest matching rule wins. *}
+    {** Starts a rule for the calls whose arguments match a pattern. The newest matching rule wins.
+
+        @param APattern the expected arguments, which can be matchers
+        @return the rule *}
     public method WhenCalledWith(APattern: array of auto): StubRule;
       Result := StubRule.New(Self, APattern, True);
       Self.FRules.Add(Result);
@@ -192,7 +219,10 @@ type of
       end;
     end;
 
-    {** Records a call and returns the prepared answer, or nil when none applies. *}
+    {** Records a call and returns the prepared answer.
+
+        @param AArguments the arguments of the call
+        @return the answer, or nil when no rule applies *}
     public method Call(AArguments: array of auto): auto;
       Self.Calls.Add(AArguments);
       var Order := NextOrder();
@@ -218,7 +248,10 @@ type of
       Rule.Used := Rule.Used + 1;
     end;
 
-    {** Number of calls whose arguments match APattern. *}
+    {** Counts the calls whose arguments match a pattern.
+
+        @param APattern the pattern
+        @return the number of calls *}
     public method CountWith(APattern: array of auto): Integer;
       Result := 0;
       for var Item in Self.Calls do
@@ -229,7 +262,10 @@ type of
       Result := Self.CountWith(APattern) > 0;
     end;
 
-    {** True when the first call of this double came before the first call of AOther. *}
+    {** Checks whether the first call of this double came before the first call of another one.
+
+        @param AOther the other double
+        @return True when it did *}
     public method CalledBefore(AOther: Spy): Boolean;
       Result := (Self.Orders.Size() > 0) and (AOther.Orders.Size() > 0) and (Self.Orders[0] < AOther.Orders[0]);
     end;
@@ -288,7 +324,11 @@ type of
       Self.Spies := [];
     end;
 
-    {** The spy that stands in for a method. Configure it with Returns, WhenCalledWith and the other stubs, check it with the Verify methods. *}
+    {** Returns the spy that stands in for a method. Configure it with Returns, WhenCalledWith and the other stubs,
+        and check it with the Verify methods.
+
+        @param AName the name of the method
+        @return the spy *}
     public method Member(AName: String): Spy;
       for var I := 0..Self.Names.Size() - 1 do
         if Self.Names[I] = Upper(AName) then begin
@@ -298,7 +338,10 @@ type of
       raise TestFailure.New('The mock of "' + Self.Name + '" has no public method "' + AName + '"');
     end;
 
-    {** A mock method answers with its real code instead of a stub. *}
+    {** Makes a mock method answer with its real code instead of a stub.
+
+        @param AName the name of the method
+        @return the mock *}
     public method CallsOriginal(AName: String): Mock;
       var Probe: Spy := Self.Member(AName);
       var Subject: auto := Self.Instance;
@@ -358,7 +401,11 @@ function LogCall(ALabel: String, AOrder: Integer);
   if ALabel <> '' then CallLog.Add(CallEntry.New(ALabel, AOrder));
 end;
 
-{** Calls AFunction with the items of AArguments as separate arguments. Up to six are supported. *}
+{** Calls a function with the items of an array as separate arguments. Up to six are supported.
+
+    @param AFunction the function
+    @param AArguments the arguments
+    @return the result *}
 function Invoke(AFunction: auto, AArguments: array of auto): auto;
   var Body: auto := AFunction;
   var A := ItemsOf(AArguments);
@@ -373,17 +420,25 @@ function Invoke(AFunction: auto, AArguments: array of auto): auto;
   else raise TestFailure.New('A replacement can take at most 6 arguments');
 end;
 
-{** Matches any value. *}
+{** Creates a matcher of any value.
+
+    @return the matcher *}
 function AnyValue(): ArgumentMatcher;
   Result := ArgumentMatcher.New('any', '', nil);
 end;
 
-{** Matches values of the named runtime type, ignoring case. *}
+{** Creates a matcher of values of a runtime type, ignoring case.
+
+    @param ATypeName the name of the type
+    @return the matcher *}
 function OfType(ATypeName: String): ArgumentMatcher;
   Result := ArgumentMatcher.New('type', ATypeName, nil);
 end;
 
-{** Matches values for which APredicate(value) returns true. *}
+{** Creates a matcher of values for which a predicate returns true.
+
+    @param APredicate the predicate
+    @return the matcher *}
 function Matching(APredicate: auto): ArgumentMatcher;
   Result := ArgumentMatcher.New('predicate', '', APredicate);
 end;
@@ -404,7 +459,12 @@ function ShowArguments(APattern: auto): String;
   Result := Result + ']';
 end;
 
-{** True when the actual arguments fit the pattern. Plain values are compared deeply and matchers decide for themselves. *}
+{** Checks whether actual arguments fit a pattern. Plain values are compared deeply and matchers decide for
+    themselves.
+
+    @param APattern the pattern
+    @param AActual the actual arguments
+    @return True when they fit *}
 function ArgumentsMatch(APattern: auto, AActual: auto): Boolean;
   var Expected := ItemsOf(APattern);
   var Found := ItemsOf(AActual);
@@ -423,7 +483,10 @@ function ArgumentsMatch(APattern: auto, AActual: auto): Boolean;
   end;
 end;
 
-{** Passes when the labels appear in the call log in this order. Other calls may lie between them. Labels are the names of spies, and "Type.Method" for mock methods. *}
+{** Passes when the labels appear in the call log in this order, possibly with other calls between them. Labels are
+    the names of spies, and "Type.Method" for mock methods.
+
+    @param ALabels the expected labels *}
 function VerifyCallOrder(ALabels: array of String);
   var Wanted := ItemsOf(ALabels);
   var Next := 0;
@@ -510,17 +573,30 @@ function MethodSpy(ATarget: auto, AName: String, AForward: Boolean): Spy;
   Intercept(ATarget, Name, Result);
 end;
 
-{** Records the calls of a method and runs the real code. ATarget is an instance, or a component type to cover every instance. *}
+{** Records the calls of a method and runs the real code.
+
+    @param ATarget an instance, or a component type to cover every instance
+    @param AName the name of the method
+    @return the spy *}
 function WatchMethod(ATarget: auto, AName: String): Spy;
   Result := MethodSpy(ATarget, AName, True);
 end;
 
-{** Replaces a method by a spy that answers from its rules and returns nil otherwise. *}
+{** Replaces a method by a spy that answers from its rules and returns nil otherwise.
+
+    @param ATarget an instance or a component type
+    @param AName the name of the method
+    @return the spy *}
 function StubMethod(ATarget: auto, AName: String): Spy;
   Result := MethodSpy(ATarget, AName, False);
 end;
 
-{** Replaces a method by ABody, which gets the call arguments. The returned spy records the calls. *}
+{** Replaces a method by another function, which gets the call arguments.
+
+    @param ATarget an instance or a component type
+    @param AName the name of the method
+    @param ABody the replacement
+    @return a spy that records the calls *}
 function ReplaceMethod(ATarget: auto, AName: String, ABody: auto): Spy;
   Result := MethodSpy(ATarget, AName, False);
   Result.Invokes(ABody);
@@ -545,23 +621,41 @@ function FunctionSpy(AFunction: auto, AName: String, AForward: Boolean): Spy;
   HookedFunctions.Add(AFunction);
 end;
 
-{** Records the calls of a function and runs the real code. AName labels the spy in call order checks. *}
+{** Records the calls of a function and runs the real code.
+
+    @param AFunction the function
+    @param AName the label of the spy in call order checks
+    @return the spy *}
 function Watch(AFunction: auto, AName: String := ''): Spy;
   Result := FunctionSpy(AFunction, AName, True);
 end;
 
-{** Replaces a function by a spy that answers from its rules and returns nil otherwise. *}
+{** Replaces a function by a spy that answers from its rules and returns nil otherwise.
+
+    @param AFunction the function
+    @param AName the label of the spy
+    @return the spy *}
 function Stub(AFunction: auto, AName: String := ''): Spy;
   Result := FunctionSpy(AFunction, AName, False);
 end;
 
-{** Replaces a function by ABody, which gets the call arguments. The returned spy records the calls. *}
+{** Replaces a function by another one, which gets the call arguments.
+
+    @param AFunction the function
+    @param ABody the replacement
+    @param AName the label of the spy
+    @return a spy that records the calls *}
 function Replace(AFunction: auto, ABody: auto, AName: String := ''): Spy;
   Result := FunctionSpy(AFunction, AName, False);
   Result.Invokes(ABody);
 end;
 
-{** Creates a real instance of a component type with every public method replaced by a spy. The constructor is not run. Methods answer nil until stubbed. *}
+{** Creates a real instance of a component type with every public method replaced by a spy. The constructor is not
+    run and methods answer nil until stubbed.
+
+    @param AType the component type
+    @param AName the label of the mock
+    @return the mock *}
 function MockOf(AType: auto, AName: String := ''): Mock;
   var Subject: auto := CreateInstance(AType);
   var Title := AName;
@@ -575,7 +669,8 @@ function MockOf(AType: auto, AName: String := ''): Mock;
   end;
 end;
 
-{** Puts every replaced function and method back and forgets mocks and the call log. The runner calls it after each test. *}
+{** Puts every replaced function and method back and forgets mocks and the call log. The runner calls it after each
+    test. *}
 function RestoreAll();
   for var Item in HookedMethods do
     ClearMethodHook(Item.Anchor, Item.Name);

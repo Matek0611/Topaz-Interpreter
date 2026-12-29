@@ -12,11 +12,13 @@ use Tvide.CodeGen(WriteDesign);
 use Tvide.Layout(ActionsChanged, Root, Console, ShowBottom, Say);
 use Tvide.Messages(ClearMessages, CollectErrors, CheckOpenFiles);
 use Tvide.Util(StripAnsi);
-use Core.Text(Length, Copy, CharCode, FromCharCode);
+use Core.Text(Length, Copy, Find, CharCode, FromCharCode);
 use Tvide.Editing(WriteFile, SaveDocument, Regenerate);
 
 var Running := -1;
 var RunText := '';
+{** Output read from the program and not yet shown. *}
+var Backlog := '';
 // The file that runs and the one its errors belong to.
 var RunFile := '';
 var SourceFile := '';
@@ -32,6 +34,26 @@ end;
 {** The same question without telling the user. *}
 function IsBusy(): Boolean;
   Result := Running >= 0;
+end;
+
+{** Shows the output a slice at a time, so a program that prints a lot does not freeze the window.
+    Output that would scroll out of the history before being seen is skipped. *}
+function ShowOutput();
+  var Size := Length(Backlog);
+  if Size = 0 then exit;
+  var At := 0;
+  if Size > 400000 then begin
+    var Cut := Find(Backlog, FromCharCode(10), Size - 300000);
+    if Cut >= 0 then At := Cut + 1;
+  end;
+  var Start := System.Ticks();
+  while (At < Size) and (System.Ticks() - Start < 12) do begin
+    var Count := Size - At;
+    if Count > 400 then Count := 400;
+    Console.Feed(Copy(Backlog, At, Count));
+    At += Count;
+  end;
+  Backlog := Copy(Backlog, At, Size - At);
 end;
 
 type of
@@ -53,11 +75,12 @@ type of
       if not Alive then Chunk := Chunk + Core.OS.ReadOutput(Running);
       RunnerTick();
       if Chunk <> '' then begin
-        Console.Feed(Chunk);
+        Backlog := Backlog + Chunk;
         RunText := RunText + StripAnsi(Chunk);
         if Length(RunText) > 200000 then RunText := Copy(RunText, Length(RunText) - 100000, 100000);
       end;
-      if Alive then
+      ShowOutput();
+      if Alive or (Backlog <> '') then
         Self.Root.RequestAnimationFrame()
       else begin
         Say(T('tvide.status.exited', 'Process finished with exit code ') + String(Core.OS.ExitCode(Running)));
@@ -104,6 +127,7 @@ Console.OnResize := ^function((ACols, ARows): Integer);
 end;
 
 function StopRun();
+  Backlog := '';
   if Running >= 0 then Core.OS.Kill(Running);
 end;
 
@@ -131,6 +155,7 @@ function StartProgramWith(AOptions: array of String, AFile: String, AFolder: Str
   SourceFile := ASource;
   ClearMessages();
   CheckOpenFiles();
+  Backlog := '';
   Console.Clear();
   Console.ConvertLineFeeds := not Core.OS.HasTerminal();
   Pending := '';

@@ -1,0 +1,496 @@
+{** Objective-C classes, categories and protocols written as Topaz components.
+
+    A class is a component(ObjCReceiver, ObjCObject) with a public Handle field,
+    an ObjCInterface attribute and methods marked with ObjCMessage:
+
+      ```topaz
+      @ObjCInterface('TopazBox', Base := 'NSObject', Protocols := 'TopazShape')
+      Box = component(ObjCReceiver, ObjCObject)
+        public var Handle: Pointer;
+        public var Side: LongInteger;
+
+        @ObjCMessage('area')
+        public method Area(): LongInteger;
+          Result := Self.Side * Self.Side;
+        end;
+      end;
+      ```
+
+    ObjCRegister(Box) creates the class and ObjCNew(Box) an object. Call methods
+    directly on the component; messages sent by the runtime reach the same
+    component instance.
+
+    The encoding of a message comes from the signature of the method: integers,
+    Double, Single, Boolean, Pointer, records such as NSRect, and objects (auto
+    or a component). Give Types only for what a Topaz type cannot say: a
+    selector ':', a class '#', or an object received as Pointer. It is the
+    runtime encoding: the result, '@:', then one item for each parameter.
+
+    An object argument arrives as your own component when the object is one of
+    yours, and otherwise as an ObjC.Language.Instance; a class arrives as a
+    ClassRef. Return a component with a Handle, or a Pointer. A method takes one
+    parameter for each colon of the selector.
+
+    With IsClass := True the message belongs to the class and each call gets a
+    fresh component whose Handle is the class.
+
+    ObjCSuper(Self, 'selector') sends a message to the implementation of the base
+    class. A class with a base that implements dealloc calls it automatically,
+    after your own dealloc method when the component has one, so do not call it
+    yourself.
+
+    Methods may come from features, which is how one category or protocol is
+    shared between classes:
+
+      ```topaz
+      Greeting = feature
+        use Handle: Pointer;
+
+        @ObjCMessage('greet')
+        public method Greet(): LongInteger;
+          Result := LongInteger(1);
+        end;
+      end;
+      ``` *}
+module Classes;
+
+|if ndef(CPU64)|
+  |error ObjC.Classes requires a 64-bit target.|
+|end|
+
+use Core.Diagnostics(AssertTrue);
+use Core.Reflection(GetAttributes, GetMethodNames, GetMethodAttributes, GetMethodSignature, InvokeMethod,
+  CreateInstance, TypeName, TypeValueName, IsRecordType);
+use Core.Text(Length, Copy);
+use StdC.Text(FromPointer);
+use ObjC.Language(*);
+use ObjC.Runtime(*);
+use ObjC.Types(NSRange, NSPoint, NSSize, NSRect);
+
+type of
+
+  ObjCInterface = attribute(component)
+    Name: String;
+    Base: String := 'NSObject';
+    Protocols: String := '';
+  end;
+
+  ObjCExtension = attribute(component)
+    ClassName: String;
+    Protocols: String := '';
+  end;
+
+  ObjCContract = attribute(component)
+    Name: String;
+  end;
+
+  ObjCMessage = attribute(method)
+    Name: String;
+    Types: String := '';
+    IsClass: Boolean := False;
+  end;
+end;
+
+var ClassTypes: array of auto := [];
+var ClassHandles: array of Pointer := [];
+var Objects: array of auto := [];
+var ObjectHandles: array of Pointer := [];
+var Entries: array of auto := [];
+var EntryNames: array of String := [];
+var EntryCodes: array of auto := [];
+var EntryObjects: array of Boolean := [];
+var EntryTypes: array of auto := [];
+var EntryStateless: array of Boolean := [];
+
+function ColonCount(Text: String): Integer;
+  Result := 0;
+  for var Index := 0..Length(Text) - 1 do
+    if Copy(Text, Index, 1) = ':' then Result += 1;
+end;
+
+{** Returns the component behind a native object when it is one of ours, and an Instance wrapping it otherwise.
+
+    @param Handle the native object
+    @return the component *}
+function Component_(Handle: Pointer): auto;
+  for var Index := 0..ObjectHandles.Size() - 1 do
+    if ObjectHandles[Index] = Handle then exit Objects[Index];
+  Result := Instance.Wrap(Handle);
+end;
+
+{** Converts an argument of a message into the value the method receives.
+
+    @param Code the type encoding
+    @param Value the raw value
+    @return the converted value *}
+function Decode(Code: String, Value: auto): auto;
+  if Code = '@' then exit Component_(Value);
+  if Code = '#' then exit ClassRef.Wrap(Value);
+  Result := Value;
+end;
+
+{** Returns the component instance behind a native object, creating it on first use.
+
+    @param ComponentType the component type
+    @param Handle the native object
+    @return the component *}
+function ObjectFor(ComponentType: auto, Handle: Pointer): auto;
+  var Wanted := TypeName(CreateInstance(ComponentType));
+  for var Index := 0..ObjectHandles.Size() - 1 do
+    if (ObjectHandles[Index] = Handle) and (TypeName(Objects[Index]) = Wanted) then
+      exit Objects[Index];
+  var Created := CreateInstance(ComponentType);
+  Created.Handle := Handle;
+  Objects.Add(Created);
+  ObjectHandles.Add(Handle);
+  Result := Created;
+end;
+
+{** Runs the method of an entry with the register values of a message, which start with the receiver and the
+    selector.
+
+    @param Entry the index of the method
+    @param Values the register values
+    @return the result of the method *}
+function Perform(Entry: Integer, Values: Array of auto): auto;
+  var Target: Pointer := Values[0];
+  var Instance_: auto;
+  if EntryStateless[Entry] then begin
+    Instance_ := CreateInstance(EntryTypes[Entry]);
+    Instance_.Handle := Target;
+  end else
+    Instance_ := ObjectFor(EntryTypes[Entry], Target);
+  var Codes := EntryCodes[Entry];
+  var Arguments: array of auto := [];
+  for var Index := 2..Values.Size() - 1 do
+    Arguments.Add(Decode(Codes[Index - 1], Values[Index]));
+  var Value := InvokeMethod(Instance_, EntryNames[Entry], Arguments);
+  if not EntryObjects[Entry] then exit Value;
+  if TypeName(Value) = 'POINTER' then exit Value;
+  var Handle: Pointer := Value.Handle;
+  Result := Handle;
+end;
+
+{** Returns the encoding of a Topaz type.
+
+    @param Value the value or type
+    @return the encoding, or an empty string when it is not a plain value *}
+function PlainCode(Value: auto): String;
+  var Name := TypeValueName(Value);
+  Result := '';
+  if Name = 'LONGINTEGER' then Result := 'q';
+  if Name = 'INTEGER' then Result := 'i';
+  if Name = 'SMALLINTEGER' then Result := 's';
+  if Name = 'TINYINTEGER' then Result := 'c';
+  if Name = 'LONGNATURAL' then Result := 'Q';
+  if Name = 'NATURAL' then Result := 'I';
+  if Name = 'SMALLNATURAL' then Result := 'S';
+  if Name = 'TINYNATURAL' then Result := 'C';
+  if Name = 'BOOLEAN' then Result := 'B';
+  if Name = 'DOUBLE' then Result := 'd';
+  if Name = 'SINGLE' then Result := 'f';
+  if Name = 'POINTER' then Result := '^v';
+  if Name = 'NSRANGE' then Result := '{_NSRange=QQ}';
+  if Name = 'NSPOINT' then Result := '{CGPoint=dd}';
+  if Name = 'NSSIZE' then Result := '{CGSize=dd}';
+  if Name = 'NSRECT' then Result := '{CGRect={CGPoint=dd}{CGSize=dd}}';
+  if (Result = '') and IsRecordType(Value) then Result := '{' + Name + '=?}';
+end;
+
+{** Returns the Topaz type that carries an encoding, for parameters declared as auto.
+
+    @param Code the encoding
+    @return the type *}
+function CodeType(Code: String): auto;
+  if Code = 'v' then exit nil;
+  if Code = 'q' then exit LongInteger;
+  if Code = 'i' then exit Integer;
+  if Code = 's' then exit SmallInteger;
+  if (Code = 'c') or (Code = 'B') then exit Boolean;
+  if Code = 'Q' then exit LongNatural;
+  if Code = 'I' then exit Natural;
+  if Code = 'S' then exit SmallNatural;
+  if Code = 'C' then exit TinyNatural;
+  if Code = 'd' then exit Double;
+  if Code = 'f' then exit Single;
+  if Code = '{_NSRange=QQ}' then exit NSRange;
+  if Code = '{CGPoint=dd}' then exit NSPoint;
+  if Code = '{CGSize=dd}' then exit NSSize;
+  if Code = '{CGRect={CGPoint=dd}{CGSize=dd}}' then exit NSRect;
+  Result := Pointer;
+end;
+
+{** Splits a runtime encoding into one item for each value.
+
+    @param Text the encoding
+    @return the items *}
+function SplitTypes(Text: String): Array of String;
+  Result := [];
+  var Current := '';
+  var Depth := 0;
+  for var Index := 0..Length(Text) - 1 do begin
+    var Symbol := Copy(Text, Index, 1);
+    Current += Symbol;
+    if Symbol = '{' then Depth += 1;
+    if Symbol = '}' then Depth -= 1;
+    if (Depth = 0) and (Symbol <> '^') then begin
+      Result.Add(Current);
+      Current := '';
+    end;
+  end;
+end;
+
+{** Returns the encodings of a message: the result, then each argument.
+
+    @param Info the description of the method
+    @param Signature the types of its signature
+    @return the encodings *}
+function Codes(Info: auto, Signature: Array of auto): Array of String;
+  var Arity := ColonCount(Info.Name);
+  AssertTrue(Signature.Size() = Arity + 1,
+    'ObjC.Classes: the method needs one parameter for each colon of the selector.');
+  Result := [];
+  if Info.Types = '' then begin
+    for var Index := 0..Arity do begin
+      var Code := PlainCode(Signature[Index]);
+      if Code = '' then begin
+        Code := '@';
+        if (Index = 0) and (TypeValueName(Signature[0]) = '') then Code := 'v';
+      end;
+      Result.Add(Code);
+    end;
+    exit;
+  end;
+  var Items := SplitTypes(Info.Types);
+  AssertTrue(Items.Size() = Arity + 3, 'ObjC.Classes: Types does not match the selector.');
+  Result.Add(Items[0]);
+  for var Index := 0..Arity - 1 do Result.Add(Items[3 + Index]);
+end;
+
+{** Joins encodings into the full runtime encoding, with the receiver and the selector.
+
+    @param Items the encodings
+    @return the encoding string *}
+function Encoding(Items: Array of String): String;
+  Result := Items[0] + '@:';
+  for var Index := 1..Items.Size() - 1 do Result += Items[Index];
+end;
+
+{** Returns a private selector under which a class answers with the implementation of its base class, so that a
+    plain message reaches it.
+
+    @param Own the class
+    @param SelectorName the selector of the base class
+    @return the private selector *}
+function SuperAlias(Own: Pointer, SelectorName: String): Pointer;
+  var Parent := class_getSuperclass(Own);
+  AssertTrue(Parent <> nil, 'ObjC.Classes: the class has no base class.');
+  Result := Selector('topazSuper_' + FromPointer(class_getName(Own)) + '_' + SelectorName);
+  if class_respondsToSelector(Own, Result) then exit;
+  var Found := class_getInstanceMethod(Parent, Selector(SelectorName));
+  AssertTrue(Found <> nil, 'ObjC.Classes: the base class has no such method.');
+  class_addMethod(Own, Result, method_getImplementation(Found),
+    CString(FromPointer(method_getTypeEncoding(Found))));
+end;
+
+{** Returns the selector that sends a message of the base class to an object. Use it with objc_msgSend or a MsgSend
+    function when the result is not a pointer.
+
+    @param Object_ the receiver
+    @param SelectorName the message
+    @return the selector *}
+function ObjCSuperSelector(Object_: auto, SelectorName: String): Pointer;
+  var Own := object_getClass(Object_.Handle);
+  var OnClass := class_isMetaClass(Own);
+  if OnClass then Own := Object_.Handle;
+  var Wanted := TypeName(Object_);
+  for var Index := 0..ClassTypes.Size() - 1 do
+    if ClassTypes[Index] = Wanted then Own := ClassHandles[Index];
+  if OnClass then Own := object_getClass(Own);
+  Result := SuperAlias(Own, SelectorName);
+end;
+
+{** Sends [super message] from inside a method of an object.
+
+    @param Object_ the receiver
+    @param SelectorName the message
+    @return the result of the base implementation *}
+function ObjCSuper(Object_: auto, SelectorName: String): Pointer;
+  Result := objc_msgSend(Object_.Handle, ObjCSuperSelector(Object_, SelectorName));
+end;
+
+function ObjCSuperWith(Object_: auto, SelectorName: String, A: Pointer): Pointer;
+  Result := objc_msgSend(Object_.Handle, ObjCSuperSelector(Object_, SelectorName), A);
+end;
+
+function ObjCSuperWith2(Object_: auto, SelectorName: String, A: Pointer, B: Pointer): Pointer;
+  Result := objc_msgSend(Object_.Handle, ObjCSuperSelector(Object_, SelectorName), A, B);
+end;
+
+{** Forgets the component of an object and releases nothing. Call it before the native object goes away.
+
+    @param Handle the native object *}
+function ObjCForget(Handle: Pointer);
+  var Index := ObjectHandles.Size() - 1;
+  while Index >= 0 do begin
+    if ObjectHandles[Index] = Handle then begin
+      ObjectHandles.Remove(Index);
+      Objects.Remove(Index);
+    end;
+    Index -= 1;
+  end;
+end;
+
+{** Creates the dealloc implementation of a registered class. It calls the component method, forgets the object and
+    continues in the base class.
+
+    @param Entry the index of the component method, or a negative number when there is none
+    @param Own the class
+    @param HasBase whether there is a base implementation
+    @return the callback *}
+function MakeDeallocImp(Entry: Integer, Own: Pointer, HasBase: Boolean): Pointer;
+  Result := FunctionType(nil, Pointer, Pointer)(
+    ^function(T: Pointer, C: Pointer);
+      if Entry >= 0 then begin
+        var Values: array of auto := [];
+        Values.Add(T);
+        Values.Add(C);
+        Perform(Entry, Values);
+      end;
+      ObjCForget(T);
+      if HasBase then objc_msgSend(T, SuperAlias(Own, 'dealloc'));
+    end);
+end;
+
+{** Creates the callback for an entry, with the signature of its method.
+
+    @param Entry the index of the method
+    @param Signature the types of its signature
+    @param Items the encodings
+    @return the callback *}
+function MakeImp(Entry: Integer, Signature: Array of auto, Items: Array of String): Pointer;
+  var Parameters: Array of auto := [];
+  Parameters.Add(Pointer);
+  Parameters.Add(Pointer);
+  var ResultType: auto;
+  ResultType := CodeType(Items[0]);
+  if PlainCode(Signature[0]) <> '' then ResultType := Signature[0];
+  EntryObjects.Add((Items[0] = '@') or (Items[0] = '#'));
+  for var Index := 1..Items.Size() - 1 do
+    if PlainCode(Signature[Index]) <> '' then Parameters.Add(Signature[Index])
+    else Parameters.Add(CodeType(Items[Index]));
+  Result := FunctionType(ResultType, Parameters)(
+    ^function(Values: Array of auto): auto; Result := Perform(Entry, Values); end);
+end;
+
+function AddMessages(ComponentType: auto, Target: Pointer, Stateless: Boolean, Registering: Boolean);
+  var Sample := CreateInstance(ComponentType);
+  var Parent: Pointer := nil;
+  if Registering then Parent := class_getSuperclass(Target);
+  var HasBase := (Parent <> nil) and class_respondsToSelector(Parent, Selector('dealloc'));
+  var Deallocates := False;
+  for var Name in GetMethodNames(Sample) do
+    for var Info in GetMethodAttributes(Sample, Name) do begin
+      var Signature := GetMethodSignature(Sample, Name);
+      var Items := Codes(Info, Signature);
+      var Entry := EntryNames.Size();
+      EntryNames.Add(Name);
+      EntryCodes.Add(Items);
+      EntryTypes.Add(ComponentType);
+      EntryStateless.Add(Stateless or Info.IsClass);
+      var Callback_: Pointer := nil;
+      if Registering and (Info.Name = 'dealloc') and not Info.IsClass then begin
+        Deallocates := True;
+        EntryObjects.Add(False);
+        Callback_ := MakeDeallocImp(Entry, Target, HasBase);
+      end else
+        Callback_ := MakeImp(Entry, Signature, Items);
+      var Receiver := Target;
+      if Info.IsClass then Receiver := object_getClass(Target);
+      AssertTrue(class_addMethod(Receiver, Selector(Info.Name), Keep(Callback_), CString(Encoding(Items))),
+        'ObjC.Classes: the class already has this method.');
+    end;
+  if HasBase and not Deallocates then
+    class_addMethod(Target, Selector('dealloc'), Keep(MakeDeallocImp(-1, Target, True)), CString('v@:'));
+end;
+
+function Adopt(Target: Pointer, Names: String);
+  var Current := '';
+  for var Index := 0..Length(Names) do begin
+    if (Index = Length(Names)) or (Copy(Names, Index, 1) = ',') then begin
+      if Current <> '' then begin
+        var Found := objc_getProtocol(CString(Current));
+        AssertTrue(Found <> nil, 'ObjC.Classes: unknown protocol.');
+        class_addProtocol(Target, Found);
+        Current := '';
+      end;
+    end else if Copy(Names, Index, 1) <> ' ' then
+      Current += Copy(Names, Index, 1);
+  end;
+end;
+
+{** Creates and registers the class described by an ObjCInterface component.
+
+    @param ComponentType the component type
+    @return the class *}
+function ObjCRegister(ComponentType: auto): Pointer;
+  var Info := GetAttributes(ComponentType)[0];
+  var Parent: Pointer := nil;
+  if Info.Base <> '' then begin
+    Parent := objc_getClass(CString(Info.Base));
+    AssertTrue(Parent <> nil, 'ObjC.Classes: unknown base class.');
+  end;
+  Result := objc_allocateClassPair(Parent, CString(Info.Name), LongNatural(0));
+  AssertTrue(Result <> nil, 'ObjC.Classes: the class name is already used.');
+  AddMessages(ComponentType, Result, False, True);
+  objc_registerClassPair(Result);
+  Adopt(Result, Info.Protocols);
+  ClassTypes.Add(TypeName(CreateInstance(ComponentType)));
+  ClassHandles.Add(Result);
+end;
+
+{** Adds the messages of an ObjCExtension component to an existing class. Each call gets a fresh component whose
+    Handle is the receiver.
+
+    @param ComponentType the component type *}
+function ObjCExtend(ComponentType: auto);
+  var Info := GetAttributes(ComponentType)[0];
+  var Target := objc_getClass(CString(Info.ClassName));
+  AssertTrue(Target <> nil, 'ObjC.Classes: unknown class.');
+  AddMessages(ComponentType, Target, True, False);
+  Adopt(Target, Info.Protocols);
+end;
+
+{** Declares the protocol described by an ObjCContract component. The method bodies are not used.
+
+    @param ComponentType the component type
+    @return the protocol *}
+function ObjCDeclare(ComponentType: auto): Pointer;
+  var Info := GetAttributes(ComponentType)[0];
+  Result := objc_allocateProtocol(CString(Info.Name));
+  AssertTrue(Result <> nil, 'ObjC.Classes: the protocol name is already used.');
+  var Sample := CreateInstance(ComponentType);
+  for var Name in GetMethodNames(Sample) do
+    for var Item in GetMethodAttributes(Sample, Name) do
+      protocol_addMethodDescription(Result, Selector(Item.Name), CString(Encoding(Codes(Item, GetMethodSignature(Sample, Name)))),
+        True, not Item.IsClass);
+  objc_registerProtocol(Result);
+end;
+
+{** Creates a new object of a registered class.
+
+    @param ComponentType the component type
+    @return the object as its component *}
+function ObjCNew(ComponentType: auto): auto;
+  var Wanted := TypeName(CreateInstance(ComponentType));
+  var Target: Pointer := nil;
+  for var Index := 0..ClassTypes.Size() - 1 do
+    if ClassTypes[Index] = Wanted then Target := ClassHandles[Index];
+  AssertTrue(Target <> nil, 'ObjC.Classes: register the class first.');
+  var Handle: Pointer;
+  if class_respondsToSelector(object_getClass(Target), Selector('alloc')) then
+    Handle := objc_msgSend(objc_msgSend(Target, Selector('alloc')), Selector('init'))
+  else
+    Handle := class_createInstance(Target, LongNatural(0));
+  Result := ObjectFor(ComponentType, Handle);
+end;

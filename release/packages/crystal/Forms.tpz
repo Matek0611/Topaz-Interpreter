@@ -2,6 +2,7 @@ module Forms;
 
 {** Connects the events of a window to the methods of its form:
 
+      ```topaz
       MainForm = component
         public var View: MainFormView;
 
@@ -15,6 +16,7 @@ module Forms;
         public method Refresh(E: EventArgs);
         end;
       end;
+      ```
 
     The view declares its controls as public fields, and its window as "MainWindow". A handler is a public
     method that takes an EventArgs. *}
@@ -24,8 +26,8 @@ use Core.Text(Lower, Copy, Length);
 use Crystal.Design(EventArgs, EventOf);
 
 type of
-  {** Names the event a method handles. ATarget is the name of a control of the view, or empty for the view
-      itself and its window. *}
+  {** Names the event a method handles. ATarget is the name of a control of the view, or empty for the view itself
+      and its window. *}
   Handles = attribute(method, repeatable)
     Target: String;
     EventName: String := 'OnClick';
@@ -42,7 +44,10 @@ function HasEventField(AObject: auto, AName: String): Boolean;
   end;
 end;
 
-{** The name under which a window reports the event AName. *}
+{** Returns the name under which a window reports an event.
+
+    @param AName the name of the event
+    @return the name the window uses *}
 function WindowEventName(AName: String): String;
   var Name := Lower(AName);
   if Name = 'oncreate' then exit 'create';
@@ -54,7 +59,10 @@ function WindowEventName(AName: String): String;
   Result := Copy(Name, 2, Length(Name));
 end;
 
-{** The name under which a system control reports the event AName. *}
+{** Returns the name under which a system control reports an event.
+
+    @param AName the name of the event
+    @return the name the control uses *}
 function ControlEventName(AName: String): String;
   var Name := Lower(AName);
   if Name = 'ondoubleclick' then exit 'dblclick';
@@ -67,7 +75,12 @@ function ConnectField(AForm: auto, AMethod: String, ATarget: auto, AEvent: Strin
   end);
 end;
 
-{** For windows and system controls, which report events by name instead of through fields. *}
+{** Connects an event of a window or system control, which report events by name instead of through fields.
+
+    @param AForm the form that handles the event
+    @param AMethod the name of the handler
+    @param ATarget the control that raises it
+    @param AEvent the name of the event *}
 function ConnectNamed(AForm: auto, AMethod: String, ATarget: auto, AEvent: String);
   ATarget.Events[AEvent] := ^@VarArgs function(): Boolean;
     CallMethod(AForm, AMethod, EventOf(ATarget, VarArgs[1]));
@@ -88,8 +101,11 @@ function Connect(AForm: auto, AView: auto, AMethod: String, AHandles: auto);
   else ConnectNamed(AForm, AMethod, Control, ControlEventName(Wanted));
 end;
 
-{** Connects every method of AForm marked with @Handles to the controls of AView. A target that the view does
-    not have raises an exception. *}
+{** Connects every method of a form marked with @Handles to the controls of a view. A target that the view does not
+    have raises an exception.
+
+    @param AForm the form with the handlers
+    @param AView the view with the controls *}
 function BindHandlers(AForm: auto, AView: auto);
   for var Handler in GetMethodNames(AForm) do begin
     var Marks: array of auto := [];

@@ -1,13 +1,16 @@
 module MessageDouble;
 
-|if ndef(MACOS)|
-  |error ObjC.MessageDouble is available only on macOS.|
-|end|
 |if ndef(CPU64)|
   |error ObjC.MessageDouble requires a 64-bit target.|
 |end|
 
-|define LIB_OBJC_MESSAGEDOUBLE := '/usr/lib/libobjc.A.dylib'|
+|if def(MACOS)|
+  |define LIB_OBJC_MESSAGEDOUBLE := '/usr/lib/libobjc.A.dylib'|
+|else if def(LINUX)|
+  |define LIB_OBJC_MESSAGEDOUBLE := 'libobjc.so.4.6'|
+|else|
+  |define LIB_OBJC_MESSAGEDOUBLE := 'objc.dll'|
+|end|
 
 @External(|value LIB_OBJC_MESSAGEDOUBLE|)
 function objc_msgSend(receiver: Pointer, selector: Pointer): Double;

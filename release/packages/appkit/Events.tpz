@@ -6,8 +6,11 @@ var Tokens: array of Integer := [];
 var NextToken: Integer := 0;
 var LastText: String := '';
 
-{** Registers a handler for a named event and returns a token for Unsubscribe.
-    The handler is a function without parameters; read LastPayload for details. *}
+{** Registers a handler for a named event. The handler takes no parameters and reads LastPayload for details.
+
+    @param AName the name of the event
+    @param AHandler the function to call
+    @return a token to pass to Unsubscribe *}
 function Subscribe(AName: String, AHandler: auto): Integer;
   NextToken += 1;
   Names.Add(AName);
@@ -16,7 +19,10 @@ function Subscribe(AName: String, AHandler: auto): Integer;
   Result := NextToken;
 end;
 
-{** Removes one subscription. Returns False when the token is unknown. *}
+{** Removes one subscription.
+
+    @param AToken the token returned by Subscribe
+    @return False when the token is unknown *}
 function Unsubscribe(AToken: Integer): Boolean;
   Result := False;
   var I := 0;
@@ -31,15 +37,21 @@ function Unsubscribe(AToken: Integer): Boolean;
   end;
 end;
 
-{** Number of handlers registered for AName. *}
+{** Returns the number of handlers registered for an event.
+
+    @param AName the name of the event
+    @return the number of handlers *}
 function SubscriberCount(AName: String): Integer;
   Result := 0;
   for var Name in Names do
     if Name = AName then Result += 1;
 end;
 
-{** Calls every handler registered for AName. A handler that publishes another
-    event does not change the payload seen by the remaining handlers. *}
+{** Calls every handler registered for an event. A handler that publishes another event does not change the payload
+    seen by the remaining handlers.
+
+    @param AName the name of the event
+    @param APayload the text the handlers read with LastPayload *}
 function Publish(AName: String, APayload: String := '');
   var Snapshot: array of auto := [];
   var I := 0;
@@ -58,7 +70,9 @@ function Publish(AName: String, APayload: String := '');
   end;
 end;
 
-{** Text passed to the event that is being delivered; empty outside a delivery. *}
+{** Returns the text passed to the event that is being delivered.
+
+    @return the payload, or an empty string outside a delivery *}
 function LastPayload(): String;
   Result := LastText;
 end;
